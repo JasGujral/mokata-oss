@@ -389,7 +389,7 @@
         const nm = el("span", "nm mono"); nm.append(hl(r.c.slash, needle)); li.append(nm);
         li.append(el("span", "dim small desc", r.c.description));
         if (r.c.kind === "skill") li.append(el("span", "tag", "skill"));
-        if (r.c.gated) { const g = el("span", "tag gate", "gate"); g.title = "this command stops at a human gate"; li.append(g); }
+        if (r.c.gated) { const g = el("span", "tag gate", "gate"); g.title = "this command's file declares a gate"; li.append(g); }
         addRow(ulAll || ulMk, li, () => { close(); copySlash(r.c.slash, sl); });
       }
     }

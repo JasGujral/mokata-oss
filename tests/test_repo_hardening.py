@@ -55,6 +55,17 @@ class TestRepoHardening(unittest.TestCase):
         for trigger in ("push:", "pull_request:", "schedule:"):
             self.assertIn(trigger, text)
 
+    def test_codeql_is_scoped_to_security_in_shipped_code(self):
+        # 0.0.30 lane E: a red CodeQL must mean a new SECURITY finding in shipped code.
+        text = _read(".github/workflows/codeql.yml")
+        self.assertIn("queries: security-extended", text)
+        self.assertNotIn("security-and-quality", text.replace("`security-and-quality`", ""))
+        self.assertIn("config-file: ./.github/codeql/codeql-config.yml", text)
+        cfg = _read(".github/codeql/codeql-config.yml")
+        for ignored in ("tests", "bench", "scripts"):
+            self.assertIn(f"  - {ignored}\n", cfg)
+        self.assertNotIn("  - src", cfg)
+
     def test_codeowners_has_a_default_owner(self):
         text = _read(".github/CODEOWNERS")
         self.assertIn("@JasGujral", text)

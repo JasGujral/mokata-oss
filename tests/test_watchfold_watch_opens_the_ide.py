@@ -80,28 +80,75 @@ def _opener():
         urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
 
 
-def _workspace(opener, rec):
-    with opener.open(f"http://127.0.0.1:{rec['port']}/api/workspace", timeout=30) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+def _page_form(link):
+    """(form action, nonce) of a pairing link: the owner-only `file://` page a browser launcher is
+    handed (0.0.30 F1 — read before it is used: redeeming removes it), or a printed `/pair?n=`."""
+    import html as _h
+    import re
+    from urllib.parse import urlsplit
+    if link.startswith("file:"):
+        with open(urllib.request.url2pathname(urlsplit(link).path), encoding="utf-8") as fh:
+            page = fh.read()
+        action = re.search(r'action="([^"]*)"', page).group(1)
+        n = _h.unescape(re.search(r'name="n" value="([^"]*)"', page).group(1))
+        return action, n
+    base, n = link.split("/pair?n=", 1)
+    return base + "/pair", n
+
+
+def _action(link):
+    return _page_form(link)[0]
+
+
+class _Tab:
+    """One browser tab: its cookie jar and the API secret its page keeps (0.0.30 F1)."""
+
+    def __init__(self, link):
+        import re
+        from urllib.parse import urlencode
+        self.opener, (action, n) = _opener(), _page_form(link)
+        self.base = action.rsplit("/pair", 1)[0]
+        req = urllib.request.Request(action, data=urlencode({"n": n}).encode(), method="POST",
+                                     headers={"Origin": "null", "Content-Type":
+                                              "application/x-www-form-urlencoded"})
+        with self.opener.open(req, timeout=30) as resp:
+            page = resp.read().decode("utf-8")
+        self.secret = re.search(r'name="mokata-session" content="([^"]*)"', page).group(1)
+
+    def call(self, path, body=None):
+        headers = {"X-Mokata-Session": self.secret}
+        data = None
+        if body is not None:
+            data = json.dumps(body).encode()
+            headers.update({"Origin": self.base, "Content-Type": "application/json"})
+        req = urllib.request.Request(self.base + path, data=data, headers=headers,
+                                     method="POST" if body is not None else "GET")
+        with self.opener.open(req, timeout=30) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+
+
+def _link(rec, **targets):
+    """A fresh one-time http link — what `mokata ide` prints at a person's terminal."""
+    req = urllib.request.Request(
+        f"http://127.0.0.1:{rec['port']}/api/pair-link", data=json.dumps(targets).encode(),
+        method="POST", headers={"x-mokata-token": rec["token"], "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        return json.loads(resp.read().decode("utf-8"))["link"]
+
+
+def _workspace(tab, rec):
+    return tab.call("/api/workspace")
 
 
 def _workspace_as_other_tab(rec):
-    """A tab that was paired earlier (it holds the pairing cookie, never this link's landing)."""
-    req = urllib.request.Request(f"http://127.0.0.1:{rec['port']}/api/workspace",
-                                 headers={"x-mokata-token": rec["token"]})
-    with urllib.request.urlopen(req, timeout=30) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+    """A tab that was paired earlier (it holds its own session, never this link's landing)."""
+    return _Tab(_link(rec)).call("/api/workspace")
 
 
 def _land(url):
-    """Follow the link as a browser would (the pairing redirect sets the cookies) and answer which
-    screen the page will restore to, from the server's own workspace read."""
-    opener = _opener()
-    with opener.open(url, timeout=30) as resp:
-        resp.read()
-    base = url.split("/pair", 1)[0]
-    with opener.open(base + "/api/workspace", timeout=30) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+    """Follow the link as a browser would (pairing sets the cookies) and answer which screen the
+    page will restore to, from the server's own workspace read."""
+    return _Tab(url).call("/api/workspace")
 
 
 def _store_tier(d, tier):
@@ -116,12 +163,7 @@ def _store_tier(d, tier):
 
 
 def _save_workspace(rec, mode):
-    body = json.dumps({"tabs": [], "mode": mode}).encode()
-    req = urllib.request.Request(
-        f"http://127.0.0.1:{rec['port']}/api/workspace", data=body, method="POST",
-        headers={"x-mokata-token": rec["token"], "Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=30) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+    return _Tab(_link(rec)).call("/api/workspace", {"tabs": [], "mode": mode})
 
 
 class WatchOpenLandsOnSessions(unittest.TestCase):
@@ -151,7 +193,7 @@ class WatchOpenLandsOnSessions(unittest.TestCase):
         rec = L.running(d)
         self.assertIsNotNone(rec, "no IDE was started")
         self.assertEqual(1, len(handed), out)
-        self.assertIn(f"127.0.0.1:{rec['port']}/", handed[0])
+        self.assertIn(f"127.0.0.1:{rec['port']}/", _action(handed[0]))
         self.assertIn("opened", out)
         self.assertEqual("sessions", _land(handed[0])["mode"])
 
@@ -172,7 +214,7 @@ class WatchOpenLandsOnSessions(unittest.TestCase):
                          "a second IDE server was started instead of re-using the running one")
         self.assertIn("re-focused", out)
         self.assertEqual(1, len(handed), out)
-        self.assertIn(f"127.0.0.1:{before['port']}/", handed[0])
+        self.assertIn(f"127.0.0.1:{before['port']}/", _action(handed[0]))
         self.assertEqual("sessions", _land(handed[0])["mode"])
 
     def test_the_landing_is_for_that_link_once_not_a_rewrite_of_the_saved_screen(self):
@@ -185,7 +227,7 @@ class WatchOpenLandsOnSessions(unittest.TestCase):
         rec = L.running(d)
         self.assertEqual("sessions", _land(handed[0])["mode"])
         _save_workspace(rec, "plan")
-        self.assertEqual("plan", _land(L.pair_url(rec, None))["mode"])
+        self.assertEqual("plan", _land(_link(rec))["mode"])
 
     def test_the_landing_belongs_to_the_tab_that_followed_the_link(self):
         """Only the page opened from the watch link lands on Sessions: an older tab of the same
@@ -198,9 +240,7 @@ class WatchOpenLandsOnSessions(unittest.TestCase):
         _save_workspace(rec, "review")
         code, out, handed = _watch(d, "--open")
         self.assertEqual(0, code, out)
-        new_tab = _opener()
-        with new_tab.open(handed[0], timeout=30) as resp:       # the link is followed …
-            resp.read()
+        new_tab = _Tab(handed[0])                               # the link is followed …
         self.assertEqual("review", _workspace_as_other_tab(rec)["mode"])   # … an older tab reads
         self.assertEqual("sessions", _workspace(new_tab, rec)["mode"])      # the new tab lands
         self.assertEqual("review", _workspace(new_tab, rec)["mode"])        # once
@@ -216,9 +256,7 @@ class WatchOpenLandsOnSessions(unittest.TestCase):
         _save_workspace(rec, "plan")
         for bad in ("Sessions", "sessions</script>", "../x", "a" * 41):
             with self.subTest(bad=bad):
-                from urllib.parse import quote
-                url = L.pair_url(rec, None) + "&screen=" + quote(bad, safe="")
-                self.assertEqual("plan", _land(url)["mode"])
+                self.assertEqual("plan", _land(_link(rec, screen=bad))["mode"])
 
     def test_the_window_focuses_the_session_of_the_current_run(self):
         """`--run rB` focuses the Claude session that is working on run rB — the Sessions screen
@@ -241,7 +279,9 @@ class WatchOpenLandsOnSessions(unittest.TestCase):
         self.assertEqual(0, code, out)
         rec = L.running(d)
         self.assertEqual("S2", L._call(int(rec["port"]), rec["token"], "/api/ping")["focus"])
-        self.assertIn("focus=S2", handed[0])
+        # 0.0.30 F1: the focus rides the nonce, never the handed URL (a temp file:// page)
+        self.assertNotIn("S2", handed[0])
+        self.assertTrue(handed[0].startswith("file:"), handed[0])
 
 
 class NoBrowserNeverHangs(unittest.TestCase):
@@ -273,8 +313,10 @@ class NoBrowserNeverHangs(unittest.TestCase):
         self.assertEqual(0, code, out.getvalue())
         self.assertEqual([], launched, "a browser was launched on a headless box")
         rec = L.running(d)
-        self.assertIn(f"http://127.0.0.1:{rec['port']}/pair?", out.getvalue())
-        self.assertIn("no browser", out.getvalue())
+        # 0.0.30 F1: the window's ADDRESS, and — not being a person's terminal — no link at all
+        self.assertIn(f"http://127.0.0.1:{rec['port']}/", out.getvalue())
+        self.assertNotIn("/pair?", out.getvalue())
+        self.assertIn("run `mokata ide` in your own terminal", out.getvalue())
 
     def test_a_browser_that_refuses_is_said_and_the_link_printed(self):
         """When the browser cannot be opened, the command says so and prints the link."""
@@ -283,8 +325,9 @@ class NoBrowserNeverHangs(unittest.TestCase):
         code, out, handed = _watch(d, "--open", browser=False)
         self.assertEqual(0, code, out)
         self.assertEqual(1, len(handed))
-        self.assertIn(handed[0], out)
-        self.assertIn("no browser", out)
+        self.assertNotIn(handed[0], out, "the page handed to a browser is never printed")
+        self.assertNotIn("/pair?", out)
+        self.assertIn("if no window appeared, run `mokata ide` in your own terminal", out)
 
     def test_headless_is_a_linux_or_bsd_box_with_no_display_and_no_chosen_browser(self):
         """Only a POSIX desktop-less box counts as headless; Windows and macOS always have a
@@ -311,8 +354,9 @@ class NoBrowserNeverHangs(unittest.TestCase):
         self.assertEqual(0, p.returncode, p.stdout + p.stderr)
         rec = L.running(d)
         self.assertIsNotNone(rec, "the IDE did not outlive the command")
-        self.assertIn(f"http://127.0.0.1:{rec['port']}/pair?", p.stdout)
-        self.assertEqual("sessions", _land(L.pair_url(rec, None, screen="sessions"))["mode"])
+        self.assertIn(f"http://127.0.0.1:{rec['port']}/", p.stdout)
+        self.assertNotIn("/pair?", p.stdout, "a pipe is not a person's terminal: no link")
+        self.assertEqual("sessions", _land(_link(rec, screen="sessions"))["mode"])
 
 
 class TheTerminalTierStays(unittest.TestCase):

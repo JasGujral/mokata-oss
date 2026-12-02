@@ -586,7 +586,7 @@ class BrainstormSession:
                              facts: Any = None, resolve: Any = None) -> Any:
         """DK.S5 — Lens 1 doc-freshness: for the docs the approach's blast radius touches (its
         impacted files + touched symbols), audit each via docsync and mark fresh / stale /
-        new-doc-needed. Advisory + human-gated (docsync's reconcile is previewed + approved) — a
+        new-doc-needed. Advisory (docsync's reconcile is previewed, then asked about) — a
         stale doc left unaddressed carries into the spec as an open item. Returns the per-doc list;
         empty when the approach has no computed impact. Degrade-clean: docsync audits lexically when
         no code graph is wired."""
@@ -865,7 +865,7 @@ def build_anchor_brief(session: BrainstormSession) -> str:
 
 
 # --------------------------------------------------------------------------- persist
-def save_approach_plan(session: BrainstormSession, plans_dir: str) -> Optional[str]:
+def save_approach_plan(session: BrainstormSession, plans_dir: str, *, root: str) -> Optional[str]:
     """Stage 6p — save the approved design as a durable, reviewable FILE at approval, BEFORE the
     spec. Content is the session's `design_writeup()` (the SINGLE source — topic, grounding, the
     Q&A, the approaches, and the approved one), written to `<plans_dir>/<slug>.md`.
@@ -879,13 +879,13 @@ def save_approach_plan(session: BrainstormSession, plans_dir: str) -> Optional[s
         )
     from .plans import plan_slug, write_plan_file
     slug = plan_slug(session.topic)
-    path = write_plan_file(plans_dir, slug, session.design_writeup())
+    path = write_plan_file(plans_dir, slug, session.design_writeup(), root=root)
     session._log(f"plan saved: {path}" if path else "plan save FAILED (continuing)")
     return path
 
 
 def persist_approach(session: BrainstormSession, store: Any,
-                     plans_dir: Optional[str] = None) -> str:
+                     plans_dir: Optional[str] = None, *, root: Optional[str] = None) -> str:
     """Persist the approved approach via a StateStore. Calls `handoff()`, so the
     HARD-GATE is enforced here too — an unapproved session cannot be written.
 
@@ -895,7 +895,7 @@ def persist_approach(session: BrainstormSession, store: Any,
     handoff = session.handoff()
     path = store.write(APPROACH_STATE_KEY, handoff.to_dict())
     if plans_dir is not None:
-        save_approach_plan(session, plans_dir)
+        save_approach_plan(session, plans_dir, root=root)
     return path
 
 
@@ -1049,8 +1049,8 @@ candidate — correctness is designed IN at brainstorm, not reviewed in after co
    (`mokata docsync <doc>`, or `mokata docsync` to sweep + drift-detect) — per approach, list the
    docs the change touches or invalidates and mark each fresh / stale / new-doc-needed. HIGHLIGHT the
    stale ones and ASK the user to update them; a stale doc left unaddressed is written into the plan
-   as an OPEN item and carries into the spec (advisory + human-gated — docsync's reconcile is
-   previewed and approved, never silent).
+   as an OPEN item and carries into the spec (advisory: docsync's reconcile is
+   shown as a diff and asked about at a terminal, or run with `--yes`).
 2. Lens 2 — ARCHITECTURAL FIT (design-fit review): assess each approach's module boundaries,
    layering, import direction, and ownership — grounded in the knowledge layer + memory — and give
    a NAMED verdict (fits / risk / misfit) naming the boundary/layering/ownership risks. A

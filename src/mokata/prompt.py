@@ -74,7 +74,7 @@ def read_yes_no(prompt: str, question: str = "", *, default_yes: bool = False) -
     means: no TTY and unreadable stdin stay a No, so it can never fail open."""
     if not _stdin_is_tty():
         print("mokata: stdin is not a TTY — defaulting to No without prompting "
-              "(approve non-interactively with --yes / assume_yes).", file=sys.stderr)
+              "(approve non-interactively with --yes, for a command that takes it).", file=sys.stderr)
         return ConsentDecision(False, NO_TTY)
     full = prompt + (f"\n{question} {'[Y/n]' if default_yes else '[y/N]'} " if question else "")
     yes = ("", "y", "yes") if default_yes else ("y", "yes")
@@ -138,23 +138,8 @@ def decline_notice(decision: ConsentDecision, *, flag: str = "--yes") -> str:
     return "you declined"
 
 
-#: The environment variable Claude Code sets in the shells its agent runs (0.0.29 H-a: ONE definition in
-#: src/, read by `doctor --fix`, `gate override`, the IDE approve codes and `mokata ide --terminal`).
-#: The variable the Claude app's own Terminal panel sets is NOT a marker (Jas, 2026-11-16, "Drop"): it
-#: marks the HUMAN's shell, where `doctor --fix` must ask and `gate override` must ask.
-#: ⚠ DEFENSE IN DEPTH ONLY: an agent can strip
-#: its own environment (`env -u`), so no gate may rest on this. `doctor --fix` rests on a human answer
-#: typed at a real terminal (`_stdin_is_tty`); this only lets it refuse earlier, with a clearer line.
-AGENT_SHELL_SIGNALS = ("CLAUDECODE",)
-
-
-def agent_shell(environ=None) -> str:
-    """The variable that marks this as an agent's shell, or "" outside one. ANY non-empty value counts
-    (`CLAUDECODE=true` is as much an agent's shell as `CLAUDECODE=1`); an empty one does not — which is
-    why this is never the gate itself."""
-    import os
-    env = os.environ if environ is None else environ
-    return next((k for k in AGENT_SHELL_SIGNALS if env.get(k)), "")
+# 0.0.30 lane B: the agent test lives in ONE place, `human_acts.agent_origin` — wording and friction
+# only, never a verdict (the approval passphrase is the property).
 
 
 def _stdin_is_tty() -> bool:

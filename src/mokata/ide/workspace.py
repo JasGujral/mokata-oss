@@ -245,12 +245,15 @@ def load(root: str) -> Tuple[Dict[str, Any], Optional[str]]:
         why = f"schema {doc.get('schema')!r}, this mokata reads schema {SCHEMA}"
     if why is None:
         return normalize(doc)[0], None
-    aside = os.path.join(os.path.dirname(path), f"workspace.corrupt-{int(time.time() * 1000)}.json")
+    # 0.0.30 C (ST-8) — the ONE aside primitive (`state.set_aside`): a link/no-replace name with no
+    # `.json` suffix, under the file's lock, never over an earlier aside.
+    from ..state import set_aside
     try:
-        os.replace(path, aside)
+        aside = set_aside(path)
         kept = f"moved aside to {aside}"
     except OSError as exc:
-        kept = f"could not move it aside ({exc}); it is left as it was and will not be overwritten"
+        kept = (f"could not move it aside ({type(exc).__name__}); it is left as it was and will "
+                f"not be overwritten")
         aside = ""
     msg = (f"mokata ide: refused the saved workspace {path}: {why}; {kept}. "
            "Starting with no saved tabs.")

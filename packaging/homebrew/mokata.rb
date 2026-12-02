@@ -32,7 +32,7 @@ class Mokata < Formula
   include Language::Python::Virtualenv
 
   # `brew audit --strict` caps the description at 80 characters.
-  desc "Spec-driven TDD framework for Claude Code — governed and human-gated"
+  desc "Spec-driven TDD framework for Claude Code, with a knowledge graph and memory"
   homepage "https://github.com/JasGujral/mokata-oss"
   url "FILL-ME-SDIST-URL"
   sha256 "FILL-ME-SDIST-SHA256"

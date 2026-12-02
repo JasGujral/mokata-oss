@@ -500,10 +500,9 @@ def domain_turn_lines(root: str, run_id: str) -> List[str]:
 # The discipline the develop/review skills carry so a domain is never silently applied or missed.
 DOMAIN_TRIGGER_DISCIPLINE = (
     "The domains-in-play are DERIVED from the approach's graph surface at brainstorm and persisted "
-    "into the spec as a first-class constraint, so a domain is NEVER silently applied (it is only "
-    "the human-approved set in the spec) and NEVER silently missed (a domain your develop-time "
-    "graph queries reach but the spec didn't capture is a non-trivial discovery — STOP and route "
-    "it through the ask→amend-spec loop, human-gated, before you rely on it)."
+    "into the spec as a first-class constraint, so apply only the domains the spec names; a "
+    "domain your develop-time graph queries reach but the spec didn't capture is a non-trivial "
+    "discovery — STOP and route it through the ask→amend-spec loop before you rely on it."
 )
 
 
@@ -617,8 +616,8 @@ DOMAIN_INSTRUMENT_ONELINE: Dict[str, str] = {
                        "are recorded to memory"),
     "test-gate": "runtime behaviour is exercised through the test phase before it is trusted",
     "scorecard": "the quality-gate pipeline + Scorecard run before a release lands",
-    "release-gate": ("landing blocks until the pre-launch checklist + rollback thresholds are "
-                     "satisfied"),
+    "release-gate": ("landing is not presented until the pre-launch checklist + rollback "
+                     "thresholds are satisfied (advisory)"),
 }
 
 

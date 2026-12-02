@@ -24,8 +24,8 @@ directory pip put `mokata-hook` in. The name does not resolve.
 warning banner, no red text. From the outside, a working seatbelt and no seatbelt at all look
 exactly the same — which is why this is worth fixing the moment you see the string.
 
-So: every write goes unscanned for secrets, and every run-state gate is off. Nothing is broken
-in a way you can see. That is the problem.
+So: native edits in Claude Code are not scanned for secrets, and the gate-guard does not run.
+Nothing is broken in a way you can see. That is the problem.
 
 ## The fix
 
@@ -38,7 +38,8 @@ That is the whole remedy. `setup` rewrites the hook entries to the **absolute pa
 shell-free *exec form* — a shape no shell parses, so no `PATH`, no quoting rule, and no
 missing Git Bash can break it again.
 
-It previews every change and asks before writing. Nothing is written if you say no.
+It previews the changes and asks you to confirm at a terminal; `--yes` skips that question. If
+you decline, it does not write the hook entries.
 
 Then **restart Claude Code** so it reloads `settings.json`.
 

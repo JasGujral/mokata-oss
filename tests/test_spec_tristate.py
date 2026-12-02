@@ -327,17 +327,34 @@ def _read(path):
         return fh.read()
 
 
+class TestTheDegradedCommentSaysWhatWasNotChecked(unittest.TestCase):
+    """0.0.30 G4 (`SPEC-TRISTATE-LOWS`): on the DEGRADED branch (a leg read incompletely) the comment
+    still says which legs had nothing to check — after the "could not complete" paragraph. An absent
+    leg left unsaid there reads as graded. (Mutant: drop `_absent_note` from that branch.)"""
+
+    def test_a_degraded_and_an_absent_leg_both_said(self):
+        res = CICheckResult(legs=[
+            CheckLeg("spec-awareness", "pass", "read part of the corpus", degraded=True),
+            CheckLeg("spec-drift", CI.ABSENT, NOT_CHECKED)])
+        self.assertTrue(res.degraded)
+        self.assertFalse(res.blocked)
+        body = res.comment_body()
+        could_not = body.index("mokata could not complete this check")
+        absent = body.index("**Not checked:** `spec-drift`")
+        self.assertLess(could_not, absent, "the absent note follows the degraded paragraph")
+        self.assertIn("*Absent is not passing*", body)
+        self.assertNotIn("🎉", body)
+
+
 class TestTheRefusalIsPublishedAsItsOwnOutput(unittest.TestCase):
-    """action.yml runs the real script with a stub `mokata` that exits with a chosen code."""
+    """action.yml runs the real script with a stub `mokata` that exits with a chosen code. On
+    Windows it is Git Bash — the runner's `shell: bash` — through `_support.bash_argv`; a machine
+    with no bash is a RED (the door raises), never a skip (0.0.30 G4)."""
 
     def _run(self, rc, *, write_comment):
         import re
-        import shutil
         import subprocess
         import tempfile
-        bash = shutil.which("bash") if os.name != "nt" else None
-        if not bash:
-            self.skipTest("the composite step is a bash script")
         script = _read(ACTION).split("      run: |\n", 1)[1]
         script = "\n".join(ln[8:] for ln in script.splitlines())
         with tempfile.TemporaryDirectory() as tmp:
@@ -358,7 +375,8 @@ class TestTheRefusalIsPublishedAsItsOwnOutput(unittest.TestCase):
             out, summ = os.path.join(tmp, "out"), os.path.join(tmp, "summary")
             env = dict(os.environ, PATH=bindir + os.pathsep + os.environ["PATH"],
                        GITHUB_OUTPUT=out, GITHUB_STEP_SUMMARY=summ)
-            proc = subprocess.run([bash, "-c", script], env=env, capture_output=True, text=True,
+            proc = subprocess.run(_support.bash_argv("-c", script), env=env, capture_output=True,
+                                  text=True, encoding="utf-8", errors="replace",
                                   stdin=subprocess.DEVNULL, cwd=tmp)
             outputs = dict(ln.split("=", 1) for ln in _read(out).splitlines())
             return proc.returncode, outputs, (_read(summ) if os.path.exists(summ) else "")

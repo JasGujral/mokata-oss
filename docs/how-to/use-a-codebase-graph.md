@@ -50,10 +50,10 @@ structural queries, install a graph tool (code-review-graph or serena) and wire 
 mokata **refuses it** rather than letting a lexical guess drive a decision. You get two roads out:
 
 - **Adopt a real graph** — `mokata graph adopt [code-review-graph|serena]` (default
-  `code-review-graph`) pins it into the manifest through the human gate. The embedded AST floor
+  `code-review-graph`) asks you to confirm, then pins it into the manifest (`--yes` answers the question). The embedded AST floor
   stays the fallback, so adoption is *recommended, never required*.
 - **Accept the degraded evidence for this session** — pass `--allow-degraded` (e.g. on
-  `mokata spec-check`). It is **TTY-reconfirmed** (a model cannot type it), **session-scoped**,
+  `mokata spec-check`). It asks you to confirm (`--yes` answers the question), is **session-scoped**,
   and **ledgered**, and the result stays marked degraded — with `--reason "<why>"` recorded.
 
 Inspect the live state any time:
@@ -77,10 +77,10 @@ semantic (hybrid FTS + local-embedding) symbol search on top of the structural q
    ```
 
    The `[embeddings]` extra uses CRG's **bundled local model** (`all-MiniLM-L6-v2`) — no API
-   key, no network egress at query time. Skip the extra and structural queries still work;
+   key. Skip the extra and structural queries still work;
    mokata prints the install hint for the semantic tier and degrades cleanly.
 
-2. **Adopt it** (gated — pins the tool into the committed `code_graph` chain):
+2. **Adopt it** (asks first — pins the tool into the committed `code_graph` chain):
 
    ```bash
    mokata graph adopt code-review-graph
@@ -148,19 +148,18 @@ own walks skip it.
     **removed at 0.0.18**. This section documented how to wire it; the instructions are gone
     because following them no longer works.
 
-    **Nothing of yours was touched.** mokata only ever *queried* a graph your team populated; it
-    never built or stored one, so your Neo4j server and its contents are exactly as you left them.
-    There was never a `mokata migrate neo4j` and there deliberately never needed to be: a code
+    **Your Neo4j server is yours.** mokata queried a graph your team populated; it did not build
+    or store one, and this release no longer connects to it. There was never a `mokata migrate neo4j` and there deliberately never needed to be: a code
     graph is **derived** data, and the canonical one already answers here — the embedded AST floor
     on Python out of the box, or an adopted `code-review-graph` / `serena` for cross-language
     depth (wired above).
 
     **If a repo's committed chain still names `neo4j`**, mokata says so once, on stderr, then
-    answers from the AST floor rather than silently pretending the graph is live. Clear the dead
+    answers from the AST floor. Clear the dead
     entry with:
 
     ```bash
-    mokata reconfigure --remove neo4j     # reversible, human-gated, no residue
+    mokata reconfigure --remove neo4j     # asks first; reversible, no residue
     mokata index                          # refresh against what answers now
     ```
 
@@ -239,10 +238,9 @@ Wire a real graph tool (above) for precise, cross-language structural answers; t
 always there underneath so the queries never hard-fail on a stack the graph tool doesn't cover.
 An unknown language falls back to **generic identifier matching** (degrade-clean, no crash).
 
-## Degrade is honest, not silent
+## When the graph is unavailable
 
-If a real graph is absent or errors mid-query, mokata degrades **loudly and in order** — never
-to stale data. On a Python repo the **embedded AST floor** carries the structural queries cleanly
+If a real graph is absent or errors mid-query, mokata degrades **in order** and marks the result degraded. On a Python repo the **embedded AST floor** carries the structural queries cleanly
 (`degraded=False`); only when even that can't answer (a zero-Python repo, or non-Python files)
 does it fall to the **grep floor**, marked degraded. A graph rebuild failure answers from the AST
 floor on *current* files, never from a stale graph. This holds for an adopted graph too: an
@@ -254,6 +252,6 @@ input** (a blast radius, a `spec-check` touch-set, a domain classification). Wit
 `graph.required` on (the default) that is **refused** until you adopt a graph or accept it for
 the session with `--allow-degraded` — see
 [Graph is mandatory-by-default](#graph-is-mandatory-by-default). You never lose the ability to
-*ask*; you only can't let a lexical guess silently drive a decision. See
+*ask*; a lexical guess just can't drive a decision unless you accept it. See
 [the knowledge layer](../concepts/knowledge.md) and
 [configure a profile](configure-a-profile.md).

@@ -46,6 +46,7 @@ from pathlib import Path
 from unittest import mock
 
 import _support  # noqa: F401  (puts src/ on the path)
+from _ide_pair import pair as _pair  # 0.0.30 F1: a nonce -> a viewer session
 
 from mokata import hook_cli
 from mokata.ide import context as CX
@@ -147,19 +148,42 @@ class _App(unittest.TestCase):
                                                    enabled=TM.available())
         self.app = build_app(self.state)
         self.c = TestClient(self.app, base_url="http://127.0.0.1:9999")
-        self.assertEqual(200, self.c.get("/pair?t=tok").status_code)
+        self.assertEqual(200, _pair(self.c).status_code)
+        # 0.0.30 F1b (J17): a terminal opens only with the person's approval passphrase — set in a
+        # TEMP config home (never the real one). `post` types it on every open, the way the page's
+        # field does, and keeps each terminal's HANDLE (the page keeps it in memory).
+        import _tr_support as TR
+        home_cm = TR.temp_home()
+        home = home_cm.__enter__()
+        self.addCleanup(home_cm.__exit__, None, None, None)
+        TR.set_pass(home)
+        self.passphrase = TR.PASS
+        self.handles = {}
 
     def tearDown(self):
         self.state.terminals.close_all()
         self._t.cleanup()
 
+    def _handle(self, body):
+        h = self.handles.get((body or {}).get("id"))
+        return {"X-Mokata-Terminal": h} if h else {}
+
     def post(self, path, body, origin=True):
-        return self.c.post(path, json=body, headers=ORIGIN if origin else {})
+        headers = dict(ORIGIN) if origin else {}
+        if path == "/api/term/open":
+            body = dict(body, passphrase=self.passphrase) if "passphrase" not in body else body
+        elif path.startswith("/api/term/"):
+            headers.update(self._handle(body))
+        r = self.c.post(path, json=body, headers=headers)
+        if path == "/api/term/open" and r.status_code == 200:
+            self.handles[r.json()["id"]] = r.json()["handle"]
+        return r
 
     def read_until(self, tid, marker, after=0, timeout=10.0):
         got, end = b"", time.time() + timeout
         while time.time() < end:
-            r = self.c.get("/api/term/out", params={"id": tid, "after": after, "wait": 1}).json()
+            r = self.c.get("/api/term/out", params={"id": tid, "after": after, "wait": 1},
+                           headers=self._handle({"id": tid})).json()
             got += base64.b64decode(r["data"])
             after = r["next"]
             if marker.encode() in got:
@@ -237,7 +261,9 @@ class TheEmbeddedTerminalIsARealPtyThePageDrives(_App):
             time.sleep(0.05)
         self.assertFalse(_alive(pid))
         self.assertFalse(_alive(grandchild), "a program's children die with its terminal")
-        self.assertEqual(404, self.c.get("/api/term/out", params={"id": tid}).status_code)
+        # 0.0.30 F1b: the closed terminal's handle died with it
+        self.assertEqual(403, self.c.get("/api/term/out", params={"id": tid},
+                                         headers=self._handle({"id": tid})).status_code)
         self.assertEqual(200, self.post("/api/term/open", {"program": "shell"}).status_code)
 
     def test_a_page_that_stops_polling_has_its_terminal_reaped(self):
@@ -289,7 +315,8 @@ class TheEmbeddedTerminalIsARealPtyThePageDrives(_App):
         end = time.time() + 10
         while time.time() < end and term.end < TM.MAX_BUFFER + 4096:
             time.sleep(0.05)
-        r = self.c.get("/api/term/out", params={"id": tid, "after": 0, "wait": 0}).json()
+        r = self.c.get("/api/term/out", params={"id": tid, "after": 0, "wait": 0},
+                       headers=self._handle({"id": tid})).json()
         self.assertTrue(r["truncated"])
         self.assertLessEqual(len(base64.b64decode(r["data"])), TM.MAX_BUFFER)
 
@@ -313,28 +340,53 @@ class ALiveWindowRunsARealShellAndKillsItOnExit(unittest.TestCase):
 
     def _call(self, path, body=None, timeout=10.0):
         import urllib.request
+        headers = {"Host": f"127.0.0.1:{self.port}", "Content-Type": "application/json",
+                   "Origin": f"http://127.0.0.1:{self.port}", **self.session}
+        if getattr(self, "handle", None):
+            headers["X-Mokata-Terminal"] = self.handle
         req = urllib.request.Request(
             f"http://127.0.0.1:{self.port}{path}", method="POST" if body is not None else "GET",
-            data=json.dumps(body).encode("utf-8") if body is not None else None,
-            headers={"Host": f"127.0.0.1:{self.port}", "X-Mokata-Token": self.rec["token"],
-                     "Content-Type": "application/json"})
+            data=json.dumps(body).encode("utf-8") if body is not None else None, headers=headers)
         with urllib.request.urlopen(req, timeout=timeout) as resp:     # noqa: S310 — loopback
             return json.loads(resp.read().decode("utf-8"))
 
+    # 0.0.30 F1b: the child server's passphrase lives in a TEMP config home (never the person's
+    # real one) — the child patches `human_acts._config_home` before it serves, nothing else.
+    _CHILD = ("import sys\nsys.path.insert(0, sys.argv[1])\nfrom mokata import human_acts\n"
+              "human_acts._config_home = lambda: sys.argv[3]\nfrom mokata.ide import server\n"
+              "sys.exit(server.serve(sys.argv[2], idle_secs=60, terminal=True))\n")
+
     def test_shell_round_trip_then_the_window_exit_kills_it(self):
+        import subprocess as sp
+        import _tr_support as TR
+        from _ide_pair import control_of, session_headers
         from mokata.ide import launch
         with tempfile.TemporaryDirectory() as d:
             d = os.path.realpath(d)
             _repo(d)
-            with mock.patch.dict(os.environ, {"SHELL": "/bin/sh"}):
-                launch.open_or_focus(d, None, browser=False, idle_secs=60, terminal=True)
+            home = os.path.join(TR.private_dir(), "cfg")
+            TR.set_pass(home)
+            script = os.path.join(TR.private_dir(), "child.py")
+            with open(script, "w", encoding="utf-8") as fh:
+                fh.write(self._CHILD)
+            env = dict(os.environ, SHELL="/bin/sh")
+            child = sp.Popen([sys.executable, script, str(ROOT / "src"), d, home], env=env,
+                             stdin=sp.DEVNULL, stdout=sp.DEVNULL, stderr=sp.DEVNULL)
+            self.addCleanup(lambda: child.poll() is None and (child.kill(), child.wait()))
+            end = time.time() + 30
+            while time.time() < end and not launch.running(d):
+                time.sleep(0.1)
             self.rec = launch.running(d)
             self.port = int(self.rec["port"])
+            self.session = session_headers(self.port, control_of(d, self.port))
             try:
                 caps = self._call("/api/term/caps")
                 self.assertTrue(caps["available"], caps)
+                self.assertIs(True, caps["passphrase"]["set"], caps)
                 t0 = time.perf_counter()
-                tid = self._call("/api/term/open", {"program": "shell", "cols": 80, "rows": 24})["id"]
+                got = self._call("/api/term/open", {"program": "shell", "cols": 80, "rows": 24,
+                                                    "passphrase": TR.PASS})
+                tid, self.handle = got["id"], got["handle"]
                 self._call("/api/term/input", {"id": tid, "data": "echo pid=$$ sum=$((40+2))\r"})
                 got, after, end = b"", 0, time.time() + 10
                 while b"sum=42" not in got and time.time() < end:
@@ -432,8 +484,8 @@ class TheTerminalIsOfferedOnlyWhereItShouldBe(unittest.TestCase):
                     mock.patch.dict(os.environ, {"CLAUDECODE": cc} if cc else {}, clear=False), \
                     mock.patch("sys.stderr", io.StringIO()) as err:
                 if not cc:
-                    from mokata.prompt import AGENT_SHELL_SIGNALS
-                    for name in AGENT_SHELL_SIGNALS:      # 0.0.29 H-a: one definition
+                    # the markers `human_acts.agent_origin` reads (0.0.30 lane B: one definition)
+                    for name in ("CLAUDECODE", "CLAUDE_CODE_CHILD_SESSION"):
                         os.environ.pop(name, None)
                 self.assertEqual(want, cli_ide._terminal_wanted(argparse.Namespace(terminal=flag)))
                 if flag and not want:
@@ -685,16 +737,19 @@ class CliReferencesBecomeLinksOnlyWhereTheyWork(unittest.TestCase):
             self.assertEqual(401, anon.get("/open?path=src/a.py&line=4",
                                            follow_redirects=False).status_code)
             c = TestClient(app, base_url="http://127.0.0.1:9999")
-            c.get("/pair?t=tok")
+            _pair(c)
             r = c.get("/open?path=src/a.py&line=4", follow_redirects=False)
             # 0.0.27 P11: every door emits the ONE location shape, `col` defaulting to 0 when the link
             # carried none (pinned in test_p11 TheServerOpensTheTargetAndRefusesAnEscape).
             self.assertEqual((303, "/?open=src/a.py&line=4&col=0"),
                              (r.status_code, r.headers["location"]))
-            for bad in ("../etc/passwd", "/etc/passwd", ".mokata/config.json", ""):
+            # 0.0.30 F1 (row 7): `/open` is no containment oracle — every value gets the same
+            # redirect; the page's `/api/file` (which contains) refuses the escape
+            for bad in ("../etc/passwd", "/etc/passwd", ".mokata/config.json"):
                 with self.subTest(bad=bad):
-                    self.assertEqual(400, c.get("/open", params={"path": bad, "line": 1},
+                    self.assertEqual(303, c.get("/open", params={"path": bad, "line": 1},
                                                 follow_redirects=False).status_code)
+                    self.assertEqual(400, c.get("/api/file", params={"path": bad}).status_code)
 
 
 # ================================================================================ context

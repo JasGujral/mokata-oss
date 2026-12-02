@@ -19,6 +19,7 @@ import unittest
 from unittest import mock
 
 import _support  # noqa: F401  (puts src/ on the path)
+import _tr_support  # noqa: E402  (0.0.30 lane B: an observed RED)
 from _plan import sealed  # noqa: E402
 from _support import approve_with_lenses  # noqa: E402
 
@@ -330,11 +331,11 @@ class GateNamesTheRoad(_Repo):
 
     def _names_the_road_first(self, reason):
         self.assertIn(TEST_RUN_RED_CMD, reason)
-        self.assertIn("Only if you ran the test and saw it fail", reason)
+        self.assertIn("Run the test through mokata so it sees it fail", reason)
         self.assertLess(reason.index(TEST_RUN_RED_CMD), reason.index("override"))
 
     def test_no_red_on_record_names_the_road_before_the_override(self):
-        """force — the TDD block names `mokata progress test-run --failed …` before the override;
+        """force — the TDD block names the observed road (`baseline(tests=[…])`) before the override;
         the verdict and gate id are unchanged."""
         self._spec_run()
         out = self._check()
@@ -346,7 +347,7 @@ class GateNamesTheRoad(_Repo):
     def test_the_amend_owed_block_names_it_too(self):
         """force — the amendment's owed-RED block names the same road."""
         self._spec_run()
-        self.store.write(T.state_key(RUN), T.to_state(RUN, red=["tests/t.py::old"], green=[]))
+        self.store.write(T.state_key(RUN), _tr_support.observed_state(RUN, red=["tests/t.py::old"]))
         self.store.write(amend_key(RUN), {"status": "closed", "from_version": 1, "to_version": 2,
                                           "red_owed": ["tests/t.py::new"]})
         out = self._check()
@@ -356,34 +357,39 @@ class GateNamesTheRoad(_Repo):
         self._names_the_road_first(out.reason)
 
     def test_the_constant_is_the_hints_remedy(self):
-        """force — `awaiting.TEST_RUN_RED_CMD` is exactly the C_NEVER_RUN remedy `hints.py` gives."""
+        """force — the C_NEVER_RUN remedy `hints.py` gives (a person reads hints) is exactly
+        `awaiting.TEST_RUN_PERSON_CMD`; the agent's road `TEST_RUN_RED_CMD` is the MCP baseline
+        tool (0.0.30 D1: `progress test-run` is a human act)."""
+        from mokata.awaiting import TEST_RUN_PERSON_CMD
         with open(os.path.join(SRC, "mokata", "hints.py"), encoding="utf-8") as fh:
             text = fh.read()
-        spelled = ('"mokata progress test-run --failed --command "\n'
-                   '                                   "\\"<your test command>\\" --test <id>"')
-        self.assertIn(spelled, text)
-        self.assertEqual('mokata progress test-run --failed --command "<your test command>" '
-                         '--test <id>', TEST_RUN_RED_CMD)
+        self.assertIn('"%s"' % TEST_RUN_PERSON_CMD, text)
+        self.assertEqual("mokata progress test-run <full id>", TEST_RUN_PERSON_CMD)
+        self.assertEqual('baseline(tests=["<full id>"])', TEST_RUN_RED_CMD)
 
 
 class TestRunLicensesTheGate(_Repo):
 
     def test_recording_a_red_through_the_cli_opens_the_gate(self):
-        """guard (the road the text names works) — `mokata progress test-run --failed --test <id>`
+        """guard (the road the text names works) — mokata RUNS the test (`test_runs.observe`, the
+        door the MCP `baseline(tests=[…])` and `mokata progress test-run <id>` share), sees it fail,
         then the real gate allows the implementation write; 10^5 ids on record do not change it."""
+        from mokata import config_cmd
+        from mokata.test_runs import observe
         self.store.write(CHECKPOINT_PREFIX + RUN, {"run_id": RUN, "passed": []})
         self.store.write(G.APPROACH_PREFIX + RUN, {"approach": "the chosen one"})
         self.store.write(G.SPEC_PREFIX + RUN, sealed({"criteria": [{"id": "AC1", "text": "x"}]}))
         self.assertFalse(G.check_write(self.d, os.path.join(self.d, "src", "a.py"), RUN).allowed)
-        env = dict(os.environ, PYTHONPATH=SRC, MOKATA_SESSION_ID=RUN)
+        r = config_cmd.config_set(self.d, "settings.baseline.test_command",
+                                  _tr_support.pytest_test_command(),
+                                  assume_yes=True, person_verified=True, out=lambda *_: None)
+        self.assertTrue(r.committed, r.message)
+        _tr_support.write(self.d, "tests/test_x.py",
+                          "import unittest\n\n\nclass T(unittest.TestCase):\n"
+                          "    def test_0(self):\n        self.assertEqual(1, 2)\n")
         ids = [f"tests/test_x.py::T::test_{i}" for i in range(100000)]
-        argv = [sys.executable, "-m", "mokata", "progress", "test-run", "--failed", "--command",
-                "pytest -q", "--path", self.d]
-        for tid in ids[:3]:
-            argv += ["--test", tid]
-        p = subprocess.run(argv, cwd=self.d, env=env, text=True, capture_output=True,
-                           stdin=subprocess.DEVNULL, timeout=600)
-        self.assertEqual(0, p.returncode, p.stdout + p.stderr)
+        out = observe(self.d, RUN, ids=ids[:1], origin="mcp")
+        self.assertTrue(out["recorded"], out)
         st = self.store.read(T.state_key(RUN))
         st["red"] = sorted(set(st["red"]) | set(ids))
         self.store.write(T.state_key(RUN), st)

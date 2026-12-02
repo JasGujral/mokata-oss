@@ -37,6 +37,13 @@ import os
 import sys
 import time
 
+#: When this hook INVOCATION began: the secret guard's watchdog measures its budget from here, not
+#: from the start of its scan (0.0.30 C §9 M3). Set at module load and again at every `main` entry —
+#: in a hook process the two are the same instant, but an in-process caller that imported this module
+#: minutes earlier (a long-lived process, a test suite) must not start its scan already over budget
+#: and read a clean write as "could not scan" (0.0.30 W1).
+ENTERED_AT = time.monotonic()
+
 #: The subcommands this front DEFERS: `perf.HOOK_KINDS`'s "observe" kind minus `SYNC_OBSERVE` (a test
 #: pins it; this module cannot import `perf`). A hook that can block or answer is never here.
 DEFERRED = ("dirty-track", "stop", "session-end", "pre-compact")
@@ -371,29 +378,71 @@ def _read_stdin_bytes(timeout: float = _STDIN_READ_TIMEOUT_SECS) -> bytes:
     """All of stdin as bytes, never blocking longer than `timeout` (an OPEN pipe with no writer would
     block a bare read forever — the same guard as `hook_cli._read_stdin_bounded`). b"" on a TTY, a
     missing stream, an error or a timeout."""
-    stream = sys.stdin
+    return read_stdin_idle(timeout) or b""
+
+
+def read_stdin_idle(idle: float, total: "float | None" = None, stream=None) -> "bytes | None":
+    """0.0.30 C (ST-10, §9 M7) — THE stdin door of every hook: all of stdin as bytes, read in chunks
+    on a daemon thread, giving up only when NO chunk arrives for `idle` seconds (an open pipe with no
+    writer) or, with `total`, when the whole read outlasts `total`. None on a timeout or a read error;
+    b"" on a TTY, a missing stream, or an empty pipe. A timeout sets a stop flag, so the reader stops
+    buffering whatever arrives late. Never raises. No size cap: a 64 MiB payload is read whole.
+
+    Idle, not a total clock, because a slow writer that keeps sending is not a hang; the old 2 s TOTAL
+    bound turned a large, slowly-written payload into "no input"."""
+    stream = sys.stdin if stream is None else stream
     if stream is None:
         return b""
     try:
         if stream.isatty():
             return b""
-    except (OSError, ValueError):
-        return b""
+    except (AttributeError, OSError, ValueError):
+        pass
+    try:
+        fd = stream.fileno()
+    except (AttributeError, OSError, ValueError):
+        fd = None
     import threading
-    holder: dict = {}
+    chunks: list = []
+    done: list = []
+    stop: list = []
+    tick = threading.Event()
 
     def _reader() -> None:
         try:
-            holder["raw"] = stream.buffer.read()
-        except Exception:            # noqa: BLE001 — a torn-down stream is "no input"
-            holder["raw"] = b""
+            if fd is None:                      # an in-memory stand-in (tests): one read
+                data = stream.read()
+                chunks.append(data.encode("utf-8", "surrogateescape")
+                              if isinstance(data, str) else (data or b""))
+            else:
+                while True:
+                    part = os.read(fd, 1 << 16)
+                    if not part or stop:
+                        break
+                    chunks.append(part)
+                    tick.set()
+            done.append(True)
+        except Exception:  # noqa: BLE001 — a torn-down stream is "could not read", said by the caller
+            done.append(False)
+        finally:
+            tick.set()
 
     thread = threading.Thread(target=_reader, daemon=True)
     thread.start()
-    thread.join(timeout)
-    if thread.is_alive():
-        return b""
-    return holder.get("raw") or b""
+    clock = time.monotonic
+    deadline = None if total is None else clock() + total
+    while True:
+        wait = idle if deadline is None else min(idle, max(0.0, deadline - clock()))
+        progressed = tick.wait(wait)
+        tick.clear()
+        if done:
+            break
+        if not progressed or (deadline is not None and clock() >= deadline):
+            stop.append(True)
+            return None
+    if not done[0]:
+        return None
+    return b"".join(chunks)
 
 
 # ------------------------------------------------------------------------------ JSON, without `re`
@@ -938,10 +987,354 @@ def run_bind(argv: list) -> int:
     return 0
 
 
+# ================================================================ 0.0.30 C — fail loud (ST-9, ST-10)
+# The ONE door for "a mokata hook could not run" (per-sub markers) and for "the secret guard could
+# not scan" (the mode table and the one message template). Stdlib only: the launcher's rung 4 and
+# this front door both run where the engine may not import. The launcher carries literal copies of
+# `CANNOT_SCAN_VERDICT` and the template; a test grades them against these.
+
+#: Every wired hook subcommand (`perf.HOOK_KINDS` minus the statusline; a test pins the two).
+HOOK_SUBS = ("secret-guard", "gate-guard", "subagent-stop", "stop-gate", "dirty-track", "run-bind",
+             "stop", "session-end", "pre-compact", "session-start", "user-prompt-submit",
+             "subagent-start")
+#: The fixed reason codes a marker or a message may carry — never exception text, never input.
+DOWN_CODES = ("no-runtime", "uv-failed", "engine-import", "engine-error", "scan-error",
+              "scan-budget", "input-unreadable")
+DOWN_PREFIX = "hooks-down."
+#: `perf.HOOK_TIMEOUT_S` (pinned by a test; this module cannot import `perf`).
+HOOK_TIMEOUT_S = {"secret-guard": 120, "gate-guard": 60, "session-start": 60,
+                  "user-prompt-submit": 30, "subagent-stop": 30, "stop-gate": 30,
+                  "dirty-track": 30, "run-bind": 30, "stop": 30, "session-end": 30,
+                  "pre-compact": 30, "subagent-start": 30}
+#: `perf.SECRET_*` (pinned): the secret guard's own budgets, each strictly under its 120 s timeout.
+SECRET_SCAN_BUDGET_S = 90.0
+SECRET_STDIN_IDLE_S = 10.0
+SECRET_STDIN_TOTAL_S = 60.0
+HOOK_STDIN_IDLE_S = 2.0
+
+#: Set by the launcher on its rung-3 `uvx` child ONLY (and `unset` at its top); popped at entry.
+LAUNCHED_VIA_ENV = "MOKATA_LAUNCHED_VIA"
+#: Under the launcher, this front door exits only 0, 73 (its OWN block, mapped back to 2 by the
+#: launcher) or 74 (its own failure, already said). uv's own exit codes can then never block.
+LAUNCHED_BLOCK_EXIT = 73
+LAUNCHED_ERROR_EXIT = 74
+#: Seconds the launcher spent installing before this process started (rung 3, first run).
+SPENT_ENV = "MOKATA_HOOK_SPENT_S"
+
+#: The permission modes Claude Code names in a PreToolUse payload's `permission_mode`.
+PERMISSION_MODES = ("default", "acceptEdits", "plan", "auto", "dontAsk", "bypassPermissions")
+#: When the secret guard COULD NOT SCAN: ask only where Claude Code is documented to put a hook's
+#: `ask` to the human (J3); everything else — and any mode not named here — blocks.
+CANNOT_SCAN_VERDICT = {"default": "ask", "auto": "ask", "plan": "ask", "acceptEdits": "block",
+                       "bypassPermissions": "block", "dontAsk": "block"}
+#: The tools the secret guard is wired on; any other name is rendered as "tool call".
+SCANNED_TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit", "Bash")
+CANNOT_SCAN_TEMPLATE = "mokata could not scan this {tool} for secrets ({reason}). {mode_line} Fix: `mokata doctor`."
+MODE_LINE_ASK = "Approve it only if you are sure it holds no secret."
+MODE_LINE_BLOCK = ("It is blocked because the {mode} permission mode cannot ask you: press Shift+Tab "
+                   "to the default mode to approve one unscanned write.")
+
+
+def cannot_scan_kind(mode) -> str:
+    """`ask` or `block` for a permission mode; anything unknown blocks."""
+    return CANNOT_SCAN_VERDICT.get(mode, "block") if isinstance(mode, str) else "block"
+
+
+def _safe_cls(cls) -> str:
+    return cls if isinstance(cls, str) and cls.isidentifier() and len(cls) <= 64 else ""
+
+
+def _safe_code(code) -> str:
+    return code if code in DOWN_CODES else "engine-error"
+
+
+def _safe_sub(sub) -> str:
+    return sub if sub in HOOK_SUBS else "unknown"
+
+
+def cannot_scan_message(tool, code: str, cls: str = "", mode=None) -> str:
+    """The one sentence for an unscanned call. Every variable part passes an allowlist."""
+    tool = tool if tool in SCANNED_TOOLS else "tool call"
+    reason = _safe_code(code) + (", " + _safe_cls(cls) if _safe_cls(cls) else "")
+    if cannot_scan_kind(mode) == "ask":
+        line = MODE_LINE_ASK
+    else:
+        line = MODE_LINE_BLOCK.format(mode=mode if mode in PERMISSION_MODES else "current")
+    return CANNOT_SCAN_TEMPLATE.format(tool=tool, reason=reason, mode_line=line)
+
+
+def _dumps(obj) -> str:
+    import json
+    return json.dumps(obj)
+
+
+def ask_payload(message: str) -> str:
+    """The PreToolUse stdout that puts the call to the human (exit 0)."""
+    return _dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse",
+                                          "permissionDecision": "ask",
+                                          "permissionDecisionReason": message}})
+
+
+def envelope_mode_tool(raw) -> tuple:
+    """(permission_mode, tool_name) from a PreToolUse payload; (None, None) when unreadable."""
+    try:
+        text = raw.decode("utf-8", "replace") if isinstance(raw, (bytes, bytearray)) else raw
+        data = loads(text) if text else None
+    except (ValueError, TypeError):
+        return None, None
+    if not isinstance(data, dict):
+        return None, None
+    mode, tool = data.get("permission_mode"), data.get("tool_name")
+    return (mode if isinstance(mode, str) else None), (tool if isinstance(tool, str) else None)
+
+
+def render_cannot_scan(raw, code: str, cls: str = "") -> tuple:
+    """`(exit, stdout, stderr)` for a secret-guard call that could not be scanned, by mode."""
+    mode, tool = envelope_mode_tool(raw)
+    message = cannot_scan_message(tool, code, cls, mode)
+    if cannot_scan_kind(mode) == "ask":
+        return 0, ask_payload(message) + "\n", ""
+    return 2, "", message + "\n"
+
+
+# -------------------------------------------------------------------- per-sub "hooks down" markers
+
+def hooks_down_dirs(env=None) -> list:
+    """Where markers live: `${CLAUDE_PLUGIN_DATA}` first, else the spool's base (`~/.mokata`); the
+    spool base is also the fallback when the data dir cannot be written."""
+    env = os.environ if env is None else env
+    base = os.path.dirname(env.get(SPOOL_ENV) or os.path.join(
+        os.path.expanduser("~"), ".mokata", "hook-spool"))
+    data = env.get("CLAUDE_PLUGIN_DATA") or ""
+    return [d for d in (data, base) if d] if data != base else [base]
+
+
+def hooks_down_path(sub: str, env=None) -> str:
+    return os.path.join(hooks_down_dirs(env)[0], DOWN_PREFIX + _safe_sub(sub))
+
+
+def note_hooks_down(sub: str, code: str, cls: str = "", env=None) -> bool:
+    """Write `hooks-down.<sub>` ONLY if absent (its mtime is "since"). True when a marker exists
+    afterwards. Content `{"sub","code","class"}`, JSON-encoded, from allowlists only."""
+    body = _dumps({"sub": _safe_sub(sub), "code": _safe_code(code), "class": _safe_cls(cls)}) + "\n"
+    for d in hooks_down_dirs(env):
+        path = os.path.join(d, DOWN_PREFIX + _safe_sub(sub))
+        try:
+            os.makedirs(d, exist_ok=True)
+        except OSError:
+            continue                     # not a usable directory: the next one (the spool base)
+        try:
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError:
+            return True
+        except OSError:
+            continue                     # unwritable: the next dir (the spool base)
+        try:
+            os.write(fd, body.encode("utf-8"))
+        finally:
+            os.close(fd)
+        return True
+    return False
+
+
+def _marker_record(path: str, name: str) -> "dict | None":
+    try:
+        with open(path, "rb") as fh:
+            data = loads(fh.read(4096).decode("utf-8", "replace"))
+        since = os.stat(path).st_mtime
+    except (OSError, ValueError):
+        return None if not os.path.exists(path) else {
+            "sub": _safe_sub(name), "code": "engine-error", "class": "", "since": 0.0}
+    data = data if isinstance(data, dict) else {}
+    return {"sub": _safe_sub(name), "code": _safe_code(data.get("code")),
+            "class": _safe_cls(data.get("class")), "since": since}
+
+
+def read_hooks_down(env=None) -> list:
+    """Every present marker, one `listdir` per marker dir, sorted by sub."""
+    out = {}
+    for d in hooks_down_dirs(env):
+        try:
+            names = os.listdir(d)
+        except OSError:
+            continue
+        for n in names:
+            if n.startswith(DOWN_PREFIX):
+                sub = n[len(DOWN_PREFIX):]
+                if sub in HOOK_SUBS and sub not in out:
+                    rec = _marker_record(os.path.join(d, n), sub)
+                    if rec:
+                        out[sub] = rec
+    return [out[k] for k in sorted(out)]
+
+
+def _stamp(t: float) -> str:
+    return time.strftime("%Y-%m-%d %H:%M", time.localtime(t)) if t else "unknown"
+
+
+def hooks_down_line(rec: dict) -> str:
+    """What session start (and doctor) says for one marker."""
+    reason = rec["code"] + (", " + rec["class"] if rec.get("class") else "")
+    return (f"mokata's {rec['sub']} hook is not running since {_stamp(rec['since'])} ({reason}): "
+            f"run `mokata doctor`.")
+
+
+def has_hooks_down(sub: str, env=None) -> bool:
+    """One `stat` per marker dir — the price a SUCCESSFUL hook pays to learn it has a marker."""
+    return any(os.path.exists(os.path.join(d, DOWN_PREFIX + _safe_sub(sub)))
+               for d in hooks_down_dirs(env))
+
+
+def clear_hooks_down(sub: str, env=None, now: "float | None" = None) -> "str | None":
+    """Called on a SUCCESSFUL run of `sub` only: remove its own marker and return the one line that
+    says it is running again; None when there was no marker. Never touches another sub's marker."""
+    said = None
+    for d in hooks_down_dirs(env):
+        path = os.path.join(d, DOWN_PREFIX + _safe_sub(sub))
+        rec = _marker_record(path, sub) if os.path.exists(path) else None
+        if rec is None:
+            continue
+        try:
+            os.unlink(path)
+        except OSError:
+            continue
+        reason = rec["code"] + (", " + rec["class"] if rec.get("class") else "")
+        said = (f"mokata: {_safe_sub(sub)} is running again; it could not run at least once "
+                f"between {_stamp(rec['since'])} and {_stamp(time.time() if now is None else now)} "
+                f"({reason}).")
+    return said
+
+
+def _engine_down(sub: str, code: str, exc: BaseException, stdin_raw=None) -> int:
+    """The engine could not import, or raised: say so through a channel that still runs."""
+    known = sub in HOOK_SUBS
+    if known:
+        note_hooks_down(sub, code, type(exc).__name__)
+    if sub == "secret-guard":
+        raw = stdin_raw if stdin_raw is not None else read_stdin_idle(SECRET_STDIN_IDLE_S,
+                                                                      SECRET_STDIN_TOTAL_S)
+        rc, out, err = render_cannot_scan(raw or b"", code, type(exc).__name__)
+        sys.stdout.write(out)
+        sys.stderr.write(err)
+        return rc
+    if not known:
+        sys.stderr.write(f"mokata-hook: the engine could not run ({code})\n")
+        return 1
+    line = hooks_down_line({"sub": sub, "code": code, "class": type(exc).__name__,
+                            "since": time.time()})
+    obj = {"systemMessage": line}
+    if sub in ("session-start", "user-prompt-submit"):
+        obj["hookSpecificOutput"] = {
+            "hookEventName": "SessionStart" if sub == "session-start" else "UserPromptSubmit",
+            "additionalContext": line}
+    sys.stdout.write(_dumps(obj) + "\n")
+    return 0
+
+
+def _merge_out(sub: str, rc: int, out: str, msgs: list) -> int:
+    """Write the engine's captured stdout, with `msgs` added as one `systemMessage` (and, for
+    SessionStart, in front of the model's context). At exit 2 stdout is ignored, so they go to stderr."""
+    if not msgs:
+        sys.stdout.write(out)
+        return rc
+    text = "\n".join(msgs)
+    if rc == 2:
+        sys.stdout.write(out)
+        sys.stderr.write(text + "\n")
+        return rc
+    try:
+        obj = loads(out) if out.strip() else {}
+    except ValueError:
+        obj = None
+    if not isinstance(obj, dict):
+        sys.stdout.write(out + ("" if out.endswith("\n") or not out else "\n") + text + "\n")
+        return rc
+    prior = obj.get("systemMessage")
+    obj["systemMessage"] = (prior + "\n" if isinstance(prior, str) and prior else "") + text
+    if sub == "session-start":
+        hso = obj.get("hookSpecificOutput")
+        hso = hso if isinstance(hso, dict) else {}
+        hso["hookEventName"] = "SessionStart"
+        ctx = hso.get("additionalContext")
+        hso["additionalContext"] = text + ("\n\n" + ctx if isinstance(ctx, str) and ctx else "")
+        obj["hookSpecificOutput"] = hso
+    sys.stdout.write(_dumps(obj) + "\n")
+    return rc
+
+
+def _run_engine(argv: list) -> int:
+    """The engine hooks, behind the front-door guard (§3b F3): an engine that cannot import or that
+    raises says so — the secret guard by its cannot-scan verdict, every other hook by a
+    `systemMessage` at exit 0 — and leaves `hooks-down.<sub>`. A successful run clears its OWN
+    marker (and says so); SessionStart lists every marker still present."""
+    sub = argv[0] if argv else ""
+    known = sub in HOOK_SUBS
+    listing = sub == "session-start"
+    watch = known and has_hooks_down(sub)
+    try:
+        import mokata.hook_cli as engine
+    except BaseException as exc:  # noqa: BLE001 — the front-door floor: say it, never a traceback
+        if isinstance(exc, SystemExit) and not known:
+            raise
+        return _engine_down(sub, "engine-import", exc)
+    capture = watch or listing
+    real_out = sys.stdout
+    buf = None
+    if capture:
+        import io
+        buf = io.StringIO()
+        sys.stdout = buf
+    # 0.0.26 O12b — reached through the front door (Claude Code's hook process), the SessionStart
+    # briefing serves its slow lines from the background-refreshed cache. An in-process caller
+    # (`hook_cli.main`, tests, the IDE) keeps the synchronous derivation — so the flag is scoped to
+    # THIS call and restored (a flag left set would leak into every later in-process call).
+    prior, engine.FRONT_DOOR = engine.FRONT_DOOR, True
+    try:
+        rc = engine.main(argv)
+    except BaseException as exc:  # noqa: BLE001 — the front-door floor (SystemExit included)
+        sys.stdout = real_out
+        if buf is not None:
+            sys.stdout.write(buf.getvalue())
+        if isinstance(exc, SystemExit) and exc.code in (0, None):
+            return 0
+        memo = getattr(engine, "_STDIN_MEMO", None)
+        raw = memo[0] if memo else None
+        if isinstance(raw, str):
+            raw = raw.encode("utf-8", "surrogateescape")
+        return _engine_down(sub, "engine-error", exc, raw if raw is not None else b"")
+    finally:
+        sys.stdout = real_out
+        engine.FRONT_DOOR = prior
+    failed = bool(getattr(engine, "HOOK_FAILED", None))
+    msgs = []
+    if watch and not failed and rc in (0, 2):
+        said = clear_hooks_down(sub)
+        if said:
+            msgs.append(said)
+    if listing:
+        msgs.extend(hooks_down_line(r) for r in read_hooks_down())
+    if buf is None:
+        return rc
+    return _merge_out(sub, rc, buf.getvalue(), msgs)
+
+
 def main(argv: "list | None" = None) -> int:
     """`mokata-hook <sub> [args…]` — deferred observe hooks are emitted, `run-bind` is answered
     inline, everything else is the engine's (`mokata.hook_cli.main`, which also owns the
-    missing/unknown-subcommand exit 1)."""
+    missing/unknown-subcommand exit 1), behind the front-door guard.
+
+    Under the launcher's rung-3 `uvx` child (`MOKATA_LAUNCHED_VIA=uvx`, popped here so no grandchild
+    sees it) the exit is only 0, 73 (a block of mokata's own) or 74 (a failure already said)."""
+    global ENTERED_AT
+    ENTERED_AT = time.monotonic()
+    launched = os.environ.pop(LAUNCHED_VIA_ENV, None) == "uvx"
+    rc = _main(argv)
+    if launched:
+        return 0 if rc == 0 else (LAUNCHED_BLOCK_EXIT if rc == 2 else LAUNCHED_ERROR_EXIT)
+    return rc
+
+
+def _main(argv: "list | None" = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv and argv[0] == DRAIN_FLAG:
         spool = argv[1] if len(argv) > 1 else spool_dir()
@@ -956,23 +1349,25 @@ def main(argv: "list | None" = None) -> int:
         except Exception:  # noqa: BLE001 — an observe hook never fails the call it follows
             return 0
     if argv and argv[0] in SYNC_OBSERVE:
+        # §3d — a lost binding makes the gate resolve no run, so a failing run-bind is SAID
+        # (`systemMessage` + marker), never swallowed. Its success clears its own marker.
+        watch = has_hooks_down(argv[0])
         try:
-            return run_bind(argv)
-        except Exception:  # noqa: BLE001 — a PostToolUse hook never fails the call it follows
-            return 0
-    import mokata.hook_cli as engine
-    # 0.0.26 O12b — reached through the front door (Claude Code's hook process), the SessionStart
-    # briefing serves its slow lines from the background-refreshed cache. An in-process caller
-    # (`hook_cli.main`, tests, the IDE) keeps the synchronous derivation — so the flag is scoped to
-    # THIS call and restored (a flag left set would leak into every later in-process call).
-    prior, engine.FRONT_DOOR = engine.FRONT_DOOR, True
-    try:
-        return engine.main(argv)
-    finally:
-        engine.FRONT_DOOR = prior
+            rc = run_bind(argv)
+        except Exception as exc:  # noqa: BLE001 — a PostToolUse hook never fails the call it follows
+            return _engine_down(argv[0], "engine-import" if isinstance(exc, ImportError)
+                                else "engine-error", exc)
+        said = clear_hooks_down(argv[0]) if watch else None
+        return _merge_out(argv[0], rc, "", [said] if said else [])
+    return _run_engine(argv)
 
 
-__all__ = ["DEFERRED", "PRIVATE_DIRS", "QUIET_OUTSIDE_MOKATA", "SYNC_OBSERVE", "aliases_private",
-           "drain", "emit", "fold_component", "hardlinked_private", "is_private_name", "loads",
-           "main", "pending", "private_path", "registered_run", "split_any", "spool_dir",
-           "spool_entry", "store_dirs", "surely_not_mokata"]
+__all__ = ["CANNOT_SCAN_TEMPLATE", "CANNOT_SCAN_VERDICT", "DEFERRED", "DOWN_CODES", "HOOK_SUBS",
+           "HOOK_TIMEOUT_S", "PERMISSION_MODES", "PRIVATE_DIRS", "QUIET_OUTSIDE_MOKATA",
+           "SCANNED_TOOLS", "SYNC_OBSERVE", "aliases_private", "ask_payload", "cannot_scan_kind",
+           "cannot_scan_message", "clear_hooks_down", "drain", "emit", "envelope_mode_tool",
+           "fold_component", "hardlinked_private", "has_hooks_down", "hooks_down_dirs",
+           "hooks_down_line", "hooks_down_path", "is_private_name", "loads", "main",
+           "note_hooks_down", "pending", "private_path", "read_hooks_down", "read_stdin_idle",
+           "registered_run", "render_cannot_scan", "split_any", "spool_dir", "spool_entry",
+           "store_dirs", "surely_not_mokata"]

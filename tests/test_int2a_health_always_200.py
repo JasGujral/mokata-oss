@@ -17,8 +17,10 @@ import unittest
 from unittest import mock
 
 import _support  # noqa: F401  (puts src/ on the path)
+from _ide_pair import pair as _pair  # 0.0.30 F1: a nonce -> a viewer session
 
 from _health_answer import finished_health
+from mokata import fixes
 from mokata.ide import contract as C
 
 
@@ -27,7 +29,7 @@ def _client(root):
     from mokata.ide.server import AppState, build_app
     c = TestClient(build_app(AppState(root, "tok", 9999, None, False)),
                    base_url="http://127.0.0.1:9999")
-    c.get("/pair?t=tok")
+    _pair(c)
     return c
 
 
@@ -90,6 +92,117 @@ class HealthAnswersTwoHundredUnderLoad(unittest.TestCase):
         r = self.c.get("/api/health", params={"sync_ms": "2000"})
         self.assertEqual(200, r.status_code)
         self.assertFalse(r.json().get("checking", False))
+
+
+class HealthSaysABrokenManifest(unittest.TestCase):
+    """0.0.30 G1 (`E2E-HEALTH-409-ONCE`, ruling D12) — the health view never goes blank because the
+    repo's manifest cannot be read. A manifest that does not parse (a hand-edit typo, or the instant
+    an outside writer truncated it) is ONE broken `config` row naming the note and `mokata doctor`;
+    the rows that need the config (wiring / doctor, and the graph that is built from it) are not run
+    beside it, so one fact is said once. RED before: 409 `ConfigError` (probe409.out.txt).
+
+    The rows read are always the FINISHED ones (`finished_health`): a CHECKING 200 has no rows to
+    grade, and a test that accepted it would pass with no fix at all."""
+
+    #: every shape a torn or hand-broken manifest takes on disk
+    TORN = {"empty": b"", "half": None, "brace": b"{torn", "bom-only": "﻿".encode("utf-8"),
+            "mid-codepoint": b'{"name": "caf\xc3'}
+
+    def setUp(self):
+        import os
+        import subprocess
+        self.root = tempfile.mkdtemp(prefix="mk-g1-")
+        self.addCleanup(shutil.rmtree, self.root, True)
+        subprocess.run(["git", "init", "-q", self.root], check=True, stdin=subprocess.DEVNULL,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        os.makedirs(os.path.join(self.root, "shop"))
+        with open(os.path.join(self.root, "shop", "text.py"), "w", encoding="utf-8") as fh:
+            fh.write("def shout(s):\n    return s.upper()\n")
+        from mokata.init import init_repo
+        init_repo(root=self.root, profile="standard", assume_yes=True, out=lambda *a, **k: None)
+        from mokata.ide import nav
+        nav.close_layers()
+        self.addCleanup(nav.close_layers)
+        self.man = os.path.join(self.root, ".mokata", "manifest.json")
+        with open(self.man, "rb") as fh:
+            self.whole = fh.read()
+        self.TORN = dict(self.TORN, half=self.whole[: len(self.whole) // 2])
+        self.c = _client(self.root)
+
+    def put(self, data):
+        # a TEST of a torn manifest writes it torn on purpose; the bytes are the subject
+        with open(self.man, "wb") as fh:
+            fh.write(data)
+
+    def rows(self, **params):
+        r = finished_health(self.c, dict({"sync_ms": "20000"}, **params))
+        self.assertEqual(200, r.status_code, r.text)
+        body = r.json()
+        self.assertNotIn("checking", body, "graded on the FINISHED rows only")
+        entry, schemas = _health_schema()
+        self.assertEqual([], C.validate(body, entry["responses"]["200"]["schema"], schemas),
+                         "the broken-manifest body satisfies the ONE declared 200 schema")
+        return body
+
+    def assert_one_config_row(self, body, label):
+        keys = [row["key"] for row in body["rows"]]
+        cfg = [row for row in body["rows"] if row["key"] == "config"]
+        self.assertEqual(1, len(cfg), "%s: exactly one config row: %r" % (label, keys))
+        row = cfg[0]
+        self.assertEqual("broken", row["state"], label)
+        self.assertTrue(row["detail"].startswith("the manifest could not be read ("), row["detail"])
+        self.assertIn("manifest", row["detail"])
+        self.assertNotIn("\n", row["detail"], "one line")
+        self.assertLessEqual(len(row["detail"]), 400, "a bounded detail")
+        # 0.0.30 D (FR-4): the fix is the door's line — ONE command (`mokata doctor`) and its cost
+        parsed = fixes.parse(row["fix"])
+        self.assertIsNotNone(parsed, "%s: one backticked command + a costs: clause: %r"
+                             % (label, row["fix"]))
+        self.assertEqual("mokata doctor", parsed[0], label)
+        said_twice = [k for k in keys if k in ("wiring", "doctor", "graph")
+                      or k.startswith("doctor:")]
+        self.assertEqual([], said_twice, "%s: the same fact said again by rows that need the "
+                                         "config: %r" % (label, keys))
+        self.assertIn("mokata", keys, "%s: the rows that do not need the config still run" % label)
+        self.assertGreaterEqual(body["problems"], 1, label)
+
+    def test_every_torn_shape_is_200_with_one_config_row_page_load_and_full(self):
+        for label, data in self.TORN.items():
+            with self.subTest(label):
+                self.put(data)
+                self.assert_one_config_row(self.rows(), label + " (page load)")
+                self.assert_one_config_row(self.rows(full="1"), label + " (full)")
+
+    def test_a_healed_manifest_answers_the_normal_rows(self):
+        self.put(b"")
+        self.assert_one_config_row(self.rows(), "torn")
+        self.put(self.whole)
+        body = self.rows()
+        self.assertNotIn("config", [row["key"] for row in body["rows"]], "healed: no config row")
+        self.assertIn("graph", [row["key"] for row in body["rows"]], "healed: the graph is back")
+
+    def test_a_fresh_server_whose_first_ask_is_torn_is_200(self):
+        self.put(b"")
+        self.c = _client(self.root)
+        self.assert_one_config_row(self.rows(), "fresh server")
+
+    def test_impact_on_a_torn_manifest_is_the_designed_409_with_its_note(self):
+        """The P29 refusal stays: impact NEEDS the config to load the graph, so it says why."""
+        self.put(b"{torn")
+        r = self.c.get("/api/impact", params={"path": "shop/text.py", "lines": "1-2",
+                                              "sync_ms": "20000"})
+        self.assertEqual(409, r.status_code, r.text)
+        self.assertEqual("ConfigError", r.json()["error"])
+        self.assertIn("manifest is not valid JSON", r.json()["note"])
+
+    def test_a_graph_view_refused_by_the_torn_manifest_is_not_a_second_row(self):
+        """The page asks impact and health together at load: the impact job's ConfigError is the
+        config row's fact, not a "graph views failing" row beside it."""
+        self.put(b"")
+        r = self.c.get("/api/impact", params={"path": "shop/text.py", "lines": "1-2",
+                                              "sync_ms": "20000"})
+        self.assertEqual(409, r.status_code, r.text)
+        self.assert_one_config_row(self.rows(), "after a refused impact")
 
 
 if __name__ == "__main__":

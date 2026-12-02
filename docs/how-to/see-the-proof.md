@@ -7,8 +7,8 @@ On top of it, a **risk overlay**: criteria with no test, tests that never went r
 TDD-proven"), code changed without a test, blast radius, gates red or skipped.
 
 It is computed from records mokata already keeps — the emitted spec, the run's test record, the
-TDD phase, the code graph, the audit ledger, the progress log. Nothing is guessed, nothing is
-asked of a model, and **no API key is involved**: mokata never calls a model.
+TDD phase, the code graph, the audit ledger, the progress log. Nothing is guessed and nothing is
+asked of a model: the Proof screen involves **no API key**.
 
 ## On a repository you just opened (no run yet)
 
@@ -32,14 +32,17 @@ from a run.
 ## The full trace (a run)
 
 In Claude Code with the mokata plugin: `/brainstorm` → `/spec` emits the spec and seeds the AC→test
-map from the tests it names → write the tests and record them **failing**:
+map from the tests it names → write the tests and have mokata **run** them, so it sees them fail
+(the agent calls the MCP `baseline` tool with `tests=["tests/test_parser.py::test_empty_input"]`; in
+your own terminal:
 
 ```bash
-mokata progress test-run --failed --command "pytest -q" \
-  --test tests/test_parser.py::test_empty_input --ac AC-1=tests/test_parser.py::test_empty_input
+mokata progress test-run tests/test_parser.py::test_empty_input \
+  --ac AC-1=tests/test_parser.py::test_empty_input
 ```
 
-→ implement → record them **passing** with the same command and `--passed`. Open **Proof** and pick
+which asks for your approval passphrase) → implement → run them through mokata again to record
+them **passing**. mokata records what the test runner reports, never a claim. Open **Proof** and pick
 the run. A test's state is its **latest** recorded outcome; *TDD-proven* means its first recorded
 run was red, it went green after that, and its latest run is green. A test only ever recorded
 passing is *not TDD-proven*; an AC with no recorded test is *untested*.
@@ -68,13 +71,9 @@ runner would never collect (a class neither `Test*` nor derived, a class with `_
 until you run it again. A later red under a bare or dotted name that could be this test
 (`test_y`, `tests.test_x.TestX.test_y`) blocks the proof too.
 
-A bare name is never guessed into a full id. It is recorded under one only when **the test runner
-itself reported that test**: pass the runner's output for the run with
-`--runner-report <file>` (pytest's `-rA`, `-v` or `--collect-only -q` text, or a JUnit XML), and a
-bare name that output names exactly once is recorded under that node id — the test then says it
-was "recorded as `test_y`". A dotted unittest id (`pkg.test_x.TestX.test_y`) names its module and
-is recorded as `pkg/test_x.py::TestX::test_y`. Anything else stays bare, proves nothing, and its
-AC says so: *bare id: run with full ids to prove*.
+A bare name is never guessed into a full id: run tests by their full id (`path::Class::test`). A
+bare name recorded by an older run stays bare, proves nothing, and its AC says so: *bare id: run
+with full ids to prove*.
 
 A proof is of the test **as it runs**: its stamp covers the test itself, the non-test code of its
 file and class (helpers, `setUp`, marks) and every `conftest.py` on its path — formatting and

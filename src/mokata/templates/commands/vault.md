@@ -1,6 +1,6 @@
 ---
 name: vault
-description: mokata · Share design artifacts (brainstorm/spec) with the team — push, search, pull, list. Human-gated.
+description: mokata · Share design artifacts (brainstorm/spec) with the team — push, search, pull, list. Push asks first.
 argument-hint: "push <name> <file> | search <query> | pull <name> [dest] | list"
 allowed-tools: Bash, Read
 ---
@@ -11,7 +11,7 @@ The vault is where the team shares durable **design artifacts** — a brainstorm
 *why*) or a spec (the *what*) — as named, searchable, pullable markdown. The flow: one person
 brainstorms a plan and **pushes** it under a name; a teammate **searches**, **pulls**, and
 reviews it. The vault lives in the committed/synced `.mokata/vault/` (no service required);
-pushing is a durable write, so it is **human-gated** — never write without approval.
+`mokata vault push` asks you first, or takes `--yes` — do not write without the user's yes.
 
 ## 1. Resolve the engine
 
@@ -54,19 +54,18 @@ If `$ARGUMENTS` is empty, infer the sub-action from the conversation (what the u
 
   Then **Read** the pulled file and summarize it for review.
 
-- **`push <name> <file>`** — share a brainstorm/spec markdown. This is a **gated write** —
-  follow the gate steps below.
+- **`push <name> <file>`** — share a brainstorm/spec markdown. This writes to the vault —
+  follow the steps below.
 
-## 3. Push (human-gated)
+## 3. Push (ask first)
 
 1. Confirm the source file exists and is the brainstorm/spec the user means to share.
 2. **Preview first** — show the user what would happen without writing. Run the push in a
    non-interactive *check* by previewing the file and explaining: a new name creates v1; an
    identical re-push is a no-op; a **changed** re-push of an existing name is **refused**
-   unless `--force` (which versions it, keeping prior-version metadata — never a silent
-   clobber).
+   unless `--force` (which versions it, keeping prior-version metadata).
 3. Ask the user to confirm explicitly. Do **not** proceed without a clear yes.
-4. Only after approval, apply:
+4. Only after that yes, apply:
 
    ```bash
    mokata vault push '<name>' '<file>' --yes --path .
@@ -75,8 +74,8 @@ If `$ARGUMENTS` is empty, infer the sub-action from the conversation (what the u
    # optionally: --kind brainstorm|spec  --author <name>
    ```
 
-   A secret detected in the artifact is a hard block the approval cannot override — if that
-   happens, tell the user to remove it and try again.
+   A secret detected in the artifact blocks the push and approving it does not lift the block —
+   if that happens, tell the user to remove it and try again.
 
 ## 4. Report
 

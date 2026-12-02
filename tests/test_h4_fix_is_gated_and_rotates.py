@@ -68,7 +68,8 @@ class _Home(unittest.TestCase):
         env = mock.patch.dict(os.environ, {"HOME": self.home, "USERPROFILE": self.home})
         env.start()
         self.addCleanup(env.stop)
-        os.environ.pop("CLAUDECODE", None)            # the agent-shell marker (`prompt.agent_shell`)
+        for marker in ("CLAUDECODE", "CLAUDE_CODE_CHILD_SESSION"):   # `human_acts.agent_origin`
+            os.environ.pop(marker, None)
         from mokata import winacl
         learnt = vars(winacl).get("_HOLDS", {})
         learnt.clear()
@@ -245,31 +246,31 @@ class FixIsGated(_Home):
         from mokata.cli_commands import diagnostics, gate
         for mod in (diagnostics, gate):
             src = Path(mod.__file__).read_text(encoding="utf-8")
-            self.assertIn("agent_shell()", src, mod.__name__)
+            self.assertIn("agent_origin(", src, mod.__name__)
             self.assertNotIn('environ.get("CLAUDECODE")', src, mod.__name__)
         self.assertFalse(hasattr(diagnostics, "AGENT_SHELL_SIGNALS"), "a second definition")
         # ...and nowhere else in src/ spells a marker as a check (merge with wave 2: approve_codes and
-        # `mokata ide --terminal` route through `prompt.agent_shell` too).
+        # `mokata ide --terminal` route through `human_acts.agent_origin` too, 0.0.30 lane B).
         import re
         src = Path(_support.__file__).resolve().parent.parent / "src" / "mokata"
         spelled = re.compile(r"""\.get\(\s*["'](CLAUDECODE)["']""")
         hits = sorted(f.relative_to(src).as_posix() for f in src.rglob("*.py")
-                      if f.name != "prompt.py" and spelled.search(f.read_text(encoding="utf-8")))
+                      if f.name != "human_acts.py" and spelled.search(f.read_text(encoding="utf-8")))
         self.assertEqual([], hits, "a second agent-shell definition")
 
     def test_an_empty_signal_is_not_an_agent_shell(self):
-        from mokata.prompt import agent_shell
-        self.assertEqual("", agent_shell({"CLAUDECODE": ""}))
-        self.assertEqual("", agent_shell({}))
+        from mokata.human_acts import agent_origin
+        self.assertEqual("", agent_origin({"CLAUDECODE": ""}, lookup=False))
+        self.assertEqual("", agent_origin({}, lookup=False))
 
     def test_the_app_terminal_panel_is_a_human_shell(self):
         # Jas, 2026-11-16 ("Drop"): the Claude app's Terminal panel sets its own variable for the
         # HUMAN's shell, without CLAUDECODE. It is NOT an agent's shell: `doctor --fix` asks there and
         # applies on the typed yes, and `gate override` asks instead of demanding `--yes`.
         from mokata.ide import bus as B
-        from mokata.prompt import agent_shell
+        from mokata.human_acts import agent_origin
         panel = "CLAUDE_CODE_" + "ENTRYPOINT"
-        self.assertEqual("", agent_shell({panel: "cli"}))
+        self.assertEqual("", agent_origin({panel: "cli"}, lookup=False))
         self._weak_everything()
         old = json.loads(Path(B.bridge_path(self.root)).read_text(encoding="utf-8"))["token"]
         rc, out = self._fix(tty=True, answer="y", env={panel: "cli"})

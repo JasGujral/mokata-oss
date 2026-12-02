@@ -37,6 +37,22 @@ def skills_name() -> str:
 MODE_CLI, MODE_PLUGIN = "mode:cli", "mode:plugin"
 
 
+def state_refused_lines(root: str) -> list:
+    """0.0.30 C (ST-8) — one line per state file the state door REFUSED and that is still unreadable:
+    the path, the fixed code and the remedy. ONE `listdir` of the run-state dir; each sidecar is
+    re-checked (`state.unreadable_listing`), so a file restored by hand is not said again. Never
+    raises — the briefing is never broken by its own warning."""
+    try:
+        from .state import unreadable_listing
+        from .tdd_state import state_dir
+        rows = unreadable_listing(state_dir(root))
+    except Exception:  # noqa: BLE001 — a store the resolver cannot place has nothing to say
+        return []
+    return [f"⚠ mokata: {r['path']} cannot be read ({r['code']}); mokata did not change it and "
+            f"refuses every update of it. Restore it, or run `mokata doctor --fix` to move it aside "
+            f"(nothing is deleted)." for r in rows if r["kind"] == "refused"]
+
+
 def age_of(seconds: float) -> str:
     """A human age: "under a minute", "12 min", "3 h", "2 d"."""
     seconds = max(0.0, float(seconds))

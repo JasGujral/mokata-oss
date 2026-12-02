@@ -50,6 +50,12 @@ from mokata.memory import embed
 from mokata.memory.embed import HASHING_ID, HashingEmbedder, ModelUnavailable, make_embedder
 
 
+def _door_install():
+    """The fix door's install command for the missing semantic extra, on this environment."""
+    from mokata import fixes
+    return fixes.fix_for("meaning", "not-installed").command
+
+
 class FreshNoticeGuard(unittest.TestCase):
     """`note_degraded` fires ONCE PER SUBSYSTEM PER PROCESS, so without this the first test to
     trip a notice spends it for every test after — which reads as "the notice does not fire" and
@@ -114,7 +120,10 @@ class TheNamedAskIsAudible(FreshNoticeGuard):
 
     def test_the_notice_carries_the_actionable_fix(self):
         _got, sink = self._resolve("model2vec")
-        self.assertIn("mokata[embeddings]", sink.text, "the notice does not say how to fix it")
+        # 0.0.30 D (FR-4): the fix is the door's ONE install line for THIS environment (never a
+        # hand-typed `mokata[embeddings]`, which pip would re-resolve) — and it states its cost
+        self.assertIn(_door_install(), sink.text, "the notice does not say how to fix it")
+        self.assertIn("costs:", sink.text)
 
     def test_the_notice_names_the_consequence_not_just_the_fallback(self):
         """The K2 weight is the whole reason this notice exists — "you got hashing" understates
@@ -265,7 +274,8 @@ class TheAskSiteIsREACHED(FreshNoticeGuard):
                       "the semantic tier was switched off for want of an embedder and nothing "
                       "said so — the user sees local memory and no reason for it")
         self.assertIn("OFF", rendered)
-        self.assertIn("mokata[embeddings]", rendered, "the notice does not say how to turn it on")
+        self.assertIn(_door_install(), rendered, "the notice does not say how to turn it on")
+        self.assertIn("costs:", rendered)
         self.assertIn("memory.embedder: hashing", rendered,
                       "the notice refuses hashing without saying that ASKING for it still works — "
                       "a refusal with no door is a removal")

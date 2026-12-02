@@ -23,7 +23,10 @@ WHAT IT DRIVES, in the order a user meets it:
        one reason that is not a defect;
     4  `remember` PROPOSES and writes nothing (P2 — the human gate, on the platform where the
        gate has never been exercised);
-    5  `mokata approve --yes <id>` — the human's own non-interactive lane — approves it;
+    5  the approval is recorded through the library (`approval.approve`) in the installed
+       interpreter — 0.0.30 TR-1 (J15) deleted `mokata approve --yes`; the CLI approval now takes
+       the person's passphrase at a real terminal, which a CI runner does not have, so the
+       passphrase prompt itself is NOT exercised here (a Windows cell, not run in CI);
     6  the re-call COMMITS;
     7  `recall` RETURNS THE VALUE. ⭐ This is the step the whole file is for: a memory that is
        written under one path spelling and searched for under another comes back empty, and an
@@ -273,13 +276,16 @@ def check(workdir):
                              % json.dumps(proposed)[:600])
         _say("remember (proposes)", "ok — gated, id %s, nothing written" % proposal_id)
 
-        # ---- 5 · the human approves, non-interactively ------------------------------------
-        approved = _run([mokata, "approve", "--yes", proposal_id], workdir)
+        # ---- 5 · the approval is recorded (library; no passphrase prompt on a runner) -------
+        approved = _run([sys.executable, "-c",
+                         "import sys; from mokata import approval; "
+                         "approval.approve(sys.argv[1], sys.argv[2], actor='human:windows-e2e')",
+                         workdir, proposal_id], workdir)
         if approved.returncode != 0:
-            raise StepFailed("`mokata approve --yes %s` exited %d:\n%s\n%s"
+            raise StepFailed("approval.approve(%s) exited %d:\n%s\n%s"
                              % (proposal_id, approved.returncode,
                                 approved.stdout[-2000:], approved.stderr[-2000:]))
-        _say("mokata approve --yes", "ok")
+        _say("approval recorded", "ok")
 
         # ---- 6 · the re-call commits ------------------------------------------------------
         committed = server.tool("remember", {

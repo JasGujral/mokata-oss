@@ -11,9 +11,11 @@ mokata config set settings.ux.progress both         # both
 
 `mokata watch --open` opens the IDE on whichever tier you are on. Any other value is refused —
 including `dashboard` from earlier releases: `mokata watch` stops and names
-`mokata config set settings.ux.progress ide` as the fix. Both are **read-only**: they
-only reflect run-state, the sessions and the audit ledger. They never write durable state, never
-gate, and never mutate a run — and nothing leaves your machine.
+`mokata config set settings.ux.progress ide` as the fix. The terminal lanes are **read-only views**
+(`cli_commands/runviews.py`): they only read run-state, the sessions and the audit ledger. The
+Sessions tab shows the same, and its actions run only on a click you confirm (its approvals bar
+decides a proposal with your approval passphrase). What the window can write and which network
+calls it can make, each on your click, are listed under *About this window*.
 
 ## `mokata progress` — the enriched, at-a-glance view
 

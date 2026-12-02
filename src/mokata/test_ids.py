@@ -295,8 +295,10 @@ def stamp_of(rel: str, text: Optional[str], key: str,
     non-test code, and (`read` given: how to read a file of the same tree) every conftest.py
     on its path (K4: an autouse fixture added there changes what the test runs). None when it
     cannot be named. `real` (the id's `stamp_target`) adds the conftest.py files of the directories
-    the file REALLY lives in (`_conftest_union`). OUT OF REACH, disclosed: code the test imports from
-    other modules, plugins, pytest/ini options, and the code under test."""
+    the file REALLY lives in (`_conftest_union`). 0.0.30 F5: `read` given, the runner's config files
+    at the repository root (`RUNNER_CONFIGS`) are in it too — an option added to `pytest.ini` between
+    RED and GREEN changes what ran. OUT OF REACH, disclosed: code the test imports from other
+    modules, plugins installed in the environment, and the code under test."""
     if text is None:
         return None
     if rel.endswith(".py"):
@@ -307,7 +309,18 @@ def stamp_of(rel: str, text: Optional[str], key: str,
     if own is None or read is None:
         return own
     parts = [own] + [_conftest_part(read(c)) for c in _conftest_union(rel, real)]
+    parts += [f"{name}:{_config_part(read(name))}" for name in RUNNER_CONFIGS]
     return hashlib.sha256("\n".join(parts).encode("utf-8")).hexdigest()
+
+
+#: 0.0.30 F5 (PROOF-SYMLINK-REPOINT) — the runner's own config files at the repository root, part of
+#: every stamp (`stamp_of`) and of the run bracket (`test_runs._run_bracket`).
+RUNNER_CONFIGS = ("pytest.ini", "pyproject.toml", "setup.cfg", "tox.ini")
+
+
+def _config_part(text: Optional[str]) -> str:
+    """A config file's bytes as they are — an ini is not Python, so no AST folding."""
+    return "-" if text is None else file_stamp(text)
 
 
 def _conftest_union(rel: str, real: Optional[str]) -> List[str]:
@@ -523,7 +536,214 @@ def runner_ids(text: str) -> List[str]:
     return sorted(out)
 
 
+# ============================================================================ TR-3: runner reports
+#
+# 0.0.30 lane B — a test is RED only when the RUNNER says so (B §3.3). One streaming scanner per
+# runner reads the run's output a line at a time (bounded memory at any output size: nothing is kept
+# but the verdicts of the ids asked about and a ran-count), matching an id by EXACT token — never a
+# substring (`::test_x` does not match `::test_x_other`). Recorded fixture outputs of every runner
+# live in `tests/fixtures/runner_reports/`.
+
+#: The runners mokata reads a report from. Any other runner's result is recorded `basis: exit-code`
+#: and never opens the TDD gate.
+RUNNERS = ("pytest", "unittest", "jest", "vitest", "go", "cargo")
+
+#: Exit codes that are the runner's own "nothing was tested" — never RED (pytest: 2 interrupted /
+#: collection error, 3 internal error, 4 usage or not found, 5 no tests collected).
+NOT_A_FAILURE_RC = {"pytest": (2, 3, 4, 5)}
+
+_ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+
+
+def runner_of(argv: Iterable[str]) -> Optional[str]:
+    """Which of `RUNNERS` an argv runs, or None (`pytest`, `python -m pytest`, `python -m unittest`,
+    `npx jest`, `vitest run`, `go test`, `cargo test`)."""
+    words = [w for w in argv if isinstance(w, str)]
+    names = [re.split(r"[\\/]", w)[-1].lower().removesuffix(".exe").removesuffix(".cmd")
+             for w in words]
+    for i, n in enumerate(names):
+        if n in ("pytest", "py.test"):
+            return "pytest"
+        if n == "-m" and i + 1 < len(names):
+            mod = names[i + 1]
+            if mod == "pytest":
+                return "pytest"
+            if mod == "unittest":
+                return "unittest"
+        if n in ("jest", "vitest"):
+            return n
+        if n == "go" and i + 1 < len(names) and names[i + 1] == "test":
+            return "go"
+        if n == "cargo" and i + 1 < len(names) and names[i + 1] == "test":
+            return "cargo"
+    return None
+
+
+class ReportScan:
+    """Reads one runner's output line by line: which of `ids` it reported FAILED (or errored) and
+    which PASSED, how many tests it says ran, and whether it reported a collection/import failure."""
+
+    _PYTEST_LINE = re.compile(r"^(FAILED|ERROR|PASSED|XPASS|XFAIL)\s+(\S+)")
+    _PYTEST_V = re.compile(r"^(\S+::\S+)\s+(PASSED|FAILED|ERROR)\b")
+    _PYTEST_SUM = re.compile(r"(\d+)\s+(passed|failed|errors?)\b")
+    _PYTEST_END = re.compile(r"^=*\s*\d+ \w+.* in [\d.]+s\b")
+    _UT_LINE = re.compile(r"^(FAIL|ERROR):\s+(\S+)\s+\(([^)]+)\)")
+    _UT_RAN = re.compile(r"^Ran\s+(\d+)\s+tests?\b")
+    _UT_OK = re.compile(r"^(\S+)\s+\(([^)]+)\)\s+\.\.\.\s+ok\b")
+    _JEST_FILE = re.compile(r"^\s*(FAIL|PASS)\s+(\S+)")
+    _JEST_SUM = re.compile(r"^Tests:\s+.*?(\d+)\s+total")
+    _VITEST_SUM = re.compile(r"^\s*Tests\s+.*?\((\d+)\)")
+    _GO_LINE = re.compile(r"^\s*---\s+(FAIL|PASS):\s+(\S+)")
+    _GO_PKG = re.compile(r"^(ok|FAIL)\s+(\S+)")
+    _CARGO_LINE = re.compile(r"^test\s+(\S+)\s+\.\.\.\s+(ok|FAILED)\b")
+    _CARGO_SUM = re.compile(r"^test result: \w+\. (\d+) passed; (\d+) failed")
+
+    def __init__(self, runner: Optional[str], ids: Iterable[str] = ()) -> None:
+        self.runner = runner
+        self.ids = [i for i in ids if isinstance(i, str) and i]
+        self.failed: Set[str] = set()       # ids the runner reported failed / errored
+        self.passed: Set[str] = set()       # ids the runner reported passed
+        self.ran: Optional[int] = None      # the runner's own count of tests run (None: not said)
+        self.collection_error = False       # an import / collection failure was reported
+        self.lines = 0
+
+    # an id answers to a reported name when they are the same token, or the reported name is a
+    # test UNDER the id (`path::Class` asked, `path::Class::test_a` reported; `[param]` likewise)
+    def _hits(self, reported: str) -> List[str]:
+        out = []
+        for i in self.ids:
+            if reported == i or reported.startswith(i + "::") or reported.startswith(i + "[") \
+                    or (self.runner in ("unittest", "cargo") and reported.startswith(i + ".")) \
+                    or (self.runner == "cargo" and reported.startswith(i + "::")):
+                out.append(i)
+        return out
+
+    def _mark(self, reported: str, failed: bool) -> None:
+        for i in self._hits(reported):
+            (self.failed if failed else self.passed).add(i)
+
+    def feed(self, line: str) -> None:
+        self.lines += 1
+        line = _ANSI.sub("", line.rstrip("\r\n"))
+        r = self.runner
+        if r == "pytest":
+            m = self._PYTEST_LINE.match(line)
+            if m:
+                kind, node = m.group(1), m.group(2)
+                if kind in ("FAILED", "ERROR"):
+                    if "::" not in node:          # `ERROR tests/x.py` — the module did not collect
+                        self.collection_error = True
+                    self._mark(node, True)
+                elif kind in ("PASSED", "XPASS"):
+                    self._mark(node, False)
+                return
+            m = self._PYTEST_V.match(line)
+            if m:
+                self._mark(m.group(1), m.group(2) != "PASSED")
+                return
+            if self._PYTEST_END.search(line) and self._PYTEST_SUM.search(line):
+                total = sum(int(n) for n, _k in self._PYTEST_SUM.findall(line))
+                self.ran = total
+        elif r == "unittest":
+            m = self._UT_LINE.match(line)
+            if m:
+                name, where = m.group(2), m.group(3).split()[0]
+                if where.startswith("unittest.loader") or where.startswith("unittest.suite"):
+                    self.collection_error = True     # `_FailedTest`: the module did not import
+                    return
+                full = where if where.endswith("." + name) else f"{where}.{name}"
+                self._mark(full, True)
+                return
+            m = self._UT_OK.match(line)
+            if m:
+                name, where = m.group(1), m.group(2).split()[0]
+                self._mark(where if where.endswith("." + name) else f"{where}.{name}", False)
+                return
+            m = self._UT_RAN.match(line)
+            if m:
+                self.ran = int(m.group(1))
+        elif r == "jest":
+            m = self._JEST_FILE.match(line)
+            if m and m.group(2) not in ("",):
+                self._mark(m.group(2), m.group(1) == "FAIL")
+                return
+            m = self._JEST_SUM.match(line)
+            if m:
+                self.ran = int(m.group(1))
+        elif r == "vitest":
+            s = line.strip()
+            for mark, failed in (("FAIL ", True), ("× ", True), ("✓ ", False), ("✗ ", True)):
+                if s.startswith(mark):
+                    rest = s[len(mark):].strip()
+                    path = rest.split(" > ")[0].split(" (")[0].strip()
+                    self._mark(path, failed)
+                    return
+            m = self._VITEST_SUM.match(line)
+            if m:
+                self.ran = int(m.group(1))
+        elif r == "go":
+            m = self._GO_LINE.match(line)
+            if m:
+                self._mark(m.group(2), m.group(1) == "FAIL")
+                return
+            m = self._GO_PKG.match(line)
+            if m and m.group(2) not in ("",):
+                self._mark(m.group(2), m.group(1) == "FAIL")
+                if m.group(1) == "ok":
+                    self.ran = (self.ran or 0) + 1
+        elif r == "cargo":
+            m = self._CARGO_LINE.match(line)
+            if m:
+                self._mark(m.group(1), m.group(2) == "FAILED")
+                return
+            m = self._CARGO_SUM.match(line)
+            if m:
+                self.ran = (self.ran or 0) + int(m.group(1)) + int(m.group(2))
+
+
+#: A per-id verdict (B §3.3): RED / GREEN only on the runner's word; NOT_RUN otherwise.
+V_RED, V_GREEN, V_NOT_RUN = "red", "green", "not-run"
+BASIS_REPORT, BASIS_EXIT = "report", "exit-code"
+
+
+def classify(runner: Optional[str], rc: Optional[int], test_id: str,
+             scan: Optional[ReportScan]) -> Tuple[str, str, str]:
+    """`(verdict, basis, note)` of ONE test run as `<command> <test_id>` (B §3.3, refute M2):
+      * no exit code (never started) → not-run;
+      * rc < 0 (ended by a signal — a kill is not a failure) → not-run;
+      * a runner with no parser → its exit code only, `basis: exit-code` (never opens the gate);
+      * the runner's own "nothing was tested" codes (pytest 2/3/4/5), a collection/import failure,
+        or a run that says it ran 0 tests → not-run;
+      * rc > 0 → RED only when the runner's report names THIS id failed; otherwise not-run;
+      * rc == 0 → GREEN when the report names the id passed or counts at least one test run."""
+    if rc is None:
+        return V_NOT_RUN, BASIS_EXIT, "could not start"
+    if rc < 0:
+        return V_NOT_RUN, BASIS_EXIT, f"ended by a signal ({-rc}) — a killed run is not a failure"
+    if runner is None or scan is None:
+        return (V_GREEN if rc == 0 else V_RED), BASIS_EXIT, \
+            "no report parser for this test runner — the exit code alone never opens the gate"
+    if rc in NOT_A_FAILURE_RC.get(runner, ()):
+        return V_NOT_RUN, BASIS_REPORT, f"{runner} exited {rc}: it found or collected nothing to run"
+    if scan.collection_error and test_id not in scan.failed:
+        return V_NOT_RUN, BASIS_REPORT, "the test module did not import or collect"
+    if scan.ran == 0:
+        return V_NOT_RUN, BASIS_REPORT, "the runner ran 0 tests"
+    if rc > 0:
+        if test_id in scan.failed:
+            return V_RED, BASIS_REPORT, ""
+        return V_NOT_RUN, BASIS_REPORT, (f"exited {rc} but the runner did not report this test "
+                                         f"failed")
+    if test_id in scan.passed or (scan.ran or 0) > 0:
+        if test_id in scan.failed:
+            return V_NOT_RUN, BASIS_REPORT, "exited 0 but the runner reported this test failed"
+        return V_GREEN, BASIS_REPORT, ""
+    return V_NOT_RUN, BASIS_REPORT, "exited 0 but the runner reported no test run"
+
+
 __all__ = ["test_param_of", "test_name_of", "test_qualifier_of", "test_key_of", "test_path_of",
            "test_label_of", "normalise_path", "py_test_defs", "file_stamp", "stamp_of",
            "qualify_ids", "tracked_ending", "runner_ids", "conftests_of", "fs_folds_case",
-           "stamp_target", "same_target", "raw_path_of", "OUTSIDE", "UNRESOLVED", "TARGET_STATES"]
+           "stamp_target", "same_target", "raw_path_of", "OUTSIDE", "UNRESOLVED", "TARGET_STATES",
+           "RUNNERS", "NOT_A_FAILURE_RC", "ReportScan", "runner_of", "classify", "V_RED", "V_GREEN",
+           "V_NOT_RUN", "BASIS_REPORT", "BASIS_EXIT"]

@@ -904,6 +904,16 @@ def hydrate_bundle(target_surface: Any, bundle: Dict[str, Any], *, ledger: Any =
     from .govern import WriteGate, WriteRequest
     verify_bundle(bundle)
     full_state = bundle.get("state", {}) or {}
+    # 0.0.30 C (D22) — every key of an UNTRUSTED bundle meets the store's key refusal BEFORE the
+    # gate: one key that would name a file outside the store refuses the bundle WHOLE (nothing
+    # cleared, nothing written), never a partial hydrate that stops at the bad key.
+    from .errors import StateKeyRefused
+    from .state import check_key
+    for key in (full_state if isinstance(full_state, dict) else {}):
+        try:
+            check_key(key)
+        except StateKeyRefused as refused:
+            raise SessionBundleError(f"bundle refused: {refused}") from None
     write_state = strip_imported_approval(full_state)   # approval authority is receiver-owned
     store = target_surface.state
     blob = json.dumps(full_state, sort_keys=True)       # scan EVERY bundled value, approval included

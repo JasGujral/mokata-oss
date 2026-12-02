@@ -263,16 +263,20 @@ def capture(root: str, path: str, kind: str, session_id: Optional[str] = None,
             else:
                 state, size = ABSENT, 0
         else:
-            from ..repo_paths import path_of
-            ab = path_of(root, rel)
-            if os.path.isfile(ab):
-                size = os.path.getsize(ab)
-                if size > MAX_FILE_BYTES:
-                    state = TOO_LARGE
-                else:
-                    with open(ab, "rb") as fh:
-                        sha = _write_object(root, fh.read())
-                    state = OK
+            from .diffs import open_contained
+            got = open_contained(root, rel)
+            if got:
+                fh, st = got
+                with fh:
+                    import stat as _stat
+                    if _stat.S_ISREG(st.st_mode):
+                        size = st.st_size
+                        if size > MAX_FILE_BYTES:
+                            state = TOO_LARGE
+                        else:
+                            sha, state = _write_object(root, fh.read(MAX_FILE_BYTES + 1)), OK
+            elif got is None:
+                state = PRIVATE            # there, but not readable through the door: no byte read
             t = time.time()
         snap = Snapshot(f"{int(t * 1000)}-{(sha or state)[:10]}-{kind[0]}", t, session_id or "",
                         run_id or "", rel, kind, sha, state, size)

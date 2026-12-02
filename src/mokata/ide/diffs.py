@@ -291,7 +291,7 @@ def text_diff(path: str, old: Optional[str], new: Optional[str], status: str = "
     return fd
 
 
-def open_contained(root: str, rel: str):
+def open_contained(root: str, rel: str, *, pin: Any = None):
     """Open the file as it is now — CONTAINED (0.0.29 H2; round 2: one pin, no second sampling). The FIRST
     thing done is `fs_identity.pin_root`: the private stores' identities (`.git` stat-ed first), the root's
     identity and the root's DESCRIPTOR, held to the end. The decision is then made ONCE, on one resolved name:
@@ -302,14 +302,19 @@ def open_contained(root: str, rel: str):
     stores — so a `.git` renamed to another name after the pin, a directory, file, hard link or root swapped
     in after the decision, is never read, and a FIFO never blocks. Returns `(binary file object, stat)` — the
     caller closes it — or None when not readable, or "" when gone. Shared by `_read_text` and the windowed
-    highlighter (0.0.26 P1)."""
+    highlighter (0.0.26 P1).
+
+    0.0.30 F7: `pin` given (a `fs_identity.pin_root(root)` the CALLER holds), it is used as is and left
+    open — one pin for a whole walk (the floor search, the meaning index); the caller closes it."""
     from .. import fs_identity as FI
     from ..repo_paths import aliases_private, path_of
     native = path_of(root, rel)
-    pin = FI.pin_root(root)
+    own = pin is None
+    if own:
+        pin = FI.pin_root(root)
     if pin is None:
         return None if os.path.lexists(native) else ""
-    with pin:
+    with (pin if own else _Held()):
         if not os.path.lexists(native):
             return ""                               # gone: the "now" side of a delete
         try:
@@ -355,6 +360,35 @@ def _read_text(root: str, rel: str) -> Optional[str]:
     return data.decode("utf-8", errors="replace")
 
 
+class _Held:
+    """A caller's pin is the caller's to close: `with` over it here does nothing."""
+
+    def __enter__(self) -> None:
+        return None
+
+    def __exit__(self, *exc: Any) -> None:
+        return None
+
+
+def contained_fh(root: str, rel: str, *, pin: Any = None) -> Any:
+    """0.0.30 F7 (IDE-READS-NOT-CONTAINED) — `open_contained`'s binary file object for a site whose
+    unreadable and gone answers are its OSError branch: not readable (outside, private, a hard link
+    to a store, swapped after the decision) raises PermissionError, gone raises FileNotFoundError."""
+    got = open_contained(root, rel, pin=pin)
+    if got == "":
+        raise FileNotFoundError(rel)
+    if not got:
+        raise PermissionError(rel)
+    return got[0]
+
+
+def contained_text(root: str, rel: str, *, pin: Any = None) -> Any:
+    """`contained_fh` as text: UTF-8, undecodable bytes replaced, universal newlines (as `open(...,
+    encoding="utf-8", errors="replace")` read it)."""
+    import io
+    return io.TextIOWrapper(contained_fh(root, rel, pin=pin), encoding="utf-8", errors="replace")
+
+
 # ------------------------------------------------------------------------------------ sources
 
 # P33 (G23) — what `mokata setup` writes into a repo. The Live view hides these by default (its
@@ -371,8 +405,7 @@ def mokata_written(root: str, rel: str) -> bool:
         return True
     if rel.startswith(".claude/commands/") and rel.endswith(".md"):
         try:
-            with open(os.path.join(root, *rel.split("/")), encoding="utf-8",
-                      errors="replace") as fh:
+            with contained_text(root, rel) as fh:
                 head = fh.read(600)
             from ..harness_setup import MOKATA_COMMAND_MARK, _frontmatter_description
             return _frontmatter_description(head).startswith(MOKATA_COMMAND_MARK)

@@ -60,6 +60,24 @@ HOOK_KINDS: Dict[str, str] = {
     "statusline": "context",
 }
 
+#: 0.0.30 C (ST-9) — the ONE table of explicit hook timeouts, carried by `hooks/hooks.json` and by the
+#: settings-route hook builder (`harness_setup`): every value is under Claude Code's 600 s default, so a
+#: hung hook stalls less than it did, and each is ≥ 60× the worst measured p95 of its hook. The secret
+#: guard alone also carries `onFailure: "block"` — a stall past its timeout blocks, it does not allow.
+#: `mokata_emit.HOOK_TIMEOUT_S` is a literal copy (the stdlib front door cannot import this module).
+HOOK_TIMEOUT_S: Dict[str, int] = {
+    "secret-guard": 120, "gate-guard": 60, "session-start": 60, "user-prompt-submit": 30,
+    "subagent-stop": 30, "stop-gate": 30, "dirty-track": 30, "run-bind": 30, "stop": 30,
+    "session-end": 30, "pre-compact": 30, "subagent-start": 30,
+}
+#: The secret guard's internal budgets, each strictly under its 120 s timeout and measured from process
+#: entry (`hook_cli`/`mokata_emit` carry pinned literal copies).
+SECRET_SCAN_BUDGET_S = 90.0
+SECRET_STDIN_IDLE_S = 10.0
+SECRET_STDIN_TOTAL_S = 60.0
+#: Every other hook's stdin idle timer (an open pipe with no writer).
+HOOK_STDIN_IDLE_S = 2.0
+
 #: 0.0.29 F (W5-HOOK-BUDGET-MARGIN-THIN, ALLOWED-REDS-A12-A9-O12-O12B) — ONE MEASURED CEILING per
 #: wired hook per fixture PER OS (`sys.platform`), keyed `<sub>@<fixture>`: `outside` a mokata repo,
 #: a mokata `repo` with no run, a session `bound` to a run; and SessionStart at the progress log's

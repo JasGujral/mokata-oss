@@ -25,9 +25,9 @@ from ..axi_out import with_remedy
 from . import status as _status
 from .registry import SERVER_NAME, TOOLS
 from .validation import ValidationError, refusal, validate_call, validate_surface_params
-# tools_read / tools_write / tools_approve populate the shared TOOLS registry as an import side
-# effect (tools_approve = AP-MCP's default-off in-chat `approve` tool).
-from . import tools_read, tools_write, tools_approve  # noqa: F401
+# tools_read / tools_write populate the shared TOOLS registry as an import side effect. (The
+# in-chat `approve` tool was deleted at 0.0.30, J5: no MCP tool decides a proposal.)
+from . import tools_read, tools_write  # noqa: F401
 
 
 # ======================================================================================
@@ -426,7 +426,7 @@ class _Call:
         return self.kind in _WRITE_KINDS
 
 
-_WRITE_KINDS = ("write", "approve")
+_WRITE_KINDS = ("write",)
 
 
 class _Ticket:

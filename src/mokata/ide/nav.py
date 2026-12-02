@@ -392,7 +392,7 @@ def _crg_outline(root: str, rel: str) -> Optional[Dict[str, Any]]:
         return None
     note = ""
     try:
-        with open(os.path.join(root, *rel.split("/")), "rb") as fh:
+        with D.contained_fh(root, rel) as fh:
             current = N.file_digest(fh.read())
         if got["file_hash"] and current != got["file_hash"]:
             note = ("the code graph indexed an older version of this file — lines may have "
@@ -588,13 +588,13 @@ class _Files:
             self.dirty = True
 
 
-def _defs_of(abspath: str, rel: str) -> List[Tuple[str, int, str]]:
+def _defs_of(root: str, rel: str) -> List[Tuple[str, int, str]]:
     """One file's definitions through the graph layer's own parse seams — used ONLY when the layer
     carries no AST floor to read them from (a repo mokata cannot load a graph layer for)."""
     from ..knowledge import ast_backend as AB
     from ..knowledge import ts_edges as TS
     try:
-        with open(abspath, encoding="utf-8", errors="replace") as fh:
+        with D.contained_text(root, rel) as fh:
             src = fh.read()
     except OSError:
         return []
@@ -767,7 +767,7 @@ class _Symbols:
             if hit and hit[0] == st.st_mtime and hit[1] == st.st_size:
                 cur[rel] = hit
             else:
-                cur[rel] = (st.st_mtime, st.st_size, _defs_of(ab, rel))
+                cur[rel] = (st.st_mtime, st.st_size, _defs_of(self.root, rel))
                 # 0.0.26 P35 (A-#4) — kept PER FILE as it is read: a build that dies or is
                 # cancelled part-way resumes from the files it already read, never from zero.
                 self.walked[rel] = cur[rel]

@@ -153,7 +153,7 @@
     if (w && w.engine) parts.push(`word/regex: ${w.engine}${w.engine === "python-floor" ? " (pure-Python floor — rg is not on PATH)" : ""}${w.engine_note ? " — " + w.engine_note : ""}`);
     if (S.meaning) {
       const m = S.mean.res;
-      parts.push(m && m.available ? "meaning: local model · linked to graph symbols · nothing leaves your machine" : m ? `meaning: ${m.state || "unavailable"}` : "meaning: asking…");
+      parts.push(m && m.available ? "meaning: local model · linked to graph symbols · your query stays on this machine" : m ? `meaning: ${m.state || "unavailable"}` : "meaning: asking…");
     }
     $("s-engine").textContent = parts.join("   ·   ");
   }
@@ -265,7 +265,7 @@
         stBox.append(p);
       }
       if (res.can_fetch) {
-        const b = el("button", "btn", "Fetch the model once (~30 MB from Hugging Face)");
+        const b = el("button", "btn", res.fetch_label || "Fetch the model once");
         b.type = "button";
         b.onclick = async () => { b.disabled = true; b.textContent = "fetching…"; await api("/api/semantic/fetch", {}); S.mean.key = ""; run(); };
         stBox.append(b);

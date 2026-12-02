@@ -18,7 +18,7 @@ skills are the opposite — a domain is three things at once:
 1. **an auto-engaging skill** — it activates on its trigger with the `⛭` banner, like any
    [pipeline skill](skills-and-gates.md);
 2. **JIT knowledge** the phase skills pull in for the symbols actually in play;
-3. **checks that flow into an existing gate/instrument, memory, and the ledger** — never a new
+3. **checks that flow into an existing gate/instrument, memory, and the ledger** — not a new
    parallel gate.
 
 ## The trigger model — derived, not keyword-guessed
@@ -33,18 +33,17 @@ derives the domains from the **graph surface an approach touches**, in three ste
    perf acceptance-criterion → `performance`; …). Because the classifier is fed the graph surface
    and not the topic text, it *cannot* be fooled by wording. The resulting domain set is carried
    into the hand-off and **persisted into `emitted_spec__<run_id>.json` as a first-class constraint**, right
-   beside the acceptance criteria and the approved approach — human-approved and legible. (This is
+   beside the acceptance criteria and the approved approach — approved by you and legible. (This is
    a JSON field only; there is **no store schema change**.)
 
 2. **Engage exactly the spec's domains.** `develop` and `review` read that constraint and engage
    precisely the domains it names — develop JIT-pulls their knowledge for the symbols in play;
-   review activates only the matching axes (Architecture / Security / Performance). No extra axis
-   fires; none is silently missed.
+   review activates only the matching axes (Architecture / Security / Performance). Only the
+   named axes fire.
 
 3. **Live refinement.** If develop's graph queries reach a domain the spec *didn't* capture,
    that's a **non-trivial discovery** — it routes through the same ask → amend-spec loop (the
-   deviation gate, human-gated) rather than silently applying. So a domain never applies unseen and
-   is never quietly dropped.
+   deviation gate) rather than applying on its own, so a domain is shown to you before it applies.
 
 Outside a full run, ad-hoc conversational auto-dispatch stays as the fallback: describe an API
 change in chat and the `api` skill still engages. Inside a run, the spec is the source of truth.
@@ -57,12 +56,12 @@ This table is generated from the domain registry in the code:
 | Domain skill | Native phase(s) | Feeds (the governed edge) | Review axis | Records as |
 |---|---|---|---|---|
 | **API & interface design** | brainstorm · develop · review | blast-radius — a contract change is walked to its callers before it lands | Architecture | decision |
-| **Security & hardening** | develop · review | secret-guard — security items are hard-enforced rules | Security | guardrail |
+| **Security & hardening** | develop · review | secret-guard in Claude Code; security decisions are remembered as guardrails | Security | guardrail |
 | **Performance optimization** | optimize · review | measure-first — no win kept without a before/after measurement | Performance | context |
 | **Frontend UI + accessibility** | develop · review | the a11y checklist runs in review; design-system conventions recorded | — | best-practice |
 | **Browser testing (DevTools)** | test · debug | the test gate — runtime behaviour exercised before it's trusted | — | context |
 | **CI/CD & automation** | ship | the quality-gate pipeline + Scorecard run before a release lands | — | context |
-| **Git workflow & versioning** | ship | WriteGate on git actions — atomic commits + change-sizing | — | context |
+| **Git workflow & versioning** | ship | atomic commits + change-sizing; branch and commit-convention decisions are recorded through `remember` | — | context |
 | **Deprecation & migration** | refine · develop | blast-radius on removal (code-as-liability) → the deviation gate | — | decision |
 | **Documentation & ADRs** | ship · govern | an ADR is persisted to memory + the ledger (the governed edge) | — | decision |
 | **Shipping & launch** | ship | the release gate — pre-launch checklist + rollback thresholds | — | context |
@@ -96,7 +95,7 @@ axes is Correctness · Readability · Architecture · Security · Performance.
 
 A domain doesn't just check and move on. When it reaches a decision — a contract change, a security
 guardrail, a design-system convention, an ADR — that decision is **typed into memory and recorded
-to the audit ledger**, human-gated like every other durable write. The "Records as" column above is
+to the audit ledger**, a proposal when it goes through an MCP write tool (see [what mokata enforces](../security.md#what-mokata-enforces-and-what-it-doesnt)). The "Records as" column above is
 the memory kind each domain's decisions carry. That's the moat: the *next* change sees the last
 one. A contract you altered is remembered as a decision; a security rule is remembered as a
 guardrail the security axis re-checks against.
@@ -108,7 +107,7 @@ Vitals, MDN and WCAG, the relevant RFCs, Google's engineering practices — in m
 with the source URLs cited and anything unconfirmed flagged **UNVERIFIED**. Named principles are
 encoded where they belong: Hyrum's Law and contract-first in `api`, code-as-liability and the
 Strangler pattern in `deprecation`, measure-first in `performance`, the test pyramid in
-browser-testing. No external framework is imported, and the citation standard is enforced by the
+browser-testing. No external framework is imported, and the citation standard is checked by the
 skill-lint.
 
 ## How you see it

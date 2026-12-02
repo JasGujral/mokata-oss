@@ -238,7 +238,7 @@ def briefing_line(store: Any, root: str = "", now: Optional[str] = None,
                           for d in due[:limit])
         more = f" (+{len(due) - limit} more)" if len(due) > limit else ""
         parts.append(f"mokata: {len(due)} intention(s) due — {shown}{more}. Mark one done with "
-                     f"the gated `apply_proposal` (approve), or defer it.")
+                     f"`apply_proposal` (approve), or defer it.")
     if unreadable:
         parts.append(f"mokata: {len(unreadable)} intention(s) UNREADABLE (due condition cannot be "
                      f"parsed) — left untouched; inspect with `mokata memory --kind intention`.")

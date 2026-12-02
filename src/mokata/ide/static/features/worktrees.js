@@ -161,7 +161,7 @@
 
   function completeRow(p) {
     // P38: the shared approval card (features/approvals.js) — the write in full, the command with
-    // Copy, Approve/Reject with the terminal's one-time code when the window has one, live state.
+    // Copy, Approve/Reject with the person's approval passphrase (masked field), live state.
     const box = el("div", "wt-pending");
     box.append(MK.approvalCard({ proposal_id: p.proposal_id, command: p.command }));
     box.append(button("Complete", "After approving: do it now (once)", () => complete(p)));

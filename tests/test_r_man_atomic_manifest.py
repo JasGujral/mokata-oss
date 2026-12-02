@@ -258,6 +258,8 @@ CONVERTED = [
 # "relpath:qualname", with the reason it is NOT a committed-config write. A site that is neither
 # converted nor registered here fails `test_r_man_no_bare_manifest_writes`.
 OUT_OF_SCOPE = {
+    ("claims.py", "drive_cli"):
+        "Not the manifest. 0.0.30 A r4 - the derived-cli_direct probe writes a probe file inside a SCRATCH repo copy under the OS temp dir.",
     ("merge_gate.py", "_checkout"):
         "Not the manifest. 0.0.27 P21 — the gated merge copies `.git/index` to a private temp index "
         "beside it (`mokata-merge-<id>.index`) for `read-tree -m -u`; it is removed after, and only "
@@ -297,10 +299,17 @@ OUT_OF_SCOPE = {
     ("ide/statedir.py", "note_repo"):
         "0.0.26 P29 — a one-line `repo.txt` label in the USER's ~/.mokata/ide-repos/<key>/ naming the "
         "repo an un-set-up repo's IDE state belongs to. Never the manifest; never in the repo.",
-    ("team_events.py", "save_mark"):
-        "Already atomic (temp + os.replace). The event publisher's own high-water mark under "
-        "gitignored temp_local/events/ (0.0.22 C1) — not the manifest; a lost write costs one "
-        "deduplicated re-send.",
+    # 0.0.30 C (ST-8) — the state door's own bare writes. `team_events.save_mark` and
+    # `govern/lifecycle._write_tombstone` left this list: they now write through `state.rmw_json`.
+    ("atomicfile.py", "_exclusive_copy"):
+        "0.0.30 C — the state door's ASIDE copy: an O_EXCL byte copy of an unreadable state file "
+        "to a new `.corrupt-<ms>-<pid>-<n>` name, never the manifest, never over an existing file.",
+    ("state.py", "_door"):
+        "0.0.30 C — the state door's SET_ASIDE temp file (O_EXCL, fsynced, then `_replace`d), the "
+        "same shape as `atomic_write_text`; state under temp_local/, never the manifest.",
+    ("state.py", "_note_sidecar"):
+        "0.0.30 C — the `.unreadable` sidecar beside a refused state file (O_EXCL, written once): "
+        "a note for `mokata doctor`, never the manifest.",
     # --- ALREADY ATOMIC by its own hand (temp + os.replace). Not converted, because routing them
     #     would change behaviour beyond R-MAN's remit; each is pinned as atomic by its own suite.
     ("atomicfile.py", "atomic_write_text"):
@@ -321,34 +330,23 @@ OUT_OF_SCOPE = {
         "Already atomic (temp + fsync + os.replace). Only the O(1) tail CACHE; its own docstring "
         "records that a torn write self-heals via a size-mismatch rescan on the next append.",
     # --- EXPORTED ARTIFACTS: they LEAVE the repo, and the importer validates what arrives.
-    ("share.py", "export_manifest"):
-        "Writes the caller-named EXPORT destination, never `.mokata/manifest.json`. A torn export "
-        "is caught by the importer's validate+secret-scan (fail-loud), never trusted as config.",
-    ("memory/share.py", "export_memory"):
-        "Memory export artifact — same class as export_manifest, same importer-side validation.",
-    ("vault.py", "vault_pull"):
-        "Writes a pulled artifact to a caller-named `dest` (a READ's optional side-output). The "
-        "vault's own artifact + index writes were made atomic at MS.S6.",
+    # 0.0.30 B round 5 (D22): the export writers, `vault_pull`, the skill author and ci-check no
+    # longer `open` their caller-named destination — they write through THIS one primitive, which
+    # is atomic (temp in the same folder + fsync + os.replace over the name) and refuses the
+    # manifest, `.mokata/`, `.claude/` and a hard link to any of them.
+    ("human_acts.py", "write_caller_path"):
+        "THE writer of a caller-named path (export, vault pull, skill author, ci-check, plan export, "
+        "docsync, harness_cert, explain_commit). Never `.mokata/manifest.json`: it refuses it by "
+        "name and by inode, and is itself atomic (temp + fsync + os.replace).",
     # --- DERIVED / REGENERABLE: rebuilt on demand, never a source of truth.
     ("governance_view.py", "write_governance_dashboard"):
         "Rendered HTML view, regenerated on demand from run-state + the ledger.",
-    ("cli_commands/skills.py", "_skill_author.commit"):
-        "Materializes ONE authored skill file to a caller-named `dest`. Gated, but not committed "
-        "config: a torn skill file is a visibly broken markdown file, not a repo that won't push.",
-    ("cli_commands/knowledge.py", "cmd_ci_check"):
-        "Writes `--comment-file`, a CI scratch file consumed once by the workflow that asked for "
-        "it; already best-effort (warns to stderr on OSError).",
     # --- BEST-EFFORT LOCAL STATE: contracted to be lossy, under temp_local/ or the user's home.
     # `migrate_channels.py` was DELETED at 0.0.18 lane D slice 4 (the vault channel); its
     # once-migrated marker entry went with it — there is no migration left to record.
     ("plugin_cache.py", "record_plugin_root"):
         "~/.mokata/plugin-root cache; must never raise (SessionStart hook) and is re-derived when "
         "absent.",
-    ("plans.py", "write_plan_file"):
-        "Plan file under temp_local/; run-state is the source of truth and a miss is non-fatal by "
-        "documented contract.",
-    ("govern/lifecycle.py", "_write_tombstone"):
-        "Best-effort removal tombstone; the removal already happened and a miss is non-fatal.",
     ("extras_install.py", "record_extra_decline"):
         "USER-profile decline record (~/.mokata), explicitly non-fatal: a lost write costs one "
         "repeated question, never a corrupted repo.",
@@ -417,10 +415,16 @@ class TestNoBareManifestWrites(unittest.TestCase):
         """Every committed-manifest/constitution writer routes through atomicfile, and its former
         bare-write site is GONE from the AST sweep — the two halves of "converted"."""
         live = set(_bare_write_sites())
+        # 0.0.30 round 3 (H-A): the manifest writers go through ONE door, `human_acts.write_manifest`,
+        # which is itself atomic — so a writer writes atomically by calling it.
+        from mokata.human_acts import write_manifest
+        self.assertIn("atomic_write_text", inspect.getsource(write_manifest),
+                      "the manifest door does not write atomically")
         for func, key, label in CONVERTED:
             with self.subTest(writer=label):
-                self.assertIn("atomic_write_text", inspect.getsource(func),
-                              f"{label}: does not write atomically")
+                src = inspect.getsource(func)
+                self.assertTrue("atomic_write_text" in src or "write_manifest(" in src,
+                                f"{label}: does not write atomically")
                 self.assertNotIn(key, live,
                                  f"{label}: a bare open(..., 'w') is back at {key[0]}:{key[1]}")
 

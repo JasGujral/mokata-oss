@@ -30,7 +30,6 @@ from typing import Any, Callable, List, Optional
 
 from .. import MANIFEST_FILENAME, MOKATA_DIR, TEMP_LOCAL_DIRNAME
 from .. import schema
-from ..atomicfile import atomic_write_text
 from ..govern.gate import WriteGate, WriteRequest
 from ..govern.secrets import scan
 from ..profiles import TOOL_CATALOG
@@ -139,7 +138,8 @@ def adopt_graph(
     emit(f"mokata graph adopt {tool}: pin into code_graph -> {chain}")
 
     def _commit() -> None:
-        atomic_write_text(path, new_text)       # R-MAN — a crash leaves the OLD manifest, whole
+        from ..human_acts import write_manifest
+        write_manifest(path, new_text)          # the one manifest door (R-MAN); no trusted change
 
     from ..govern.trust import (CLI_SURFACE, policy_approved, policy_surface, policy_tool,
                                 policy_trust)

@@ -97,9 +97,13 @@ class TheWiringIsTheInstallThatRan(unittest.TestCase):
         found = _exe(self.tmp / "onpath")
         self.assertEqual(str(found), self._resolve(py, [self.tmp / "onpath"]))
 
-    def test_nothing_anywhere_is_the_bare_name(self):
+    def test_nothing_anywhere_refuses_with_the_door_fix(self):
+        """0.0.30 D (FR-4): a bare name would be wired as a command that cannot run; setup refuses
+        and names the fix door's one command and its cost instead."""
         py = _exe(self.tmp / "emptybin", "python")
-        self.assertEqual(NAME, self._resolve(py, [self.tmp / "nowhere"]))
+        with self.assertRaises(HS.SetupError) as cm:
+            self._resolve(py, [self.tmp / "nowhere"])
+        self.assertIn("costs:", str(cm.exception))
 
 
 class UnwireRemovesOnlyDirectoriesWireOwns(unittest.TestCase):

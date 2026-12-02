@@ -234,13 +234,18 @@ def _read(rel):
 
 class InstallDocsLeadWithTheOneInstruction(unittest.TestCase):
     """INSTALL-ISOLATED-BY-DEFAULT, docs half — re-ordered at the 0.0.23 cut by the owner: every
-    page that tells a user how to install LEADS with the one install line (0.0.26 L1,
+    page that tells a user how to install (the README excepted since 0.0.30 D — see
+    `PLUGIN_FIRST`) LEADS with the one install line (0.0.26 L1,
     `FULL-INSTALLS-EVERYTHING-IN-ONE-GO`: `uv tool install "mokata[full]"` — the installer fetches
     everything — then `mokata setup claude --mode full`, which only detects and wires), then the
     plugin as the alternative, and plain pip last with the caveat. (README-ONE-JOB: the README's
     install block sits within the first screen.)"""
 
     ONE = 'uv tool install "mokata[full]"'
+    #: 0.0.30 D (FR-3): the README's first screen is the PLUGIN route's block ending
+    #: `/mokata:setup full`; the CLI route moved to "Install options", still before plain pip.
+    #: The other install pages keep the CLI-first order (they are the CLI's own pages).
+    PLUGIN_FIRST = ("README.md",)
 
     def test_order_one_instruction_then_plugin_then_pip(self):
         for rel in _INSTALL_DOCS:
@@ -252,10 +257,19 @@ class InstallDocsLeadWithTheOneInstruction(unittest.TestCase):
             for name, at in (("the one instruction", one), ("setup claude", setup),
                              ("the plugin", plugin), ("plain pip", pip)):
                 self.assertNotEqual(at, -1, "%s: %s is missing" % (rel, name))
-            self.assertLess(one, plugin, "%s: the one instruction must come before the plugin" % rel)
-            self.assertLess(setup, plugin, "%s: `mokata setup claude` must come before the plugin"
-                            % rel)
-            self.assertLess(plugin, pip, "%s: the plugin must come before plain pip" % rel)
+            if rel in self.PLUGIN_FIRST:
+                slash = text.find("/mokata:setup full", plugin)
+                self.assertNotEqual(slash, -1, "%s: the plugin block ends /mokata:setup full" % rel)
+                self.assertLess(plugin, slash, rel)
+                self.assertLess(slash, one, "%s: the plugin block leads; the CLI route follows"
+                                % rel)
+                self.assertLess(setup, pip, "%s: the CLI route comes before plain pip" % rel)
+            else:
+                self.assertLess(one, plugin, "%s: the one instruction must come before the plugin"
+                                % rel)
+                self.assertLess(setup, plugin,
+                                "%s: `mokata setup claude` must come before the plugin" % rel)
+                self.assertLess(plugin, pip, "%s: the plugin must come before plain pip" % rel)
             self.assertIn('pipx install "mokata[full]"', text, "%s: the pipx form is named" % rel)
             self.assertNotIn("--with-deps", text, "%s: --with-deps is gone (0.0.26 L1)" % rel)
             self.assertIn("/plugin install mokata@mostack", text, rel)

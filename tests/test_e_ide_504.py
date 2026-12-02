@@ -31,6 +31,7 @@ import unittest
 from unittest import mock
 
 import _support  # noqa: F401  (puts src/ on the path)
+from _ide_pair import pair as _pair  # 0.0.30 F1: a nonce -> a viewer session
 
 import test_p9_ide_image_diff as P9
 
@@ -92,7 +93,7 @@ class TheImageRoutes504(P9.Repo):
             self.addCleanup(target.stop)
         app = build_app(AppState(self.d, P9.TOKEN, P9.PORT, None, False))
         self.c = TestClient(app, base_url=P9.BASE, follow_redirects=False)
-        self.c.get(f"/pair?t={P9.TOKEN}")
+        _pair(self.c)
         with open(CONTRACT, encoding="utf-8") as fh:
             self.contract = json.load(fh)
 

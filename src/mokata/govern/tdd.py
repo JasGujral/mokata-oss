@@ -126,8 +126,8 @@ class TddGuard:
             if self._ledger is not None:
                 self._ledger.record("tdd", event="blocked", test=test_id, gate=GATE_ID)
             raise RedBeforeGreenError(
-                f"RED before GREEN: '{test_id}' has no recorded failing run; write the "
-                f"test and watch it fail before implementing."
+                f"RED before GREEN: '{test_id}' has no recorded failing run; first write "
+                f"the test and watch it fail, then implement."
             )
         if self._ledger is not None:
             self._ledger.record("tdd", event="allowed", test=test_id, gate=GATE_ID)

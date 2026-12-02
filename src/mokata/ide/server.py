@@ -1,20 +1,26 @@
-"""The `mokata ide` server — localhost-only, paired, read-only (0.0.22 E2; ADR doc 85 §1b).
+"""The `mokata ide` server — localhost-only, paired, writes only on a confirmed click (0.0.22 E2; ADR doc 85 §1b).
 
 GUARDS, every one tested (doc 109 §6 — designed from px0's failures):
   * LOOPBACK ONLY. It binds 127.0.0.1; there is no option to bind anything else.
-  * PAIRED. A per-launch random token. `/pair?t=<token>` swaps it for an HttpOnly, SameSite=Strict
-    cookie; every other route refuses without that cookie (or, for the launcher's own calls from
-    the terminal, the `X-Mokata-Token` header). Compared in constant time.
+  * PAIRED, three credentials, never one (0.0.30 F1, `IDE-PAIR-TOKEN-IN-ARGV`, doc 114 IE-1):
+    the CONTROL token lives only in the record and opens only `/api/ping|focus|open|pair-link`
+    (header `X-Mokata-Token`); a single-use pairing NONCE (15 min) reaches the browser through an
+    owner-only `file://` page or a link printed to a person's terminal, and `POST /pair` swaps it
+    for a SESSION: an HttpOnly cookie id scoped to this port plus an API secret the page sends as
+    `X-Mokata-Session`. A session is a VIEWER; only the approval passphrase opens a terminal, and
+    the handle it returns lives in the page's memory. Every compare is constant time.
   * HOST CHECKED on every request (DNS rebinding): only `127.0.0.1:<port>` / `localhost:<port>`.
   * ORIGIN CHECKED on every non-GET: a page on another origin cannot drive it.
   * CONTAINED. Every path it reads goes through `snapshots.rel_path` (realpath inside the repo).
-  * READ-ONLY. No route writes the repo (the semantic index lives under `.mokata/`). The network
-    calls are the ones the user asks for: a PR fetch, and (0.0.23 C2) the one-time embeddings-model
-    fetch behind the Meaning column's fetch button — meaning search otherwise loads its model offline.
+  * WRITES ONLY ON A CONFIRMED CLICK (0.0.30 A). Each `kind="action"` route is listed with what it can
+    do in `claims.IDE_WRITE_CATEGORIES`, and the window's About text is rendered from that list; no route
+    writes a source file (the semantic index lives under `.mokata/`). The network calls are the ones the
+    user asks for: a PR fetch, the update check, and (0.0.23 C2) the one-time embeddings-model fetch
+    behind the Meaning column's fetch button — meaning search otherwise loads its model offline.
 
 LIFETIME. Started from a terminal it lives as long as its command (`--foreground`). Started from a
 Claude session (`/mokata:review-window`) it is a child that exits after `IDLE_SECS` with no page attached —
-never a daemon that outlives its use. Its record (port, pid, token) is `temp_local/ide/server.json`,
+never a daemon that outlives its use. Its record (port, pid, control token) is `temp_local/ide/server.json`,
 removed on exit, so a second `/mokata:review-window` finds it and RE-FOCUSES it instead of starting another.
 """
 
@@ -23,7 +29,9 @@ from __future__ import annotations
 import argparse
 import asyncio
 import contextlib
+import hashlib
 import hmac
+import html as _html
 import json
 import os
 import queue
@@ -44,6 +52,7 @@ from ..errors import MokataError
 # breaks by raising `_DeadlockError` - a 500 on the first requests after start (0.0.28 D, the Linux
 # Firefox full-suite red). The set is derived: `tests/test_ide_import_lock_inversion.py`.
 from .. import engine as _engine, events as _events, mcp as _mcp  # noqa: F401
+from .. import execmode as _execmode  # noqa: F401 — 0.0.30 F: IDE-IMPORT-LOCK-EXECMODE
 from ..knowledge.query import BUDGET_DEFAULT, BUDGET_FULL
 from .bus import HOOK_HEADER
 from .gate_door import GATE_PATH as _GATE_PATH
@@ -51,14 +60,38 @@ from ..plugin_runtime import localize_commands
 
 IDLE_SECS = 30 * 60
 POLL_SECS = 1.0            # SSE keep-alive tick: focus / idle bookkeeping (events arrive pushed)
-COOKIE = "mokata_ide"
+#: The session cookie's name carries the PORT: cookies are not port-scoped, so a page on another
+#: 127.0.0.1 port is sent this one too — and a sid without the API secret opens nothing (F1, IE-1).
+COOKIE_PREFIX = "mokata_ide_"
 #: WATCH-FOLD — the single-use landing nonce a screen-naming pairing link hands THE browser that
 #: followed it; only a workspace read carrying it restores to that screen (see `AppState.landing`).
 LANDING_COOKIE = "mokata_ide_land"
-TOKEN_HEADER = "x-mokata-token"
+TOKEN_HEADER = "x-mokata-token"          # the CONTROL token: the four control routes only
+SESSION_HEADER = "x-mokata-session"      # the session's API secret (the page's localStorage)
+TERMINAL_HEADER = "x-mokata-terminal"    # a terminal handle (the page's memory only)
+TICKET_PARAM = "k"                       # a single-use ticket on the three non-fetch data loads
+#: 0.0.30 F1 — the routes the control token opens (registered `control=True`), and the three loads
+#: a page makes by URL (an <img>, an <iframe>, an EventSource) that cannot carry a header.
+CONTROL_ROUTES = ("/api/ping", "/api/focus", "/api/open", "/api/pair-link")
+from .routes import TICKET_PATHS as TICKET_ROUTES  # noqa: E402 — named once, in the registry
+#: The one door from `viewer` to `human`: the approval passphrase, on this route only.
+TERMINAL_DOOR = "/api/term/open"
+ROUTE_TERMINAL = "ide-terminal"          # the `route` B's ledger records a wrong answer under
+NONCE_TTL_S = 15 * 60       # a pairing link unused this long is dead (a security bound, not a limit)
+NONCE_MAX = 64              # outstanding links; the oldest is dropped
+TICKET_TTL_S = 10 * 60
+TICKET_MAX = 4096           # outstanding tickets (memory bound); the oldest is dropped
+SESSION_MAX = 256           # paired browsers kept; the oldest is dropped (it pairs again)
+#: D25 — the IDE's passphrase door must never move B's SHARED wrong-answer count (5 from any route
+#: lock every human act; it never decays) to the lock on its own. ONE budget per server, for its
+#: whole life, every session together, no clock: this many wrong answers and the door asks B NOTHING
+#: until the server restarts. Only a right answer through the door restores it. Below B's lock.
+TERM_TRIES = 3
+PAIR_DIR_PREFIX = "mokata-pair-"
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 STATIC_FILES = ("index.html", "theme.js", "themes.css", "registry.js", "app.js", "combo.js", "nav.js", "search.js", "graph.js",
                 "plan.js", "terminal.js", "bridge.js", "sessions.js", "health.js", "boot.js", "app.css",
+                "pair.js",
                 "mokata-wordmark-dark.svg", "mokata-wordmark-light.svg", "mokata-icon.svg",
                 "mermaid-frame.html", "mermaid-frame.js", "imagediff-worker.js")
 # 0.0.23 C3 — the vendored graph libraries (MIT; pins + sha256 in static/vendor/VERSIONS.json).
@@ -211,12 +244,324 @@ TERMINAL_NOT_SAMPLE = "no terminal on SAMPLE data (`mokata ide --demo`)"
 HOOK_SIG_SEES_EVERY_CHANGE = os.name != "nt"
 
 
+def _digest(value: str) -> str:
+    """Credentials are KEYED by their sha256 — a lookup never compares the value itself."""
+    return hashlib.sha256(value.encode("utf-8", "surrogatepass")).hexdigest()
+
+
+def _query_items(query: str) -> List[tuple]:
+    """A query string's pairs, in order, without the ticket (what a ticket is bound to)."""
+    from urllib.parse import parse_qsl
+    return [(k, v) for k, v in parse_qsl(query, keep_blank_values=True) if k != TICKET_PARAM]
+
+
+class Pairing:
+    """0.0.30 F1 — every credential of the review window but the control token, in memory only.
+
+    * NONCES (`mint` / `redeem`): single use, popped under the lock, dead after `NONCE_TTL_S`
+      unused or at exit, `NONCE_MAX` outstanding (the oldest dropped — with its pairing page). A
+      nonce only ever makes a VIEWER session.
+    * SESSIONS (`new_session` / `session`): a sid (the HttpOnly cookie) + an API secret (the page
+      sends it as `X-Mokata-Session`); both are needed on every `/api/*` read.
+    * TICKETS (`ticket` / `take_ticket`): single use, bound to one sid and one exact path + query,
+      dead after `TICKET_TTL_S` — for the three loads a page makes by URL.
+    * TERMINAL HANDLES (`bind` / `terminal_of`): minted only after the approval passphrase, bound to
+      one sid and one terminal, held by the page in memory; a terminal's handles die with it.
+    `clock` is injected (tests move time; nothing here sleeps)."""
+
+    def __init__(self, clock: Callable[[], float] = time.time) -> None:
+        from collections import OrderedDict
+        self.clock = clock
+        self.lock = threading.Lock()
+        self.nonces: "OrderedDict[str, tuple]" = OrderedDict()   # digest -> (targets, born, dir)
+        self.sessions: "OrderedDict[str, str]" = OrderedDict()   # sid digest -> secret digest
+        self.tickets: "OrderedDict[str, tuple]" = OrderedDict()  # digest -> (sid, path, items, born)
+        self.handles: Dict[str, tuple] = {}                      # digest -> (sid, terminal id)
+        self.owners: Dict[str, str] = {}                         # terminal id -> sid
+
+    # ------------------------------------------------------------------ nonces
+    def mint(self, targets: Dict[str, Any], page_dir: Optional[str] = None) -> str:
+        nonce = secrets.token_urlsafe(32)
+        dropped = []
+        with self.lock:
+            self._expire_nonces()
+            self.nonces[_digest(nonce)] = (dict(targets), self.clock(), page_dir)
+            while len(self.nonces) > NONCE_MAX:
+                dropped.append(self.nonces.popitem(last=False)[1][2])
+        for d in dropped:
+            _remove_page_dir(d)
+        return nonce
+
+    def attach_page(self, nonce: str, page_dir: str) -> None:
+        with self.lock:
+            k = _digest(nonce)
+            if k in self.nonces:
+                t, born, _old = self.nonces[k]
+                self.nonces[k] = (t, born, page_dir)
+                return
+        _remove_page_dir(page_dir)
+
+    def _expire_nonces(self) -> None:
+        now = self.clock()
+        for k in [k for k, (_t, born, _d) in self.nonces.items() if now - born >= NONCE_TTL_S]:
+            _remove_page_dir(self.nonces.pop(k)[2])
+
+    def redeem(self, nonce: str) -> Optional[Dict[str, Any]]:
+        """The nonce's targets, ONCE; None when unknown, used or expired."""
+        if not nonce:
+            return None
+        with self.lock:
+            self._expire_nonces()
+            got = self.nonces.pop(_digest(nonce), None)
+        if got is None:
+            return None
+        _remove_page_dir(got[2])
+        return got[0]
+
+    def peek(self, nonce: str) -> bool:
+        """Is this nonce live? (`GET /pair` asks; it never consumes.)"""
+        with self.lock:
+            self._expire_nonces()
+            return bool(nonce) and _digest(nonce) in self.nonces
+
+    # ------------------------------------------------------------------ sessions
+    def new_session(self) -> tuple:
+        sid, secret = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
+        with self.lock:
+            self.sessions[_digest(sid)] = _digest(secret)
+            while len(self.sessions) > SESSION_MAX:
+                self.sessions.popitem(last=False)
+        return sid, secret
+
+    def known(self, sid: str) -> bool:
+        return bool(sid) and _digest(sid) in self.sessions
+
+    def session(self, sid: str, secret: str) -> bool:
+        """The cookie's sid AND its API secret (constant-time compare of the digests)."""
+        if not sid or not secret:
+            return False
+        want = self.sessions.get(_digest(sid))
+        return want is not None and hmac.compare_digest(want, _digest(secret))
+
+    # ------------------------------------------------------------------ tickets
+    def ticket(self, sid: str, path: str, items: List[tuple]) -> str:
+        k = secrets.token_urlsafe(32)
+        with self.lock:
+            self.tickets[_digest(k)] = (_digest(sid), path, list(items), self.clock())
+            while len(self.tickets) > TICKET_MAX:
+                self.tickets.popitem(last=False)
+        return k
+
+    def take_ticket(self, k: str, sid: str, path: str, items: List[tuple]) -> bool:
+        if not k or not sid:
+            return False
+        with self.lock:
+            got = self.tickets.pop(_digest(k), None)
+        if got is None:
+            return False
+        owner, bound_path, bound_items, born = got
+        return (hmac.compare_digest(owner, _digest(sid)) and bound_path == path
+                and bound_items == list(items) and self.clock() - born < TICKET_TTL_S)
+
+    # ------------------------------------------------------------------ the terminal tier
+    def own(self, tid: str, sid: str) -> None:
+        with self.lock:
+            self.owners[tid] = _digest(sid)
+
+    def owner_is(self, tid: str, sid: str) -> bool:
+        o = self.owners.get(tid)
+        return o is not None and hmac.compare_digest(o, _digest(sid))
+
+    def bind(self, sid: str, tid: str) -> str:
+        h = secrets.token_urlsafe(32)
+        with self.lock:
+            self.handles[_digest(h)] = (_digest(sid), tid)
+        return h
+
+    def terminal_of(self, sid: str, handle: str) -> Optional[str]:
+        if not sid or not handle:
+            return None
+        got = self.handles.get(_digest(handle))
+        if got is None or not hmac.compare_digest(got[0], _digest(sid)):
+            return None
+        return got[1]
+
+    def forget_terminal(self, tid: str) -> None:
+        with self.lock:
+            for k in [k for k, (_s, t) in self.handles.items() if t == tid]:
+                del self.handles[k]
+            self.owners.pop(tid, None)
+
+    def close(self) -> None:
+        """At exit: every pairing page goes; every credential dies with the process."""
+        with self.lock:
+            dirs = [d for (_t, _b, d) in self.nonces.values()]
+            self.nonces.clear()
+            self.tickets.clear()
+            self.handles.clear()
+            self.sessions.clear()
+        for d in dirs:
+            _remove_page_dir(d)
+
+
+def _remove_page_dir(d: Optional[str]) -> None:
+    """A pairing page's own private dir (`mokata-pair-*` under the per-user temp dir), and nothing
+    else: the name is checked before anything is removed."""
+    if not d or not os.path.basename(d).startswith(PAIR_DIR_PREFIX):
+        return
+    import shutil
+    shutil.rmtree(d, ignore_errors=True)
+
+
+def sweep_pair_pages(tmp: Optional[str] = None, now: Optional[float] = None) -> int:
+    """At start: pairing pages a killed server left behind (their nonces died with it — inert) and
+    older than `NONCE_TTL_S` are removed. Only OUR `mokata-pair-*` dirs (owned by this account)."""
+    import tempfile
+    tmp = tmp or tempfile.gettempdir()
+    now = time.time() if now is None else now
+    n = 0
+    try:
+        with os.scandir(tmp) as it:
+            entries = [e for e in it if e.name.startswith(PAIR_DIR_PREFIX)]
+    except OSError:
+        return 0
+    for e in entries:
+        try:
+            st = e.stat(follow_symlinks=False)
+            if not e.is_dir(follow_symlinks=False) or now - st.st_mtime < NONCE_TTL_S:
+                continue
+            uid = getattr(os, "getuid", None)       # POSIX only; Windows: the per-user temp dir
+            if uid is not None and st.st_uid != uid():
+                continue
+        except OSError:
+            continue
+        _remove_page_dir(e.path)
+        n += 1
+    return n
+
+
+def write_pair_page(port: int, nonce: str) -> tuple:
+    """0.0.30 F1 — the owner-only pairing PAGE: a fresh `mkdtemp` (0700, the per-user temp dir —
+    no TCC-protected folder, no dot-directory) holding one file born private (0600 / one-entry DACL)
+    under a random name unrelated to the nonce. The page is a form that POSTs the nonce — a form
+    navigation, never `fetch`. Returns `(dir, file:// URI)`; the URI is what the browser launcher's
+    argv carries: a temp path, no secret."""
+    import tempfile
+    from pathlib import Path
+    from ..atomicfile import atomic_write_text
+    d = tempfile.mkdtemp(prefix=PAIR_DIR_PREFIX)
+    name = secrets.token_hex(8) + ".html"
+    atomic_write_text(os.path.join(d, name), pair_file_html(port, nonce), private=True)
+    return d, Path(os.path.join(d, name)).as_uri()
+
+
+def pair_file_html(port: int, nonce: str) -> str:
+    """The `file://` pairing page: it submits itself (a top-level form POST, so the session cookie
+    is a first-party one); the button is there when script is off."""
+    n = _html.escape(nonce, quote=True)
+    return ("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
+            "<meta name=\"referrer\" content=\"no-referrer\">"
+            "<title>mokata ide — pairing</title></head><body><main>"
+            "<h1>Opening the review window</h1>"
+            f"<form id=\"pair\" method=\"post\" action=\"http://127.0.0.1:{int(port)}/pair\">"
+            f"<input type=\"hidden\" name=\"n\" value=\"{n}\">"
+            "<button type=\"submit\" autofocus>Open the review window</button></form>"
+            "<p>This page works once.</p></main>"
+            "<script>document.getElementById('pair').submit();</script></body></html>")
+
+
+def pair_confirm_html(nonce: str) -> str:
+    """`GET /pair?n=` — a printed link never consumes on GET (a preview or prefetch cannot burn it):
+    one real button, focused on load, POSTs it."""
+    n = _html.escape(nonce, quote=True)
+    return ("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
+            "<title>mokata ide — open the review window</title></head><body><main>"
+            "<h1>Open the review window</h1>"
+            "<p>This one-time link pairs this browser with mokata ide. It works once.</p>"
+            "<form method=\"post\" action=\"/pair\">"
+            f"<input type=\"hidden\" name=\"n\" value=\"{n}\">"
+            "<button type=\"submit\" autofocus>Open the review window</button></form>"
+            "</main></body></html>")
+
+
+PAIR_DEAD = ("this pairing link was already used, has expired, or is not for this window — run "
+             "`mokata ide` again")
+
+
+def pair_dead_html() -> str:
+    return ("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
+            "<title>mokata ide — link not valid</title></head><body><main>"
+            f"<h1>Not paired</h1><p role=\"alert\">{_html.escape(PAIR_DEAD)}.</p>"
+            "</main></body></html>")
+
+
+def paired_html(secret: str, target: str) -> str:
+    """`POST /pair`'s answer: the API secret in a `<meta>` (attribute-escaped) and `/pair.js`,
+    which stores it (localStorage: its origin includes the port) and replaces this entry in
+    history with the target. Served no-store, no-referrer, never framed."""
+    return ("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
+            f"<meta name=\"mokata-session\" content=\"{_html.escape(secret, quote=True)}\">"
+            f"<meta name=\"mokata-target\" content=\"{_html.escape(target, quote=True)}\">"
+            "<title>mokata ide — paired</title><script src=\"/pair.js\"></script></head>"
+            "<body><main><h1>Paired</h1><p>Opening the review window…</p></main></body></html>")
+
+
+def _targets_of(body: Dict[str, Any]) -> Dict[str, Any]:
+    """A pair-link request's targets, typed and bounded (anything else is dropped)."""
+    out: Dict[str, Any] = {}
+    for k, cap in (("focus", 200), ("screen", 64), ("open", 4096)):
+        v = body.get(k)
+        if isinstance(v, str) and v:
+            out[k] = v[:cap]
+    for k in ("line", "col"):
+        v = body.get(k)
+        if isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= 10_000_000:
+            out[k] = v
+    return out
+
+
+class PassphraseBudget:
+    """0.0.30 F round 2 (D25) — the IDE's budget of texts it may hand to B's passphrase check.
+
+    A try is TAKEN (atomically) before B is asked, so concurrent requests can never together pass
+    more than `tries` texts; it is GIVEN BACK only when B was not asked the text (already locked, no
+    passphrase) or said no passphrase is set; a right answer RESTORES the budget (B resets its own
+    count then too). Nothing time-based restores it, and no session or pairing has its own."""
+
+    def __init__(self, tries: int):
+        self.tries = tries
+        self.used = 0
+        self._lock = threading.Lock()
+
+    def spent(self) -> bool:
+        with self._lock:
+            return self.used >= self.tries
+
+    def take(self) -> bool:
+        with self._lock:
+            if self.used >= self.tries:
+                return False
+            self.used += 1
+            return True
+
+    def give_back(self) -> None:
+        with self._lock:
+            self.used = max(0, self.used - 1)
+
+    def restore(self) -> None:
+        with self._lock:
+            self.used = 0
+
+
 class AppState:
-    def __init__(self, root: str, token: str, port: int, focus: Optional[str], demo: bool,
+    def __init__(self, root: str, control: str, port: int, focus: Optional[str], demo: bool,
                  terminal: bool = False, approve_here: bool = False):
         from .source import DemoSource, RealSource
         self.root = root
-        self.token = token
+        self.control = control           # 0.0.30 F1: the record's control token (four routes only)
+        self.pairing = Pairing()
+        self.passphrase_door = PassphraseBudget(TERM_TRIES)   # D25: one per server, no clock
+        self.cookie = f"{COOKIE_PREFIX}{port}"
         self.port = port
         self.focus = focus
         self.demo = demo
@@ -253,9 +598,10 @@ class AppState:
                 (False, localize_commands(TERMINAL_NEEDS_TTY, root)) if not terminal else available())
         self.terminals = TerminalHost(root, enabled=gate)
         self.joined: Optional[str] = None
-        # 0.0.26 P38 — Approve/Reject in the window needs a code printed to THIS process's own
-        # terminal (`ide/approve_codes.py`): offered only to `mokata ide --foreground` at a human
-        # TTY, re-checked here (fail closed). The codes live in memory only.
+        # 0.0.26 P38 — the one-time code printed to THIS process's own terminal
+        # (`ide/approve_codes.py`), offered only to `mokata ide --foreground` at a human TTY and kept
+        # in memory only. 0.0.30 TR-1: approvals no longer use it (they take the approval
+        # passphrase); workspace trust still does.
         from .approve_codes import NO_TTY, SAMPLE, CodeBook, human_terminal
         self.approve_tty = ((False, SAMPLE) if demo else human_terminal() if approve_here
                             else (False, NO_TTY))
@@ -307,6 +653,7 @@ class AppState:
 
     def close(self, wait: float = 0.0) -> None:
         from . import jobs as J
+        self.pairing.close()             # F1: pairing pages removed; every credential dies here
         self.jobs.close(wait)
         if J.installed() is self.jobs:
             J.install(None)
@@ -442,9 +789,21 @@ def build_app(state: AppState, features: Optional[List[Any]] = None):
     from starlette.routing import Route
     from sse_starlette.sse import EventSourceResponse
 
-    def _authed(request: Request) -> bool:
-        got = request.cookies.get(COOKIE) or request.headers.get(TOKEN_HEADER) or ""
-        return hmac.compare_digest(got.encode(), state.token.encode())
+    def _control_ok(request: Request) -> bool:
+        """The record's control token, as the header only — never a cookie, never a query."""
+        got = request.headers.get(TOKEN_HEADER, "")
+        return bool(got) and hmac.compare_digest(got.encode(), state.control.encode())
+
+    def _sid(request: Request) -> str:
+        """The cookie's sid when it names a live session ("" otherwise)."""
+        sid = request.cookies.get(state.cookie) or ""
+        return sid if state.pairing.known(sid) else ""
+
+    def _no_store(resp: Response) -> Response:
+        resp.headers["Cache-Control"] = "no-store"
+        resp.headers["Referrer-Policy"] = "no-referrer"
+        resp.headers["X-Frame-Options"] = "DENY"
+        return resp
 
     def _hook_authed(request: Request) -> bool:
         """ID.S3 — an observe-only hook: its own token, and NO Origin (a browser always sends
@@ -456,7 +815,14 @@ def build_app(state: AppState, features: Optional[List[Any]] = None):
         token = state.hook_token_now()
         return bool(token and hmac.compare_digest(got.encode(), token.encode()))
 
-    def guard(handler, *, auth: bool = True, hook: bool = False):
+    def guard(handler, *, auth: bool = True, hook: bool = False, control: bool = False,
+              ticket: bool = False, tier: str = "viewer", door: bool = False, pair: bool = False):
+        """0.0.30 F1 — the doors, in order: Host; the hook door (`hook`); Origin on a non-GET (the
+        pairing POST admits `null` or none: the nonce is its credential); then the credential:
+        the control token on a `control` route, else the session — the cookie for a page or a
+        static file, the cookie AND the API secret (or, on a `ticket` route, the cookie and a
+        ticket for this exact URL) for `/api/*`; and on a `tier="human"` route a live terminal
+        handle for this session (the `door` route instead checks the passphrase itself)."""
         async def wrapped(request: Request):
             if request.headers.get("host", "") not in state.hosts():
                 return PlainTextResponse("refused: unexpected Host (mokata ide is localhost-only)",
@@ -464,16 +830,37 @@ def build_app(state: AppState, features: Optional[List[Any]] = None):
             if hook and request.method == "POST" and _hook_authed(request):
                 state.last_seen = time.time()
                 return await handler(request)
+            by_control = control and _control_ok(request)
             if request.method != "GET":
                 origin = request.headers.get("origin")
-                if origin is not None and origin not in state.origins():
+                if pair:
+                    if origin is not None and origin != "null" and origin not in state.origins():
+                        return PlainTextResponse("refused: cross-origin request", status_code=403)
+                elif origin is not None and origin not in state.origins():
                     return PlainTextResponse("refused: cross-origin request", status_code=403)
-                if origin is None and not hmac.compare_digest(
-                        request.headers.get(TOKEN_HEADER, "").encode(), state.token.encode()):
+                elif origin is None and not by_control:
                     return PlainTextResponse("refused: no Origin", status_code=403)
-            if auth and not _authed(request):
-                return PlainTextResponse("not paired — open the link `mokata ide` printed",
-                                         status_code=401)
+            sid = ""
+            if auth and not by_control:
+                sid = _sid(request)
+                if not sid:
+                    return PlainTextResponse("not paired — run `mokata ide` in your terminal",
+                                             status_code=401)
+                if request.url.path.startswith("/api/") and not state.pairing.session(
+                        sid, request.headers.get(SESSION_HEADER, "")):
+                    if not (ticket and state.pairing.take_ticket(
+                            request.query_params.get(TICKET_PARAM, ""), sid, request.url.path,
+                            _query_items(request.url.query))):
+                        return PlainTextResponse("not paired — run `mokata ide` in your terminal",
+                                                 status_code=401)
+            request.state.sid = sid
+            if tier == "human" and not door:
+                tid = state.pairing.terminal_of(sid, request.headers.get(TERMINAL_HEADER, ""))
+                if tid is None:
+                    return JSONResponse({"error": "TerminalLocked",
+                                         "note": "open a terminal with your approval passphrase"},
+                                        status_code=403)
+                request.state.terminal = tid
             state.last_seen = time.time()
             # 0.0.28 D — the request's own token: a job started while serving it is wanted by THIS
             # request (a superseded one leaves only its own want). Set for this request's task only.
@@ -485,38 +872,89 @@ def build_app(state: AppState, features: Optional[List[Any]] = None):
                 J.REQUEST.reset(mark)
         return wrapped
 
-    async def pair(request: Request):
-        t = request.query_params.get("t", "")
-        if not hmac.compare_digest(t.encode(), state.token.encode()):
-            return PlainTextResponse("pairing link not valid for this server", status_code=401)
-        focus = request.query_params.get("focus")
+    async def pair_get(request: Request):
+        """`GET /pair?n=` — a printed link. It NEVER consumes the nonce (a link preview or a
+        prefetch cannot burn it): it renders one button that POSTs it."""
+        n = request.query_params.get("n", "")
+        if not state.pairing.peek(n):
+            return _no_store(HTMLResponse(pair_dead_html(), status_code=401))
+        return _no_store(HTMLResponse(pair_confirm_html(n)))
+
+    async def pair_post(request: Request):
+        """`POST /pair` (a form navigation from the pairing page or the confirm page; Origin
+        `null`, absent or ours) — the nonce, popped under the lock, makes a VIEWER session: a new
+        sid in the port's HttpOnly cookie and an API secret in the answer's `<meta>`."""
+        from urllib.parse import parse_qs, quote
+        from .bus import read_body
+        raw = await read_body(request, 4096)
+        try:
+            n = (parse_qs((raw or b"").decode("ascii"), keep_blank_values=True).get("n") or [""])[0]
+        except (UnicodeDecodeError, ValueError):
+            n = ""
+        targets = state.pairing.redeem(n)
+        if targets is None:
+            return _no_store(HTMLResponse(pair_dead_html(), status_code=401))
+        focus = targets.get("focus")
         if focus:
             state.focus, state.focus_version = focus, state.focus_version + 1
         land = None
-        screen = request.query_params.get("screen")
+        screen = targets.get("screen")
         if screen:
             from .workspace import MODES_RE
             if MODES_RE.match(screen):
                 land = secrets.token_urlsafe(18)
                 state.landing = (land, screen)
-        # 0.0.27 P11 — `mokata ide path:line:col`: the launcher's target rides the pairing link and
-        # is contained again here (the token is proof of who asked, not of what the path is).
+        # 0.0.27 P11 — `mokata ide path:line:col`: the launcher's target rides the nonce and is
+        # contained again here (the nonce is proof of who asked, not of what the path is).
         where = "/"
-        opened = request.query_params.get("open")
+        opened = targets.get("open")
         if opened:
-            from urllib.parse import quote
             from .nav import PathRefused, contained_rel
             try:
                 where = (f"/?open={quote(contained_rel(state.root, opened), safe='/')}"
-                         f"&line={_num(request.query_params.get('line'), 1)}"
-                         f"&col={_num(request.query_params.get('col'), 0)}")
+                         f"&line={_num(targets.get('line'), 1)}&col={_num(targets.get('col'), 0)}")
             except PathRefused:
                 where = "/"
-        resp = RedirectResponse(where, status_code=303)
-        resp.set_cookie(COOKIE, state.token, httponly=True, samesite="strict", path="/")
+        sid, secret = state.pairing.new_session()
+        resp = _no_store(HTMLResponse(paired_html(secret, where)))
+        resp.set_cookie(state.cookie, sid, httponly=True, samesite="strict", path="/")
         if land:
             resp.set_cookie(LANDING_COOKIE, land, httponly=True, samesite="strict", path="/")
         return resp
+
+    async def pair_link(request: Request):
+        """`POST /api/pair-link` (CONTROL) — a fresh nonce bound to its targets, as an owner-only
+        `file://` page (`file: true`, what a browser launcher opens) or an http link (what a
+        person's terminal is shown). Always a VIEWER link. The control token ONLY: a page's session
+        never mints links (nor writes pairing pages to disk)."""
+        if not _control_ok(request):
+            return PlainTextResponse("refused: the control token mints pairing links",
+                                     status_code=401)
+        b = await _body(request)
+        targets = _targets_of(b)
+        nonce = state.pairing.mint(targets)
+        if b.get("file") is True:
+            d, uri = await asyncio.to_thread(write_pair_page, state.port, nonce)
+            state.pairing.attach_page(nonce, d)
+            return _no_store(JSONResponse({"link": uri, "file": True}))
+        return _no_store(JSONResponse({"link": f"http://127.0.0.1:{state.port}/pair?n={nonce}",
+                                       "file": False}))
+
+    async def ticket_mint(request: Request):
+        """`POST /api/ticket {path}` (session) — one single-use ticket for one of the three URL
+        loads, bound to that exact path + query and this session."""
+        from urllib.parse import urlsplit
+        b = await _body(request)
+        raw = b.get("path")
+        if not isinstance(raw, str) or len(raw) > 8192:
+            return JSONResponse({"error": "BadRequest", "note": "give the URL path to load"},
+                                status_code=400)
+        u = urlsplit(raw)
+        if u.scheme or u.netloc or u.path not in TICKET_ROUTES:
+            return JSONResponse({"error": "BadRequest", "note": "a ticket is only for "
+                                 + ", ".join(TICKET_ROUTES)}, status_code=400)
+        k = state.pairing.ticket(request.state.sid, u.path, _query_items(u.query))
+        return _no_store(JSONResponse({"ticket": k}))
 
     assets = feature_assets()
 
@@ -829,7 +1267,7 @@ def build_app(state: AppState, features: Optional[List[Any]] = None):
     def health_rows(request: Request) -> Callable[[], Dict[str, Any]]:
         from . import health
         full = q(request, "full") == "1"
-        return lambda: health.health(state.root, _health_layer(), demo=state.demo, full=full,
+        return lambda: health.health(state.root, _health_layer, demo=state.demo, full=full,
                                      jobs=state.jobs)
 
     async def health_route(request: Request):
@@ -1019,43 +1457,114 @@ def build_app(state: AppState, features: Optional[List[Any]] = None):
 
     # ---------------------------------------------------------------- ID.S3 (Lane ID2)
     async def open_ref(request: Request):
-        """OSC-8 target (`mokata.ide.links`): a GET with no side effect — it validates the path
-        (contained, repo-relative) and redirects the paired browser to the page, which opens it."""
+        """OSC-8 target (`mokata.ide.links`): a GET with no side effect. 0.0.30 F1: it DECIDES
+        NOTHING — every value gets the same redirect (an inside, an outside and an absent path
+        alike, so it is no containment oracle); the page then asks `/api/file`, which contains."""
         from urllib.parse import quote
-        from .nav import PathRefused, contained_rel
-        try:
-            rel = contained_rel(state.root, q(request, "path"))
-        except PathRefused as exc:
-            return PlainTextResponse(f"refused: {exc}", status_code=400)
-        return RedirectResponse(f"/?open={quote(rel, safe='/')}&line={_num(q(request, 'line'), 1)}"
+        raw = q(request, "path")[:4096]
+        return RedirectResponse(f"/?open={quote(raw, safe='/')}&line={_num(q(request, 'line'), 1)}"
                                 f"&col={_num(q(request, 'col'), 0)}", status_code=303)
 
     def _term_refused(exc: Exception, status: int = 409):
         return JSONResponse({"error": type(exc).__name__, "note": str(exc)}, status_code=status)
 
+    def _passphrase_state() -> Dict[str, Any]:
+        from ..human_acts import passphrase_check
+        return passphrase_check(None, route=ROUTE_TERMINAL, root=state.root).public()
+
     async def term_caps(request: Request):
-        return JSONResponse(state.terminals.caps())
+        """What the panel needs: the terminal's availability and the passphrase's STATE (set?
+        locked until?) — never the passphrase, never its hash."""
+        out = dict(state.terminals.caps())
+        if out.get("available"):
+            out["passphrase"] = await asyncio.to_thread(_passphrase_state)
+        return JSONResponse(out)
+
+    def _term_answer(body: Dict[str, Any], status: int = 200) -> Response:
+        return _no_store(JSONResponse(body, status_code=status))
 
     async def term_open(request: Request):
+        """0.0.30 F1b (J17) — THE door from viewer to human: the person's approval passphrase,
+        checked by B's `human_acts.verify` (one lock for every human act). A yes returns a terminal
+        HANDLE bound to this session and that terminal, which the page keeps in memory only;
+        `attach` re-binds a live terminal this session owns (a reload asks again). The passphrase
+        is read from the JSON body only and never echoed, logged or published."""
+        from ..human_acts import passphrase_check, verify
         from .join import find
         from .terminal import TerminalRefused
         b = await _body(request)
-        resume = b.get("resume")
-        if resume is not None:
-            row = await asyncio.to_thread(find, state.root, resume)
-            if row is None:
-                return _term_refused(BadRequest("resume names no session this repo knows"), 400)
-            if row.get("alive"):
-                return _term_refused(BadRequest("that session is live in another terminal — "
-                                                "join it instead of resuming a second copy"))
-        try:
-            term = await asyncio.to_thread(state.terminals.open, b.get("program"),
-                                           b.get("cols", 100), b.get("rows", 30), resume)
-        except TerminalRefused as exc:
-            return _term_refused(exc)
-        except OSError as exc:
-            return _term_refused(exc, 500)
-        return JSONResponse({"id": term.id, "program": term.program})
+        text = b.pop("passphrase", None)
+        sid = request.state.sid
+        if not state.terminals.enabled[0]:
+            return _term_answer({"error": "TerminalRefused", "note": state.terminals.enabled[1]},
+                                409)
+        door = state.passphrase_door
+        closed = {"error": "PassphraseRefused", "note": (
+            f"{TERM_TRIES} wrong passphrases at this window — its terminal stays closed until "
+            f"`mokata ide` is restarted from your terminal (your approvals are not affected)")}
+        if door.spent():                    # D25: past the budget B is asked NOTHING, not even state
+            text = None
+            return _term_answer(closed, 429)
+        if not isinstance(text, str) or not text:
+            return _term_answer({"error": "PassphraseNeeded",
+                                 "note": "type your approval passphrase to open a terminal",
+                                 "passphrase": await asyncio.to_thread(_passphrase_state)}, 403)
+        if not door.take():                 # reserved BEFORE B is asked: concurrency cannot overspend
+            text = None
+            return _term_answer(closed, 429)
+        before = await asyncio.to_thread(passphrase_check, None, route=ROUTE_TERMINAL,
+                                         root=state.root)
+        if before.locked_until or not before.set:
+            door.give_back()                # B was not asked the text: nothing spent
+            text = None
+            return _term_answer({"error": "PassphraseRefused", "note": before.reason,
+                                 "passphrase": before.public()}, 403)
+        res = await asyncio.to_thread(verify, text, route=ROUTE_TERMINAL, root=state.root)
+        text = None
+        if res.ok is True:
+            door.restore()                  # B reset its count too
+        elif not res.set:
+            door.give_back()
+        if res.ok is not True:              # a counted wrong answer (or one that locked B) stays spent
+            return _term_answer({"error": "PassphraseRefused", "note": res.reason,
+                                 "passphrase": res.public()}, 403)
+        attach = b.get("attach")
+        if attach is not None:
+            if not isinstance(attach, str) or not state.pairing.owner_is(attach, sid):
+                return _term_answer({"error": "TerminalRefused",
+                                     "note": "no terminal of this window to re-attach"}, 404)
+            try:
+                term = state.terminals.get(attach)
+            except TerminalRefused as exc:
+                state.pairing.forget_terminal(attach)
+                return _term_answer({"error": type(exc).__name__, "note": str(exc)}, 404)
+        else:
+            resume = b.get("resume")
+            if resume is not None:
+                row = await asyncio.to_thread(find, state.root, resume)
+                if row is None:
+                    return _term_refused(BadRequest("resume names no session this repo knows"), 400)
+                if row.get("alive"):
+                    return _term_refused(BadRequest("that session is live in another terminal — "
+                                                    "join it instead of resuming a second copy"))
+            try:
+                term = await asyncio.to_thread(state.terminals.open, b.get("program"),
+                                               b.get("cols", 100), b.get("rows", 30), resume)
+            except TerminalRefused as exc:
+                return _term_refused(exc)
+            except OSError as exc:
+                return _term_refused(exc, 500)
+            state.pairing.own(term.id, sid)
+        return _term_answer({"id": term.id, "program": term.program,
+                             "handle": state.pairing.bind(sid, term.id)})
+
+    def _my_terminal(request: Request, named: Any):
+        """The terminal THIS request's handle opens (a body/query id, when given, must be it)."""
+        from .terminal import TerminalRefused
+        tid = request.state.terminal
+        if named not in (None, "", tid):
+            raise TerminalRefused("that terminal is not the one this handle opens")
+        return state.terminals.get(tid)
 
     async def term_input(request: Request):
         from .bus import read_body
@@ -1068,7 +1577,7 @@ def build_app(state: AppState, features: Optional[List[Any]] = None):
         if not isinstance(b, dict) or not isinstance(b.get("data"), str):
             return _term_refused(BadRequest("send {id, data}"), 400)
         try:
-            term = state.terminals.get(b.get("id"))
+            term = _my_terminal(request, b.get("id"))
             n = await asyncio.to_thread(term.write, b["data"].encode("utf-8"))
         except TerminalRefused as exc:
             return _term_refused(exc, 404)
@@ -1078,7 +1587,7 @@ def build_app(state: AppState, features: Optional[List[Any]] = None):
         from .terminal import TerminalRefused, _clamp
         b = await _body(request)
         try:
-            term = state.terminals.get(b.get("id"))
+            term = _my_terminal(request, b.get("id"))
         except TerminalRefused as exc:
             return _term_refused(exc, 404)
         term.resize(_clamp(b.get("cols"), 10, 500, term.cols), _clamp(b.get("rows"), 4, 300,
@@ -1087,8 +1596,12 @@ def build_app(state: AppState, features: Optional[List[Any]] = None):
 
     async def term_close(request: Request):
         b = await _body(request)
-        return JSONResponse({"closed": await asyncio.to_thread(state.terminals.close,
-                                                               b.get("id"))})
+        tid = request.state.terminal
+        if b.get("id") not in (None, "", tid):
+            return _term_refused(BadRequest("that terminal is not the one this handle opens"), 404)
+        closed = await asyncio.to_thread(state.terminals.close, tid)
+        state.pairing.forget_terminal(tid)
+        return JSONResponse({"closed": closed})
 
     async def term_out(request: Request):
         """Long-poll: the bytes after `after` (base64), waiting up to `wait` s for some. Reading is
@@ -1096,7 +1609,7 @@ def build_app(state: AppState, features: Optional[List[Any]] = None):
         import base64
         from .terminal import TerminalRefused
         try:
-            term = state.terminals.get(q(request, "id"))
+            term = _my_terminal(request, q(request, "id") or None)
         except TerminalRefused as exc:
             return _term_refused(exc, 404)
         try:
@@ -1146,7 +1659,7 @@ def build_app(state: AppState, features: Optional[List[Any]] = None):
         from . import context as C
         from .join import find
         if state.demo:
-            return JSONResponse({"error": "Sample", "note": "nothing is sent from SAMPLE data"},
+            return JSONResponse({"error": "Sample", "note": "this is SAMPLE data: the action was not run"},
                                 status_code=409)
         b = await _body(request)
         target = b.get("session", state.joined)
@@ -1241,12 +1754,20 @@ def build_app(state: AppState, features: Optional[List[Any]] = None):
     def add(path, handler, kind, **kw):
         reg.register(path, handler, kind=kind, feature="core", **kw)
 
-    add("/pair", pair, "page", auth=False)
+    add("/pair", pair_get, "page", auth=False)
+    add("/pair", pair_post, "action", auth=False)
+    # `pair.js` stores the API secret before the page loads: app code, no data, read by the answer
+    # to `POST /pair` (its own route, so it never waits on the cookie that answer is setting).
+    async def pair_js(_request: Request):
+        return _static("pair.js")
+    add("/pair.js", pair_js, "static", auth=False)
     add("/", index, "page")
     add("/static/{name}", static, "static")
     add("/static/vendor/{name}", vendor, "static")
     add("/static/features/{name}", feature_static, "static")
-    add("/api/ping", ping, "read")
+    add("/api/ping", ping, "read", control=True)
+    add("/api/pair-link", pair_link, "action", control=True)
+    add("/api/ticket", ticket_mint, "action")
     add("/api/state", state_with_commands, "json")
     add("/api/live", lambda r: ws_view(q(r, "ws"), state.source.live(q(r, "mokata") == "1")),
         "json")
@@ -1290,18 +1811,19 @@ def build_app(state: AppState, features: Optional[List[Any]] = None):
     add("/api/lifecycle", lifecycle, "json")
     add("/api/saved-plans", saved_plans, "json")
     add("/api/saved-plan", saved_plan, "json")
-    add("/api/focus", focus, "action")
+    add("/api/focus", focus, "action", control=True)
     add("/api/events", events, "stream")
     add("/api/bus", bus_post, "hook")
     add(_GATE_PATH, gate_post, "hook")
     # ID.S3 (Lane ID2) — OSC-8 target, embedded terminal, session join, context injection.
     add("/open", open_ref, "page")
     add("/api/term/caps", term_caps, "read")
-    add("/api/term/open", term_open, "action")
-    add("/api/term/input", term_input, "action")
-    add("/api/term/resize", term_resize, "action")
-    add("/api/term/close", term_close, "action")
-    add("/api/term/out", term_out, "stream")
+    # 0.0.30 F1b (J17, D15) — the HUMAN tier is the embedded terminal, and only it.
+    add(TERMINAL_DOOR, term_open, "action", tier="human", door=True)
+    add("/api/term/input", term_input, "action", tier="human")
+    add("/api/term/resize", term_resize, "action", tier="human")
+    add("/api/term/close", term_close, "action", tier="human")
+    add("/api/term/out", term_out, "stream", tier="human")
     add("/api/join", join_list, "json")
     add("/api/join", join, "action")
     add("/api/context", context_list, "json")
@@ -1309,7 +1831,7 @@ def build_app(state: AppState, features: Optional[List[Any]] = None):
     add("/api/context/clear", context_clear, "action")
     # 0.0.25 ID3 — session browser / needs-you, and `ide_open`'s door.
     add("/api/sessions", sessions_browser, "read")
-    add("/api/open", open_in_page, "action")
+    add("/api/open", open_in_page, "action", control=True)
 
     ctx = FeatureContext(state=state, q=q, body=_body, bad_request=BadRequest,
                          assets=dict(assets), registry=reg)
@@ -1318,7 +1840,9 @@ def build_app(state: AppState, features: Optional[List[Any]] = None):
 
     routes = [Route(s.path, guard(_json(s.handler, job=s.job, job_label=s.job_label)
                                   if s.kind == "json"
-                                  else s.handler, auth=s.auth, hook=s.hook),
+                                  else s.handler, auth=s.auth, hook=s.hook, control=s.control,
+                                  ticket=s.ticket, tier=s.tier, door=s.door,
+                                  pair=s.path == "/pair"),
                     methods=list(s.methods))
               for s in reg.specs()]
     async def _last_resort(_request: Request, _exc: Exception) -> Response:
@@ -1330,6 +1854,7 @@ def build_app(state: AppState, features: Optional[List[Any]] = None):
     app = Starlette(routes=routes, middleware=[Middleware(_NoSniff)],
                     exception_handlers={Exception: _last_resort})
     app.state.registry = reg
+    app.state.ide = state
     return app
 
 
@@ -1476,12 +2001,39 @@ def _on_stop(state: "AppState", sig: Optional[int], *, interactive: Optional[boo
     return choice
 
 
+def announce(state: "AppState", out: Any = None) -> None:
+    """0.0.30 F1 — what a server started in the FOREGROUND says once it is listening: its address
+    (never a credential), and — only when `out` is a person's terminal — a one-time link. Anything
+    else (a pipe, a file, a model's tool) is told the command instead: a pairing link is viewer-grade,
+    but nothing is printed where nobody is looking."""
+    from ..prompt import real_terminal
+    out = sys.stdout if out is None else out
+    print(f"mokata ide: serving at http://127.0.0.1:{state.port}/ (Ctrl-C to stop)", file=out,
+          flush=True)
+    if real_terminal(out):
+        nonce = state.pairing.mint({"focus": state.focus} if state.focus else {})
+        print(f"  open this one-time link to pair your browser: "
+              f"http://127.0.0.1:{state.port}/pair?n={nonce}", file=out, flush=True)
+    else:
+        print("  to pair a browser, run `mokata ide` in your own terminal", file=out, flush=True)
+
+
+async def _announce_when_up(server: Any, state: "AppState") -> None:
+    """Prints `announce` the moment uvicorn is listening (its `started` flag), never before."""
+    while not server.started and not server.should_exit:
+        await asyncio.sleep(0.05)
+    if server.started:
+        announce(state)
+
+
 def serve(root: str, port: int = 0, focus: Optional[str] = None, demo: bool = False,
-          idle_secs: Optional[float] = IDLE_SECS, token: Optional[str] = None,
-          terminal: bool = False, approve_here: bool = False) -> int:
+          idle_secs: Optional[float] = IDLE_SECS, terminal: bool = False,
+          approve_here: bool = False, say: bool = False) -> int:
     """Run the server in THIS process until stopped (or idle). Writes / removes the record.
     `approve_here` (P38): only `mokata ide --foreground` passes it — the code for an in-window
-    approval is printed to this process's terminal, so a detached child can never offer it."""
+    approval is printed to this process's terminal, so a detached child can never offer it.
+    `say` (F1): the foreground prints its address and, at a person's terminal, a one-time link
+    once it is listening. The server mints its own control token; no credential is an argument."""
     try:
         import uvicorn
         build_app  # noqa: B018
@@ -1507,8 +2059,8 @@ def serve(root: str, port: int = 0, focus: Optional[str] = None, demo: bool = Fa
     # to get the interpreter back — measured on the scale repo, /api/tree took 11 s behind one
     # running blast radius. 1 ms keeps light routes responsive; the job lanes barely notice.
     sys.setswitchinterval(SWITCH_INTERVAL_SECS)
-    state = AppState(root, token or secrets.token_urlsafe(24), port, focus, demo, terminal,
-                     approve_here)
+    state = AppState(root, secrets.token_urlsafe(32), port, focus, demo, terminal, approve_here)
+    sweep_pair_pages()            # F1: pages a killed server left (their nonces died with it)
     app = build_app(state)
     # lane S: a SIGTERM/SIGINT closes within SHUTDOWN_GRACE_SECS even with heavy work in flight —
     # open requests are cut after the grace, the job lanes' jobs are cancelled, and their
@@ -1517,11 +2069,14 @@ def serve(root: str, port: int = 0, focus: Optional[str] = None, demo: bool = Fa
                             access_log=False, lifespan="off",
                             timeout_graceful_shutdown=SHUTDOWN_GRACE_SECS)
     server = _StoppingServer(config)
-    _write_record(root, {"port": port, "pid": os.getpid(), "token": state.token, "root": root,
+    # The record's `token` is the CONTROL token: ping / focus / open / pair-link, nothing else.
+    _write_record(root, {"port": port, "pid": os.getpid(), "token": state.control, "root": root,
                          "demo": demo, "started": time.time()})
 
     async def main():
         tasks = [asyncio.create_task(server.serve()), asyncio.create_task(_exit_watch(server))]
+        if say:
+            tasks.append(asyncio.create_task(_announce_when_up(server, state)))
         if idle_secs:
             tasks.append(asyncio.create_task(_idle_watch(state, server, idle_secs)))
         await tasks[0]
@@ -1546,12 +2101,11 @@ def main(argv=None) -> int:
     p.add_argument("--port", type=int, default=0)
     p.add_argument("--focus", default=None)
     p.add_argument("--demo", action="store_true")
-    p.add_argument("--token", default=None)
     p.add_argument("--idle", type=float, default=IDLE_SECS)
     p.add_argument("--terminal", action="store_true",
-                   help="enable the embedded terminal (the launcher passes it only from a TTY)")
+                   help="enable the embedded terminal (opened only with your approval passphrase)")
     a = p.parse_args(argv)
-    return serve(a.root, a.port, a.focus, a.demo, a.idle or None, a.token, a.terminal)
+    return serve(a.root, a.port, a.focus, a.demo, a.idle or None, a.terminal)
 
 
 if __name__ == "__main__":

@@ -708,12 +708,13 @@ def reconcile_doc(path: Any, *, facts: Optional[CodeFacts] = None,
                   resolve: Optional[Callable[[str], bool]] = None,
                   ledger: Any = None,
                   confirm: Optional[Callable[[str], bool]] = None,
-                  assume_yes: bool = False) -> ReconcileResult:
+                  assume_yes: bool = False, root: str) -> ReconcileResult:
     """Propose doc↔code edits and write them ONLY on explicit human approval (P2). Audits the doc,
     builds the reconciled text + a unified-diff preview, and submits the write through the universal
     WriteGate (secret-scan → human gate → audit) — adding NO new gate. A decline (``confirm``
     returns False) writes NOTHING and returns ``written=False``. Never silent."""
-    p = Path(path)
+    from .human_acts import refuse_protected_dest
+    p = Path(refuse_protected_dest(str(path), root=root))   # 0.0.30 D21/D23: caller-named, rooted
     text = p.read_text(encoding="utf-8")
     findings = audit_text(text, path=str(path), facts=facts, resolve=resolve)
     fixable = [f for f in findings if f.fixable]
@@ -725,8 +726,9 @@ def reconcile_doc(path: Any, *, facts: Optional[CodeFacts] = None,
     from .govern import WriteGate, WriteRequest
     from .govern.trust import CLI_SURFACE
 
-    def commit() -> None:
-        p.write_text(new_text, encoding="utf-8")
+    def commit() -> None:                   # 0.0.30 D22: replaced over the name
+        from .human_acts import write_caller_path
+        write_caller_path(str(p), new_text, root=root)
 
     prompt = (f"mokata docsync · reconcile {edits} doc↔code discrepancy(ies) in {path}:\n"
               f"{diff}\n\nApply these edits to the doc?")
@@ -918,6 +920,35 @@ def audit_spec(spec: Any, root: str, scanned: Optional[List[Any]] = None) -> Lis
     return out
 
 
+def audit_specs(specs: List[Any], root: str) -> List[Finding]:
+    """THE one door for auditing several saved specs against the tree (0.0.30 G5,
+    `CI-CHECK-SPEC-WALK-PER-SPEC`): the tree's tests are read ONCE (`scan_tests` over the union of
+    the graded specs' AC ids), then each spec is audited against only the tests that carry one of
+    its ids (an ac-id index, so the narrowing is not specs x tests). Findings are exactly what
+    `audit_spec` gives for each spec alone; with more than one spec each finding's section is
+    prefixed with its spec's title. `spec_drift` (docsync) and `ci_check`'s committed-spec leg both
+    call this — one walk, one answer. Cancellable per spec (`checkpoint`), as the leg was."""
+    from .engine.acmapper import scan_tests
+    from .knowledge.cancel import checkpoint
+    union = list(dict.fromkeys(a for sp in specs if not spec_tests_ungraded(sp)
+                               for a in sp.ac_ids))
+    scanned = scan_tests(root, union) if union else []
+    by_ac: Dict[str, List[int]] = {}
+    for i, t in enumerate(scanned):
+        for a in t.ac_ids:
+            by_ac.setdefault(a, []).append(i)
+    out: List[Finding] = []
+    for spec in specs:
+        checkpoint()
+        mine = sorted({i for a in spec.ac_ids for i in by_ac.get(a, ())})
+        for f in audit_spec(spec, root, scanned=[scanned[i] for i in mine]):
+            if len(specs) > 1:
+                f = Finding(f.checker, f.severity, f.line, f"{spec.title} · {f.section}",
+                            f.excerpt, f.message, f.suggestion)
+            out.append(f)
+    return out
+
+
 def spec_drift(root: Any = ".") -> SpecDrift:
     """SD.S1 — check every SAVED spec (this session's emitted spec + the shared cross-run corpus
     `spec-check` reads) against the live tree, read-only. Degrade-loud: an uninitialised repo or no
@@ -963,19 +994,8 @@ def spec_drift(root: Any = ".") -> SpecDrift:
             return SpecDrift(SPEC_SKIPPED, committed.note, **tag)
         return SpecDrift(SPEC_SKIPPED, "no saved spec with acceptance criteria — nothing to check",
                          **tag)
-    findings = list(unreadable)
+    findings = list(unreadable) + audit_specs(specs, root)
     ungraded = sum(len(sp.criteria) for sp in specs if spec_tests_ungraded(sp))
-    # 0.0.29 E (`G3-L9-LOWS`): the tree's tests are read ONCE for every spec's ids.
-    from .engine.acmapper import scan_tests
-    union = list(dict.fromkeys(a for sp in specs if not spec_tests_ungraded(sp)
-                               for a in sp.ac_ids))
-    scanned = scan_tests(root, union) if union else []
-    for spec in specs:
-        for f in audit_spec(spec, root, scanned=scanned):
-            if len(specs) > 1:
-                f = Finding(f.checker, f.severity, f.line, f"{spec.title} · {f.section}",
-                            f.excerpt, f.message, f.suggestion)
-            findings.append(f)
     acs = sum(len(sp.criteria) for sp in specs)
     return SpecDrift(SPEC_CHECKED, f"{len(specs)} spec(s), {acs} acceptance criterion(a) checked",
                      title=", ".join(sp.title for sp in specs), findings=findings,
@@ -1013,8 +1033,8 @@ def boundary_probe() -> str:
     """The Contract-boundary probe docsync announces when it auto-engages: it states the boundary it
     will hold (audit is read-only; a reconcile edit is previewed and human-gated) so an auto-fire can
     never quietly turn into a silent write."""
-    return ("docsync boundary: the audit is READ-ONLY (it writes nothing); any doc edit is "
-            "PREVIEWED as a diff and written ONLY through the human gate (P2) — never silent.")
+    return ("docsync boundary: the audit writes nothing; a reconcile edit is previewed as a diff "
+            "and written after you confirm it (or pass --yes).")
 
 
 @dataclass

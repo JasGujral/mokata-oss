@@ -134,7 +134,6 @@ class NoConsoleWindowOnWindows(unittest.TestCase):
     def test_the_ide_shows_no_console_window_while_a_page_polls_it(self):
         self._require_observable()
         from mokata.ide import launch as L
-        from mokata.ide.server import TOKEN_HEADER
         with tempfile.TemporaryDirectory() as d:
             _git_repo(d)
             subprocess.run([sys.executable, "-m", "mokata", "init", "--yes", "--path", d],
@@ -145,7 +144,8 @@ class NoConsoleWindowOnWindows(unittest.TestCase):
                 rec = L.running(d)
                 self.assertTrue(rec, "the IDE server did not start")
                 base = f"http://127.0.0.1:{rec['port']}"
-                hdr = {TOKEN_HEADER: rec["token"]}
+                from _ide_pair import session_headers
+                hdr = session_headers(rec["port"], rec["token"])      # a paired browser, as a page is
 
                 def get(path):
                     req = urllib.request.Request(base + path, headers=hdr)
@@ -159,7 +159,7 @@ class NoConsoleWindowOnWindows(unittest.TestCase):
                     req = urllib.request.Request(
                         base + "/api/search", method="POST",
                         data=json.dumps({"q": "f"}).encode(),
-                        headers={**hdr, "content-type": "application/json"})
+                        headers={**hdr, "content-type": "application/json", "Origin": base})
                     with urllib.request.urlopen(req, timeout=60) as r:
                         r.read()
                 finally:

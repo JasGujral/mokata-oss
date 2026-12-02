@@ -202,10 +202,21 @@ def list_sessions(surface: Any, prune: bool = True) -> List[SessionEntry]:
             sessions = {sid: e for sid, e in sessions.items() if pid_alive(_pid(e))}
         return {"sessions": sessions}
 
+    from .errors import StateUnreadable
     try:
         store = _registry_store(surface)
         try:
             store.update(SESSION_REGISTRY_KEY, _mutator, default={"sessions": {}})
+        except StateUnreadable as refused:
+            # 0.0.30 C (ST-8) — the registry EXISTS and cannot be read; its policy is REFUSE (a gate
+            # resolves runs through it), so it was NOT replaced. Said, with the remedy, never raised
+            # into the read-only view; no plain-read fallback (it would re-read the same bytes).
+            from .degrade import FAILURE_LOCAL_IO, note_degraded
+            note_degraded("session-registry", FAILURE_LOCAL_IO,
+                          fallback="no live windows are listed — the session registry exists but "
+                                   "cannot be read, and mokata did not change it",
+                          fix=refused.line(), detail=refused.code)
+            snapshot = {}
         except (OSError, TimeoutError, ValueError):
             # D5 — the real raisers of the locked read-modify-write: an unreadable/unwritable
             # registry file (OSError), a contended cross-process lock (`oslock.LockTimeout`, which
@@ -289,7 +300,8 @@ def _registry_store(surface: Any) -> Any:
     try:
         from .repo_identity import canonical_repo_root
         canon = canonical_repo_root(root)
-        if os.path.realpath(canon) == os.path.realpath(os.path.abspath(root)):
+        from .fs_identity import same_entry
+        if same_entry(canon, root):
             return base                                  # main checkout / non-git: unchanged
         from .state import StateStore
         from . import MOKATA_DIR, TEMP_LOCAL_DIRNAME

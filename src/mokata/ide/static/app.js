@@ -40,10 +40,38 @@ function abortErr() { const e = new Error("superseded"); e.name = "AbortError"; 
 function leaveRequest(token) {
   api("/api/jobs/leave", { client: MK.clientId, token }).catch(() => null);
 }
+// 0.0.30 F1 — this window's API secret (stored by pair.js at pairing). Every /api/* call carries it
+// with the HttpOnly session cookie; neither alone opens anything. Gone (Safari evicts script
+// storage after long disuse; another browser profile): the page says "not paired" and the command.
+function sessionSecret() {
+  try { return window.localStorage.getItem("mokata-ide:session") || ""; } catch (_e) { return ""; }
+}
+MK.sessionHeaders = () => ({ "X-Mokata-Session": sessionSecret() });
+let notPairedSaid = false;
+function notPaired() {
+  if (notPairedSaid || typeof document === "undefined") return;
+  notPairedSaid = true;
+  const bar = document.createElement("div");
+  bar.className = "not-paired";
+  bar.setAttribute("role", "alert");
+  bar.textContent = "This window is not paired (or its pairing expired). Run `mokata ide` in your terminal and open the link it gives you.";
+  document.body.prepend(bar);
+}
+MK.notPaired = notPaired;
+// A load the page makes BY URL (an <img>, an <iframe>, the event stream) cannot carry a header: it
+// carries a single-use TICKET for that exact URL instead. Resolves to the URL to load, or "" when
+// no ticket was given (the caller shows its own error state).
+async function ticketed(url) {
+  const r = await api("/api/ticket", { path: url }).catch(() => null);
+  if (!r || !r.ticket) return "";
+  return url + (url.indexOf("?") >= 0 ? "&" : "?") + "k=" + encodeURIComponent(r.ticket);
+}
+MK.ticketed = ticketed;
 async function api(path, body, opts) {
   const o = opts || {};
   const token = MK.clientId.slice(0, 8) + "-" + (++reqSeq).toString(36);
-  const headers = { "X-Mokata-Client": MK.clientId, "X-Mokata-Request": token };
+  const headers = { "X-Mokata-Client": MK.clientId, "X-Mokata-Request": token, ...MK.sessionHeaders(),
+    ...(o.headers || {}) };
   const opt = body === undefined ? { headers } : {
     method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(body) };
   if (o.signal) opt.signal = o.signal;
@@ -57,6 +85,7 @@ async function api(path, body, opts) {
     if (e && e.name === "AbortError") { leaveRequest(token); throw e; }
     return { error: "NetworkError", note: "the server could not be reached (" + ((e && e.message) || "no answer") + ")", status: 0 };
   }
+  if (r.status === 401) notPaired();
   let data;
   try { data = await r.json(); } catch (_e) { data = null; }
   // superseded while a 202 was being read, so its handle was lost with it: the same token leave
@@ -1099,9 +1128,27 @@ function initFollow() {
 }
 MK.initFollow = initFollow;
 
+// 0.0.30 F1 — the stream is a URL load, so it carries a single-use ticket. EventSource's own
+// auto-reconnect would replay that spent ticket, so on an error the page closes the stream and
+// opens a new one with a fresh ticket (one at a time; a dead server just keeps the dot off).
+let liveSource = null;
+let liveRetry = 0;
 function live() {
-  const es = new EventSource("/api/events?client=" + encodeURIComponent(MK.clientId));
   initFollow();
+  connectLive();
+  // Leaving the page closes the stream FIRST (0.0.28 D). Firefox reports its own abort of a live
+  // stream on a navigation as a console error ("can't establish a connection" while the stream is
+  // still connecting) - the Linux runner's explorer_locator test_99 red. `beforeunload` runs before
+  // the browser stops the page's loads; a page asking "leave?" (activity.js's running-jobs confirm,
+  // registered before this) has prevented the event, and the stream stays open in case they stay.
+  window.addEventListener("beforeunload", (ev) => { if (!ev.defaultPrevented && liveSource) liveSource.close(); });
+  MK.liveState = () => (liveSource ? liveSource.readyState : 0);   // 0 connecting · 1 open · 2 closed
+}
+async function connectLive() {
+  const url = await ticketed("/api/events?client=" + encodeURIComponent(MK.clientId));
+  if (!url) { $("live-dot").classList.remove("on"); liveRetry = setTimeout(connectLive, 2000); return; }
+  const es = new EventSource(url);
+  liveSource = es;
   es.addEventListener("bus", onBus);
   for (const hook of MK.liveHooks || []) hook(es);     // P32: features/activity.js — `job` events
   // The stream's FIRST `changed` is the server's opening fingerprint, sent the moment the page
@@ -1121,14 +1168,13 @@ function live() {
     const f = JSON.parse(ev.data).focus;
     if (f !== ui.focus) { ui.focus = f; ui.view = f ? "session" : "live"; refresh(); }
   });
-  es.onerror = () => $("live-dot").classList.remove("on");
-  // Leaving the page closes the stream FIRST (0.0.28 D). Firefox reports its own abort of a live
-  // stream on a navigation as a console error ("can't establish a connection" while the stream is
-  // still connecting) - the Linux runner's explorer_locator test_99 red. `beforeunload` runs before
-  // the browser stops the page's loads; a page asking "leave?" (activity.js's running-jobs confirm,
-  // registered before this) has prevented the event, and the stream stays open in case they stay.
-  window.addEventListener("beforeunload", (ev) => { if (!ev.defaultPrevented) es.close(); });
-  MK.liveState = () => es.readyState;                  // 0 connecting · 1 open · 2 closed
+  es.onerror = () => {
+    $("live-dot").classList.remove("on");
+    if (liveSource !== es) return;
+    es.close();                                        // never EventSource's replay of a spent ticket
+    clearTimeout(liveRetry);
+    liveRetry = setTimeout(connectLive, 1000);
+  };
 }
 MK.live = live;
 

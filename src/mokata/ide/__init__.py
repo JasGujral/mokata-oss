@@ -1,4 +1,4 @@
-"""`mokata ide` — the read-only review window (0.0.22 E2; doc 85 §1b is its ADR).
+"""`mokata ide` — the review window (0.0.22 E2; doc 85 §1b is its ADR).
 
     snapshots   per-write content snapshots: "diff at any point in time"
     diffs       live diff (incl. uncommitted), snapshot-to-snapshot, commits/branches, PRs

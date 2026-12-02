@@ -9,7 +9,7 @@ each missing piece costs (0.0.26 P39 `FIRST-RUN`; PRD F-1, §5 S0, G27/G24, R34/
     sessions what each Claude Code session wrote           — needs `mokata init` here
     gates    the human gate on durable writes              — needs `mokata init` (+ the wiring)
 
-Every not-ready row carries EITHER the one fix line (doctor's, `govern.doctor.fix_line` — the same
+Every not-ready row carries EITHER the one fix line (the fix door's, `fixes.fix_for` — the same
 string the search card and the Health row print, R36) when a dependency is missing — the IDE never
 installs and never goes online — OR a Build/Set-up action whose consent names what it writes,
 where, and an honest estimate of the time and disk it takes, scaled from the repo's file count by
@@ -29,6 +29,7 @@ import os
 import sys
 from typing import Any, Dict, List, Optional
 
+from .. import fixes
 from ..errors import MokataError
 
 READY, LIMITED, NOT_READY, BUILDING, FAILED, NEEDS_SETUP = (
@@ -50,11 +51,6 @@ _CODE_EXTS = (".py", ".pyi", ".go", ".ts", ".tsx", ".js", ".jsx", ".mts", ".cts"
               ".java", ".kt", ".rs", ".rb", ".php", ".cs", ".c", ".h", ".cc", ".cpp", ".hpp",
               ".swift", ".scala", ".sol", ".vue", ".dart", ".lua", ".r", ".jl")
 _TS_EXTS = (".ts", ".tsx", ".mts", ".cts")
-
-
-def _fix(capability: str, state: str) -> str:
-    from ..govern.doctor import fix_line
-    return fix_line(capability, state)
 
 
 # ----------------------------------------------------------------------------- the repo
@@ -129,7 +125,7 @@ def _lexical() -> Dict[str, Any]:
     wheel = platform.machine().lower() in ("x86_64", "amd64", "aarch64", "arm64")
     return _row("lexical", "Word & regex search, file finder", LIMITED if wheel else READY,
                 "works now on the pure-Python floor (slower on a big repo)",
-                fix=_fix("lexical", "not-installed") if wheel else "", enables=enables)
+                fix=fixes.fix_for("lexical", "not-installed") if wheel else "", enables=enables)
 
 
 def _graph(root: str, governed: bool, f: Dict[str, Any], jobs: Any) -> Dict[str, Any]:
@@ -164,26 +160,26 @@ def _graph(root: str, governed: bool, f: Dict[str, Any], jobs: Any) -> Dict[str,
                         enables=impact)
         if status.state == CB_FAILED:
             return _row("graph", label, FAILED, f"{status.line()} — {floor_line}",
-                        fix=_fix("graph", "failed"), action="build-graph",
+                        fix=fixes.fix_for("code-graph", "failed"), action="build-graph",
                         action_label="Retry build", cost_=c, enables=impact)
         if status.state == UNBUILT:
             return _row("graph", label, NOT_READY, f"code-review-graph is installed; this repo "
-                        f"has no index yet — {floor_line}", fix=_fix("graph", "unbuilt"),
+                        f"has no index yet — {floor_line}", fix=fixes.fix_for("code-graph", "unbuilt"),
                         action="build-graph", action_label="Build code graph", cost_=c,
                         enables=impact)
     present = bool(find_command("code-review-graph"))
     if present and not governed:
         return _row("graph", label, NEEDS_SETUP, "code-review-graph is installed; mokata wires it "
                     f"once set up here (Set up mokata, then Build) — {floor_line}",
-                    fix=_fix("setup", "not-set-up"), action="init",
+                    fix=fixes.fix_for("setup", "not-set-up"), action="init",
                     action_label="Set up mokata first", cost_=c, enables=impact)
     if present:
         return _row("graph", label, LIMITED, f"code-review-graph is installed but not in this "
-                    f"repo's chain — {floor_line}", fix=_fix("graph", "not-wired"),
+                    f"repo's chain — {floor_line}", fix=fixes.fix_for("code-graph", "not-wired"),
                     enables=impact)
     return _row("graph", label, LIMITED, f"Impact works now from the built-in floor; the full "
                 f"code graph (every language, faster blast radius) needs code-review-graph — "
-                f"{floor_line}", fix=_fix("graph", "not-installed"), enables=impact)
+                f"{floor_line}", fix=fixes.fix_for("code-graph", "not-installed"), enables=impact)
 
 
 def _meaning(root: str, governed: bool, f: Dict[str, Any], jobs: Any) -> Dict[str, Any]:
@@ -194,7 +190,8 @@ def _meaning(root: str, governed: bool, f: Dict[str, Any], jobs: Any) -> Dict[st
     st = SR.status()
     if not st.get("available"):
         return _row("meaning", label, NOT_READY, st.get("note") or "not available here",
-                    fix=st.get("install") or "", enables=later)  # == the search card (R36)
+                    fix=fixes.fix_for("meaning", st.get("state") or "not-installed"),
+                    enables=later)                                  # == the search card (R36)
     c = cost("meaning", f)
     running = jobs.find("index.meaning", {"root": os.path.abspath(root)}) if jobs else None
     if running is None and jobs is not None:
@@ -206,7 +203,7 @@ def _meaning(root: str, governed: bool, f: Dict[str, Any], jobs: Any) -> Dict[st
     meta = SR._read_meta(root)
     if bg.get("state") == "failed":
         return _row("meaning", label, FAILED, f"the index build failed — {bg.get('error')}",
-                    fix=_fix("meaning", "failed"), action="build-meaning",
+                    fix=fixes.fix_for("meaning", "failed"), action="build-meaning",
                     action_label="Retry build", cost_=c, enables=later)
     if meta.get("complete"):
         return _row("meaning", label, READY, f"index built — {meta.get('rows', 0)} chunks from "
@@ -215,7 +212,7 @@ def _meaning(root: str, governed: bool, f: Dict[str, Any], jobs: Any) -> Dict[st
     return _row("meaning", label, NOT_READY,
                 ("index partly built — Build resumes it" if meta.get("files")
                  else f"no index yet — Build writes it to {where}"),
-                fix=_fix("meaning", "unbuilt"), action="build-meaning",
+                fix=fixes.fix_for("meaning", "unbuilt"), action="build-meaning",
                 action_label="Build meaning index", cost_=c, enables=later)
 
 
@@ -228,7 +225,7 @@ def _active(jobs: Any) -> List[Dict[str, Any]]:
 
 def _governance(root: str, initialized: bool, jobs: Any) -> List[Dict[str, Any]]:
     init_running = any(j["kind"] == "mokata.init" for j in _active(jobs)) if jobs else False
-    setup_fix = _fix("setup", "not-set-up")
+    setup_fix = fixes.fix_for("setup", "not-set-up")
     if not initialized:
         state = BUILDING if init_running else NEEDS_SETUP
         common = {"fix": setup_fix, "action": "" if init_running else "init",
@@ -237,7 +234,7 @@ def _governance(root: str, initialized: bool, jobs: Any) -> List[Dict[str, Any]]
             _row("sessions", "Sessions", state, "what each Claude Code session writes here, "
                  "snapshots, replay — recorded once mokata is set up",
                  enables=[{"screen": "sessions", "label": "Sessions", "now": False}], **common),
-            _row("gates", "Gates & approvals", state, "the human gate on durable writes and the "
+            _row("gates", "Gates & approvals", state, "approvals for staged write proposals and the "
                  "run-state gate — wired by mokata init", **common),
         ]
     from ..hook_wiring import GATE_ENFORCING, gate_enforcement_state
@@ -321,8 +318,8 @@ def consent(root: str, action: str, jobs: Any = None) -> Dict[str, Any]:
         est = cost("meaning", f)
         writes = [index_dir(root)]
         title = "Build the meaning index"
-        text = (f"the local model embeds {est['files']:,} source files (offline — nothing leaves "
-                f"this machine) into {index_dir(root)}{os.sep} — {est['text']}. It runs as a job "
+        text = (f"the local model embeds {est['files']:,} source files (offline) "
+                f"into {index_dir(root)}{os.sep} — {est['text']}. It runs as a job "
                 "with progress and Cancel; Cancel keeps what is embedded and the next build "
                 "resumes it.")
     token = hashlib.sha256(json.dumps([action, os.path.abspath(root), text],
@@ -342,8 +339,11 @@ def _init_job(root: str) -> Dict[str, Any]:
     from .health import ActionFailed, _stream
     argv = [sys.executable, "-m", "mokata", "init", "--yes", "--path", root]
     buf: List[str] = []
-    if _stream(argv, "mokata init --yes", buf) != 0:
-        raise ActionFailed("mokata init failed — " + " | ".join(buf[-6:])[-400:])
+    # 0.0.30 W5 F3: UNBUFFERED, so a traceback on stderr is read where it was written and not ahead
+    # of a block-buffered stdout (the failure then names its cause, not the plan text before it)
+    env = dict(os.environ, PYTHONUNBUFFERED="1")
+    if _stream(argv, "mokata init --yes", buf, env=env) != 0:
+        raise ActionFailed("mokata init failed — " + " | ".join(buf[-14:])[-1200:])
     _move_record(root)
     return {"ok": True, "message": "mokata is set up here — sessions, gates and runs are on",
             "output": "\n".join(buf)[-8000:]}

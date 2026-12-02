@@ -75,15 +75,23 @@ _NOTICE_MARKER = "graph_required_notice"
 # ⭐ The split is by JOB, which is also why this is not merely a deletion: this notice's job is to
 # explain that a DEFAULT FLIPPED and how to turn it off. What to do about THIS refusal is the
 # reason-specific `_roads_out`, which follows it in `render()` and is derived. One fact, one owner.
-UPGRADE_NOTICE = (
-    "───────────────────────────────────────────────────────────────────────────\n"
-    "mokata: `settings.graph.required` is now ON BY DEFAULT (this is a one-time notice).\n"
-    "mokata will NO LONGER present a DEGRADED (grep-floor) blast radius as decision\n"
-    "input — a degraded impact is now REFUSED unless you explicitly accept it. What to\n"
-    "do about THIS refusal is below; it depends on why the evidence is degraded. Turn\n"
-    "the default off entirely with `mokata config set settings.graph.required false`.\n"
-    "───────────────────────────────────────────────────────────────────────────"
-)
+#
+# 0.0.30 D r2 (FR-4, §3d) — the off switch is the fix door's (`graph-required`/`on`), rendered for
+# the route the notice is read on: one command and its cost, never a `mokata` binary on the plugin
+# route. The setting's NAME is prose, not a command, so it carries no backticks.
+_RULE = "───────────────────────────────────────────────────────────────────────────"
+
+
+def upgrade_notice(route: Optional[str] = None) -> str:
+    from .. import fixes
+    off = fixes.render(fixes.fix_for("graph-required", "on", route))
+    return (f"{_RULE}\n"
+            "mokata: settings.graph.required is now ON BY DEFAULT (this is a one-time notice).\n"
+            "mokata will NO LONGER present a DEGRADED (grep-floor) blast radius as decision\n"
+            "input — a degraded impact is now REFUSED unless you explicitly accept it. What to\n"
+            "do about THIS refusal is below; it depends on why the evidence is degraded.\n"
+            f"Turn the default off entirely: {off}\n"
+            f"{_RULE}")
 
 
 class GraphDegradedError(MokataError):
@@ -166,7 +174,7 @@ def fire_upgrade_notice_once(root: str) -> Optional[str]:
         return None                                       # already shown for this repo
     except OSError:
         return None
-    return UPGRADE_NOTICE
+    return upgrade_notice()
 
 
 # ---------------------------------------------------------------- the evidence, DERIVED not told
@@ -359,7 +367,8 @@ def remedy_for(reasons: Sequence[str] = ()) -> str:
 
 
 def _why(consumer: str, backend: Optional[str], mentions: int, files: int,
-         targets: Optional[Sequence[str]], reasons: Sequence[str] = ()) -> str:
+         targets: Optional[Sequence[str]], reasons: Sequence[str] = (),
+         route: Optional[str] = None) -> str:
     """The WHY line. Keyed on the DERIVED REASON when one is present, and on the old backend-name
     check when it is not, so a caller that passes no reasons gets exactly the sentence it got before
     fix D (this function is on the refusal path of three consumers; changing what they say without
@@ -391,11 +400,13 @@ def _why(consumer: str, backend: Optional[str], mentions: int, files: int,
         # leads. An empty floor answer plus a broken graph is still "check the target first", because
         # a working graph would also find nothing — but the reader must be told the graph is broken.
         broken = ""
+        from .. import fixes
+        doctor = fixes.fix_for("doctor", "check", route).command
         if DEGRADE_GRAPH_UNAVAILABLE in rs:
             broken = (" ⚠ Separately: a code graph is adopted here and its tool is not runnable, "
-                      "which `mokata doctor` will name.")
+                      f"which `{doctor}` will name.")
         elif DEGRADE_GRAPH_FAILED in rs:
-            broken = (" ⚠ Separately: the adopted graph failed on this query, which `mokata doctor` "
+            broken = (f" ⚠ Separately: the adopted graph failed on this query, which `{doctor}` "
                       "will name.")
         elif DEGRADE_NO_LAYER in rs:
             broken = " ⚠ Separately: no knowledge layer could be built at all."
@@ -423,28 +434,42 @@ def _why(consumer: str, backend: Optional[str], mentions: int, files: int,
             f"it raised rather than answered.")
 
 
-def _roads_out(reasons: Sequence[str]) -> str:
+#: Which fix-door row each remedy names (0.0.30 D r2, FR-4): road 1's ONE command and its cost.
+_REMEDY_ROW = {REMEDY_REPAIR: ("doctor", "check"),
+               REMEDY_CHECK_TARGET: ("symbol", "unresolved"),
+               REMEDY_ADOPT: ("code-graph", "not-adopted")}
+
+
+def remedy_fix(reasons: Sequence[str] = (), route: Optional[str] = None) -> Any:
+    """The fix door's `Fix` for `remedy_for(reasons)` on `route` — the one command road 1 names."""
+    from .. import fixes
+    return fixes.fix_for(*_REMEDY_ROW[remedy_for(reasons)], route)
+
+
+def _roads_out(reasons: Sequence[str], route: Optional[str] = None) -> str:
     """The ROADS OUT. Road 2 (the ledgered `--allow-degraded`) is the same in every case and is never
     weakened; it is road 1 that was wrong, because it said *adopt a graph* to a user whose graph is
-    adopted and broken, or whose target does not exist."""
+    adopted and broken, or whose target does not exist. Road 1 is ONE command from the fix door
+    with its cost (r2, FR-4): doctor itself says when a gone adoption needs re-adopting."""
+    from .. import fixes
     accept = ("  2. Explicitly accept the degraded evidence for THIS session — `--allow-degraded` "
               "(recorded to the audit ledger; the evidence stays marked degraded). Its MCP twin "
               "needs a human-minted approval — the model cannot accept it.")
     remedy = remedy_for(reasons)
+    fix = fixes.render(remedy_fix(reasons, route))
     if remedy == REMEDY_REPAIR:
-        first = ("  1. REPAIR the graph you already have — `mokata doctor` first; re-adopt with "
-                 "`mokata graph adopt` only if doctor says the adoption itself is gone.")
+        first = (f"  1. REPAIR the graph you already have — {fix}. It names the fault, and says "
+                 "when the adoption itself is gone and must be made again.")
     elif remedy == REMEDY_CHECK_TARGET:
         first = ("  1. CHECK THE TARGET — the floor found nothing for it, so a graph would have "
                  "nothing to find either. Confirm the symbol exists and is spelled as the code "
-                 "spells it (`mokata query defs <symbol>`), then re-run.")
+                 f"spells it, then re-run: {fix}.")
     else:
-        first = ("  1. Adopt a real code graph so mokata answers structurally — `mokata graph "
-                 "adopt` (or `mokata init --profile full`).")
+        first = f"  1. Adopt a real code graph so mokata answers structurally — {fix}."
     return f"Two roads out:\n{first}\n{accept}"
 
 
-def hint_for(reasons: Sequence[str] = ()) -> str:
+def hint_for(reasons: Sequence[str] = (), route: Optional[str] = None) -> str:
     """The ONE-LINE hint a machine surface attaches beside the full refusal — derived from the SAME
     `remedy_for` the refusal uses, so the two cannot contradict each other.
 
@@ -453,10 +478,12 @@ def hint_for(reasons: Sequence[str] = ()) -> str:
     shipped product — so the improved advice shipped in the same payload as the advice it exists to
     delete, and nothing tested it (`grep -rn "adopt a code graph" tests/` → no hits). It was also
     unconditional, so an UNDERIVABLE refusal called itself *"a degraded lexical estimate"*."""
-    escape = (" or accept it for this session with `--allow-degraded`. Nothing was written; there is "
-              "nothing to approve.")
+    from .. import fixes
+    escape = ("; or accept it for this session with `--allow-degraded`. No spec was written; there "
+              "is nothing to approve.")
     rs = set(reasons or ()) - {DEGRADE_NOT_DERIVED}
     remedy = remedy_for(reasons)
+    fix = fixes.render(remedy_fix(reasons, route))
     if remedy == REMEDY_REPAIR:
         if DEGRADE_GRAPH_UNAVAILABLE in rs:
             lead = ("a code graph is ADOPTED here and its tool is not runnable — adopting again will "
@@ -470,7 +497,7 @@ def hint_for(reasons: Sequence[str] = ()) -> str:
         else:
             lead = ("a structural query FAILED and the answer was withheld — the backend is there "
                     "and raised")
-        return lead + ". Run `mokata doctor`" + escape
+        return lead + ". Run " + fix + escape
     if remedy == REMEDY_CHECK_TARGET:
         # 🔴 REVIEW FINDING 3-4 — this branch was UNGRADED: the hint/refusal agreement test asserted
         # the remedy only for `adopt` and `repair`, so deleting this whole branch let a CHECK THE
@@ -478,18 +505,19 @@ def hint_for(reasons: Sequence[str] = ()) -> str:
         # the derivation really produces. The test now asserts all three.
         if DEGRADE_CHAIN_IS_LEXICAL in rs:
             return ("no code graph is wired AND the lexical floor found nothing — check the symbol "
-                    "names first; a graph would have nothing to find either" + escape)
+                    "names first (" + fix + "); a graph would have nothing to find either" + escape)
         return ("the floor found NOTHING for this approach's targets, so a graph would have nothing "
-                "to find either — check the symbol names" + escape)
-    return ("this approach's blast radius is a degraded lexical estimate — adopt a code graph "
-            "(`mokata graph adopt`)" + escape)
+                "to find either — check the symbol names: " + fix + escape)
+    return ("this approach's blast radius is a degraded lexical estimate — adopt a code graph: "
+            + fix + escape)
 
 
 def check_graph_required(*, degraded: bool, required: bool, overridden: bool, consumer: str,
                          backend: Optional[str] = None, mentions: int = 0, files: int = 0,
                          targets: Optional[Sequence[str]] = None,
                          notice: Optional[str] = None,
-                         reasons: Sequence[str] = ()) -> GraphRequiredOutcome:
+                         reasons: Sequence[str] = (),
+                         route: Optional[str] = None) -> GraphRequiredOutcome:
     """The shared verdict. REFUSE iff the evidence is `degraded` AND `graph.required` is on AND the
     session has no ledgered override. The refusal message is informative + actionable (never a stack
     trace): it cites WHY the evidence is degraded and names the TWO roads out — adopt a real graph
@@ -511,8 +539,8 @@ def check_graph_required(*, degraded: bool, required: bool, overridden: bool, co
         reason = (
             f"REFUSED: {consumer} on a DEGRADED blast radius. `settings.graph.required` is on "
             f"(default), so mokata will not present a degraded blast radius as decision input.\n"
-            f"WHY: {_why(consumer, backend, mentions, files, targets, reasons)}\n"
-            f"{_roads_out(reasons)}")
+            f"WHY: {_why(consumer, backend, mentions, files, targets, reasons, route)}\n"
+            f"{_roads_out(reasons, route)}")
     return GraphRequiredOutcome(
         consumer=consumer, degraded=bool(degraded), required=bool(required),
         overridden=bool(overridden), refused=refused, reason=reason,

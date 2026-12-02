@@ -40,6 +40,7 @@ import urllib.request
 from pathlib import Path
 
 import _support  # noqa: F401  (puts src/ on the path)
+from _ide_pair import session_headers  # 0.0.30 F1
 import _hermetic_git  # noqa: E402  (0.0.29 D1: the one hermetic git door)
 
 from mokata import harness_setup as HS
@@ -95,7 +96,8 @@ class _SSE:
         self.q: "queue.Queue" = queue.Queue()
         self.conn = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
         self.conn.request("GET", "/api/events", headers={
-            "Host": f"127.0.0.1:{port}", "X-Mokata-Token": token, "Accept": "text/event-stream"})
+            "Host": f"127.0.0.1:{port}", **session_headers(port, token),
+            "Accept": "text/event-stream"})
         self.resp = self.conn.getresponse()
         assert self.resp.status == 200, self.resp.status
         self.t = threading.Thread(target=self._read, daemon=True)
@@ -301,8 +303,15 @@ class TheHookDoorOpensNothingElse(unittest.TestCase):
         self.assertEqual(0, self.state.bus.seq, "a refused post published something")
 
     def test_the_neutral_twin_posts_with_the_launcher_token(self):
+        """0.0.30 F1: the record's CONTROL token opens four routes and `/api/bus` is not one — the
+        neutral shape is posted by a paired session (a page), or through the hook door."""
+        from _ide_pair import pair
         r = self.c.post("/api/bus", json={"kind": "edit", "path": "src/a.py", "session": "T"},
                         headers={"X-Mokata-Token": "pagetok"})
+        self.assertEqual(403, r.status_code, "the control token opened /api/bus")
+        pair(self.c)
+        r = self.c.post("/api/bus", json={"kind": "edit", "path": "src/a.py", "session": "T"},
+                        headers={"Origin": "http://127.0.0.1:9999"})
         self.assertEqual(204, r.status_code)
         self.assertEqual("neutral", self.state.bus.after(0)[0][0]["source"])
 

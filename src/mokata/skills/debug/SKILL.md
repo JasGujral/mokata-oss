@@ -7,8 +7,7 @@ when_to_use: Engage when a failure, error, crash, or unexpected behaviour needs 
 > **mokata Agent Skill.** This is mokata's `debug` capability, surfaced so Claude can engage it
 > automatically when the moment fits. It runs the SAME protocol as the `/mokata:debug` command,
 > from one shared source — follow that protocol directly here; do not hand off to a parallel
-> flow. mokata's non-negotiables still hold: durable writes are **human-gated** (preview, then
-> explicit approval), and this capability's own gate is never silently skipped.
+> flow. mokata's non-negotiables still hold: MCP write proposals are staged for your approval (record tools and CLI writes are not); follow this capability's own gate.
 
 ⛭ mokata debug active — gate: reproduce the failure and capture it in a failing test before any fix
 
@@ -33,7 +32,7 @@ Decide from the code, not from assumption. Before you assert anything about type
 
 ## If this appears stuck
 
-If a step appears stuck, or the harness stops it mid-run: run `mokata resume` (where the run stands and the gate that still applies) and `mokata approve --list` (anything waiting on a human). Nothing is lost — run state, approvals and the audit ledger are on disk — so re-invoke `/mokata:debug` to continue. Where the harness limits foreground time, start a long test run in the background; `mokata doctor` names a hung MCP server or a hook that is not firing.
+If a step appears stuck, or the harness stops it mid-run: run `mokata resume` (where the run stands and the gate that still applies) and `mokata approve --list` (anything waiting on a human). Run state, approvals and the audit ledger are kept on disk, so re-invoke `/mokata:debug` to continue. Where the harness limits foreground time, start a long test run in the background; `mokata doctor` names a hung MCP server or a hook that is not firing.
 
 ## Rationalizations — stop if you catch yourself thinking any of these
 
@@ -66,4 +65,4 @@ Evidence, not "seems right" — check every box or say which is unmet and why:
 **DEPENDS ON**
 - a reproducer — debug builds it first (advisory)
 
-> Grounding: `(gate: …)` boundaries are enforced by that gate in code; `(advisory)` ones are protocol discipline this skill follows, not a hard block.
+> Grounding: `(gate: …)` boundaries name the gate that backs them; `(advisory)` ones are protocol discipline this skill follows, not a hard block. What mokata enforces, and what it doesn't: [mokata.ai/security](https://mokata.ai/security/#what-mokata-enforces-and-what-it-doesnt). Gates cited above: `no-code-without-failing-test` — during an active run in Claude Code, native implementation edits are blocked until a failing (RED) test is on record.

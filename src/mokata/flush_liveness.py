@@ -132,13 +132,22 @@ def update_state(surface: Any, mutator: Callable[[LivenessState], LivenessState]
     path = _state_path(surface)
     if not path:
         return mutator(LivenessState())
+    # 0.0.30 C (ST-8) — through the ONE door (`state.rmw_json`, policy SET_ASIDE): an unreadable
+    # liveness file is kept aside and SAID, not silently read as a fresh state and written over
+    # (`load_state` stays the degrading reader for the read-only callers).
+    from .state import rmw_json
+    box = {}
+
+    def _mutate(cur: Any) -> dict:
+        box["state"] = mutator(LivenessState.from_dict(cur) if isinstance(cur, dict)
+                               else LivenessState())
+        return box["state"].to_dict()
     try:
-        with file_lock(lock_path_for(path)):
-            state = mutator(load_state(surface))
-            atomic_write_text(path, json.dumps(state.to_dict()))
-            return state
-    except Exception:  # pragma: no cover - best-effort persistence
-        return load_state(surface)
+        rmw_json(path, _mutate, key="flush_liveness", default=None,
+                 render=lambda d: json.dumps(d), lock_path=lock_path_for(path))
+        return box["state"]
+    except Exception:  # noqa: BLE001 — best-effort persistence; a refusal left its sidecar
+        return box.get("state") or load_state(surface)
 
 
 def clear_state(surface: Any) -> None:

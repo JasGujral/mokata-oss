@@ -280,7 +280,7 @@ class TestOnboardSurfacesLearnedGuardrails(unittest.TestCase):
             out = buf.getvalue()
             self.assertEqual(rc, 0)
             self.assertIn("Proposed guardrails", out)
-            self.assertIn("NOT auto-added", out)        # proposal-only language
+            self.assertIn("never added to your rules by this command", out)        # proposal-only language
 
     def test_onboard_silent_when_no_proposals(self):
         with tempfile.TemporaryDirectory() as d:

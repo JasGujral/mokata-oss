@@ -18,7 +18,6 @@ from typing import Any, Callable, List, Optional, Tuple
 
 from . import MANIFEST_FILENAME, MOKATA_DIR
 from . import schema
-from .atomicfile import atomic_write_text
 from .govern.gate import WriteGate, WriteRequest
 from .govern.secrets import Finding, scan
 from .manifest import Manifest, ManifestError
@@ -50,8 +49,18 @@ def _load_data(root: str) -> dict:
         raise ConfigCommandError(str(exc)) from exc
 
 
+def key_parts(key: str) -> List[str]:
+    """THE parts a dotted key writes: split on '.', each part stripped, empty parts dropped.
+
+    0.0.30 TR-1 round 2 (H1): the ONE spelling rule. The write (`_split`) and the trust check
+    (`human_acts.is_trusted_key`, used by the CLI, the wizard, `config_set` and hook lane 0) both read
+    a key through this, so no spelling (`settings..python`, ` settings.python`, `.settings.python`)
+    can write a trusted path while the check reads it as another."""
+    return [p.strip() for p in (key or "").split(".") if p.strip()]
+
+
 def _split(key: str) -> List[str]:
-    parts = [p for p in key.split(".") if p]
+    parts = key_parts(key)
     if not parts:
         raise ConfigCommandError("config key must be a non-empty dotted path")
     return parts
@@ -118,9 +127,17 @@ def config_set(
     confirm: Optional[Callable[[str], bool]] = None,
     out: Optional[Callable[[str], None]] = None,
     ledger: Any = None,
+    person_verified: bool = False,
 ) -> ConfigSetResult:
-    """Preview + human-gate a single dotted-key edit to the manifest, then write it."""
+    """Preview + human-gate a single dotted-key edit to the manifest, then write it.
+
+    0.0.30 TR-1: a key the gates or the test runner TRUST (`human_acts.GATE_TRUSTED_KEYS`, or a
+    parent that replaces one) commits only when the person's approval passphrase was verified for
+    THIS change (`person_verified`, by the CLI/wizard) or the change is an approved MCP proposal
+    (`policy`, whose approval needed the passphrase). `--yes`/`assume_yes` never answers it."""
     emit = out or print
+    # Round 2 (H1): every check below reads the key as the write will — its canonical spelling.
+    key = ".".join(key_parts(key)) or key
     data = _load_data(root)
     value = coerce(raw_value)
 
@@ -175,8 +192,22 @@ def config_set(
     shown_old = "(unset)" if old is _MISSING else json.dumps(old)
     emit(f"mokata config set {key}: {shown_old} -> {json.dumps(value)}")
 
+    # 0.0.30 TR-1 — checked AFTER the preview so an MCP proposal still carries old -> new for the
+    # person to read; a preview (a confirm that answers no) is not told it was refused.
+    from .govern.trust import policy_approved as _approved
+    from .human_acts import is_trusted_key, trusted_changes, write_manifest
+    person = bool(person_verified or _approved(policy))
+    if (is_trusted_key(key) or trusted_changes(data, proposed)) and not person:
+        msg = (f"config set refused — `{key}` is a setting mokata's gates or test runner trust; "
+               f"changing it needs your approval passphrase. Run `mokata config set {key} <value>` "
+               f"in your own terminal, or have the agent propose it through the MCP `config_set` "
+               f"tool and approve it with `mokata approve <id>`.")
+        if assume_yes or confirm is None:
+            emit(msg)
+        return ConfigSetResult(False, True, msg, key=key, old=_old, new=value)
+
     def _commit() -> None:
-        atomic_write_text(path, new_text)       # R-MAN — a crash leaves the OLD manifest, whole
+        write_manifest(path, new_text, person_verified=person)   # the one manifest door (R-MAN)
 
     from .govern.trust import (CLI_SURFACE, policy_approved, policy_surface, policy_tool,
                                policy_trust)

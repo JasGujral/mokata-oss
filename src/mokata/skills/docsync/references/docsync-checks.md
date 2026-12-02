@@ -31,10 +31,10 @@ could not verify rather than asserting it — an unverifiable claim is flagged, 
 
 Blocking / Minor / Info triage the findings; they add and subtract no gate. A Blocking discrepancy
 exits the audit non-zero so a pre-release doc gate can act on it, but docsync itself blocks nothing —
-the only durable action it takes is the reconcile write, and that always goes through the human gate.
+the only doc edit it makes is the reconcile write.
 
-## Reconcile is always previewed and human-gated
+## Reconcile is previewed first
 
-A reconcile builds the corrected text, shows the unified diff, and writes ONLY on explicit approval
-through the universal write gate (secret-scan → human approval → audit). A decline writes nothing.
+A reconcile builds the corrected text, shows the unified diff, and writes through the write gate
+(secret-scan → confirm → audit): `--reconcile` asks at a terminal, or takes `--yes`. A decline writes nothing.
 docsync reconciles the **doc** to match the code — it never edits code to match a doc.

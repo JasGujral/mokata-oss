@@ -1,8 +1,8 @@
 # The skills layer & gate map
 
 mokata's capabilities are **skills**. This page explains what a skill is under the hood, how its
-Contract maps to a **real gate** (never prose), how the **gate-guard hook** enforces the run-state
-gates on your *native* edits, and how the one activation surface keeps every channel in agreement.
+Contract maps to a gate (a backed one, or an advisory protocol boundary where the page says so), how the
+**gate-guard hook** enforces the run-state gates on your *native* edits in Claude Code, and how the one activation surface keeps every channel in agreement.
 For the operational catalog, see [Skills reference](../reference/skills.md); for the phased flow,
 see [Pipeline & gates](../concepts/pipeline.md).
 
@@ -12,7 +12,7 @@ Claude Code exposes two ways to invoke a capability: a **slash command** (`/<nam
 **Agent Skill** (a `SKILL.md` file Claude auto-engages from its `description`). mokata renders both
 from the **same** `templates/commands/<name>.md` source — the skill's trigger text is the
 template's own `description`, and its body is the template's protocol verbatim, behind a fixed
-banner. Nothing is hand-copied, so the two surfaces cannot drift; a drift-guard test re-renders and
+banner. Nothing is hand-copied; a drift-guard test re-renders and
 compares.
 
 Run `mokata skills` for the live list, `mokata skills <name>` to reveal a skill's full prompt and
@@ -38,27 +38,28 @@ A prompt tells the model what to do. A mokata skill also **binds** it:
 ### 1. A Contract mapped to a real gate
 
 Each skill declares a **Contract** — what it CAN do, what it MUST NOT do, and what it DEPENDS ON.
-Crucially, every hard boundary in a Contract maps to an actual enforcement point in the engine, not
-a sentence the model is trusted to honour:
+Each hard boundary in a Contract is mapped to a gate in the engine. Some gates are backed by code
+and some are advisory protocol boundaries (see below):
 
 | Skill | Its gate | The real check behind it |
 |---|---|---|
-| `brainstorm` | `approach-approval` | no spec until one approach is explicitly approved (human) |
-| `spec` | `completeness` | every acceptance criterion maps to a test, or `emit` is refused. A second emit on a run that already has a spec **replaces** it as a new version — the old one is archived and superseded, never edited in place, and the approval preview shows the diff first |
+| `brainstorm` | `approach-approval` | the skill's protocol: no spec until one approach is explicitly approved |
+| `spec` | `completeness` | every acceptance criterion maps to a test, or `emit` is refused. A second emit on a run that already has a spec **replaces** it as a new version — the old one is archived and superseded rather than edited in place, and the approval preview shows the diff first |
 | `test` | `red-before-green` | a failing test must exist first |
 | `develop` | `no-code-without-failing-test` + `spec-persisted` + `spec-scope` | a saved spec + a RED test precede implementation, and the write stays inside the scope the spec authorized |
-| `review` | `spec-then-quality` | two passes — against the spec, then quality (human) |
-| `ship` | `finish-is-human-landed` | green tests + met ACs + a passed review, then a human-chosen land |
-| `govern` / memory / config edits | WriteGate | secret-scan → human approval → audit ledger |
+| `review` | `spec-then-quality` | two passes — against the spec, then quality |
+| `ship` | `finish-is-human-landed` | green tests + met ACs + a passed review, then a land you choose (the skill's protocol) |
+| `govern` / memory / config edits | WriteGate | secret-scan → approval → audit ledger (see the trust page for which writes ask) |
 
 If a skill's prose promised a boundary the engine didn't back, that would be a bug the skill-lint
-catches — Contracts are grounded in a boundary→gate map, so a Contract never claims enforcement
-that isn't there. Only a *backed* gate may be cited as enforcement, and there are **15 backed
+catches — Contracts are grounded in a boundary→gate map, so a Contract cites enforcement only
+for a backed gate. Only a *backed* gate may be cited as enforcement, and there are **16 backed
 gates** — every one of them a row in the `skill_contracts.GATES` map carrying `backed=True`:
 
 <!-- mokata:gates backed -->
 `write-gate` · `secret-guard` · `spec-persisted` · `completeness` ·
 `no-code-without-failing-test` · `deviation` · `hard-rule` · `approach-approval` · `self-protect` ·
+`git-control` ·
 `dep-cooldown` · `route-guarded` · `bundle-budget` · `react-lint` · `bundle-secret-scan` ·
 `dep-vulnerability`
 <!-- /mokata:gates -->
@@ -84,7 +85,7 @@ boundary, not a code gate"*. Nothing in the package executes it. The boundary it
 unchanged and still binds the `ship` skill, and promotion back would take a surface that actually
 runs it. Until then it sits with the rest (`red-before-green`, `spec-then-quality`,
 `measure-first`, `finish-is-human-landed`, …) as an **advisory protocol boundary**: a skill's
-headline copy, never a claim that code stops you.
+headline copy, not a claim that code stops you.
 
 ### 2. One activation surface (the `⛭` line)
 
@@ -111,16 +112,19 @@ pre-empt.
 A Contract binds the skill. It cannot bind the **native `Write`/`Edit`** Claude Code reaches for
 when no skill is active — and a gate that only fires inside mokata's own tools is a seatbelt with an
 unlocked door. So mokata ships a **`PreToolUse` hook** that runs on the harness's own file-mutation
-tools, decides from state on disk, and **blocks with exit code 2**. There are two, and they are
+tools, decides from state on disk, and **blocks with exit code 2** while it is wired in Claude Code. There are two, and they are
 different in kind:
 
 | Hook | Runs on | Kind |
 |---|---|---|
-| `mokata-hook secret-guard` | `Write` · `Edit` · `MultiEdit` · **`Bash`** | **security** — never overridable |
-| `mokata-hook gate-guard` | `Write` · `Edit` · `MultiEdit` · `NotebookEdit` | **methodology** — overridable, explicitly and on the ledger |
+| `mokata-hook secret-guard` | `Write` · `Edit` · `MultiEdit` · **`Bash`** | **security** — not covered by `gate override` |
+| `mokata-hook gate-guard` | `Write` · `Edit` · `MultiEdit` · `NotebookEdit` · **`Bash`** (see `hooks/hooks.json` for the full matcher) | **methodology** — overridable with `mokata gate override` (passphrase, ledgered) |
 
-The gate-guard enforces **four run-state gates** (`gate_hook.GATES`) — the same ids the in-tool
+The gate-guard enforces the run-state gates (`gate_hook.GATES`) — the same ids the in-tool
 gates use, at a new enforcement point (a net *under* them, never a second opinion):
+
+<!-- mokata:claim:RUN-GATES:start -->The four run-state gates (`approach-approval`, `no-code-without-failing-test`, `spec-persisted` and `spec-scope`) block the agent's own code edits in Claude Code, while a run is active and the hooks are wired, and enforce nothing in any other harness. What Claude Code hooks enforce, and when: [mokata.ai/security](https://mokata.ai/security/#what-claude-code-hooks-enforce-and-when).<!-- mokata:claim:RUN-GATES:end -->
+
 
 | Gate | Blocks a native write to an implementation file when… |
 |---|---|
@@ -164,18 +168,17 @@ draws no map is never a block.
 - **Test files are always writable.** RED is the *permission* to implement, not the prohibition —
   a gate that blocked the failing test would block the fix.
 - **Gates fire only inside an active mokata run** (an approach approved and/or a spec emitted).
-  Hand-editing a repo outside a run is never policed: guardrails on the pipeline, not house arrest.
-- **Another session's run never polices you.** A window that never started a pipeline is not
+  Hand-editing a repo outside a run is not policed: guardrails on the pipeline, not house arrest.
+- **Another session's run does not police you.** A window that never started a pipeline is not
   gated by a run another session's registration owns; it is told so once. Runs started from the
   terminal (owned by no session) and `MOKATA_SESSION_ID` pins still apply.
 - **Ambiguity fails OPEN.** If two runs have state in one repo and none is pinned (two Claude Code
   windows on one tree), mokata will not guess which run your edits belong to — every run-state gate
   turns **off** for that window, and says so once. Pin one with `MOKATA_SESSION_ID`, or give the
   window its own tree with `mokata worktree create` (see `mokata windows`).
-- **Shell writes, and their limit:** the gate-guard also reads `Bash`: every file a shell command writes that mokata can see (redirections, `sed -i`, `tee`, `cp`/`mv`, inline `python -c` writes, bare file names included) meets the same run-state gates as a `Write` to that file. During a run, a command whose writes mokata cannot read (`$VAR` or `$(…)` destinations, `eval`, `xargs`/`find -exec` running a writer, a heredoc into a shell, inline `node -e`-style code that writes) is refused with the reason; reads are never refused. What it does not police is a program it runs (`python -m unittest`, `make`): no command line says what those write.
+- **Shell writes, and their limit:** the gate-guard also reads `Bash`, and a file a shell command writes that mokata can see (redirections, `sed -i`, `tee`, `cp`/`mv`, inline `python -c` writes, bare file names included) is judged the way a `Write` to that file is. During a run, a command whose writes mokata cannot read (`$VAR` or `$(…)` destinations, `eval`, `xargs`/`find -exec` running a writer, a heredoc into a shell, inline `node -e`-style code that writes) is refused with the reason; reads are not refused. What it does not police is a program it runs (`python -m unittest`, `make`): no command line says what those write.
 - **Only Claude Code wires it.** It is the one harness that declares the `hooks` capability; on
-  Cursor, Gemini, Windsurf, Codex, Aider and Cowork the gate-guard is never wired and **the
-  run-state gates enforce nothing** there. `mokata setup claude` wires both hooks by default
+  Cursor, Gemini, Windsurf, Codex, Aider and Cowork the gate-guard is not wired. `mokata setup claude` wires both hooks by default
   (`--no-hooks` opts out cleanly).
 
 ### Overriding a run-state gate
@@ -183,18 +186,16 @@ draws no map is never a block.
 These are *methodology* gates, so they are overridable — under one discipline:
 
 ```bash
-mokata gate status                                    # read-only: what is enforced / overridden here
-mokata gate override spec-scope --reason "hotfix"     # ONE gate, THIS session — re-confirmed + ledgered
+mokata gate status                                    # a read: what is enforced / overridden here
+mokata gate override spec-scope --reason "hotfix"     # ONE gate, THIS session — needs your passphrase + ledgered
 mokata gate clear                                     # drop this session's overrides
 ```
 
-`--reason` is required, the override is re-confirmed interactively, scoped to the session (a new
-session re-enables enforcement — nothing to remember to turn off), and appended to the audit ledger.
-There is deliberately **no env-var kill switch**, **no MCP tool**, and **no slash command**: an
-env var is a side door any process can open silently, and a model-invocable override would let the
-model clear the very constraint it is under. The secret-guard has no override at all.
+`--reason` is required, the override needs your approval passphrase, is scoped to the session (a
+new session re-enables enforcement), and is appended to the audit ledger. For who can run
+`gate override` and `approve`, see [what mokata enforces](../security.md#what-mokata-enforces-and-what-it-doesnt). The secret-guard is not on the override list.
 
-## Standalone, composable, gated
+## Standalone and composable
 
 Skills don't require the full pipeline. Each runs on its own and applies **only its own gate**:
 
@@ -206,17 +207,17 @@ mokata chain spec test        # a manual chain — each step keeps its gate
 mokata enter completeness_gate  # run just one pipeline phase's gate
 ```
 
-Because the gate travels with the skill, there's no "fast path" that skips it — running `develop`
-alone still refuses to implement without a failing test. And the one door a Contract *couldn't*
-close — reaching for the harness's native `Write`/`Edit` with no skill active — is closed by the
-[gate-guard hook](#the-gate-guard-the-gates-enforced-on-native-edits) above: the run-state gates
-hold at the harness boundary, not just inside mokata's own tools.
+Because the gate travels with the skill, running `develop` alone still stops short of implementing
+without a failing test. The one door a Contract can't close — reaching for the harness's native
+`Write`/`Edit` with no skill active — is covered in Claude Code by the
+[gate-guard hook](#the-gate-guard-the-gates-enforced-on-native-edits) above, which applies the
+run-state gates at the harness boundary.
 
 ## How skills auto-engage
 
 Skills are **model-invocable**: Claude Code can activate one from its `description` when the moment
 fits (weighing options → `brainstorm`; a contract change → the `api` domain skill), announcing
-itself with the `⛭` banner. Auto-engagement only *starts* the capability — the gate still holds,
+itself with the `⛭` banner. Auto-engagement only *starts* the capability — the skill's gate still applies,
 and it won't hijack a direct command or mid-implementation work. Where a skill and a same-named
 command collide, the **skill takes precedence**, which is why every body carries the full protocol
 inline rather than telling Claude to "go run the command."
@@ -226,4 +227,4 @@ inline rather than telling Claude to "go run the command."
 - [The domain-skills layer](domain-skills.md) — how technology knowledge attaches to phases + gates.
 - [Skills reference](../reference/skills.md) — the operational catalog + gate kinds.
 - [Pipeline & gates](../concepts/pipeline.md) — the phased flow the gates live in.
-- [Governance & audit](../concepts/governance.md) — the WriteGate every durable write rides.
+- [Governance & audit](../concepts/governance.md) — the WriteGate and what it governs.

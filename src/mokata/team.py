@@ -87,8 +87,10 @@ def _gated_write(root: str, new_data: dict, *, assume_yes: bool, policy: Any = N
     path = _manifest_path(root)
     text = Manifest.from_dict(new_data).to_json()
 
+    from .human_acts import write_manifest
+
     def _commit() -> None:
-        atomic_write_text(path, text)           # R-MAN — a crash leaves the OLD manifest, whole
+        write_manifest(path, text)              # the one manifest door (R-MAN); no trusted change
 
     gate = WriteGate(ledger=ledger, trust=policy_trust(policy))
     return gate.submit(WriteRequest(kind="config", target=path, content=text,
@@ -782,7 +784,7 @@ def _join_vault(root: str, vault_ref: Optional[str], *, assume_yes, confirm, out
             landed[name] = rec
     written = len(landed)
     if not written:
-        return JoinStep("vault", "declined", "vault pull blocked at the gate — nothing written.")
+        return JoinStep("vault", "declined", "vault pull blocked at the gate — no vault artifact was written.")
     # MS.S6 — MERGE the pulled entries into the index under its lock, rather than writing back the
     # whole `local` copy read before the gate ran. That blind write-back was the second RMW on the
     # vault index: anything a sibling window pushed while this join was being approved was silently
@@ -797,7 +799,7 @@ def _join_onboard(out: Callable[[str], None]) -> JoinStep:
     # /mokata:onboard is a GUIDED, interactive capture — mokata can't complete it non-interactively;
     # it hands the teammate the single next command (honest about the mechanism).
     msg = (localize_commands("run `/mokata:onboard` to capture the project's rules, guardrails, conventions & "
-           "domain context into typed, human-gated memory (guided).", None))
+           "domain context into typed memory (guided).", None))
     out("  " + msg)
     return JoinStep("onboard", "pending", msg)
 
@@ -859,8 +861,8 @@ def team_join(root: str, surface: Any, source: Optional[str], *,
         return result
 
     emit("mokata team join — one guided path: adopt stack → connect shared memory → activate "
-         "(reach CONNECTED) → pull vault → onboard knowledge → consent → verify. Every writing "
-         "step is human-gated; shared content is secret-scanned; your DSN secret is never stored.")
+         "(reach CONNECTED) → pull vault → onboard knowledge → consent → verify. Each writing "
+         "step asks first; shared content is secret-scanned; your DSN secret is never stored.")
     emit(honest_note())
 
     emit("team join · step 1/7 — adopt the governed stack (inheriting the team project id):")

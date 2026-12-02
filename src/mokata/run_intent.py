@@ -57,6 +57,7 @@ import re
 import time
 from typing import Any, Optional
 
+from .errors import StateUnreadable
 from .state import StateStore
 from .tdd_state import state_dir
 
@@ -159,9 +160,10 @@ def _say_degraded(what: str, exc: BaseException) -> None:
     """D5 — a swallowed write here is a silent degrade of the RUN-REG gate, so it says so."""
     try:
         from .degrade import FAILURE_LOCAL_IO, note_degraded
+        fix = exc.line() if isinstance(exc, StateUnreadable) else (
+            "check permissions/disk under `.mokata/temp_local/`, then run `mokata doctor`")
         note_degraded("run-registration", FAILURE_LOCAL_IO, fallback=what, detail=str(exc),
-                      fix="check permissions/disk under `.mokata/temp_local/`, then run "
-                          "`mokata doctor`")
+                      fix=fix)
     except Exception:  # noqa: BLE001 — the notice is best-effort; the caller has already decided
         pass
 
@@ -207,11 +209,12 @@ def bind_registered(root: str, session_id: str, run_id: str) -> bool:
     if not session_id or not run_id:
         return False
     try:
-        store = StateStore(state_dir(root))
-        prev = store.read(_key(session_id))
-        via = prev.get("via") if isinstance(prev, dict) else None
-        store.write(_key(session_id), {"at": time.time(), "via": via or "registration",
-                                       "run_id": run_id})
+        # 0.0.30 C (ST-8) — one door: the `via` carried forward is read under the record's own lock,
+        # and an unreadable binding (REFUSE — the gate honours it) is refused, never rebuilt.
+        def _bind(prev: Any) -> dict:
+            via = prev.get("via") if isinstance(prev, dict) else None
+            return {"at": time.time(), "via": via or "registration", "run_id": run_id}
+        StateStore(state_dir(root)).update(_key(session_id), _bind, default=None)
     except Exception as exc:  # noqa: BLE001
         _say_degraded("this session's registration was NOT bound to its run, so the gate keeps "
                       "waiting (or, with no intent, fails open as before)", exc)
@@ -302,8 +305,21 @@ def carry_claim(root: str, session_id: str, from_session: str,
                "via": f"resume:{from_session}", "resumed_from": from_session, "resumes": [ts]}
         if rid:
             rec["run_id"] = rid
-        store.write(_key(session_id), rec)
-    except (OSError, ValueError, TypeError) as exc:
+        # 0.0.30 C (ST-8) — written through the door: a record of this session's own that appeared
+        # meanwhile is never overwritten (re-checked under its lock), and an unreadable one is
+        # refused by its policy instead of being replaced by the carried claim.
+        from .state import UNCHANGED
+        box = {"carried": False}
+
+        def _carry(cur: Any) -> Any:
+            if isinstance(cur, dict) and cur:
+                return UNCHANGED
+            box["carried"] = True
+            return rec
+        store.update(_key(session_id), _carry, default=None)
+        if not box["carried"]:
+            return CLAIM_NONE, None
+    except (OSError, ValueError, TypeError, StateUnreadable) as exc:
         _say_degraded("a resumed session did NOT carry its predecessor's run, so its edits are "
                       "not attributed to that run", exc)
         return CLAIM_NONE, None
@@ -332,7 +348,9 @@ def mark_resumed(root: str, session_id: str, now: Optional[float] = None) -> boo
             return False
         store.update(_key(session_id), merge, default={})
         return True
-    except (OSError, ValueError, TypeError):
+    except (OSError, ValueError, TypeError, StateUnreadable):
+        # a lost marker loses a UI hint, never a claim; an unreadable record keeps its sidecar
+        # (the door wrote it), so doctor and the session start still say it
         return False                       # a lost marker loses a UI hint, never a claim
 
 

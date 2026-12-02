@@ -30,7 +30,7 @@ import json
 import os
 from dataclasses import dataclass
 from pathlib import Path
-from typing import List, Optional
+from typing import Any, List, Optional, Tuple
 
 BASE_REF = "head"
 WORKTREEINCLUDE = ".worktreeinclude"
@@ -48,6 +48,7 @@ EOL_ADDED = " [mokata setup added the newline above]"
 
 STATE_WRITE = "write"
 STATE_OK = "ok"
+STATE_KEEP = "keep"                 # the user's own unequal value stays (0.0.30 D r3, M6)
 
 
 @dataclass(frozen=True)
@@ -93,9 +94,17 @@ def _gitignored(root: Path) -> bool:
 def plan_rows(root: str, settings_path: Path) -> List[SetupRow]:
     """The three rows, each `write` (will change) or `ok` (already so). Read-only."""
     r = Path(root).resolve()
-    rows = [SetupRow(str(settings_path), f'worktree.baseRef = "{BASE_REF}" (session worktrees '
-                     f'branch from the current HEAD)',
-                     STATE_OK if _base_ref(settings_path) == BASE_REF else STATE_WRITE)]
+    have = _base_ref(settings_path)
+    if have is not None and have != BASE_REF:
+        # 0.0.30 D r3 (M6) — a value the user set is KEPT, never overwritten, and the plan the
+        # human approves says so (on the plugin route this text is part of the plan's digest).
+        rows = [SetupRow(str(settings_path), f"keeping your existing worktree.baseRef "
+                         f"({json.dumps(have)}); mokata's would be {json.dumps(BASE_REF)}",
+                         STATE_KEEP)]
+    else:
+        rows = [SetupRow(str(settings_path), f'worktree.baseRef = "{BASE_REF}" (session '
+                         f'worktrees branch from the current HEAD)',
+                         STATE_OK if have == BASE_REF else STATE_WRITE)]
     missing = _missing_includes(r)
     rows.append(SetupRow(str(r / WORKTREEINCLUDE),
                          "copy gitignored " + ", ".join(INCLUDE_PATTERNS) + " into new worktrees "
@@ -111,7 +120,7 @@ def render_rows(rows: List[SetupRow]) -> List[str]:
         return []
     out = ["", "Session worktrees (Claude Code's own; every session works in .claude/worktrees/<name>/):"]
     for row in rows:
-        mark = "will set" if row.state == STATE_WRITE else "ok     "
+        mark = {STATE_WRITE: "will set", STATE_KEEP: "keep   "}.get(row.state, "ok     ")
         out.append(f"  [{mark}] {row.what}")
         out.append(f"             {row.path}")
     return out
@@ -259,19 +268,17 @@ def strip_rows(root: str, *, apply: bool = True) -> List[str]:
     return changed
 
 
-def strip_base_ref(data: dict) -> bool:
-    """Unsetup: remove `worktree.baseRef` when it is exactly what setup wrote (`"head"`), and the
-    `worktree` object if that leaves it empty. A user's other `worktree.*` keys survive."""
-    wt = data.get("worktree")
-    if not isinstance(wt, dict) or wt.get("baseRef") != BASE_REF:
-        return False
-    rest = {k: v for k, v in wt.items() if k != "baseRef"}
-    if rest:
-        data["worktree"] = rest
-    else:
-        data.pop("worktree", None)
-    return True
+def apply_rows_recorded(root: str, settings_path: Path) -> Tuple[List[str], List[Tuple[str, Any]]]:
+    """`apply_rows`, plus the JSON values it INSERTED (`(json_path, value)`) for the setup ledger —
+    0.0.30 D r2 (M1, FR-5): `worktree.baseRef` is recorded only when it was ABSENT before, so a
+    user's own value (even `"head"`) is never one unsetup removes. Unsetup strips by that record
+    (`harness_setup._strip_worktree`), never by matching `"head"`."""
+    before = _base_ref(settings_path)
+    touched = apply_rows(root, settings_path)
+    after = _base_ref(settings_path)
+    added = [("worktree.baseRef", after)] if before is None and after is not None else []
+    return touched, added
 
 
-__all__ = ["strip_base_ref", "strip_rows", "INCLUDE_HEADER", "GITIGNORE_MARK", "NEW_FILE", "EOL_ADDED", "BASE_REF", "WORKTREEINCLUDE", "INCLUDE_PATTERNS", "GITIGNORE_LINE", "SetupRow",
+__all__ = ["apply_rows_recorded", "strip_rows", "INCLUDE_HEADER", "GITIGNORE_MARK", "NEW_FILE", "EOL_ADDED", "BASE_REF", "WORKTREEINCLUDE", "INCLUDE_PATTERNS", "GITIGNORE_LINE", "SetupRow",
            "plan_rows", "render_rows", "apply_rows"]

@@ -78,7 +78,7 @@ def cmd_onboard(args: argparse.Namespace) -> int:
         proposals = learn_from_ledger(AuditLedger.from_mokata_dir(surface.mokata_dir))
         if proposals:
             print("\nProposed guardrails (recurring corrections mokata noticed — "
-                  "human-gated, NOT auto-added; approve/edit/reject each):")
+                  "shown here, never added to your rules by this command):")
             for p in proposals:
                 print(f"  - {p.proposed_rule} [{p.rationale}]")
     return 0
@@ -216,6 +216,15 @@ def cmd_ci_check(args: argparse.Namespace) -> int:
     from .. import ci_check as CI
     files = _split_csv(args.files)
     diff_base = ""
+    # 0.0.30 D21: the comment and evidence files are the caller's paths
+    from ..human_acts import ProtectedDestination, refuse_protected_dest, write_caller_path
+    try:
+        for attr in ("comment_file", "evidence_file"):
+            if getattr(args, attr, None):
+                setattr(args, attr, refuse_protected_dest(getattr(args, attr), root=args.path))
+    except ProtectedDestination as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return REFUSED_EXIT
     if args.base and not files:
         files = _git_changed_files(args.path, args.base)
         diff_base = args.base
@@ -224,9 +233,10 @@ def cmd_ci_check(args: argparse.Namespace) -> int:
             print("error: " + text, file=sys.stderr)
             if args.comment_file:           # the PR comment names the ref and the fix too
                 try:
-                    with open(args.comment_file, "w", encoding="utf-8", newline="\n") as fh:
-                        fh.write("## ➖ mokata PR check — **NOT RUN**\n\n" + text + "\n")
-                except OSError as exc:
+                    write_caller_path(args.comment_file,
+                                      "## ➖ mokata PR check — **NOT RUN**\n\n" + text + "\n",
+                                      root=args.path)
+                except (OSError, ProtectedDestination) as exc:
                     print(f"warning: could not write comment file: {exc}", file=sys.stderr)
             return REFUSED_EXIT
     symbols = _split_csv(args.symbols) if args.symbols else None
@@ -255,10 +265,9 @@ def cmd_ci_check(args: argparse.Namespace) -> int:
                                 "evidence")):
         if not dest:
             continue
-        try:
-            with open(dest, "w", encoding="utf-8", newline="\n") as fh:
-                fh.write(render(link) + "\n")
-        except OSError as exc:
+        try:                                # 0.0.30 D22: replaced over the name
+            write_caller_path(dest, render(link) + "\n", root=args.path)
+        except (OSError, ProtectedDestination) as exc:
             print(f"warning: could not write {what} file: {exc}", file=sys.stderr)
     # `--no-fail` makes it report-only (the workflow still posts the comment but the job stays
     # green) -- on a verdict only; a refusal (exit 2, above) is never softened. The default fails
@@ -381,7 +390,7 @@ def register(sub, common):
     p_ci = sub.add_parser(
         "ci-check", parents=[common],
         help="mokata-as-a-check: run the completeness gate + spec-awareness over a PR's "
-             "changed files (read-only; degrade-clean — never false-blocks)",
+             "changed files (writes no project file; degrade-clean — never false-blocks)",
     )
     p_ci.add_argument("--files", default=None,
                       help="comma-separated changed files (the PR's touch-set)")

@@ -67,9 +67,8 @@ class SharedAuditUnavailable(DegradedCapability):
 
 
 def honest_note() -> str:
-    """The one honest sentence reused in output + docs: mokata phones NOTHING home."""
-    return ("NO telemetry — mokata never phones your audit log home to mokata or Anthropic. A "
-            "shared team log lives on YOUR team's own storage (your managed Postgres, just a "
+    """The one sentence reused in output + docs: where a shared team audit log lives."""
+    return ("A shared team log lives on YOUR team's own storage (your managed Postgres, just a "
             "DSN); mokata never stores the DSN secret, only the env-var name is recorded.")
 
 
@@ -244,7 +243,7 @@ def capture_standing_consent(root: str, surface: Any, dsn_env: str, environ: Opt
         return ConsentCapture("wired", "standing audit-publish consent already granted.")
     if res.aborted:
         return ConsentCapture("declined",
-            "standing consent declined — publishing stays per-batch human-gated; grant later "
+            "standing consent declined — each batched publish will ask first; grant later "
             "with `mokata audit --consent grant`.")
     return ConsentCapture("skipped", res.message or "standing consent not captured.")
 
@@ -452,7 +451,7 @@ def pending_share(root: str, surface: Any, *, client: Any = None) -> Tuple[bool,
     data = surface.manifest.data
     dsn_env = dsn_env_name(data)
     if not shared_enabled(data):
-        return (False, 0, dsn_env, "team audit sharing is OFF (local-first default).")
+        return (False, 0, dsn_env, "team audit sharing is OFF (the default).")
     try:
         log = make_shared_log(data=data, client=client)
     except SharedAuditUnavailable as exc:
@@ -485,7 +484,7 @@ def team_audit_view(root: str, surface: Any, *, client: Any = None,
     data = surface.manifest.data
     if not shared_enabled(data):
         return TeamAuditView(False, message=(
-            "team audit sharing is OFF (local-first default). Opt in with "
+            "team audit sharing is OFF (the default). Opt in with "
             "`mokata config set settings.audit.shared true`, then `mokata audit --team`."))
     try:
         log = make_shared_log(data=data, client=client)

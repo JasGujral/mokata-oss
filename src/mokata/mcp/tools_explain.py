@@ -5,7 +5,7 @@ narrative, and submits it:
 
   * `explain_bundle` (read) — starts or joins the `explain.bundle` job IN THIS PROCESS and answers
     `building` (with true progress) until it is done, then one PAGE of the bundle. The job lives
-    only while it is polled (a lease), so an abandoned call never leaves work running; `cancel=`
+    only while it is polled (a lease), so an abandoned call does not keep work running; `cancel=`
     stops it. Every page it serves is recorded: a cite into a page never served is dropped.
   * `explain_save` (read-kind, observability tier — the `review_record` precedent): grounds the
     document against its bundle, drops every uncited or unresolvable claim (recorded in the
@@ -177,10 +177,17 @@ def explain_save(
 
 def _commit_fn(root: str, rel: str, data: bytes):
     def commit() -> str:
-        from ..explain.safedir import open_chain
-        parts = rel.split("/")
-        with open_chain(root, parts[:-1], create=True) as d:
-            d.write(parts[-1], data)
+        # 0.0.30 D22: a caller-named path — the one caller-path writer, which refuses the protected
+        # folders and an existing name that is another name for a file, and replaces over the name.
+        # The page stays inside the repo: a link out of it is refused, as `open_chain` refused it.
+        from ..explain.safedir import UnsafeStore
+        from ..fs_identity import require_inside
+        from ..human_acts import write_caller_path
+        top = os.path.realpath(root)
+        real = os.path.realpath(os.path.join(top, rel))
+        if not require_inside(real, top):
+            raise UnsafeStore(f"{rel} resolves outside the repository")
+        write_caller_path(real, data, root=root)
         return rel
     return commit
 
@@ -217,6 +224,11 @@ def explain_commit(
     if rel is None or not rel.endswith(".html"):
         return {"status": "refused", "committed": False,
                 "message": "dest is a repo-relative .html path, not under .git/ or .mokata/"}
+    from ..human_acts import ProtectedDestination, refuse_protected_dest
+    try:
+        refuse_protected_dest(os.path.join(root, rel), root=root)      # 0.0.30 D21: and not `.claude/`
+    except ProtectedDestination as exc:
+        return {"status": "refused", "committed": False, "message": str(exc)}
     text = page.decode("utf-8")
     args = {"path": root, "review": review, "dest": rel,
             "page_sha256": __import__("hashlib").sha256(page).hexdigest()}

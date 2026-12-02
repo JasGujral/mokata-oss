@@ -117,7 +117,8 @@ def _setup_run(repo):
     save_session(repo.surface, passed=PRE_EMIT_PHASES)
     res = mcp_commit(TW.spec_emit, **_emit_args(repo.path))
     assert res["committed"], res
-    T.record(repo.surface.state, RUN, red=["test_get_item"])
+    T.record(repo.surface.state, RUN, observed={"test_get_item": {     # 0.0.30 TR-3: OBSERVED
+        "at": 1.0, "rc": 1, "origin": "mcp", "basis": T.OBSERVED_BASIS}})
     return res
 
 
@@ -294,13 +295,10 @@ class TestDescriptionContract(unittest.TestCase):
         self.assertIn("Outcomes:", TA._WRITE_OUTCOMES)
         self.assertIn("_WRITE_OUTCOMES", inspect.getsource(TA.description_for))
 
-    def test_mcp_r_d2_approve_tool_carries_the_contract(self):
-        """`approve` is the ONE tool deliberately left in `permissions.ask`, so it is the most
-        likely of all of them to come back as outcome (b). It must carry the contract."""
-        specs = [s for s in REG.TOOLS if s.name == "approve"]
-        self.assertTrue(specs, "the approve tool must exist")
-        desc = TA.description_for(specs[0].kind, "approve", specs[0].fn.__doc__ or "")
-        self.assertRegex(desc, r"HUMAN DECLINED|DECLINED this call")
+    def test_mcp_r_d2_no_approve_tool_is_left_to_carry_it(self):
+        """0.0.30 TR-1 (J5): the in-chat `approve` tool — the one tool left in `permissions.ask` —
+        is DELETED, so no tool needs the declined-call contract on that account."""
+        self.assertEqual([], [s for s in REG.TOOLS if s.name == "approve"])
 
 
 # ======================================================================================
@@ -426,45 +424,27 @@ class TestDoctorGrantLegibility(unittest.TestCase):
             yield root, home
 
     def test_mcp_r_d2_doctor_grant_legibility_healthy(self):
-        """The SHIPPED state that `mokata setup` writes: the wildcard in allow, approve in ask.
-        Both axes read healthy, and the approve-ask line SAYS it is intentional — because 'why does
-        approve still prompt me?' is the question silence was answering nowhere."""
-        from mokata.harness_paths import MCP_APPROVE_TOOL_ASK, MCP_TOOL_PERMISSION
-        with self._settings(allow=[MCP_TOOL_PERMISSION], ask=[MCP_APPROVE_TOOL_ASK]) as (root, home):
+        """The SHIPPED state that `mokata setup` writes: the wildcard in allow. It reads healthy.
+        (0.0.30 TR-1, J5: the approve-ask axis is gone with the in-chat approve tool.)"""
+        from mokata.harness_paths import MCP_TOOL_PERMISSION
+        with self._settings(allow=[MCP_TOOL_PERMISSION]) as (root, home):
             g = mcp_admin.grant_status(root, home)
             self.assertTrue(g.permitted)
-            self.assertTrue(g.approve_asked)
+            self.assertFalse(hasattr(g, "approve_asked"))
             lines = "\n".join(mcp_admin.full_status(root=root, home=home, timeout=0.1).lines)
-            self.assertIn("approve-ask ✓", lines)
-            self.assertIn("intentional", lines)
+            self.assertIn("permitted ✓", lines)
+            self.assertNotIn("approve-ask", lines)
 
     def test_mcp_r_d2_doctor_grant_legibility_missing_names_the_setup_fix(self):
-        """No grant at all — the stuck-loop. Both the missing wildcard and the n/a approve axis
-        must name `mokata setup`'s install command as the fix."""
+        """No grant at all — the stuck-loop. The missing wildcard names `mokata setup`'s install
+        command as the fix."""
         with self._settings(allow=[], ask=[]) as (root, home):
             g = mcp_admin.grant_status(root, home)
             self.assertFalse(g.permitted)
-            self.assertFalse(g.approve_asked)
             lines = "\n".join(mcp_admin.full_status(root=root, home=home, timeout=0.1).lines)
             self.assertIn("permitted ✗", lines)
             self.assertIn(mcp_admin._INSTALL_FIX, lines)
             self.assertIn("stuck-loop", lines)
-            # with no allow-grant, everything already prompts — the approve axis is not a problem
-            self.assertIn("approve-ask — n/a", lines)
-
-    def test_mcp_r_d2_doctor_grant_legibility_wildcard_without_ask_is_loud(self):
-        """The DANGEROUS combination and the reason this axis is reported at all: the allow-wildcard
-        MATCHES `mcp__mokata__approve`, so an allow-grant with the ask externally dropped lets the
-        model's own approve call sail through un-prompted — SI.3's hole, re-opened."""
-        from mokata.harness_paths import MCP_TOOL_PERMISSION
-        with self._settings(allow=[MCP_TOOL_PERMISSION], ask=[]) as (root, home):
-            g = mcp_admin.grant_status(root, home)
-            self.assertTrue(g.permitted)
-            self.assertFalse(g.approve_asked)
-            lines = "\n".join(mcp_admin.full_status(root=root, home=home, timeout=0.1).lines)
-            self.assertIn("approve-ask ✗", lines)
-            self.assertIn("COVERS", lines)
-            self.assertIn(mcp_admin._INSTALL_FIX, lines)
 
     def test_mcp_r_d2_grant_status_matches_what_merge_grant_actually_writes(self):
         """Ground the reporter against the WRITER, so the two cannot drift: run the real
@@ -480,7 +460,6 @@ class TestDoctorGrantLegibility(unittest.TestCase):
             _merge_grant(p)
             g = mcp_admin.grant_status(root, home)
             self.assertTrue(g.permitted, "grant_status must read what _merge_grant writes")
-            self.assertTrue(g.approve_asked, "the AP-MCP ask axis must read back too")
 
 
 # ======================================================================================

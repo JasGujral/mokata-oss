@@ -173,10 +173,11 @@ def _read_file(path: str) -> Optional[Dict[str, Any]]:
     return data if isinstance(data, dict) and data.get("schema") == SCHEMA else None
 
 
-def _write_file(path: str, rec: Dict[str, Any], t: float) -> None:
+def _write_file(path: str, text: str, t: float) -> None:
+    """The record's bytes (already rendered by the door), replaced and stamped with the hook time."""
     tmp = f"{path}.tmp-{os.getpid()}"
     with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
-        json.dump(rec, fh, sort_keys=True)
+        fh.write(text)
     os.replace(tmp, path)
     os.utime(path, (t, t))
 
@@ -188,20 +189,31 @@ def _update(root: str, session_id: Optional[str], change, t: float) -> bool:
         return False
     sid = session_id.strip()
     try:
-        from .oslock import file_lock
         path = path_of(root, sid)
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        with file_lock(path + ".lock"):
-            rec = _read_file(path)
-            fresh = rec is None
-            if fresh:
-                rec = {"schema": SCHEMA, "id": sid, "segments": [], "prompt": "",
-                       "prompt_at": 0.0, "transcript": "", "resumed_from": ""}
+        # 0.0.30 C (ST-8) — through the ONE door (`state.rmw_json`, policy SET_ASIDE): a record that
+        # exists but cannot be read — or carries another schema — is kept aside with its segments and
+        # `resumed_from` history and SAID, never silently replaced by a fresh one.
+        from .state import UNCHANGED, rmw_json
+        box = {"wrote": True}
+
+        def _change(cur: Any) -> Any:
+            fresh = cur is None
+            rec = dict(cur) if isinstance(cur, dict) else {
+                "schema": SCHEMA, "id": sid, "segments": [], "prompt": "", "prompt_at": 0.0,
+                "transcript": "", "resumed_from": ""}
             if change(rec) is False and not fresh:
-                os.utime(path, (t, t))
-                return False
-            _write_file(path, rec, t)
-            return True
+                box["wrote"] = False
+                return UNCHANGED
+            return rec
+        rmw_json(path, _change, key="session_index", default=None, lock_path=path + ".lock",
+                 render=lambda rec: json.dumps(rec, sort_keys=True),
+                 validate=lambda rec: isinstance(rec, dict) and rec.get("schema") == SCHEMA,
+                 write=lambda p, text: _write_file(p, text, t))
+        if not box["wrote"]:
+            os.utime(path, (t, t))
+            return False
+        return True
     except Exception:  # noqa: BLE001 — the index is observability: a hook never fails on it
         return False
 

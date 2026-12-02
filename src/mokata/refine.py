@@ -281,5 +281,5 @@ Once a scoped set is approved, implement ONLY that set — do not broaden it. If
 falls outside the approved refinements (a new refinement appears, or one turns out wrong or
 infeasible), STOP and get EXPLICIT approval — re-approve an expanded/amended set before
 proceeding. Never silently broaden scope or change the approved direction; a plan change is a
-durable change, so it is human-gated and audited.
+durable change, so ask the user to re-approve it in chat before you continue.
 """

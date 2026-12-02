@@ -6,7 +6,8 @@
           {
             "type": "command",
             "shell": "bash",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}/src/mokata/hooks/mokata-hook-launch\" session-start --plugin-root \"${CLAUDE_PLUGIN_ROOT}\" --via-plugin"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/src/mokata/hooks/mokata-hook-launch\" session-start --plugin-root \"${CLAUDE_PLUGIN_ROOT}\" --via-plugin",
+            "timeout": 60
           }
         ]
       }
@@ -17,7 +18,8 @@
           {
             "type": "command",
             "shell": "bash",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}/src/mokata/hooks/mokata-hook-launch\" user-prompt-submit --via-plugin"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/src/mokata/hooks/mokata-hook-launch\" user-prompt-submit --via-plugin",
+            "timeout": 30
           }
         ]
       }
@@ -29,17 +31,20 @@
           {
             "type": "command",
             "shell": "bash",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}/src/mokata/hooks/mokata-hook-launch\" secret-guard --via-plugin"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/src/mokata/hooks/mokata-hook-launch\" secret-guard --via-plugin",
+            "timeout": 120,
+            "onFailure": "block"
           }
         ]
       },
       {
-        "matcher": "Write|Edit|MultiEdit|NotebookEdit|Bash|Skill|Agent|Task",
+        "matcher": "Write|Edit|MultiEdit|NotebookEdit|Bash|Skill|Agent|Task|PowerShell|Monitor|mcp__.*__run_in_terminal|mcp__.*__open_terminal_tab|mcp__.*__send_keys|mcp__.*__type_text|mcp__computer-use__.*",
         "hooks": [
           {
             "type": "command",
             "shell": "bash",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}/src/mokata/hooks/mokata-hook-launch\" gate-guard --via-plugin"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/src/mokata/hooks/mokata-hook-launch\" gate-guard --via-plugin",
+            "timeout": 60
           }
         ]
       }
@@ -51,7 +56,8 @@
           {
             "type": "command",
             "shell": "bash",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}/src/mokata/hooks/mokata-hook-launch\" dirty-track --via-plugin"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/src/mokata/hooks/mokata-hook-launch\" dirty-track --via-plugin",
+            "timeout": 30
           }
         ]
       },
@@ -61,7 +67,8 @@
           {
             "type": "command",
             "shell": "bash",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}/src/mokata/hooks/mokata-hook-launch\" run-bind --via-plugin"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/src/mokata/hooks/mokata-hook-launch\" run-bind --via-plugin",
+            "timeout": 30
           }
         ]
       }
@@ -72,7 +79,8 @@
           {
             "type": "command",
             "shell": "bash",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}/src/mokata/hooks/mokata-hook-launch\" pre-compact --via-plugin"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/src/mokata/hooks/mokata-hook-launch\" pre-compact --via-plugin",
+            "timeout": 30
           }
         ]
       }
@@ -83,7 +91,8 @@
           {
             "type": "command",
             "shell": "bash",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}/src/mokata/hooks/mokata-hook-launch\" subagent-start --via-plugin"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/src/mokata/hooks/mokata-hook-launch\" subagent-start --via-plugin",
+            "timeout": 30
           }
         ]
       }
@@ -94,7 +103,8 @@
           {
             "type": "command",
             "shell": "bash",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}/src/mokata/hooks/mokata-hook-launch\" subagent-stop --via-plugin"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/src/mokata/hooks/mokata-hook-launch\" subagent-stop --via-plugin",
+            "timeout": 30
           }
         ]
       }
@@ -105,12 +115,14 @@
           {
             "type": "command",
             "shell": "bash",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}/src/mokata/hooks/mokata-hook-launch\" stop --via-plugin"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/src/mokata/hooks/mokata-hook-launch\" stop --via-plugin",
+            "timeout": 30
           },
           {
             "type": "command",
             "shell": "bash",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}/src/mokata/hooks/mokata-hook-launch\" stop-gate --via-plugin"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/src/mokata/hooks/mokata-hook-launch\" stop-gate --via-plugin",
+            "timeout": 30
           }
         ]
       }
@@ -121,7 +133,8 @@
           {
             "type": "command",
             "shell": "bash",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}/src/mokata/hooks/mokata-hook-launch\" session-end --via-plugin"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/src/mokata/hooks/mokata-hook-launch\" session-end --via-plugin",
+            "timeout": 30
           }
         ]
       }

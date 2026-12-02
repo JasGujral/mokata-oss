@@ -20,6 +20,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
 
 import _support  # noqa: F401  (puts src/ on the path)
+from _ide_pair import pair as _pair  # 0.0.30 F1: a nonce -> a viewer session
 
 from mokata.ide import nav
 from mokata.init import init_repo
@@ -184,7 +185,7 @@ class TheIdeOffersTheFullWalkOnACappedImpact(unittest.TestCase):
         _hub_files(self.root)
         raw = TestClient(server.build_app(server.AppState(self.root, "tok", 9999, None, False)),
                          base_url="http://127.0.0.1:9999")
-        raw.get("/pair?t=tok")
+        _pair(raw)
         from _ide_follow import Following
         seen = []
 

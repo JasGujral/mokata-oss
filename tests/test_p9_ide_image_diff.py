@@ -26,6 +26,7 @@ import zlib
 from unittest import mock
 
 import _support  # noqa: F401
+from _ide_pair import pair as _pair  # 0.0.30 F1: a nonce -> a viewer session
 
 from mokata.ide import imagediff as IM
 
@@ -475,7 +476,7 @@ class TheRoutes(Repo):
         write(self.d, "img/a.png", png(60, 40, (1, 2, 3)))
         state = AppState(self.d, TOKEN, PORT, None, False)
         self.c = TestClient(build_app(state), base_url=BASE, follow_redirects=False)
-        self.c.get(f"/pair?t={TOKEN}")
+        _pair(self.c)
 
     def test_the_raw_route_serves_the_image_bytes_as_an_image_that_runs_nothing(self):
         r = self.c.get("/api/image/raw", params={"path": "img/a.png"})
@@ -543,7 +544,7 @@ class TheRoutes(Repo):
         from mokata.ide.server import AppState, build_app
         c = TestClient(build_app(AppState(self.d, TOKEN, PORT, None, False)), base_url=BASE,
                        raise_server_exceptions=False)
-        c.get(f"/pair?t={TOKEN}")
+        _pair(c)
         with mock.patch.object(IM, "read_image", side_effect=RuntimeError("boom")):
             r = c.get("/api/image/raw", params={"path": "img/a.png"})
         self.assertEqual(500, r.status_code)
@@ -642,7 +643,7 @@ class TheRoutes(Repo):
         from mokata.ide.server import AppState, build_app
         st = AppState(tempfile.gettempdir(), TOKEN, PORT, None, True)
         c = TestClient(build_app(st), base_url=BASE, follow_redirects=False)
-        c.get(f"/pair?t={TOKEN}")
+        _pair(c)
         j = c.get("/api/image/info", params={"path": "a.png"}).json()
         self.assertTrue(j["sample"])
         self.assertEqual("sample", j["status"])

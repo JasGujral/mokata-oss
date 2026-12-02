@@ -36,6 +36,7 @@ from pathlib import Path
 from unittest import mock
 
 import _support  # noqa: F401  (puts src/ on the path)
+from _ide_pair import pair as _pair  # 0.0.30 F1: a nonce -> a viewer session
 
 from test_p0_ide_api_contract import BASE, ORIGIN, TOKEN, PORT, fixture
 
@@ -63,7 +64,7 @@ def boot(root, demo=False, focus=None):
     from mokata.ide.server import AppState, build_app
     state = AppState(root, TOKEN, PORT, focus, demo)
     c = TestClient(build_app(state), base_url=BASE, follow_redirects=False)
-    c.get(f"/pair?t={TOKEN}")
+    _pair(c)
     return c, state
 
 
@@ -280,7 +281,7 @@ class ACorruptWorkspaceIsRefusedLoudly(_Repo):
         self.assertIn(why, w["refused"])
         self.assertIn("refused the saved workspace", err.getvalue(), "said on stderr")
         self.assertFalse(os.path.exists(path))
-        aside = glob.glob(os.path.join(os.path.dirname(path), "workspace.corrupt-*.json"))
+        aside = glob.glob(os.path.join(os.path.dirname(path), "workspace.json.corrupt-*"))
         self.assertEqual(1, len(aside), "kept, not deleted")
         with open(aside[0], "rb") as fh:
             self.assertEqual(raw, fh.read(), "moved aside byte for byte")
@@ -303,7 +304,9 @@ class ACorruptWorkspaceIsRefusedLoudly(_Repo):
 
     def test_a_file_that_cannot_be_moved_aside_is_never_overwritten(self):
         path = self._plant(b"{broken")
-        with mock.patch("mokata.ide.workspace.os.replace", side_effect=OSError("locked")), \
+        # 0.0.30 C — the aside is `state.set_aside` → `atomicfile.copy_aside` (an exclusive copy,
+        # no rename), so the failure is injected there
+        with mock.patch("mokata.atomicfile.copy_aside", side_effect=OSError("locked")), \
                 contextlib.redirect_stderr(io.StringIO()):
             c, _ = boot(self.d)
         r = c.post("/api/workspace", json=THREE, headers=ORIGIN)

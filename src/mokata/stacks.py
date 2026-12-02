@@ -53,7 +53,7 @@ STACK_AUTHORED_VERSION = "0.0.5"
 # stated at the surface, not just in docs.
 HONEST_NOTE = (
     "mokata runs no hosted marketplace — stacks publish over git/the vault and install is the "
-    "same human-gated, secret-scanned adopt path as any shared stack. Nothing is phoned home."
+    "same secret-scanned adopt path as any shared stack, and it asks first."
 )
 
 
@@ -670,6 +670,6 @@ def install_stack(root: str, name: str, *, source: Optional[str] = None,
     emit(localize_commands(f"stacks install — wired the '{name}' stack ({fw}): governed config + "
          f"{len(stack_meta.get('guardrails') or [])} curated guardrail(s) + "
          f"{len(stack_meta.get('skills') or [])} recommended skill(s), recorded in your "
-         f"manifest's settings.stack (reviewable; promote to enforced via /mokata:onboard).", root))
+         f"manifest's settings.stack (promote to enforced via /mokata:onboard).", root))
     emit("reversible: this is an audited config write — re-import a prior stack to undo.")
     return InstallResult(True, name=name, path=result.path, message="installed")

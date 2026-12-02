@@ -21,10 +21,11 @@ Run it through Bash (pass `--run <id>` when the user named a run):
 mokata watch --open --path .
 ```
 
-It prints `mokata ide opened: <link>` (a new window) or `mokata ide re-focused: <link>` (the
-open one), followed by the run and session it focused, and opens the user's browser on it. Give
-the user that one line. If it also prints `no browser was opened` (a headless box), the link is
-what they open themselves — following it lands on **Sessions**. Do not open anything yourself.
+It prints the run and session it focused and `mokata ide opened: <address>` (a new window) or
+`mokata ide re-focused: <address>` (the open one), and opens the user's browser on **Sessions**.
+Give the user those lines. They carry no link that pairs a browser, and you never relay one: if no
+window appeared, tell the user to run `mokata watch --open` in their own terminal — it prints a
+one-time link there. Do not open anything yourself.
 
 On the plugin route there is no `mokata` on PATH: run it through the plugin's pinned launcher —
 `sh "$(cat ~/.mokata/plugin-root)/src/mokata/hooks/mokata-launch" watch --open --path .`
@@ -37,7 +38,7 @@ subagent) — the same view as `/mokata:progress --lanes`; `settings.ux.progress
 **`lanes`** MCP tool; for the session list as data, **`ide_sessions`**.
 
 ## Gate (check)
-Read-only: it writes nothing to the repository and never mutates a run. It starts the local IDE
+`mokata watch` writes nothing to the repository. It starts the local IDE
 server (loopback only, exits when idle) when none is running.
 
 ## Standalone

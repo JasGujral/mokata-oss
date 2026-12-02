@@ -17,6 +17,7 @@ from contextlib import redirect_stderr
 from unittest import mock
 
 import _support  # noqa: F401  (puts src/ on the path)
+import _tr_support as OBS  # noqa: E402  (0.0.30 TR-3: an OBSERVED red opens the TDD gate)
 from _plan import (call_planned, commit_planned, emit_planned,  # noqa: F401,E402  (R2)
                    planned, sealed, with_tasks)
 
@@ -63,11 +64,13 @@ def _repo(d, *runs):
 
 
 def _in_tdd(d, rid):
-    """A run whose implementation writes are allowed: approach approved, spec emitted, a red test."""
+    """A run whose implementation writes are allowed: approach approved, spec emitted, a red test
+    mokata OBSERVED (0.0.30 TR-3 — a hand-written RED no longer opens the TDD gate)."""
     store = StateStore(state_dir(d))
     store.write(APPROACH_PREFIX + rid, {"run_id": rid, "approach": "a"})
     store.write(G.SPEC_PREFIX + rid, sealed({"run_id": rid}))
-    tdd_state.record(store, rid, red=["tests/test_app.py::test_x"])
+    tid = "tests/test_app.py::test_x"
+    tdd_state.record(store, rid, red=[tid], observed=OBS.observed(tid))
 
 
 def _bash(d, sid, command):

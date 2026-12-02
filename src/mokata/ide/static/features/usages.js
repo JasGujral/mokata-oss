@@ -788,7 +788,7 @@
     try {
       fetch("/api/usages/discard", {
         method: "POST", keepalive: true,
-        headers: { "X-Mokata-Client": MK.clientId, "Content-Type": "application/json" },
+        headers: { "X-Mokata-Client": MK.clientId, "Content-Type": "application/json", ...MK.sessionHeaders() },
         body: JSON.stringify({ all: true }),
       }).catch(() => null);
     } catch (_e) { /* the page is going either way */ }

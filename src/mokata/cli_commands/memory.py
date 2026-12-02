@@ -1,4 +1,4 @@
-"""memory — surface memory (read-only) + share/migrate/edit (human-gated)."""
+"""memory — surface memory (read-only) + share/migrate/edit (export writes a secret-scanned, ledgered backup without asking; import, migrate and edit ask or take --yes)."""
 from __future__ import annotations
 
 import argparse
@@ -48,6 +48,14 @@ def cmd_memory(args: argparse.Namespace) -> int:
         # any other — it writes a normal backup and warns about nothing, because there is no longer
         # a channel for it to be. Removing a deprecated destination must not remove the command.
         dest = args.file or default_backup_path(args.path)
+        # 0.0.30 D21: refused up front (and again at the write) — never `.mokata/` or `.claude/`
+        from ..human_acts import ProtectedDestination, refuse_protected_dest
+        from ..memory.share import BACKUPS_DIRNAME
+        try:
+            dest = refuse_protected_dest(dest, root=args.path, own=(BACKUPS_DIRNAME,))
+        except ProtectedDestination as exc:
+            print(f"memory export: {exc}", file=sys.stderr)
+            return 1
         data = export_memory(store)              # read-only on the source; scans every value
         blocked = data["blocked"]
         # SI.6 (74 C2): the CLI export had the SAME scanning hole as the MCP one — it wrote a
@@ -66,7 +74,7 @@ def cmd_memory(args: argparse.Namespace) -> int:
         outcome = WriteGate(ledger=ledger).submit(
             WriteRequest("send", dest, content=export_payload(data), actor="cli",
                          tool="memory_export", surface=CLI_SURFACE),
-            commit=lambda: export_memory(store, dest=dest),
+            commit=lambda: export_memory(store, dest=dest, root=args.path),
             assume_yes=True)
         if blocked:
             print(f"memory export: {len(blocked)} item(s) BLOCKED (secret detected — NOT "
@@ -145,8 +153,8 @@ def cmd_memory(args: argparse.Namespace) -> int:
             return 0
         # The bare command's output below is untouched: a human at a terminal cannot draft a
         # summary and has no use for a dump of raw turns, so the turns are shown only on request.
-        print(f"memory consolidate — {len(proposals)} proposal(s) (PROPOSAL-ONLY; nothing "
-              f"changes unless you approve each via the gated apply path):")
+        print(f"memory consolidate — {len(proposals)} proposal(s) (this list is proposals "
+              f"only; a summary is applied with `mokata memory consolidate --draft`):")
         for p in proposals:
             print(f"  ({p.kind}) [{p.mtype}] {p.subject}: {p.diff()} — {p.rationale}")
         return 0
@@ -362,10 +370,10 @@ def _memory_consolidate_draft(store, args, ledger) -> int:
     is applied exactly as `_memory_edit` applies a healing proposal: render the diff, let the human
     choose, and let `apply_consolidation` do the secret-scan + WriteGate + ledger.
 
-    The agent CANNOT approve its own draft. `--yes` is deliberately NOT honoured here (it is on the
+    Approving a draft is the person's act. `--yes` is deliberately NOT honoured here (it is on the
     parser for the other memory actions): a model that could pass it would be minting the consent
     for content it just wrote, which is precisely what `approval.py` forbids — the model may
-    reference an approval, never mint one. The human answers at the TTY, or nothing is written."""
+    reference an approval, never mint one. The answer is read from stdin; a blank answer, a reject or end of input writes nothing."""
     session = args.draft
     value = getattr(args, "value", None)
     if not value:
@@ -504,22 +512,22 @@ def _memory_review(store, args) -> int:
         print(f"  [{state}] {it.subject} ({it.id})  by {rv.get('proposer', '?')}{req_str}")
         print(f"      what changed: {diff_line(base, it)}")
     print("\nAct with: `mokata memory review --approve|--reject|--publish|--submit|--rollback "
-          "<id>` (each gated + ledgered; the proposer cannot self-approve).")
+          "<id>` (the approver must differ from the proposer).")
     return 0
 
 
 def register(sub, common):
     p_mem = sub.add_parser(
         "memory", parents=[common],
-        help="surface memory (read-only); `export` backs it up to a file, `import` restores it",
+        help="surface memory; `export` backs it up to a file, `import` restores it",
     )
     p_mem.add_argument("action", nargs="?",
                        choices=("export", "import", "migrate", "reembed", "edit", "consolidate",
                                 "promote", "review", "harvest", "refresh"),
                        default=None,
-                       help="export (back up memory to a file) / import (restore a backup, gated), "
-                            "migrate the store, reembed the vector index (gated), edit an entry, "
-                            "consolidate (propose-only), promote a rule's enforcement binding, "
+                       help="export (back up memory to a file) / import (restore a backup; asks first), "
+                            "migrate the store, reembed the vector index (asks first), edit an entry, "
+                            "consolidate (lists proposals), promote a rule's enforcement binding, "
                             "review pending memory proposals, or harvest: the session notes "
                             "mokata drafted when a session stopped (accept with --approve ID, "
                             "drop with --reject ID), or refresh: the learnings whose retire_when "
@@ -541,21 +549,21 @@ def register(sub, common):
                             "draft from, as JSON (for the agent — mokata never drafts itself)")
     p_mem.add_argument("--draft", metavar="SESSION", default=None,
                        help="with `consolidate`: submit the summary you drafted for SESSION "
-                            "(needs --value); human-gated before anything is written")
+                            "(needs --value); you confirm at a terminal before it is stored; --yes does not apply")
     p_mem.add_argument("--to", default=None,
                        help="migrate destination backend (sqlite|postgres|pgvector), or the "
                             "target enforcement (advisory|soft|hard) with `promote`")
     p_mem.add_argument("--from", dest="from_backend", default=None,
                        help="migrate source backend (default: the resolved store)")
     p_mem.add_argument("--drop-source", action="store_true",
-                       help="after migrating, delete items from the source (separately gated)")
+                       help="after migrating, delete items from the source (asks separately)")
     p_mem.add_argument("--verb", default=None,
                        choices=("keep", "update", "consolidate", "replace", "delete"),
                        help="with `refresh`: how to resolve a learning whose retire_when fired")
     p_mem.add_argument("--into", default=None, metavar="ID",
                        help="with `refresh --verb consolidate`: the entry to fold it into")
     p_mem.add_argument("--yes", action="store_true",
-                       help="non-interactive (approve the gated import/migrate/edit)")
+                       help="non-interactive: answer yes to the import/migrate/edit confirmation")
     # Stage 71a — review scoping over a shared backend (default: the current project only).
     p_mem.add_argument("--all", action="store_true",
                        help="review across ALL projects on a shared backend (default: this one)")

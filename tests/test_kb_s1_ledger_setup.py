@@ -278,13 +278,30 @@ class TestRecordIntegrity(unittest.TestCase):
     def test_records_carry_paths_not_file_contents(self):
         with tempfile.TemporaryDirectory() as d:
             _apply_full_setup(d)
-            blob = json.dumps(_setup_records(d))
+            records = _setup_records(d)
+            blob = json.dumps(records)
             # A distinctive snippet of the scaffolded constitution content must NOT appear in any
             # record — records name files, never their bytes.
-            self.assertNotIn("Human-gate every durable write", blob,
+            self.assertNotIn("Human-gate mokata's write proposals", blob,
                              "records must carry paths/identities, never file contents")
-            self.assertNotIn("mcpServers", blob,
-                             "no config-file body leaks into the record")
+            # 0.0.30 D (FR-5 §3e): the record now carries `added` — (file, json_path, value) for
+            # each JSON entry setup INSERTED, which unsetup removes by. That names one ENTRY, never
+            # the file's body: outside `added` no config key appears, and no `added` value is a
+            # whole config file.
+            bare = json.dumps([{k: v for k, v in r.items() if k != "added"} for r in records])
+            self.assertNotIn("mcpServers", bare, "no config-file body leaks into the record")
+            added = [a for r in records for a in r.get("added", [])]
+            self.assertTrue(added, "full setup inserts JSON entries, so it records them")
+            bodies = {}
+            for path, json_path, value in added:
+                self.assertIsInstance(json_path, str)
+                self.assertTrue(json_path and " " not in json_path, json_path)
+                if path not in bodies:
+                    bodies[path] = _json(path)
+                self.assertNotEqual(bodies[path], value,
+                                    f"{path}: an `added` value is the whole file body")
+                self.assertFalse(isinstance(value, dict) and set(bodies[path]) <= set(value),
+                                 f"{path}: an `added` value carries the file's top-level keys")
 
     def test_setup_file_contents_are_byte_identical_to_their_generators(self):
         """The added records change nothing about WHAT is written: each writer's output still equals

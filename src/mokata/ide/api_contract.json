@@ -234,38 +234,85 @@
    "kind": "page",
    "params": {
     "query": {
-     "t": "the pairing token",
-     "focus": "optional session to focus",
-     "screen": "optional screen id (the screen-id shape, else ignored): the browser that follows this link restores to it once, through a single-use landing cookie (mokata watch: sessions)"
+     "n": "a one-time pairing nonce (a printed link; `/api/pair-link`). A GET never consumes it: it renders one button that POSTs it"
     }
    },
    "responses": {
-    "303": {
-     "media": "redirect"
+    "200": {
+     "media": "html"
     },
     "401": {
-     "media": "text"
+     "media": "html"
     }
    },
    "probes": [
     {
      "query": {
-      "t": "tok"
+      "n": "{nonce}"
      },
-     "status": 303
+     "status": 200
     },
     {
      "query": {
-      "t": "tok",
-      "screen": "sessions"
-     },
-     "status": 303
-    },
-    {
-     "query": {
-      "t": "wrong"
+      "n": "wrong"
      },
      "status": 401
+    },
+    {
+     "query": {
+      "t": "{control}"
+     },
+     "status": 401
+    }
+   ]
+  },
+  {
+   "path": "/pair",
+   "method": "POST",
+   "kind": "action",
+   "params": {
+    "body": {
+     "n": "the nonce, as a form field (a form navigation: Origin null, absent or ours). Consumed: a VIEWER session (an HttpOnly cookie + an API secret in the page's <meta>)"
+    }
+   },
+   "responses": {
+    "200": {
+     "media": "html"
+    },
+    "401": {
+     "media": "html"
+    }
+   },
+   "probes": [
+    {
+     "raw": "n={nonce}",
+     "status": 200
+    },
+    {
+     "raw": "n={nonce}",
+     "origin": "null",
+     "status": 200
+    },
+    {
+     "raw": "n=wrong",
+     "status": 401
+    }
+   ]
+  },
+  {
+   "path": "/pair.js",
+   "method": "GET",
+   "kind": "static",
+   "auth": false,
+   "params": {},
+   "responses": {
+    "200": {
+     "media": "js"
+    }
+   },
+   "probes": [
+    {
+     "status": 200
     }
    ]
   },
@@ -433,8 +480,13 @@
    "probes": [
     {
      "status": 200
+    },
+    {
+     "status": 200,
+     "control": true
     }
-   ]
+   ],
+   "control": true
   },
   {
    "path": "/api/state",
@@ -2916,8 +2968,16 @@
       "session": null
      },
      "status": 200
+    },
+    {
+     "body": {
+      "session": null
+     },
+     "status": 200,
+     "control": true
     }
-   ]
+   ],
+   "control": true
   },
   {
    "path": "/api/events",
@@ -2998,9 +3058,6 @@
    "responses": {
     "303": {
      "media": "redirect"
-    },
-    "400": {
-     "media": "text"
     }
    },
    "probes": [
@@ -3015,7 +3072,13 @@
      "query": {
       "path": "/etc/passwd"
      },
-     "status": 400
+     "status": 303
+    },
+    {
+     "query": {
+      "path": "no/such/file.py"
+     },
+     "status": 303
     }
    ]
   },
@@ -3070,10 +3133,12 @@
    "kind": "action",
    "params": {
     "body": {
+     "passphrase": "the person's approval passphrase (JSON body only; never echoed)",
      "program": "claude|shell",
      "cols": "int",
      "rows": "int",
-     "resume": "session id"
+     "resume": "session id",
+     "attach": "a terminal id this session opened (re-attach after a reload)"
     }
    },
    "responses": {
@@ -3089,7 +3154,9 @@
      "body": {},
      "status": 409
     }
-   ]
+   ],
+   "tier": "human",
+   "door": true
   },
   {
    "path": "/api/term/input",
@@ -3102,13 +3169,7 @@
     }
    },
    "responses": {
-    "404": {
-     "media": "json",
-     "schema": {
-      "$ref": "#/schemas/Error"
-     }
-    },
-    "400": {
+    "403": {
      "media": "json",
      "schema": {
       "$ref": "#/schemas/Error"
@@ -3121,13 +3182,10 @@
       "id": "x",
       "data": "a"
      },
-     "status": 404
-    },
-    {
-     "body": {},
-     "status": 400
+     "status": 403
     }
-   ]
+   ],
+   "tier": "human"
   },
   {
    "path": "/api/term/resize",
@@ -3141,7 +3199,7 @@
     }
    },
    "responses": {
-    "404": {
+    "403": {
      "media": "json",
      "schema": {
       "$ref": "#/schemas/Error"
@@ -3153,9 +3211,10 @@
      "body": {
       "id": "x"
      },
-     "status": 404
+     "status": 403
     }
-   ]
+   ],
+   "tier": "human"
   },
   {
    "path": "/api/term/close",
@@ -3167,18 +3226,10 @@
     }
    },
    "responses": {
-    "200": {
+    "403": {
      "media": "json",
      "schema": {
-      "type": "object",
-      "required": [
-       "closed"
-      ],
-      "properties": {
-       "closed": {
-        "type": "boolean"
-       }
-      }
+      "$ref": "#/schemas/Error"
      }
     }
    },
@@ -3187,9 +3238,10 @@
      "body": {
       "id": "x"
      },
-     "status": 200
+     "status": 403
     }
-   ]
+   ],
+   "tier": "human"
   },
   {
    "path": "/api/term/out",
@@ -3203,7 +3255,7 @@
     }
    },
    "responses": {
-    "404": {
+    "403": {
      "media": "json",
      "schema": {
       "$ref": "#/schemas/Error"
@@ -3215,9 +3267,10 @@
      "query": {
       "id": "x"
      },
-     "status": 404
+     "status": 403
     }
-   ]
+   ],
+   "tier": "human"
   },
   {
    "path": "/api/join",
@@ -3632,6 +3685,114 @@
       "line": 2
      },
      "status": 200
+    },
+    {
+     "body": {},
+     "status": 400
+    }
+   ],
+   "control": true
+  },
+  {
+   "path": "/api/pair-link",
+   "method": "POST",
+   "kind": "action",
+   "control": true,
+   "params": {
+    "body": {
+     "focus": "optional session to focus",
+     "screen": "optional screen id",
+     "open": "optional repo-relative path",
+     "line": "int",
+     "col": "int",
+     "file": "true: an owner-only file:// pairing page (what a browser launcher opens); else an http /pair?n= link"
+    }
+   },
+   "responses": {
+    "200": {
+     "media": "json",
+     "schema": {
+      "type": "object",
+      "required": [
+       "file",
+       "link"
+      ],
+      "properties": {
+       "file": {
+        "type": "boolean"
+       },
+       "link": {
+        "type": "string"
+       }
+      }
+     }
+    },
+    "401": {
+     "media": "text"
+    }
+   },
+   "probes": [
+    {
+     "body": {},
+     "status": 200,
+     "control": true
+    },
+    {
+     "body": {
+      "screen": "sessions"
+     },
+     "status": 200,
+     "control": true
+    },
+    {
+     "body": {},
+     "status": 401
+    }
+   ]
+  },
+  {
+   "path": "/api/ticket",
+   "method": "POST",
+   "kind": "action",
+   "params": {
+    "body": {
+     "path": "the URL to load (one of the ticket routes: /api/image/raw, /api/explain/page, /api/events) with its query"
+    }
+   },
+   "responses": {
+    "200": {
+     "media": "json",
+     "schema": {
+      "type": "object",
+      "required": [
+       "ticket"
+      ],
+      "properties": {
+       "ticket": {
+        "type": "string"
+       }
+      }
+     }
+    },
+    "400": {
+     "media": "json",
+     "schema": {
+      "$ref": "#/schemas/Error"
+     }
+    }
+   },
+   "probes": [
+    {
+     "body": {
+      "path": "/api/events?client=x"
+     },
+     "status": 200
+    },
+    {
+     "body": {
+      "path": "/api/state"
+     },
+     "status": 400
     },
     {
      "body": {},

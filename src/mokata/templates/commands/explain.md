@@ -43,7 +43,7 @@ Call `explain_save(document=…)`. It drops every block without a resolvable cit
 It PRE-APPROVES `explain_bundle`, `explain_save` and `Read` for this command, so they run without a permission prompt. It does NOT forbid any other tool: anything else (Bash, Write, Edit, a web fetch) still asks the user first, exactly as it would outside this command. Use none of them here — this command needs only the three above.
 
 ## Gate (check)
-Writes only under the gitignored `.mokata/temp_local/reviews/` plus one `change_explained` ledger row — never into the repository. Committing a page into the repository is a separate, human-approved write (`explain_commit`). An explainer never blocks a merge or a ship.
+Writes only under the gitignored `.mokata/temp_local/reviews/` plus one `change_explained` ledger row — never into the repository. Committing a page into the repository is a separate write: `explain_commit` stages a proposal you approve. An explainer never blocks a merge or a ship.
 
 ## Standalone
 This command runs on its own — no upstream pipeline phase is required. It applies only its own gate above, and never silently skips a gate of a phase you did run.

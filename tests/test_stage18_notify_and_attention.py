@@ -315,11 +315,15 @@ class TestTriggerCorpus(unittest.TestCase):
         # 0.0.29 H-a (H4) — TWENTY-THREE: `cli_commands.diagnostics` joins, deliberately. `mokata
         # doctor --fix` applies its plan ONLY on an answer typed at a terminal (no `--yes`), asked
         # through the same fail-closed `read_yes_no`, and each per-file second question too.
+        # 0.0.30 TR-1 (J15) — TWENTY-ONE: `cli_commands.approve` and `cli_commands.gate` LEAVE,
+        # deliberately. Approve/reject and gate override no longer ask a y/N at all: they read the
+        # person's approval passphrase (`human_acts.require_person`, which announces the prompt
+        # itself), and a y/N is exactly what an agent can answer.
         mods = _modules_reaching_yes_no()
         self.assertEqual(
             mods,
-            {"cli_commands.approve", "cli_commands.core", "cli_commands.docsync",
-             "cli_commands.diagnostics", "cli_commands.gate", "cli_commands.knowledge",
+            {"cli_commands.core", "cli_commands.docsync",
+             "cli_commands.diagnostics", "cli_commands.knowledge",
              "cli_commands.runviews",
              "cli_commands.spec",
              "extras_install", "govern.deviation", "govern.gate", "govern.lifecycle",
@@ -493,11 +497,11 @@ class TestSilence(unittest.TestCase):
         """FACT 3, pinned where it actually lives. `--yes` does not silence a notification — it
         removes the WAIT, by short-circuiting before the reader runs. Pinned structurally over the
         real call sites so the claim is about the tree, not about one example."""
-        # ⚠ REACHES the gate — `cmd_approve` goes through `prompt.confirmed` since 0.0.20, and a
-        # fixture check keyed on the leaf name alone would fail for the INDIRECTION rather than for
-        # the property (that the approve path really can block on a human).
-        self.assertIn("cli_commands.approve:cmd_approve", _functions_reaching_yes_no(),
-                      "fixture check: the approve path must really read a y/N")
+        # ⚠ REACHES the gate — a fixture check that a real CLI path really reads a y/N. (0.0.30
+        # TR-1: `cmd_approve` no longer does — it reads the passphrase — so `doctor --fix`, which
+        # asks only at a terminal and has no `--yes`, is the path checked.)
+        self.assertIn("cli_commands.diagnostics:cmd_fix", _functions_reaching_yes_no(),
+                      "fixture check: the doctor --fix path must really read a y/N")
 
         spy = _Spy()
         with mock.patch.object(N, "_run_argv", spy):

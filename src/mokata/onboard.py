@@ -12,7 +12,7 @@ Clean-room: this is mokata's own protocol text; no external framework is importe
 from __future__ import annotations
 
 ONBOARD_PROTOCOL = (
-    "Capture this project's institutional knowledge as TYPED, human-gated memory — the durable "
+    "Capture this project's institutional knowledge as TYPED memory — the durable "
     "\"project brain\" that mokata's skills will reference on every relevant run. Guide the user "
     "through it as a conversation, not a form; process what they say into structured entries; "
     "never store raw input verbatim.\n\n"
@@ -20,8 +20,8 @@ ONBOARD_PROTOCOL = (
     "## Guide one focus at a time\n"
     "Ask about ONE area at a time, briefly, and let the user answer in their words — do not dump "
     "a wall of questions. Walk these focuses, skipping any the user waves off:\n"
-    "1. **Rules** — hard constraints mokata must ALWAYS honour here (e.g. \"no network in the "
-    "parser\").\n"
+    "1. **Rules** — hard constraints mokata must ALWAYS honour here (e.g. \"keep the parser free of "
+    "I/O\").\n"
     "2. **Guardrails** — safety/quality constraints (e.g. \"all money math uses Decimal, never "
     "float\"; \"never log secrets\").\n"
     "3. **Conventions / best practices** — recommended patterns (e.g. \"tests live next to the "
@@ -45,10 +45,10 @@ ONBOARD_PROTOCOL = (
     "- **Propose** the resulting structured entries back to the user: show each as "
     "kind · subject · value, grouped by kind, so they can see exactly what will be remembered.\n\n"
 
-    "## Human-gate every write, then persist (typed + shared)\n"
-    "Nothing is stored until the user approves it. For each proposed entry let the user "
-    "approve / edit / reject, then persist the approved ones through the gated write (the "
-    "`remember` tool with its `kind` set, or `mokata memory`). Persisted entries are shared per "
+    "## Ask the user, then persist (typed + shared)\n"
+    "Before you call `remember`, show each proposed entry and let the user "
+    "approve / edit / reject it, then persist the approved ones (the "
+    "`remember` tool with its `kind` set stages a proposal for approval; or `mokata memory`). Persisted entries are shared per "
     "the team's memory backend (Stage 35); rules/guardrails are always-on and committed. A "
     "secret in a value is blocked at the gate even when approved — strip it and reference an env "
     "var instead.\n\n"
@@ -65,7 +65,7 @@ ONBOARD_PROTOCOL = (
     "Show the user how to live with the brain: `mokata memory --kind <rule|guardrail|"
     "best-practice|context|reference|decision>` reviews what mokata will honour, grouped by "
     "kind; `mokata memory edit <subject>` updates an entry (a formula changes, a guardrail is "
-    "revised) — human-gated and routed through self-healing, never silent. This skill is "
+    "revised) — it asks first, or takes `--yes`, and goes through self-healing. This skill is "
     "re-invokable: run it during setup and any time later to add or update knowledge.\n\n"
 
     "## Frugal by design (P11)\n"

@@ -70,6 +70,14 @@ _LAUNCH = {"chromium": {},
                                               "dom.events.testing.asyncClipboard": True}}}
 START_TIMEOUT = 45.0
 STEP_MS = 20000
+#: 0.0.30 W5 F6 (`E2E-EVALUATE-HAS-NO-BOUND`): `page.evaluate` of a promise that never settles has NO
+#: timeout of its own (`set_default_timeout` bounds waits and clicks, not an evaluated promise), so a
+#: stream that never connected held the wave-5 run for 12.5 hours at 0 % CPU. Every page the harness
+#: hands a flow gets a bounded `evaluate` (`bounded_evaluate`): past this many seconds the page is
+#: closed from a watchdog thread, the blocked call raises, and the flow fails with a message naming the
+#: expression. Generous on purpose: the slowest honest evaluate in the tree (a 4M-row count) takes
+#: about a minute.
+EVAL_BOUND_S = float(os.environ.get("MOKATA_E2E_EVAL_BOUND_S", "180"))
 
 try:
     from playwright.sync_api import sync_playwright
@@ -77,6 +85,45 @@ try:
 except ImportError as exc:          # pragma: no cover - depends on the machine
     sync_playwright = None
     NO_PLAYWRIGHT = "playwright is not installed (%s)" % exc
+
+
+# ---- the bound on page.evaluate (0.0.30 W5 F6) -------------------------------------------------------
+
+class EvaluateDidNotSettle(AssertionError):
+    """`page.evaluate` of a promise that did not settle in time. A red, never a wait."""
+
+
+def bounded_evaluate(page, evaluate, bound_s=None):
+    """`evaluate` with a bound. The sync API blocks inside the call, so the bound is a watchdog THREAD
+    that closes the page on the Playwright event loop (the only thread-safe way in): the blocked call
+    raises `TargetClosedError`, which is turned into `EvaluateDidNotSettle` naming the expression. The
+    page is gone afterwards - the flow has failed, which is the point."""
+    import asyncio
+
+    def run(expression, arg=None, **kw):
+        bound = EVAL_BOUND_S if bound_s is None else bound_s
+        done, fired = threading.Event(), []
+
+        def watchdog():
+            if done.wait(bound):
+                return
+            fired.append(True)
+            try:
+                asyncio.run_coroutine_threadsafe(page._impl_obj.close(), page._loop)
+            except Exception:                              # noqa: BLE001 - nothing left to close
+                pass
+        threading.Thread(target=watchdog, name="e2e-evaluate-bound", daemon=True).start()
+        try:
+            return evaluate(expression, arg, **kw) if arg is not None else evaluate(expression, **kw)
+        except Exception as exc:                           # noqa: BLE001 - re-raised below
+            if fired:
+                raise EvaluateDidNotSettle(
+                    "page.evaluate did not settle within %g s (the page was closed to end the wait): %s"
+                    % (bound, " ".join(str(expression).split())[:240])) from exc
+            raise
+        finally:
+            done.set()
+    return run
 
 
 # ---- fixture repos -------------------------------------------------------------------------------
@@ -138,6 +185,52 @@ def _write(repo, rel, body, mode="w"):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, mode, encoding="utf-8", newline="\n") as fh:
         fh.write(body)
+
+
+def _mokata_path(repo, rel):
+    """`<repo>/.mokata/<rel>`, refusing a `rel` that leaves `.mokata/` (absolute, `..`, empty)."""
+    parts = rel.replace("\\", "/").split("/") if rel else []
+    if not parts or rel.startswith(("/", "\\")) or os.path.isabs(rel) or ".." in parts \
+            or any(p == "" for p in parts):
+        raise ValueError("write_mokata: %r is not a path inside .mokata/" % (rel,))
+    return os.path.join(repo, ".mokata", *parts)
+
+
+def _mokata_writers():
+    if SRC not in sys.path:                  # this checkout's writers, as the flows' seeding uses
+        sys.path.insert(0, SRC)
+    from mokata.atomicfile import atomic_write_text, lock_path_for
+    from mokata.oslock import file_lock
+    return atomic_write_text, lock_path_for, file_lock
+
+
+def write_mokata(repo, rel, text):
+    """0.0.30 G1 (D12) — THE door for a flow writing mokata's own files (`<repo>/.mokata/<rel>`):
+    mokata's atomic writer (temp file + replace), so a reader — the page's load reads, the server's
+    watcher — sees the old file or the new one, never a truncated or half-flushed one. Writing the
+    manifest with `open(man, "w")` + `json.dump` while the page loaded is what answered the stray
+    409 (`E2E-HEALTH-409-ONCE`). `test_d6_e2e_harness_doors` convicts any other writer of these
+    files in tests/e2e_ide/. Torn CONTENT a step is about (an unreadable record) is written WHOLE
+    through here: the content is the subject, the write is not."""
+    atomic_write_text, _lock, _fl = _mokata_writers()
+    path = _mokata_path(repo, rel)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    atomic_write_text(path, text, newline="\n")
+    return path
+
+
+def edit_manifest(repo, fn):
+    """Read the repo's manifest, let `fn(data)` change it in place, write it back through the door
+    — under the manifest's own lock (atomicfile's read-modify-write convention), so a product write
+    between the read and the write is never lost."""
+    _atomic, lock_path_for, file_lock = _mokata_writers()
+    path = _mokata_path(repo, "manifest.json")
+    with file_lock(lock_path_for(path)):
+        with open(path, encoding="utf-8") as fh:
+            data = json.load(fh)
+        fn(data)
+        write_mokata(repo, "manifest.json", json.dumps(data, indent=2) + "\n")
+    return data
 
 
 def _git_repo(base, name, files):
@@ -221,33 +314,38 @@ class IdeServer(object):
         self._q.put(None)
 
     def _await_url(self):
+        """0.0.30 F1: the foreground server prints its ADDRESS (never a credential; a pipe is not a
+        person's terminal, so no link is printed here). The harness pairs the way the launcher does:
+        the record's control token mints a one-time link (`link`)."""
         deadline = time.time() + START_TIMEOUT
-        url = None
-        while time.time() < deadline and url is None:
+        base = None
+        want = "mokata ide: serving at http://127.0.0.1:%d/" % self.port
+        while time.time() < deadline and base is None:
             try:
                 line = self._q.get(timeout=0.5)
             except queue.Empty:
                 continue
             if line is None:
                 break
-            line = line.strip()
-            if line.startswith("http://127.0.0.1:%d/pair?t=" % self.port):
-                url = line
-        if url is None:
+            if line.strip().startswith(want):
+                base = "http://127.0.0.1:%d" % self.port
+        if base is None:
             self.stop()
-            raise AssertionError("mokata ide printed no pairing link in %ss:\n%s"
+            raise AssertionError("mokata ide printed no address in %ss:\n%s"
                                  % (START_TIMEOUT, "\n".join(self.lines)))
-        # The link is printed BEFORE the server binds; wait until it accepts a connection.
-        while time.time() < deadline:
-            try:
-                socket.create_connection(("127.0.0.1", self.port), timeout=0.5).close()
-                return url
-            except OSError:
-                if self.proc.poll() is not None:
-                    break
-                time.sleep(0.1)
-        self.stop()
-        raise AssertionError("mokata ide never accepted a connection:\n%s" % "\n".join(self.lines))
+        self.base = base
+        self.control = _control_of(self.repo, self.port)
+        return base + "/"
+
+    def link(self, **targets):
+        """A fresh one-time pairing link (`/pair?n=`) — its targets ride the nonce."""
+        import urllib.request
+        req = urllib.request.Request(self.base + "/api/pair-link", method="POST",
+                                     data=json.dumps(targets).encode("utf-8"),
+                                     headers={"Content-Type": "application/json",
+                                              "X-Mokata-Token": self.control})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return json.loads(r.read().decode("utf-8"))["link"]
 
     def stop(self):
         if self.proc.poll() is None:
@@ -260,6 +358,44 @@ class IdeServer(object):
         self._pumper.join(timeout=5)
         if not self._pumper.is_alive():
             self.proc.stdout.close()
+
+
+def _control_of(repo, port, within=60.0):
+    """The control token the foreground server wrote to its record — read by a child with the
+    SERVER's environment (the record lives in its state dir, which follows its HOME), through
+    mokata's own private-record reader, as the launcher reads it."""
+    code = ("import json, sys\nfrom mokata.ide.server import read_record\n"
+            "print(json.dumps(read_record(sys.argv[1]) or {}))")
+    end = time.time() + within
+    while time.time() < end:
+        r = subprocess.run([sys.executable, "-c", code, repo], env=_env(), cwd=repo,
+                           stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=120)
+        try:
+            rec = json.loads(r.stdout or "{}")
+        except ValueError:
+            rec = {}
+        if rec.get("port") == port and rec.get("token"):
+            return rec["token"]
+        time.sleep(0.1)
+    raise AssertionError("mokata ide wrote no record")
+
+
+def pair(page, server, **targets):
+    """Pair `page`'s browser context the way a person does: open a fresh one-time link and press
+    its one button (a GET never consumes the nonce); the paired page replaces itself with the
+    target (`pair.js`)."""
+    page.goto(server.link(**targets))
+    page.click("button[type=submit]")
+    page.wait_for_function("() => location.pathname !== '/pair'")
+
+
+#: A browser's "forgotten" view state WITHOUT forgetting who it is. Since 0.0.30 F1 the page's API
+#: secret lives in localStorage (`mokata-ide:session`, written by pair.js); `localStorage.clear()`
+#: deletes it too, and every later `/api/*` call is a 401 (W5 F6). Flows that mean "a fresh browser for
+#: the view state" evaluate this instead.
+FORGET_VIEW_STATE_JS = ("Object.keys(localStorage).filter((k) => k !== 'mokata-ide:session')"
+                        ".forEach((k) => localStorage.removeItem(k))")
 
 
 # ---- the flow base -------------------------------------------------------------------------------
@@ -342,7 +478,7 @@ class IdeFlow(unittest.TestCase):
         cls.page = page = cls.context.new_page()
         cls._listen(page)
         cls.page.set_default_timeout(STEP_MS)
-        page.goto(cls.server.url)
+        pair(page, cls.server)
         got = page.evaluate("navigator.language")
         if cls.SELF_CHECK_LOCALE and got != cls.LOCALE:
             cls._teardown()
@@ -376,6 +512,7 @@ class IdeFlow(unittest.TestCase):
                 if r.status >= 400 and r.status not in cls.EXPECTED_HTTP else None)
         for name in ("goto", "reload"):
             setattr(page, name, cls._counted(page, getattr(page, name)))
+        page.evaluate = bounded_evaluate(page, page.evaluate)
 
     @classmethod
     def _counted(cls, page, nav):
@@ -531,6 +668,13 @@ class IdeFlow(unittest.TestCase):
             p.click("#ltab-search")
             p.wait_for_selector("#lt-search:not([hidden])")
             return
+        # The view -> tab map is filled by the feature <script>s the server writes after the core
+        # ones. Read it only once the document has finished loading: an evaluate can run while the
+        # parser is still between scripts, find `proof` unregistered, fall back to `#tab-proof`
+        # (no such tab: it lives under Review) and wait 20 s for nothing (mirror run 45969727868,
+        # Chromium, test_proof 1-4).
+        self.until("document.readyState === 'complete' && !!(window.MK && MK.VIEWS)",
+                   "the page's feature scripts")
         tab = p.evaluate("(v) => (MK.VIEWS.find((x) => x.id === v) || {tab: v}).tab", view)
         p.click("#tab-%s" % tab)
         if p.is_visible("#subtab-%s" % view):

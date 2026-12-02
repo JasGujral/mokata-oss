@@ -289,10 +289,10 @@ class CwdSkip(_Tmp):
 
 from _door_sweep import door_violations, grouped  # noqa: E402  (0.0.29 H3: the sweep, shared with H3)
 
-REST = "CONTAINMENT-STRING-SITES-REST"
-UNLISTED = "CONTAINMENT-STRING-SITES-UNLISTED"
+#: 0.0.30 F6: the doc 84 row that once parked sites here. No entry may carry it (`NoParkedSites`).
+ROW = "CONTAINMENT-STRING-SITES"
 _WALKED = "enumerates a tree mokata itself walked (every name came from the walk); not a containment question"
-_KEY = (UNLISTED + ": a spelling used as a record/cache KEY, not a decision; a flipped spelling gets a "
+_KEY = ("a spelling used as a record/cache KEY, not a decision; a flipped spelling gets a "
         "second key (over-separates, the safe side)")
 
 #: `(file, function, idiom) -> (count, reason)` — EVERY string containment/equality decision left in `src/`
@@ -304,7 +304,8 @@ _NAME = ("compares repo-relative NAMES (or name keys) that mokata itself produce
 _CMP = "a comparator of values that are not paths"
 _DEDUP = ("de-duplicates a list of directories mokata assembled itself; a flipped spelling is listed twice "
           "(a repeat, never a wrong answer)")
-_CACHE = UNLISTED + ": an in-process CACHE key; a flipped spelling misses the cache (recomputes), never a wrong answer"
+_CACHE = "an in-process CACHE key; a flipped spelling misses the cache (recomputes), never a wrong answer"
+_LABEL = "which CRG binary answers (a label/warning shown to a person), not an access decision"
 
 #: `(file, scope, idiom) -> (count, reason)` — EVERY comparison of a path-tainted value left in `src/` outside
 #: `fs_identity.py` (round 2: the sweep is a class rule, `tests/_door_sweep.py`), each with a reason (an
@@ -313,6 +314,16 @@ _CACHE = UNLISTED + ": an in-process CACHE key; a flipped spelling misses the ca
 #: row id that owns their move. `scope` is qualified (`C.m`, `f.<lambda>`, `f.inner`).
 _ALLOW = {
     # note H §3d: allowlisted with a reason
+    # 0.0.30 D (FR-5): the setup ledger's per-file key for recorded additions. A flipped spelling gets a
+    # second key, so the record is not matched and its value is LISTED ("could not tell"), never removed.
+    # 0.0.30 D (FR-2): the tour's ripgrep PREFILTER. Both sides are absolute, normcased spellings of
+    # entries listed under the same walk root (rg's listing and `_walk_files`'), not a containment
+    # decision; every kept file is still judged line by line by the same matcher.
+    ("knowledge/grep_backend.py", "GrepBackend.callers_stream", "membership"): (
+        1, _NAME + " — the rg prefilter's file set against the floor's own walk"),
+    ("harness_setup.py", "_file_key", "key"): (1, _KEY + " (unsetup's recorded-addition key)"),
+    ("harness_setup.py", "plan_unsetup", "membership"): (1, _CMP + " — a settings JSON path and value "
+                                                                "against the recorded ones"),
     ("spec_scope.py", "_rel", "name_of"): (1, "names a TYPED repo path as a spec record key; any access "
                                               "goes through the gate later; a flip over-blocks (safe side)"),
     ("govern/secret_ignore.py", "normalize_target", "name_of"): (1, "names a TYPED path as an ignore-record "
@@ -328,7 +339,6 @@ _ALLOW = {
     ("briefing_cache.py", "store_resume", "equality"): (1, _KEY + " (which recorded key is this session's own "
                                                            "index row; a miss leaves the key unslotted and "
                                                            "the briefing is re-derived)"),
-    ("hints.py", "derive_batch", "membership"): (1, REST),   # drops the event store's db/-wal/-shm from cache inputs
     ("pycache.py", "prune", "equality"): (1, "the NAME shape of the resolved prefix (`…/mokata/pycache`) as a "
                                              "cheap pre-check; the walk itself is held by descriptor from an "
                                              "fstat-checked root (`_open_root`: dev/ino + owner), so no name "
@@ -342,6 +352,13 @@ _ALLOW = {
     ("test_ids.py", "normalise_path", "dotdot"): (2, "a lexical NAME check on a typed test id (does it "
                                                     "climb?), not a filesystem decision"),
     ("test_ids.py", "_module_hits", "membership"): (1, _NAME + " (a parse cache keyed by module name)"),
+    ("govern/doctor.py", "state_door_dirs", "membership"): (1, "0.0.30 C — de-duplicates the directories "
+                                                               "doctor will LIST (normcased abspaths it "
+                                                               "built itself); no access is decided"),
+    ("mokata_emit/__init__.py", "hooks_down_dirs", "equality"): (1, "0.0.30 C — skips listing the "
+                                                                    "marker dir twice when the plugin "
+                                                                    "data dir IS the spool base; "
+                                                                    "no access is decided"),
     ("repo_paths.py", "escapes_root", "dotdot"): (1, "THE lexical climb rule on a repo NAME (`..`, `../x`); "
                                                      "repo_paths owns names, fs_identity owns the disk"),
     ("ide/snapshots.py", "record_name", "dotdot"): (2, "a lexical climb check on the name `disk_rel` just "
@@ -387,41 +404,40 @@ _ALLOW = {
     ("memory/review.py", "separation_ok", "comparator"): (1, _CMP + " (approver/proposer identities)"),
     ("memory/staleness.py", "is_stale", "comparator"): (1, _CMP + " (handle stamps)"),
     ("knowledge/freshness.py", "fingerprint_forces_refresh", "comparator"): (1, _CMP + " (fingerprints)"),
-    # CONTAINMENT-STRING-SITES-REST (note H §1): files other lanes edit in 0.0.29
-    ("hook_cli.py", "_main_equivalent", "equality"): (1, REST),
-    ("hook_cli.py", "dirty_track_main", "equality"): (1, REST),
-    ("hook_cli.py", "_matcher_covers", "comparator"): (1, REST),     # (hook matcher strings, not paths)
-    ("session_registry.py", "_registry_store", "equality"): (1, REST),
-    ("run_resolver.py", "_same_repo", "equality"): (1, REST),
-    ("knowledge/crg_client.py", "_rel", "dotdot"): (2, REST),
-    ("knowledge/crg_nodes.py", "NodeReader._rel", "dotdot"): (2, REST),
-    ("knowledge/crg_nodes.py", "NodeReader.symbols", "startswith"): (1, REST),
-    ("hints.py", "_inputs.keep", "startswith"): (2, REST),
-    ("hints.py", "_inputs.keep", "equality"): (2, REST),
-    # CONTAINMENT-STRING-SITES-UNLISTED (rule page rev 2 + this build): sites the note did not list, in files
-    # H does not own (or, `tree_key`, a key and not a decision), filed for 0.0.30
-    ("ide/launch.py", "running", "equality"): (1, UNLISTED + ": H-a's file (H4 rewrites `running`)"),
-    ("ide/context.py", "_store", "key"): (1, _KEY + "; ide/context.py is on note H's NOT-touched list"),
+    # 0.0.30 F6 (CONTAINMENT-STRING-SITES closed): the realpath equalities in hook_cli, session_registry,
+    # run_resolver, knowledge/layer, hints and harness_setup (`_same_file`, deleted) now ask
+    # `fs_identity.same_entry` / `require_inside`; the CRG `..` climbs ask `repo_paths.escapes_root`. What is
+    # left is a key, a label or a comparator, each with a permanent reason.
+    ("knowledge/crg_client.py", "_rel", "name_of"): (1, "THE lexical climb rule (`escapes_root`) on the NAME "
+                                                        "`name_of` just built from the CRG's absolute path: "
+                                                        "repo_paths owns names, fs_identity owns the disk"),
+    ("knowledge/crg_nodes.py", "NodeReader._rel", "name_of"): (1, "the same: `escapes_root` on the name "
+                                                                  "`name_of` built from a CRG-stored path"),
+    ("knowledge/crg_nodes.py", "NodeReader.symbols", "startswith"): (1, "a FAST PATH over CRG-stored path "
+                                                                       "STRINGS the index wrote under one "
+                                                                       "root; a miss falls to `_rel` (the "
+                                                                       "name rule), never a wider answer"),
+    ("hook_cli.py", "_matcher_covers", "comparator"): (1, _CMP + " (hook matcher strings)"),
+    ("ide/context.py", "_store", "key"): (1, _KEY),
     ("ide/statedir.py", "repo_key", "key"): (1, _KEY),
     ("ide/workspace.py", "_memory_key", "key"): (1, _KEY),
-    ("crg_resolve.py", "_norm", "key"): (1, UNLISTED + ": which CRG binary answers (a label/warning), "
-                                                       "not an access decision"),
-    ("crg_resolve.py", "resolve_crg", "membership"): (1, UNLISTED + ": the same label/warning (is the CRG on "
-                                                                    "PATH outside the expected dirs?)"),
+    ("crg_resolve.py", "_norm", "key"): (1, _LABEL),
+    ("crg_resolve.py", "resolve_crg", "membership"): (1, _LABEL + " (is the CRG on PATH outside the "
+                                                                  "expected dirs?)"),
     ("repo_identity.py", "tree_key", "key"): (1, _KEY + " (a worktree's scratch directory name)"),
-    ("ide/nav.py", "note_change", "equality"): (1, UNLISTED + ": which OTHER roots' caches to invalidate; "
-                                                           "a flip over-invalidates (safe side); nav.py is "
-                                                           "lanes A/E's"),
-    ("knowledge/layer.py", "KnowledgeLayer.from_surface", "equality"): (
-        1, UNLISTED + ": reuses the open surface when it is the main checkout, else re-loads it (a flip "
-                      "costs a re-load)"),
-    ("explain/spill.py", "live", "equality"): (1, UNLISTED + ": an in-process registry key; a flip lists "
-                                                            "nothing (no access)"),
-    ("explain/spill.py", "release", "equality"): (1, UNLISTED + ": an in-process registry key; a flip "
-                                                               "releases nothing"),
-    ("harness_setup.py", "_same_file", "equality"): (1, UNLISTED + ": setup's own two paths; a flip "
-                                                                  "refuses a setup (safe side); C1's "
-                                                                  "file in wave 3"),
+    ("ide/nav.py", "note_change", "equality"): (1, "which OTHER roots' caches to invalidate; a flip "
+                                                   "over-invalidates (the safe side), no access is decided"),
+    ("explain/spill.py", "live", "equality"): (1, "an in-process registry key; a flip lists nothing "
+                                                  "(no access)"),
+    ("explain/spill.py", "release", "equality"): (1, "an in-process registry key; a flip releases nothing"),
+    # lane B (0.0.30 round 4/5): lane 0's TEXT match of a shell command against the passphrase file's
+    # spelled components. It reads command TEXT, not the disk; its residue is B-LANE0-TEXT-MATCH-LIMITS.
+    ("human_acts.py", "_tail_hits", "dotdot"): (1, "command TEXT (lane 0), not the disk: "
+                                                   "B-LANE0-TEXT-MATCH-LIMITS"),
+    ("human_acts.py", "_tail_hits", "pattern"): (1, "command TEXT (lane 0), not the disk: "
+                                                    "B-LANE0-TEXT-MATCH-LIMITS"),
+    ("human_acts.py", "_tail_hits", "regex"): (1, "command TEXT (lane 0), not the disk: "
+                                                  "B-LANE0-TEXT-MATCH-LIMITS"),
 }
 
 #: Every idiom the sweep must catch, as a planted offender in a file NO old scope named. A planted case
@@ -636,11 +652,9 @@ class OneDoor(unittest.TestCase):
         self.assertTrue(any("stale" in b and "c.py" in b for b in bad))
         self.assertTrue(any("no reason" in b for b in bad))
 
-    def test_rest_entries_name_their_row(self):
-        for key, (_n, reason) in _ALLOW.items():
-            if key[0] in ("hook_cli.py", "session_registry.py", "run_resolver.py", "hints.py",
-                          "knowledge/crg_client.py", "knowledge/crg_nodes.py"):
-                self.assertEqual(REST, reason, key)
+    def test_no_entry_is_parked_on_the_row(self):
+        """0.0.30 F6: CONTAINMENT-STRING-SITES is closed — no allowlist entry parks a site on it."""
+        self.assertEqual([], [k for k, (_n, why) in _ALLOW.items() if ROW in why])
 
     def test_every_containment_caller_uses_a_named_predicate(self):
         """The classification of note §3d, read from the code: which predicate each caller calls."""
@@ -653,6 +667,94 @@ class OneDoor(unittest.TestCase):
             for n in names:
                 self.assertIn(n + "(", src, f"{rel} must ask {n}")
             self.assertNotIn("undecided=", src)
+
+
+# =============================================================== 0.0.30 F6: the moved sites
+
+class MovedSitesPolarity(unittest.TestCase):
+    """0.0.30 F6, row 27 — every site moved off a string comparison answers by the DISK: an alias
+    (a symlinked parent), a case-flipped spelling where the volume folds, and a sibling whose name
+    merely starts the same. Each row asserts both polarities (M23)."""
+
+    def setUp(self):
+        t = os.path.realpath(tempfile.mkdtemp(prefix="mk-f6-"))
+        self.addCleanup(shutil.rmtree, t, True)
+        self.real = os.path.join(t, "repo")
+        self.sib = os.path.join(t, "repo2")
+        os.makedirs(os.path.join(self.real, "src"))
+        os.makedirs(self.sib)
+        for p in (os.path.join(self.real, "src", "a.py"), os.path.join(self.sib, "a.py")):
+            with open(p, "w", encoding="utf-8") as fh:
+                fh.write("x = 1\n")
+        self.alias = os.path.join(t, "alias")
+        try:
+            os.symlink(self.real, self.alias)
+        except OSError:
+            self.skipTest("symlinks need privileges here")
+        self.flip = os.path.join(t, "REPO")
+        self.folds = F.folds_case(t)
+
+    def test_run_resolver_same_repo(self):
+        from mokata.run_resolver import _same_repo
+        self.assertTrue(_same_repo(self.alias, self.real))
+        self.assertFalse(_same_repo(self.sib, self.real))
+        self.assertEqual(self.folds, _same_repo(self.flip, self.real))
+
+    def test_hints_inputs_keep_the_repo_and_only_the_repo(self):
+        from mokata import hints
+        inside = os.path.join(self.real, "src", "a.py")
+        files = {os.path.join(self.alias, "src", "a.py"), os.path.join(self.sib, "a.py"),
+                 os.path.join(self.flip, "src", "a.py")}
+        with mock.patch("mokata.repo_identity.canonical_repo_root", return_value=self.real):
+            got, _listed = hints._inputs(self.real, files, set())
+        self.assertIn(os.path.join(self.alias, "src", "a.py"), got)
+        self.assertNotIn(os.path.join(self.sib, "a.py"), got, "a sibling `repo2` is not `repo`")
+        self.assertEqual(self.folds, os.path.join(self.flip, "src", "a.py") in got,
+                         "a case-flipped spelling is the repo exactly when the volume folds")
+        self.assertTrue(os.path.exists(inside))
+
+    def test_hook_cli_main_equivalent_keeps_a_path_in_the_same_tree(self):
+        from mokata import hook_cli
+        p = os.path.join(self.alias, "src", "a.py")
+        with mock.patch("mokata.repo_identity.worktree_toplevel", return_value=self.alias):
+            self.assertEqual(p, hook_cli._main_equivalent(p, self.alias, self.real))
+        with mock.patch("mokata.repo_identity.worktree_toplevel", return_value=self.sib):
+            self.assertNotEqual(os.path.join(self.sib, "a.py"),
+                                hook_cli._main_equivalent(os.path.join(self.sib, "a.py"), self.sib,
+                                                          self.real))
+
+    def test_session_registry_stays_on_the_main_checkout_by_any_spelling(self):
+        from mokata import session_registry as SR
+
+        class _S:
+            state = object()
+            root = self.alias
+        with mock.patch("mokata.repo_identity.canonical_repo_root", return_value=self.real):
+            self.assertIs(_S.state, SR._registry_store(_S))
+        _S.root = self.sib
+        with mock.patch("mokata.repo_identity.canonical_repo_root", return_value=self.real):
+            self.assertIsNot(_S.state, SR._registry_store(_S))
+
+    def test_setup_composes_over_a_settings_file_by_any_spelling(self):
+        from mokata import harness_setup as HS
+        dest = Path(self.real) / "settings.json"
+        dest.write_text("{}", encoding="utf-8")
+        same = HS.WrapOrigin(command="echo hi", origin=Path(self.alias) / "settings.json")
+        self.assertIn("echo hi", HS._statusline_command(dest, same))
+        other = Path(self.sib) / "settings.json"
+        other.write_text("{}", encoding="utf-8")
+        with self.assertRaises(HS.SetupError):
+            HS._statusline_command(dest, HS.WrapOrigin(command="echo hi", origin=other))
+
+    def test_the_crg_climb_is_the_name_rule(self):
+        from mokata.knowledge import crg_client as CC
+        self.assertEqual("src/a.py", CC._rel(os.path.join(self.real, "src", "a.py"), self.real))
+        out = os.path.join(self.sib, "a.py")
+        self.assertEqual(out, CC._rel(out, self.real))
+        dots = os.path.join(self.real, "..dots.py")
+        with open(dots, "w", encoding="utf-8") as fh:
+            fh.write("")
+        self.assertEqual("..dots.py", CC._rel(dots, self.real), "a name that starts `..` is inside")
 
 
 # =============================================================== a REAL case-sensitive volume

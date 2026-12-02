@@ -171,7 +171,7 @@ def run_playbook(surface: Any, exec_choice: Optional[ExecutionChoice] = None,
     session.approve("playbook", STORY["chosen"])
     # Stage 6p — approval ALSO saves the plan as a durable file under .mokata/plans/ (BEFORE the
     # spec). Degrade-clean: a plan-write failure never breaks this hand-off.
-    persist_approach(session, surface.state, plans_dir=surface.plans_dir)
+    persist_approach(session, surface.state, plans_dir=surface.plans_dir, root=surface.root)
     led.record("playbook", step="brainstorm", approved=session.can_emit_spec)
     checks["brainstorm_approved"] = session.can_emit_spec
     checks["knowledge_layer_on"] = surface.manifest.layer_enabled("knowledge")

@@ -1,6 +1,6 @@
 ---
 name: session
-description: mokata · Portable / shareable tagged sessions — package this session and resume it on another machine or hand it to a teammate. Human-gated.
+description: mokata · Portable / shareable tagged sessions — package this session and resume it on another machine or hand it to a teammate. Asks first.
 when_to_use: Engage when the user wants to package this session to continue on another machine, when they ask to share or hand off their session state to a teammate, or when resuming work from a session bundle pulled from another machine. Do NOT engage to push or commit anywhere without explicit approval, or to overwrite another machine's state without confirming the content hash.
 argument-hint: "push <tag> [--to local|postgres] | pull <tag> [--from …] [--into <repo>] | list | name <tag> <new>"
 allowed-tools: Bash, Read
@@ -14,6 +14,7 @@ doesn't travel. `session` packages it into a **machine-path-free, versioned, con
 provenance-stamped** bundle and shares it under a tag, so another machine (or a teammate) can
 **pull** it and `mokata resume` continues exactly where you left off.
 
+
 **Transports (where the bundle travels) — `--to` on push, `--from` on pull:**
 
 - **`local`** (default) — a file under `.mokata/session-bundles/` on this machine.
@@ -22,11 +23,12 @@ provenance-stamped** bundle and shares it under a tag, so another machine (or a 
   no `psycopg`/DSN it **degrades clean** (a clear message, no crash) and **never** silently falls
   back to a less-secure store.
 
-Both **push** and **pull** are **human-gated** and **secret-scanned on EVERY transport** (a secret
-in the session is a hard block approval can't override). On **pull** the bundle is untrusted: the
-content-hash is verified (corruption is caught from any source), it's re-scanned + re-gated, and a
-**cross-codebase mismatch** (the bundle came from a different repo) is surfaced — never silently
-applied. The HARD-GATE survives the trip: a not-yet-approved brainstorm stays **not** approved
+Both **push** and **pull** go through the write gate on every transport (`session_bundle`): the
+bundle is secret-scanned, a secret blocks the write and approving it does not lift the block, and
+`mokata session` asks at a terminal or takes `--yes`. On **pull** the bundle is untrusted: the
+content-hash is verified (corruption is caught from any source), it's re-scanned and goes through
+the gate again, and a **cross-codebase mismatch** (the bundle came from a different repo) is
+refused unless `--force`. The HARD-GATE survives the trip: a not-yet-approved brainstorm stays **not** approved
 after pull.
 
 ## 1. Resolve the engine
@@ -57,25 +59,24 @@ If `$ARGUMENTS` is empty, infer the sub-action from the conversation (save/share
   ```
 
 - **`push <tag> [--to local|postgres]`** — package THIS session under a tag on the chosen
-  transport. A **gated write** — follow §3.
+  transport. A write — follow §3.
 
 - **`pull <tag> [--from …] [--into <repo>]`** — re-hydrate a bundle so `mokata resume` continues.
-  A **gated write** on the target — follow §3.
+  A write on the target — follow §3.
 
-- **`name <tag> <new>`** — give a tagged session a human-friendly name (rename). A **gated write**
-  — follow §3. Idempotent; a name collision is **refused unless `--force`** (never a silent
-  clobber); provenance is preserved and the content-hash is untouched. The name is what `push` /
+- **`name <tag> <new>`** — give a tagged session a human-friendly name (rename). A write
+  — follow §3. Idempotent; a name collision is **refused unless `--force`**; provenance is preserved and the content-hash is untouched. The name is what `push` /
   `pull` / `resume` and the status badge read, so you refer to work as `auth-refactor`, not a hash.
 
-## 3. Push / pull / name (human-gated)
+## 3. Push / pull / name (ask first)
 
 1. **Preview first.** Show the user what would happen without writing — for a push, the tag,
    transport, and resume point; for a pull, the target repo and whether the codebase fingerprints
    match; for a name, the old → new tags. A **changed** re-push is refused unless `--force`; a
    **fingerprint mismatch** on pull is refused unless `--force`; a **name collision** is refused
-   unless `--force` (each an explicit, never-silent override).
+   unless `--force` (each needs an explicit `--force`).
 2. Ask the user to confirm explicitly. Do **not** proceed without a clear yes.
-3. Only after approval, apply (add `--to` / `--from` to choose the transport — default `local`):
+3. Only after that yes, apply (add `--to` / `--from` to choose the transport — default `local`):
 
    ```bash
    # push the current session (postgres is the shared team store):
@@ -91,10 +92,10 @@ If `$ARGUMENTS` is empty, infer the sub-action from the conversation (save/share
    # add --force ONLY to overwrite a colliding name, after the user confirms.
    ```
 
-   A secret detected in the session is a hard block the approval cannot override **on every
-   transport** — if that happens, tell the user to remove it and try again. The Postgres transport
+   A secret detected in the session blocks the write and approving it does not lift the block —
+   if that happens, tell the user to remove it and try again. The Postgres transport
    needs a DSN in `$MOKATA_SESSION_PG_DSN` (or `$MOKATA_PG_DSN`); without it the command degrades
-   clean — it does **not** silently fall back to local.
+   clean — it does **not** fall back to local.
 
 ## 4. Report + continue
 

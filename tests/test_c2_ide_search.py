@@ -23,6 +23,7 @@ import unittest
 from unittest import mock
 
 import _support  # noqa: F401  (puts src/ on the path)
+from _ide_pair import pair as _pair  # 0.0.30 F1: a nonce -> a viewer session
 
 from mokata.ide import search as SR
 from mokata.ide import nav
@@ -159,7 +160,11 @@ class MeaningUnavailableIsSaid(unittest.TestCase):
             self.assertIn("semantic unavailable", res["note"])
             # 0.0.26 L1: the line is THIS installer's, never a hard-coded `pip install '…'`.
             from mokata.install_route import plan_extra_install
-            self.assertEqual(plan_extra_install("embeddings").display, res["install"])
+            # 0.0.30 D (FR-4): the fix door's Fix — this installer's line plus what it costs
+            from mokata import fixes
+            if fixes.route_of() == fixes.ROUTE_CLI:
+                self.assertEqual(plan_extra_install("embeddings").display,
+                                 fixes.parse(res["install"])[0])
             self.assertIn("model2vec", res["install"])
             self.assertEqual([], res["results"], "a word hit exists — and is NOT returned as meaning")
             self.assertFalse(os.path.exists(SR.index_dir(d)), "nothing is indexed or written")
@@ -318,7 +323,7 @@ class TheEndpoints(unittest.TestCase):
         from mokata.ide.server import AppState, build_app
         c = TestClient(build_app(AppState(root, "tok", 9999, None, False)),
                        base_url="http://127.0.0.1:9999")
-        c.get("/pair?t=tok")
+        _pair(c)
         from _ide_follow import Following
         return Following(c)
 
@@ -361,7 +366,7 @@ class TheEndpoints(unittest.TestCase):
         from mokata.ide.server import AppState, build_app
         c = TestClient(build_app(AppState("", "tok", 9999, None, True)),
                        base_url="http://127.0.0.1:9999")
-        c.get("/pair?t=tok")
+        _pair(c)
         from _ide_follow import Following
         c = Following(c)
         r = c.post("/api/search", json={"q": "parse"}, headers=self.H).json()

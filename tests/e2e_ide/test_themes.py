@@ -249,7 +249,7 @@ class ThemesSwitchLiveAndCostNothing(H.IdeFlow):
         self.pick("Theme: High contrast (dark)")
         self.until("document.documentElement.dataset.theme === 'hc-dark'", "hc-dark")
         for _ in range(100):
-            if p.evaluate("fetch('/api/workspace').then(r => r.json()).then(w => w.theme)") == "hc-dark":
+            if p.evaluate("MK.api('/api/workspace').then(w => w.theme)") == "hc-dark":
                 break
             p.wait_for_timeout(100)
         else:
@@ -691,10 +691,8 @@ class EveryFocusableSurfaceShowsAFocusRing(H.IdeFlow):
 
 def build_unknown(base):
     repo = build(base)
-    d = os.path.join(repo, ".mokata", "temp_local", "ide")
-    os.makedirs(d, exist_ok=True)
-    H._write(repo, ".mokata/temp_local/ide/workspace.json",
-             '{"schema": 2, "tabs": [], "theme": "neon"}\n')
+    H.write_mokata(repo, "temp_local/ide/workspace.json",
+                   '{"schema": 2, "tabs": [], "theme": "neon"}\n')
     return repo
 
 
@@ -711,7 +709,7 @@ class AnUnknownSavedThemeIsSaidOnce(H.IdeFlow):
         p = self.page
         self.open_file("shop/text.py")                                  # any change saves the workspace
         for _ in range(100):
-            if p.evaluate("fetch('/api/workspace').then(r => r.json()).then(w => w.theme_unknown)") is None:
+            if p.evaluate("MK.api('/api/workspace').then(w => w.theme_unknown)") is None:
                 break
             p.wait_for_timeout(100)
         else:

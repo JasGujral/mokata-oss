@@ -23,5 +23,5 @@ mokata chain '<skill>' '<skill>' [...] --path .   # e.g. chain spec test develop
 ```
 
 The output lists each step with the gate it applies. Walk the chain by invoking each
-`/mokata:<skill>` in turn — the gate of every phase you run holds. Read-only planning; it
-writes nothing.
+`/mokata:<skill>` in turn — each phase applies its own gate. `mokata chain` only prints the
+plan; it writes nothing.

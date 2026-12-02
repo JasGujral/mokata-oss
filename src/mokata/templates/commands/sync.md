@@ -1,24 +1,22 @@
 ---
 name: sync
-description: mokata · Flush the crash-safe team write journal to the shared DB and reconcile any compare-and-set conflicts through the human gate. Team mode only; each flush inherits its original approval.
+description: mokata · Flush the crash-safe team write journal to the shared DB and reconcile any compare-and-set conflicts by asking you. Team mode only; each flush carries the ledger id of its original approval.
 argument-hint: "[--yes]"
 allowed-tools: Bash, Read
 ---
 
 # mokata · sync (flush + reconcile the team journal)
 
-Reconcile team mode's write journal with the shared database. Every durable team write lands in a
-**crash-safe local journal first** (so offline never blocks and nothing is lost); `mokata sync`
+Reconcile team mode's write journal with the shared database. Team writes land in a
+**crash-safe local journal first** (so offline never blocks); `mokata sync`
 is the **manual flush + reconcile**:
 
-- **Flush** the journaled writes to Postgres in one batch. Each write carries the **ledger id of
-  its original human approval** — the flush *inherits* that approval (never a governance bypass),
-  and a **per-publish secret-scan** still applies.
-- **Reconcile** any **compare-and-set conflict** (a teammate changed the same memory row) through
-  the **human gate**: keep your local version (overwrite remote) or keep remote — **never a silent
-  last-writer-wins**. A conflict you don't decide stays deferred for a later interactive run.
-- **Recover** any rows the old fallback stranded in the local floor, flushing them through the
-  same gated path.
+- **Flush** the journaled writes to Postgres in one batch. A flushed write carries the **ledger id of
+  its original approval**, and a **per-publish secret-scan** still applies.
+- **Reconcile** any **compare-and-set conflict** (a teammate changed the same memory row) by
+  asking you: keep your local version (overwrite remote) or keep remote. A conflict you don't
+  decide stays deferred for a later interactive run.
+- **Recover** any rows the old fallback stranded in the local floor, flushing them the same way.
 
 Team mode only — in **local** mode `sync` is a no-op (zero-config is untouched). When the
 connection isn't healthy the flush is **skipped** (work-locally; nothing lost) and the state is
@@ -44,7 +42,7 @@ reported.
 ```bash
 # interactive: prompts per conflict (keep local / keep remote)
 mokata sync
-# --yes: non-interactive flush; conflicts are DEFERRED (never silently overwritten)
+# --yes: non-interactive flush; conflicts are DEFERRED, not overwritten
 mokata sync --yes
 ```
 
@@ -58,9 +56,8 @@ hand-edit the shared database to force a winner.
 
 ## Notes
 
-- **Offline never blocks:** writes are journaled locally and reconciled later; nothing diverges
-  silently and nothing is lost.
-- **Human-gated (P2):** conflict resolution is a real decision, audit-ledgered — never an
-  automatic last-writer-wins.
+- **Offline never blocks:** writes are journaled locally and reconciled later.
+- **Conflicts:** resolving one is a real decision, recorded on the audit ledger; `--yes` defers
+  it rather than picking a winner.
 - **Health everywhere:** a broken connection is highlighted in the statusline badge (⚠), `mokata
   mode`, `mokata doctor`, and the SessionStart briefing — all from the same probe.

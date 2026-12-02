@@ -101,13 +101,13 @@ class _Seams:
         from mokata import degrade
         stack.enter_context(mock.patch.object(degrade, "_EMITTED", set()))
         stack.enter_context(mock.patch.object(degrade, "_NOTICES", type(degrade._NOTICES)()))
+        # 0.0.30 D (H1/J14): setup builds no meaning index at all, and STARTS the code graph's
+        # build in the background after the tour — the seam is the one detached starter
+        from mokata.knowledge import crg_build
         stack.enter_context(mock.patch.object(
-            A, "_build_search_index",
-            lambda root, out: self.calls["search"].append(root) or (True, "built", False)))
-        from mokata.knowledge.crg_build import BuildResult
-        stack.enter_context(mock.patch.object(
-            A, "_build_index",
-            lambda root, out: self.calls["crg"].append(root) or BuildResult(ok=True, summary="1")))
+            crg_build, "ensure_building",
+            lambda root, **k: self.calls["crg"].append(root)
+            or crg_build.BuildStatus(crg_build.BUILDING, started=0.0)))
         stack.enter_context(mock.patch.dict(A._PRESENT, present))
         stack.enter_context(mock.patch.object(A, "_crg_command", lambda: "/x/bin/code-review-graph"))
         stack.enter_context(mock.patch.object(E, "would_load_model",
@@ -165,22 +165,19 @@ class InitNeverFetches(_Repo):
                           crg_command_fn=lambda: "/x/crg", graph_pinned_fn=lambda _r: False,
                           embedder_wired_fn=lambda _r: True,
                           adopt_fn=lambda root, **k: mock.Mock(committed=True),
-                          build_index_fn=lambda *a: self.fail("CRG build under fetch=False"),
-                          build_search_fn=lambda *a: self.fail("search build under fetch=False"),
                           rg_command_fn=lambda: "/x/rg")
         self.assertTrue(res.complete)
         e = res.row("embeddings")
         self.assertIn("after you approve its plan", e.detail)
         self.assertIn(A.setup_command_for("full"), e.detail, "names the explicit-yes door")
-        self.assertIsNone(res.row(A.SEARCH_ROW_KEY))
-        self.assertIsNone(res.row(A.INDEX_ROW_KEY))
+        self.assertFalse(res.graph_build_due, "fetch=False starts no build")
         self.assertIn("first structural query", res.row("code-graph").detail)
 
     def test_setup_mode_full_is_the_door_that_fetches(self):
         self.cli("init", "--profile", "full", "--yes")
         rc, text, calls = self.cli("setup", "claude", "--mode", "full", "--yes")
         self.assertEqual(1, len(calls["model"]), "setup --mode full is the explicit yes: it warms")
-        self.assertEqual(1, len(calls["crg"]), "and builds the code-review-graph index")
+        self.assertEqual(1, len(calls["crg"]), "and starts the code-review-graph build")
 
 
 # ------------------------------------------------------------------ M1

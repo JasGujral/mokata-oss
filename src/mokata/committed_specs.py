@@ -83,11 +83,12 @@ def tree_root(tree: str, repo_root: str) -> str:
     return (worktree_toplevel(tree) if tree else None) or repo_root
 
 
-def write_committed(root: str, run_id: str, data: Dict[str, Any]) -> str:
-    """Write the approved spec to `.mokata/specs/<run_id>.json`, atomically. Called ONLY from
-    `engine/emit.spec_commit`, inside the WriteGate commit closure (P2). Returns the path."""
+def write_committed(root: str, run_id: str, data: Dict[str, Any], *, path: str = "") -> str:
+    """Write the approved spec to `.mokata/specs/<run_id>.json`, atomically. Called ONLY from inside
+    a WriteGate commit closure (P2): `engine/emit.spec_commit`, and (0.0.30 G5) the committed-spec
+    amend, which passes `path` — the matched file's OWN path, whatever its name. Returns the path."""
     from .atomicfile import atomic_write_text
-    path = spec_path(root, run_id)
+    path = path or spec_path(root, run_id)
     # newline="\n": a COMMITTED file must be byte-identical on every OS (no CRLF churn on Windows).
     atomic_write_text(path, render(run_id, data), newline="\n")
     return path

@@ -7,14 +7,13 @@ when_to_use: Engage when the user supplies a concrete reproducer or bug report a
 > **mokata Agent Skill.** This is mokata's `bug` capability, surfaced so Claude can engage it
 > automatically when the moment fits. It runs the SAME protocol as the `/mokata:bug` command,
 > from one shared source — follow that protocol directly here; do not hand off to a parallel
-> flow. mokata's non-negotiables still hold: durable writes are **human-gated** (preview, then
-> explicit approval), and this capability's own gate is never silently skipped.
+> flow. mokata's non-negotiables still hold: MCP write proposals are staged for your approval (record tools and CLI writes are not); follow this capability's own gate.
 
 ⛭ mokata bug active — gate: a reproducer and a failing test come before the fix
 
 # mokata · /bug
 
-Start from a reproducer. Write a failing test that captures the bug, then fix to green and leave the test as a regression guard. Root-cause from the REAL code — read the failing path and trace it with the structural queries before fixing; don't guess at code you haven't read. Labels progress reported -> reproduced -> fixing -> verified; the fix is gated behind a reproducer. Record every test run you make: `mokata progress test-run --passed|--failed --command "<the command>" --test tests/test_x.py::TestX::test_y --ac <AC>=tests/test_x.py::TestX::test_y` — each test by its FULL id, the node id pytest prints with `-rA` (or pass that output with `--runner-report <file>`); a bare name never proves.
+Start from a reproducer. Write a failing test that captures the bug, then fix to green and leave the test as a regression guard. Root-cause from the REAL code — read the failing path and trace it with the structural queries before fixing; don't guess at code you haven't read. Labels progress reported -> reproduced -> fixing -> verified; the fix waits for a reproducer. Put every test run on record by running it THROUGH mokata: the `baseline` tool with `tests=["tests/test_x.py::TestX::test_y"]` — each test by its FULL id, the node id pytest prints with `-rA` — runs the configured test command and records what the runner reports (RED only when the runner reports that test failing); a person runs `mokata progress test-run <full id>` in their terminal. Nothing is recorded from anyone's say-so, and a bare name never proves.
 
 ## Gate (check)
 A bug fix requires a reproducer and a failing test before the fix.
@@ -27,7 +26,7 @@ Decide from the code, not from assumption. Before you assert anything about type
 
 ## If this appears stuck
 
-If a step appears stuck, or the harness stops it mid-run: run `mokata resume` (where the run stands and the gate that still applies) and `mokata approve --list` (anything waiting on a human). Nothing is lost — run state, approvals and the audit ledger are on disk — so re-invoke `/mokata:bug` to continue. Where the harness limits foreground time, start a long test run in the background; `mokata doctor` names a hung MCP server or a hook that is not firing.
+If a step appears stuck, or the harness stops it mid-run: run `mokata resume` (where the run stands and the gate that still applies) and `mokata approve --list` (anything waiting on a human). Run state, approvals and the audit ledger are kept on disk, so re-invoke `/mokata:bug` to continue. Where the harness limits foreground time, start a long test run in the background; `mokata doctor` names a hung MCP server or a hook that is not firing.
 
 ## Rationalizations — stop if you catch yourself thinking any of these
 
@@ -58,4 +57,4 @@ Evidence, not "seems right" — check every box or say which is unmet and why:
 **DEPENDS ON**
 - a user-provided reproducer (hard input, not machine-checked) **(hard)** (advisory)
 
-> Grounding: `(gate: …)` boundaries are enforced by that gate in code; `(advisory)` ones are protocol discipline this skill follows, not a hard block.
+> Grounding: `(gate: …)` boundaries name the gate that backs them; `(advisory)` ones are protocol discipline this skill follows, not a hard block. What mokata enforces, and what it doesn't: [mokata.ai/security](https://mokata.ai/security/#what-mokata-enforces-and-what-it-doesnt). Gates cited above: `no-code-without-failing-test` — during an active run in Claude Code, native implementation edits are blocked until a failing (RED) test is on record.

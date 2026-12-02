@@ -17,10 +17,10 @@ from unittest import mock
 
 import _support  # noqa: F401  (puts src/ on the path)
 
-from mokata import MOKATA_DIR, config_cmd, session
+from mokata import MOKATA_DIR, approval, session
 from mokata.govern import lifecycle
+from mokata.govern.ledger import AuditLedger
 from mokata.init import init_repo
-from mokata.mcp import tools_approve as TA
 from mokata.mcp import tools_write as TW
 
 
@@ -37,10 +37,6 @@ class TestResetCrash(unittest.TestCase):
         self.addCleanup(self._env.stop)
         session.reset_for_test()
         self.addCleanup(session.reset_for_test)
-        # The human's own gated config write — enables the in-chat approve surface (AP-MCP).
-        r = config_cmd.config_set(self.path, "settings.approvals.in_chat", "true",
-                                  assume_yes=True, out=lambda *_a: None)
-        assert r.committed, r.message
         self.tomb = os.path.join(self._home.name, ".mokata", "removals.json")
 
     def test_reset_crash_regression(self):
@@ -50,8 +46,11 @@ class TestResetCrash(unittest.TestCase):
             self.assertEqual(proposed["status"], "proposed", proposed)
             pid = proposed["proposal_id"]
 
-            approved = TA.approve(path=self.path, proposal_id=pid)
-            self.assertTrue(approved.get("approved"), approved)
+            # the person's approval (0.0.30: the in-chat approve tool is deleted; the mint the
+            # passphrase-verified CLI and IDE routes call)
+            approved = approval.approve(self.path, pid, actor="human:test", ledger=AuditLedger.
+                                        from_mokata_dir(os.path.join(self.path, MOKATA_DIR)))
+            self.assertTrue(approved.ok, approved.message)
 
             # THE redemption — on pre-fix src/ this raises FileNotFoundError.
             redeemed = TW.reset(path=self.path, proposal_id=pid)

@@ -133,7 +133,7 @@ def cmd_skills(args: argparse.Namespace) -> int:
     if utility:
         print("\nUtility skills (runnable, outside the curated catalog): "
               + ", ".join(f"/{n}" for n in utility))
-    print("\nAuthor your own (G6, RED-GREEN-for-docs; human-gated write):")
+    print("\nAuthor your own (G6, RED-GREEN-for-docs; asks before writing):")
     print("  mokata skill author <name> --summary <s> --require <doc>:<must-contain> "
           "--content-file <f>")
     return 0
@@ -187,19 +187,26 @@ def _skill_author(args: argparse.Namespace) -> int:
 
     # GREEN — promote to a Skill and human-gate the write of the rendered command.
     gate = Gate(f"{args.name}-approval",
-                args.gate_desc or "Human-gated self-authored skill.", "human")
+                args.gate_desc or "Self-authored skill.", "human")
     skill = draft.to_skill(args.summary or f"mokata · {args.name}", gate)
     # SK.S2 single-source: expand the grounding marker so a self-authored skill is written
     # self-contained (the marker never reaches a user's command file unexpanded).
     from ..skills import expand_grounding
     rendered = expand_grounding(command_markdown(skill))
-    dest = args.out or os.path.join(args.path, MOKATA_DIR, "skills", f"{args.name}.md")
+    # 0.0.30 D21: `--out` is the caller's path — never `.mokata/` or `.claude/` beyond the skills folder
+    from ..human_acts import ProtectedDestination, refuse_protected_dest
+    try:
+        dest = refuse_protected_dest(
+            args.out or os.path.join(args.path, MOKATA_DIR, "skills", f"{args.name}.md"),
+            root=args.path, own=("skills",))
+    except ProtectedDestination as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
     ledger = AuditLedger.from_mokata_dir(os.path.join(args.path, MOKATA_DIR))
 
-    def commit() -> None:
-        os.makedirs(os.path.dirname(dest), exist_ok=True)
-        with open(dest, "w", encoding="utf-8") as fh:
-            fh.write(rendered)
+    def commit() -> None:                   # 0.0.30 D22: replaced over the name
+        from ..human_acts import write_caller_path
+        write_caller_path(dest, rendered, root=args.path, own=("skills",))
 
     outcome = WriteGate(ledger=ledger).submit(
         WriteRequest("config", dest, content=rendered, actor="cli",
@@ -281,7 +288,7 @@ def register(sub, common):
 
     p_skill = sub.add_parser(
         "skill", parents=[common],
-        help="author a new skill (RED-GREEN-for-docs; human-gated write)",
+        help="author a new skill (RED-GREEN-for-docs; asks before writing)",
     )
     p_skill.add_argument("action", choices=("author",), help="author a skill")
     p_skill.add_argument("name", help="skill name (the /<name> command)")
@@ -291,11 +298,11 @@ def register(sub, common):
     p_skill.add_argument("--content-file", default=None,
                          help="path to the drafted skill content (markdown)")
     p_skill.add_argument("--gate-desc", default=None,
-                         help="the human gate's description for the authored skill")
+                         help="the gate description recorded for the authored skill")
     p_skill.add_argument("--out", default=None,
                          help="destination (default: .mokata/skills/<name>.md)")
     p_skill.add_argument("--yes", action="store_true",
-                         help="approve the human-gated write non-interactively")
+                         help="answer yes to the write confirmation (for CI or a script)")
     p_skill.set_defaults(func=cmd_skill)
 
     p_run = sub.add_parser(

@@ -306,8 +306,8 @@
       box.append(el("p", s.state === "malformed" ? "note" : "empty", s.note || "no spec"));
       if (s.state !== "malformed" && res && res.source === "local") {
         box.append(el("p", "small dim",
-          "A spec shows here once it is committed to this run. `spec_emit` first only PROPOSES it: " +
-          "nothing is saved until you run `mokata approve <id>` and the agent re-sends it with that id. " +
+          "A spec shows here once it is committed to this run. `spec_emit` first stages a proposal: " +
+          "the spec is saved when you run `mokata approve <id>` and the agent re-sends it with that id. " +
           "A spec.json or spec file the agent wrote in the repo is a draft, not this run's spec."));
       }
       return;

@@ -14,13 +14,16 @@ This writes the current manifest as a shareable, valid artifact.
 ## Import + apply
 
 ```bash
-mokata import team-stack.json --yes        # validate + apply (human-gated)
+mokata import team-stack.json --yes        # validate + apply
 mokata import team-stack.json --yes --force  # overwrite an existing config
 ```
 
-Apply is **validated before it writes** — an invalid manifest is rejected (exit 1, nothing
-written) — and the durable write is **human-gated** (omit `--yes` to confirm interactively;
-`--force` is required to overwrite an existing `.mokata/manifest.json`).
+`mokata import` validates the file before it writes: an invalid manifest is rejected, and a
+file that carries a secret is refused whole, with nothing written. Without `--yes` it asks you
+to confirm at a terminal; `--yes` skips that question, and an agent with a shell can pass it too.
+`--force` is required to overwrite an existing `.mokata/manifest.json`. A stack that changes a
+setting mokata's gates or test runner trust needs your approval passphrase. For the full list of
+what asks and what doesn't, see [what mokata enforces](../security.md#what-mokata-enforces-and-what-it-doesnt).
 
 Programmatically: `export_manifest(surface, dest=...)`, `validate_shared(data)`,
 `apply_manifest(root, data, assume_yes=..., force=...)`.

@@ -83,17 +83,19 @@ mutant "A01 ★★ ship-readiness is backed again — the exact defect, injected
         "src/mokata/engine/ship.py"),' "$T"
 
 mutant "A02 ★★ self-protect is demoted — the derived set drops to eight" "$SC" \
-  '        "writes to installed package trees, mokata'"'"'s own install, or outside the workspace root "
-        "are refused — security-class, never overridable",
+  '        "a write into an installed package tree, mokata'"'"'s own install, or outside the workspace "
+        "root is refused, and approving it does not lift the refusal",
         "src/mokata/selfprotect.py"),' \
-  '        "writes to installed package trees, mokata'"'"'s own install, or outside the workspace root "
-        "are refused — security-class, never overridable",
+  '        "a write into an installed package tree, mokata'"'"'s own install, or outside the workspace "
+        "root is refused, and approving it does not lift the refusal",
         "", backed=False),' "$T"
 
 mutant "A03 ★ a gate neither half of the original defect touched is demoted" "$SC" \
-  '        "a plan change is surfaced, human-gated, and audited — never silent",
+  '        "a plan change is shown as what, why and options, and the request and the decision go on "
+        "the audit ledger",
         "src/mokata/govern/deviation.py"),' \
-  '        "a plan change is surfaced, human-gated, and audited — never silent",
+  '        "a plan change is shown as what, why and options, and the request and the decision go on "
+        "the audit ledger",
         "", backed=False),' "$T"
 
 # ==== B. the guard'"'"'s own mechanism, each graded by a PLANTED offender (doc 85 §7i) ==============
@@ -140,8 +142,8 @@ mutant "B10 the word-number table loses 'five' — a claim written in words stop
     "five": None,' "$T"
 
 mutant "B11 the MCP split legs are transposed — 40/20/1 stops being read in order" "$PC" \
-  '    (("mcp_read", "mcp_write", "mcp_approve"), re.compile(' \
-  '    (("mcp_write", "mcp_read", "mcp_approve"), re.compile(' "$T"
+  '    (("mcp_read", "mcp_write"), re.compile(' \
+  '    (("mcp_write", "mcp_read"), re.compile(' "$T"
 
 mutant "B13 ★ paragraphs stop joining — a claim that WRAPS mid-sentence goes unread" "$PC" \
   '        yield " ".join(parts), offsets' \
@@ -160,8 +162,8 @@ mutant "B14 ★ the blank-line boundary is dropped — numbers WELD across parag
   '        while index < len(lines):' "$T"
 
 mutant "B15 the MCP split legs stop tolerating an intervening parenthetical" "$PC" \
-  '        r"(\d+)\s+read\b[^0-9]*?(\d+)\s+write\b[^0-9]*?(\d+)\s+(?:opt-in\s+)?approve", re.I)),' \
-  '        r"(\d+)\s+read\s*[·,]\s*(\d+)\s+write\s*[·,]\s*(\d+)\s+(?:opt-in\s+)?approve", re.I)),' "$T"
+  '        r"(\d+)\s+read\b[^0-9]*?(\d+)\s+write\b", re.I)),' \
+  '        r"(\d+)\s+read\s*[·,]\s*(\d+)\s+write\b", re.I)),' "$T"
 
 mutant "B12 the pyproject parse loses its scope to the dependencies array" "$PC" \
   '    return [item for item in re.findall(r"['"'"'\"]([^'"'"'\"]+)['"'"'\"]", match.group(1))]' \

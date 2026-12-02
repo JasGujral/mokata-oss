@@ -96,9 +96,14 @@ def main(argv=None) -> int:
         print(hc.checklist(a.client))
         return 0
     if a.cmd == "record":
-        m = hc.record_result(a.matrix, a.client, a.criterion, a.result,
-                             client_version=a.client_version, recorder=a.by, date=a.date,
-                             note=a.note)
+        from mokata.human_acts import ProtectedDestination
+        try:
+            m = hc.record_result(a.matrix, a.client, a.criterion, a.result,
+                                 client_version=a.client_version, recorder=a.by, date=a.date,
+                                 note=a.note, root=os.path.realpath(os.path.join(_HERE, "..")))
+        except ProtectedDestination as exc:          # 0.0.30 D23: one clean line, no traceback
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
         print(hc.render_matrix(m))
         return 0
     print(hc.render_matrix(hc.load_matrix(a.matrix)))

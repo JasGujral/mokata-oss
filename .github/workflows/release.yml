@@ -109,7 +109,14 @@ jobs:
     # Graded both ways: `tests/test_r3_tag_gate_sharded.py` reds when the record stops clearing 26
     # or 26 sits >5 above what it derives, and ci.yml's `tag-ceiling` job grades it on every PR
     # against the slowest ubuntu PR-gate shard (a superset of the same-numbered shard here).
-    timeout-minutes: 26
+    #
+    # 26 -> 34 (0.0.30 wave 5, merged head fa3be85). Mirror run 45959818332 measured ubuntu-present
+    # shard 3 at 1351 s — over 26 min / 1.2 (1300 s); `tag-ceiling` would have redded it, but it was
+    # skipped behind that run's red Windows shards. The record was re-based on that run's
+    # windows-latest-present leg (`absorb`) and its Linux scale relearned from the same run's
+    # ubuntu-latest-present leg (`absorb --scale-only`, 0.384): worst shard on a Linux runner
+    # 1334 s, x1.5 = 34 (`shard_tests.py plan --of 4 --os Linux`).
+    timeout-minutes: 34
     strategy:
       fail-fast: false
       matrix:
@@ -457,15 +464,13 @@ jobs:
         with:
           name: mokata-dist
           path: dist
-      - name: Extract this version's CHANGELOG section
+      - name: Extract this version's entry from docs/releases.md
+        # The release body is the short Releases-page entry, extracted by the SAME parser
+        # `release-notes-check` graded (`packaging.releases_entry`), into `release-body.md` so the
+        # checked-out RELEASE_NOTES.md (the mirror PR body, which carries every known limitation)
+        # is never overwritten. A tag with no entry fails the job; there is no fallback text.
         run: |
-          v="${GITHUB_REF_NAME#v}"
-          awk -v ver="$v" '
-            $0 ~ "^## \\[" ver "\\]" {f=1; next}
-            /^## \[/ {f=0}
-            f {print}
-          ' CHANGELOG.md > RELEASE_NOTES.md
-          [ -s RELEASE_NOTES.md ] || echo "See CHANGELOG.md for details." > RELEASE_NOTES.md
+          PYTHONPATH=src python3 -c 'import os,sys; from mokata.packaging import releases_entry; tag=os.environ["GITHUB_REF_NAME"]; b=releases_entry(open("docs/releases.md",encoding="utf-8").read(),tag); b or sys.exit("docs/releases.md has no entry for "+tag); open("release-body.md","w",encoding="utf-8").write(b+"\n")'
       - name: Verify the DOWNLOADED asset set before anything is published
         # The build job asserted the set it PRODUCED; this asserts the set that ARRIVED. They are
         # two different claims (P22) and only the second one decides what users get — so the same
@@ -474,8 +479,10 @@ jobs:
       - name: Create GitHub Release (attach signed artifacts + SBOM)
         uses: softprops/action-gh-release@3d0d9888cb7fd7b750713d6e236d1fcb99157228 # v3.0.2
         with:
-          body_path: RELEASE_NOTES.md
-          generate_release_notes: true
+          body_path: release-body.md
+          # The auto "What's Changed" list is PR titles such as "Release 0.0.30": the noise the
+          # short entry replaces. The link line of the entry carries the known-limitations count.
+          generate_release_notes: false
           # ⚠⚠ THE SECOND CHECK THAT COULD NOT FAIL, and it is the one nearest the user.
           # `fail_on_unmatched_files` DEFAULTS TO FALSE; the action then only `console.warn`s and
           # publishes the short set anyway (v3.0.2, src/run.ts:15-21). That is exactly what

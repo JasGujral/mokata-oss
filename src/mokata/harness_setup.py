@@ -28,14 +28,16 @@ import sys
 import sysconfig
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from .fixes import ROUTE_CLI, ROUTE_PLUGIN
 from .init import init_repo
 from . import MOKATA_DIR, MANIFEST_FILENAME, package_data_root
+from . import human_acts
 # Stage 3d.1: the shared MCP name + Claude config-path resolution live in the neutral
 # `harness_paths` leaf so `mcp_admin` can depend on THEM instead of on this module (which
 # broke the mcp_admin ↔ harness_setup cycle). Re-exported below for back-compat importers.
-from .harness_paths import (MCP_APPROVE_TOOL_ASK, MCP_SERVER_NAME,
+from .harness_paths import (MCP_SERVER_NAME,
                             MCP_TOOL_PERMISSION, claude_mcp_config_path,
                             scope_base)
 # Stage 3d.1: cycle gone → the `mcp_admin` import that used to be lazy (below, in
@@ -47,6 +49,10 @@ from .claude_code_version import since as _cc_since
 # Stage 54b — where the original statusLine is stashed when mokata composes over a user's
 # own (so `unsetup` can restore it verbatim). Claude Code ignores unknown statusLine keys.
 _WRAPPED_KEY = "_mokataWrapped"
+
+# 0.0.30 D r2 (M1, FR-5) — the two KEYED values setup records adding (dotted JSON paths).
+MCP_KEY = f"mcpServers.{MCP_SERVER_NAME}"
+BASE_REF_KEY = "worktree.baseRef"
 
 # Setup targets (Stage 52: claude/codex; Stage 63: cursor/copilot/windsurf/gemini/aider).
 # `cowork` is registry/matrix-only (a plugin host, not a `mokata setup` target).
@@ -113,7 +119,13 @@ HOOK_PRETOOL_MATCHER = "Write|Edit|MultiEdit|Bash"
 #                  0.0.22 C1 adds `Skill`: the model invoking the brainstorm skill records this
 #                  session's run INTENT (RUN-REG structural). A Skill call writes nothing, so the
 #                  gate lane returns 0 for it straight after recording.
-HOOK_GATE_MATCHER = "Write|Edit|MultiEdit|NotebookEdit|Bash|Skill|Agent|Task"
+HOOK_GATE_MATCHER = ("Write|Edit|MultiEdit|NotebookEdit|Bash|Skill|Agent|Task|PowerShell|Monitor|"
+                     "mcp__.*__run_in_terminal|mcp__.*__open_terminal_tab|mcp__.*__send_keys|"
+                     "mcp__.*__type_text|mcp__computer-use__.*")
+#                  0.0.30 TR-1 (lane B) adds the HUMAN-ACT lane's tools: `PowerShell` and `Monitor`
+#                  (their `command` is a shell command — tool names and the field verified on the
+#                  pinned build, `0030-evidence/B/`), and the host tools that type into a person's
+#                  terminal or screen. Pinned equal to `human_acts.MATCHER_FRAGMENT` by a test.
 #                  0.0.22 D4 adds `Agent|Task` (the tool that starts a subagent, under both of its
 #                  Claude Code names): the subagent contract's depth limit is judged on the spawn.
 #   dirty-track  — GR.S4 PostToolUse ASYNC OBSERVABILITY hook. File-mutation tools only (it
@@ -704,6 +716,9 @@ class SetupPlan:
     # 0.0.26 P31 — Claude Code's native session worktrees: `worktree.baseRef: "head"`,
     # `.worktreeinclude`, `.claude/worktrees/` in .gitignore (claude, project scope, with hooks).
     worktree_rows: List[Any] = field(default_factory=list)
+    # 0.0.30 D r3 (M6) — the user's own `mcpServers.mokata` entry, KEPT (not overwritten) and named
+    # in the plan; None when setup writes its entry (absent, equal, or an earlier setup's own).
+    mcp_kept: Any = None
 
 
 # The hook scripts (kept as standalone shims) map to `mokata-hook` subcommands.
@@ -750,7 +765,13 @@ def _hook_exec(script: str) -> Dict[str, Any]:
         # `str(...)`: argv elements must be strings — `repo_root()` is a Path, and a Path here
         # would not survive the JSON write into settings.json.
         args += ["--plugin-root", str(repo_root())]
-    return {"command": exe, "args": args}
+    # 0.0.30 C (ST-9) — the same timeout table `hooks/hooks.json` carries (`perf.HOOK_TIMEOUT_S`), and
+    # the secret guard's `onFailure: "block"`: a stall past its timeout blocks the call, never allows it.
+    from .perf import HOOK_TIMEOUT_S
+    spec: Dict[str, Any] = {"command": exe, "args": args, "timeout": HOOK_TIMEOUT_S[sub]}
+    if sub == "secret-guard":
+        spec["onFailure"] = "block"
+    return spec
 
 
 def _hook_command(script: str) -> str:
@@ -796,15 +817,6 @@ class WrapOrigin:
     origin: Path
 
 
-def _same_file(a: Path, b: Path) -> bool:
-    """Path equality by RESOLVED path — `/tmp` is a symlink to `/private/tmp` on macOS, and a
-    textual compare would refuse a legitimate setup for a spelling."""
-    try:
-        return Path(a).resolve() == Path(b).resolve()
-    except OSError:
-        return False
-
-
 def _read_wrap_origin(path: Path, data: Dict) -> Optional[WrapOrigin]:
     """The ONE place a `--wrap` value is derived: the existing `statusLine` in `data`, stamped
     with the file it came from. None when there is nothing to compose over.
@@ -839,7 +851,8 @@ def _statusline_command(destination: Path, wrap: Optional[WrapOrigin] = None) ->
     F10 — REFUSES a `wrap` that came from any file other than `destination`. This is the
     property `hook_cli._run_wrapped`'s `# nosec B602` reasons from; enforcing it here is what
     turns that comment from a promise into a consequence."""
-    if wrap is not None and not _same_file(wrap.origin, destination):
+    from .fs_identity import same_entry
+    if wrap is not None and not same_entry(str(wrap.origin), str(destination)):
         raise SetupError(
             f"refusing to compose a statusLine command read from {wrap.origin} into "
             f"{destination}. mokata wraps ONLY a statusLine it read from the same "
@@ -1060,7 +1073,11 @@ def plan_setup(
             and targets.settings_path is not None):
         from .worktree_setup import plan_rows
         worktree_rows = plan_rows(root, targets.settings_path)
+    mcp_kept = None
+    if mcp_auto and targets.mcp_path is not None:
+        mcp_kept = _mcp_kept(root, targets.mcp_path, _planned_mcp_command(harness))
     return SetupPlan(
+        mcp_kept=mcp_kept,
         worktree_rows=worktree_rows,
         skills_only=skills_only,
         ide_bridge=ide_bridge,
@@ -1156,7 +1173,16 @@ def render_setup_plan(plan: SetupPlan) -> str:
         lines.append("")
     if plan.skills_only:
         return "\n".join(lines).rstrip()
-    if plan.mcp_auto:
+    if plan.mcp_auto and plan.mcp_kept is not None:
+        # 0.0.30 D r3 (M6) — the user's own entry is kept; the plan says so before the yes
+        lines.append(f"Keeping your existing MCP server entry '{MCP_SERVER_NAME}' "
+                     f"({json.dumps(plan.mcp_kept, sort_keys=True)}); mokata's would be "
+                     f"{json.dumps(_planned_mcp_entry(plan.harness), sort_keys=True)}, in:")
+        lines.append(f"  {t.mcp_path}")
+        if not _is_mokata_mcp_entry(plan.mcp_kept):
+            lines.append(f"  (it does not run {MCP_COMMAND}, so mokata's MCP tools will not "
+                         f"connect until you rename or remove it)")
+    elif plan.mcp_auto:
         lines.append(f"Will register the MCP server '{MCP_SERVER_NAME}' (command: "
                      f"{MCP_COMMAND}) in:")
         lines.append(f"  {t.mcp_path}")
@@ -1176,9 +1202,9 @@ def render_setup_plan(plan: SetupPlan) -> str:
         lines.append(f"  {t.settings_path}")
         lines.append(f"  (enabledMcpjsonServers += {MCP_SERVER_NAME}; "
                      f"permissions.allow += {MCP_TOOL_PERMISSION}; opt out with --no-grant)")
-        lines.append(f"  (permissions.ask += {MCP_APPROVE_TOOL_ASK} — the in-chat approve tool is "
-                     "NEVER auto-granted; Claude Code prompts you on every approve call even with "
-                     "the wildcard above. AP-MCP, doc 85 D26 amendment.)")
+        lines.append("  (permissions.deny += the human acts — approve, gate override, test-run, "
+                     "trusted config keys, the passphrase — so Claude Code refuses them from the "
+                     "agent before mokata's own passphrase prompt; 0.0.30 TR-1)")
     if (plan.with_hooks and plan.harness == "claude" and t.settings_path is not None
             and _statusline_setting_on(plan.root)):
         lines.append("")
@@ -1423,7 +1449,16 @@ def resolved_console_script(name: str) -> str:
         for candidate in (bindir / name, bindir / f"{name}.exe"):
             if candidate.is_file():
                 return str(candidate)
-    return shutil.which(name) or name
+    found = shutil.which(name)
+    if found:
+        return found
+    # 0.0.30 D (FR-1, the refute's §0) — NEVER a bare name. A bare `mokata-hook` written into
+    # settings.json fails every hook event with command-not-found on the machine that matters (a
+    # plugin-only one, a GUI-launched PATH), and nothing says so. Refuse instead, with the one fix.
+    from . import fixes
+    raise SetupError(
+        f"`{name}` does not resolve to a file on this machine, so wiring it would write a command "
+        f"that cannot run. Fix: {fixes.render(fixes.fix_for('console-script', 'unresolved'))}")
 
 
 def resolved_mcp_command() -> str:
@@ -1464,12 +1499,15 @@ def mcp_install(scope: str, root: str = ".", home: Optional[str] = None,
         raise SetupError("the claude harness has no auto-wired MCP config path.")
     _merge_mcp(targets.mcp_path, resolved_mcp_command())
     touched = [str(targets.mcp_path)]
+    added: List[List[Any]] = []
     if grant and targets.settings_path is not None:
-        _merge_grant(targets.settings_path)
+        added = [[str(targets.settings_path), p, v] for p, v in _merge_grant(targets.settings_path)]
         touched.append(str(targets.settings_path))
     # KB.S1 — the repair-install writes .mcp.json / settings.json through `_write_json` too; record
-    # it on the repo ledger like the setup flow (P7).
-    _record_setup_ledger(root, "mcp_install", touched, scope=scope)
+    # it on the repo ledger like the setup flow (P7). 0.0.30 D (FR-5): with what it inserted, so
+    # unsetup removes exactly that.
+    _record_setup_ledger(root, "mcp_install", touched, scope=scope,
+                         **({"added": added} if added else {}))
     return targets.mcp_path
 
 
@@ -1487,23 +1525,29 @@ def _is_mokata_hook(entry: Dict) -> bool:
     return False
 
 
-def _merge_hooks(path: Path, hook_commands: Dict[str, List[Dict[str, str]]]) -> None:
+def _merge_hooks(path: Path, hook_commands: Dict[str, List[Dict[str, str]]]
+                 ) -> List[Tuple[str, Any]]:
     """Wire mokata's hook entries into settings.json — MERGE-SAFE and idempotent.
 
     Per event: drop EVERY prior mokata-wired entry (`_is_mokata_hook`), then append the current
     set fresh. So re-setup / update REFRESHES the wiring (the skills-sync pattern — an old command
     path or a dropped hook can never linger), a hook we ADD lands on the next `setup`, and the
     user's own entries on the same event are never touched. Each entry carries its OWN matcher, so
-    the two PreToolUse hooks (secret-guard, gate-guard) can match different tool sets."""
+    the two PreToolUse hooks (secret-guard, gate-guard) can match different tool sets.
+
+    0.0.30 D (FR-5) — returns `(json_path, block)` for each block INSERTED (equal to no block that
+    was on the event before), so setup can record what it added and unsetup removes only that."""
     data = _load_json(path)
     hooks = data.get("hooks")
     if not isinstance(hooks, dict):
         hooks = {}
+    inserted: List[Tuple[str, Any]] = []
 
     for event, entries_to_wire in hook_commands.items():
         entries = hooks.get(event)
         if not isinstance(entries, list):
             entries = []
+        before = list(entries)
         # Idempotent: drop any prior mokata-wired entry for this event, then add fresh.
         entries = [e for e in entries if not (isinstance(e, dict) and _is_mokata_hook(e))]
         for spec in entries_to_wire:
@@ -1514,15 +1558,22 @@ def _merge_hooks(path: Path, hook_commands: Dict[str, List[Dict[str, str]]]) -> 
             args = spec.get("args")
             if args is not None:
                 hook["args"] = list(args)
+            # 0.0.30 C (ST-9) — every hook an explicit timeout; the secret guard fails CLOSED on it.
+            for key in ("timeout", "onFailure"):
+                if spec.get(key) is not None:
+                    hook[key] = spec[key]
             block: Dict = {"hooks": [hook]}
             matcher = spec.get("matcher")
             if matcher:
                 block["matcher"] = matcher
             entries.append(block)
+            if block not in before:
+                inserted.append((f"hooks.{event}", block))
         hooks[event] = entries
 
     data["hooks"] = hooks
     _write_json(path, data)
+    return inserted
 
 
 def _merge_statusline(path: Path) -> None:
@@ -1556,7 +1607,7 @@ def _merge_statusline(path: Path) -> None:
     _write_json(path, data)
 
 
-def _merge_grant(path: Path) -> None:
+def _merge_grant(path: Path) -> List[Tuple[str, Any]]:
     """Grant Claude Code permission for mokata's MCP tools + enable the mokata project server
     — MERGE-SAFE (never clobber; dedup arrays). This is the fix for the "MCP tools get stuck"
     hang: without these two keys Claude Code GATES every ``mcp__mokata__*`` call (approval
@@ -1565,21 +1616,22 @@ def _merge_grant(path: Path) -> None:
       * ``enabledMcpjsonServers`` += ``"mokata"`` — surgically trust mokata's project server
         (NOT ``enableAllProjectMcpServers``, which would trust every project's server);
       * ``permissions.allow`` += ``"mcp__mokata__*"`` — unioned into any existing allow list;
-      * ``permissions.ask``   += ``"mcp__mokata__approve"`` — AP-MCP (doc 85 §5 D26 amendment):
-        the in-chat approve tool must NEVER ride the allow-wildcard. The wildcard already MATCHES
-        ``mcp__mokata__approve``; Claude Code evaluates deny → ask → allow, so this explicit ``ask``
-        entry overrides it and forces a human PROMPT on every approve call, even when the tool is
-        opted on. Written UNCONDITIONALLY alongside the allow grant so the wildcard can never
-        silently cover the approve tool (the two are inseparable — see the grant-exclusion test).
+      * ``permissions.deny``  += ``human_acts.deny_rules()`` — 0.0.30 TR-1: the human acts (approve,
+        gate override, test-run, trusted config keys, the passphrase) refused from the agent before
+        they reach mokata's passphrase prompt. Early refusal only; the passphrase is the property.
 
-    Idempotent (re-running converges) and reversible (``_strip_grant`` removes exactly these)."""
+    Idempotent (re-running converges). 0.0.30 D (FR-5): returns `(json_path, value)` for each entry
+    it INSERTED (absent before) — setup records exactly those, and `_strip_grant` removes only
+    recorded ones, so a user's identical entry that was there first is never taken."""
     data = _load_json(path)
+    inserted: List[Tuple[str, Any]] = []
 
     enabled = data.get("enabledMcpjsonServers")
     if not isinstance(enabled, list):
         enabled = []
     if MCP_SERVER_NAME not in enabled:
         enabled.append(MCP_SERVER_NAME)
+        inserted.append(("enabledMcpjsonServers", MCP_SERVER_NAME))
     data["enabledMcpjsonServers"] = enabled
 
     perms = data.get("permissions")
@@ -1590,62 +1642,119 @@ def _merge_grant(path: Path) -> None:
         allow = []
     if MCP_TOOL_PERMISSION not in allow:
         allow.append(MCP_TOOL_PERMISSION)
+        inserted.append(("permissions.allow", MCP_TOOL_PERMISSION))
     perms["allow"] = allow
-    # AP-MCP grant-exclusion: the explicit prompt on the approve tool, written whenever the
-    # allow-wildcard is (they are inseparable — the wildcard covers approve without this).
-    ask = perms.get("ask")
-    if not isinstance(ask, list):
-        ask = []
-    if MCP_APPROVE_TOOL_ASK not in ask:
-        ask.append(MCP_APPROVE_TOOL_ASK)
-    perms["ask"] = ask
+    # 0.0.30 TR-1: the human acts, denied (generated from `human_acts.ACTS`, never typed here).
+    deny = perms.get("deny")
+    if not isinstance(deny, list):
+        deny = []
+    for rule in human_acts.deny_rules():
+        if rule not in deny:
+            deny.append(rule)
+            inserted.append(("permissions.deny", rule))
+    perms["deny"] = deny
     data["permissions"] = perms
 
     _write_json(path, data)
+    return inserted
 
 
-def _strip_grant(data: Dict) -> bool:
-    """Remove EXACTLY the keys `_merge_grant` added — mokata from `enabledMcpjsonServers` and
-    `mcp__mokata__*` from `permissions.allow` — preserving the user's own entries. Empties are
-    dropped for a byte-clean reversal. Returns True if anything changed. In-place on `data`."""
-    changed = False
+#: The JSON list paths the grant row writes values into.
+_GRANT_PATHS = ("enabledMcpjsonServers", "permissions.allow", "permissions.deny")
 
+
+def _grant_candidates(data: Dict) -> List[Tuple[str, Any]]:
+    """The grant values present in `data` that mokata COULD have written — used only to LIST them
+    when there is no record (`left behind — could not tell yours from mokata's`), never to remove."""
+    out: List[Tuple[str, Any]] = []
     enabled = data.get("enabledMcpjsonServers")
     if isinstance(enabled, list) and MCP_SERVER_NAME in enabled:
-        kept = [s for s in enabled if s != MCP_SERVER_NAME]
-        if kept:
-            data["enabledMcpjsonServers"] = kept
-        else:
-            data.pop("enabledMcpjsonServers", None)
-        changed = True
-
+        out.append(("enabledMcpjsonServers", MCP_SERVER_NAME))
     perms = data.get("permissions")
     if isinstance(perms, dict):
-        perms_changed = False
         allow = perms.get("allow")
         if isinstance(allow, list) and MCP_TOOL_PERMISSION in allow:
-            kept = [a for a in allow if a != MCP_TOOL_PERMISSION]
-            if kept:
-                perms["allow"] = kept
-            else:
-                perms.pop("allow", None)
-            perms_changed = True
-        # AP-MCP: remove the explicit approve prompt symmetrically (the mirror of `_merge_grant`).
-        ask = perms.get("ask")
-        if isinstance(ask, list) and MCP_APPROVE_TOOL_ASK in ask:
-            kept_ask = [a for a in ask if a != MCP_APPROVE_TOOL_ASK]
-            if kept_ask:
-                perms["ask"] = kept_ask
-            else:
-                perms.pop("ask", None)
-            perms_changed = True
-        if perms_changed:
-            if perms:
-                data["permissions"] = perms
-            else:
-                data.pop("permissions", None)
-            changed = True
+            out.append(("permissions.allow", MCP_TOOL_PERMISSION))
+        deny = perms.get("deny")
+        if isinstance(deny, list):
+            out += [("permissions.deny", r) for r in human_acts.deny_rules() if r in deny]
+    return out
 
+
+def _hook_candidates(data: Dict) -> List[Tuple[str, Any]]:
+    """The hook blocks present in `data` that mokata's mark identifies — LISTED, never removed,
+    when there is no record of setup inserting them."""
+    hooks = data.get("hooks")
+    if not isinstance(hooks, dict):
+        return []
+    return [(f"hooks.{event}", e) for event, entries in hooks.items() if isinstance(entries, list)
+            for e in entries if isinstance(e, dict) and _is_mokata_hook(e)]
+
+
+def _strip_values(data: Dict, recorded: List[Tuple[str, Any]]) -> bool:
+    """Remove each recorded `(json_path, value)` that is STILL PRESENT AND EQUAL — one occurrence
+    each — from the list at `json_path`. A list emptied by the removal is dropped, and so is a
+    parent object emptied by that (a byte-clean reversal). In place; True when anything changed."""
+    changed = False
+    for json_path, value in recorded:
+        keys = json_path.split(".")
+        chain: List[Dict] = [data]
+        for k in keys[:-1]:
+            nxt = chain[-1].get(k)
+            if not isinstance(nxt, dict):
+                break
+            chain.append(nxt)
+        else:
+            lst = chain[-1].get(keys[-1])
+            if not isinstance(lst, list) or value not in lst:
+                continue
+            lst.remove(value)
+            changed = True
+            if lst:
+                continue
+            chain[-1].pop(keys[-1], None)
+            for parent, k in zip(reversed(chain[:-1]), reversed(keys[:-1])):
+                if parent.get(k):
+                    break
+                parent.pop(k, None)
+    return changed
+
+
+def _strip_grant(data: Dict, recorded: List[Tuple[str, Any]]) -> bool:
+    """Remove the grant entries setup RECORDED inserting (`_merge_grant`'s return, kept in the setup
+    ledger) and only those — never an entry because it matches: a user's own identical
+    `mcp__mokata__*` or deny rule that was there first was never recorded, so it stays. Empties
+    are dropped for a byte-clean reversal. Returns True if anything changed. In-place on `data`."""
+    return _strip_values(data, [(p, v) for p, v in recorded if p in _GRANT_PATHS])
+
+
+def _strip_hooks(data: Dict, recorded: List[Tuple[str, Any]]) -> bool:
+    """Remove the hook blocks setup RECORDED inserting, still present and equal."""
+    return _strip_values(data, [(p, v) for p, v in recorded if p.startswith("hooks.")])
+
+
+def _strip_keys(data: Dict, recorded: List[Tuple[str, Any]]) -> bool:
+    """r2 M1 — the KEYED twin of `_strip_values`: remove the key at each recorded dotted
+    `json_path` whose value is STILL EQUAL to what setup recorded (`worktree.baseRef`,
+    `mcpServers.mokata`), then drop the parent objects that emptied. In place; True when changed."""
+    changed = False
+    for json_path, value in recorded:
+        keys = json_path.split(".")
+        chain: List[Dict] = [data]
+        for k in keys[:-1]:
+            nxt = chain[-1].get(k)
+            if not isinstance(nxt, dict):
+                break
+            chain.append(nxt)
+        else:
+            if keys[-1] not in chain[-1] or chain[-1][keys[-1]] != value:
+                continue
+            del chain[-1][keys[-1]]
+            changed = True
+            for parent, k in zip(reversed(chain[:-1]), reversed(keys[:-1])):
+                if parent.get(k):
+                    break
+                parent.pop(k, None)
     return changed
 
 
@@ -1715,17 +1824,34 @@ def stale_command_files(harness: str, commands_dir: Path, command_files: List[st
     if harness != "claude" or not commands_dir.is_dir():
         return []
     current = {_command_target_name(harness, n) for n in command_files}
-    out: List[Path] = []
-    for p in sorted(commands_dir.glob("*.md")):
-        if p.name in current:
-            continue
-        try:
-            head = p.read_text(encoding="utf-8", errors="replace")[:600]
-        except OSError:
-            continue
-        if _frontmatter_description(head).startswith(MOKATA_COMMAND_MARK):
-            out.append(p)
-    return out
+    return [p for p in sorted(commands_dir.glob("*.md"))
+            if p.name not in current and _command_marked(p)]
+
+
+def _command_marked(p: Path) -> bool:
+    """Does this command file carry mokata's mark? The ONE predicate setup's stale prune and
+    unsetup's strip share: a markdown command's frontmatter `description:` (codex/copilot/aider
+    carry the same text) or a Gemini TOML's `description = "…"` starts with `mokata ·`. Read from
+    the description only; a file that cannot be read is not ours."""
+    try:
+        head = p.read_text(encoding="utf-8", errors="replace")[:2000]
+    except OSError:
+        return False
+    head = head.lstrip("﻿").replace("\r\n", "\n")
+    if p.suffix == ".toml":
+        return head.split("\n", 1)[0].strip().startswith(f'description = "{MOKATA_COMMAND_MARK}')
+    return _frontmatter_description(head).startswith(MOKATA_COMMAND_MARK)
+
+
+def _marked_commands(commands_dir: Path) -> List[Path]:
+    """Every mokata-marked command file in `commands_dir` — by MARK, never by name: a command an
+    older release wrote goes, a user's own unmarked file at any name stays. Symlinks are not
+    followed (a link is the user's)."""
+    if not commands_dir.is_dir() or commands_dir.is_symlink():
+        return []
+    return [p for p in sorted(commands_dir.iterdir())
+            if p.suffix in (".md", ".toml") and not p.is_symlink() and p.is_file()
+            and _command_marked(p)]
 
 
 def _to_gemini_toml(md: str) -> str:
@@ -1788,120 +1914,124 @@ def _record_setup_ledger(root: str, action: str, files, *, actor: str = "cli",
 # Apply
 # --------------------------------------------------------------------------------------
 
-def apply_setup(plan: SetupPlan, *, assume_yes: bool = False, force: bool = False,
-                out: Optional[Callable[[str], None]] = None) -> List[str]:
-    """Write everything the plan describes. Returns the touched paths."""
-    emit = out or print
-    touched: List[str] = []
+@dataclass
+class _Applied:
+    """What one `apply_setup` did, filled by the WIRING rows' `write`s: the paths touched, the
+    skills pruned, and every JSON value it INSERTED (`[file, json_path, value]`) — the record
+    unsetup removes by (0.0.30 D, FR-5)."""
+    emit: Callable[[str], None]
+    touched: List[str] = field(default_factory=list)
+    pruned: List[str] = field(default_factory=list)
+    added: List[List[Any]] = field(default_factory=list)
 
-    # 1. init (reuse the human-gated init; we've already gated the whole setup).
-    if plan.needs_init:
-        res = init_repo(root=plan.root, profile=plan.profile, assume_yes=True,
-                        force=force, out=emit)
-        if res.aborted:
-            raise SetupError(f"init failed: {res.message}")
-        touched.extend(res.written)
+    def touch(self, path: Any) -> None:
+        if str(path) not in self.touched:
+            self.touched.append(str(path))
 
-    # 2. slash/prompt/workflow commands — materialized in the harness's NATIVE format.
+
+def _write_commands(plan: SetupPlan, a: _Applied) -> None:
+    # slash/prompt/workflow commands — materialized in the harness's NATIVE format.
     t = plan.targets
     t.commands_dir.mkdir(parents=True, exist_ok=True)
     for name in plan.command_files:
-        touched.append(_write_command_file(plan.harness, _templates_dir() / name,
-                                            t.commands_dir, name))
-    # 2a. 0.0.23 — remove mokata's OWN command files that this mokata no longer writes under that
+        a.touch(_write_command_file(plan.harness, _templates_dir() / name, t.commands_dir, name))
+    # 0.0.23 — remove mokata's OWN command files that this mokata no longer writes under that
     # name (`review.md` -> `mokata-review.md`, `ide.md` -> `review-window.md`). Without this an
     # upgraded repo kept the old bare `/review` — still shadowed by Claude Code's built-in — beside
     # the new one, and a renamed command lived on under its dead name. Pre-1.0: delete, don't keep.
     for stale in stale_command_files(plan.harness, t.commands_dir, plan.command_files):
         try:
             stale.unlink()
-            emit(f"  removed stale mokata command {stale.name} (renamed or retired)")
-            touched.append(str(stale))
+            a.emit(f"  removed stale mokata command {stale.name} (renamed or retired)")
+            a.touch(stale)
         except OSError:
-            emit(f"  ⚠ could not remove stale mokata command {stale} — delete it by hand")
+            a.emit(f"  ⚠ could not remove stale mokata command {stale} — delete it by hand")
 
-    # 2b. Agent Skills (claude only) — the model-invocable twin of the commands, rendered from
-    # the SAME command templates so the two surfaces can't drift. One dir per skill:
-    # <skills_dir>/<name>/SKILL.md.
-    if plan.skill_names and t.skills_dir is not None:
+
+def _write_skills(plan: SetupPlan, a: _Applied) -> None:
+    # Agent Skills (claude only) — the model-invocable twin of the commands, rendered from the SAME
+    # command templates so the two surfaces can't drift. One dir per skill: <skills_dir>/<name>/SKILL.md.
+    t = plan.targets
+    if t.skills_dir is None:
+        return
+    if plan.skill_names:
         from .agent_skills import (copy_skill_references, generate_skill_files,
-                                   write_skill_files)
+                                   install_domain_skills, write_skill_files)
         # 0.0.29 C1 — localized at write (the plugin's own skills/ tree stays verbatim).
         files = {n: _localized(plan.harness, text) for n, text in
                  generate_skill_files(_templates_dir(), names=tuple(plan.skill_names)).items()}
         for p in write_skill_files(t.skills_dir, files):
-            touched.append(str(p))
-        # SK.S2 — deliver each skill's progressive-disclosure references/ from the shipped tree,
-        # so the setup path matches the plugin install (both carry the JIT detail files).
+            a.touch(p)
+        # SK.S2 — deliver each skill's progressive-disclosure references/ from the shipped tree.
         src_skills = _templates_dir().parent.parent / "skills"
         for p in copy_skill_references(src_skills, t.skills_dir, names=tuple(plan.skill_names)):
-            touched.append(str(p))
-        # DK.S1 — deliver the hand-authored DOMAIN skills (api/security/…) verbatim alongside the
-        # pipeline skills: static SKILL.md + references, copied (not template-rendered), so they
-        # auto-engage exactly like a native skill.
-        # F8a — installs the PLAN's list, not its own default. Same set, one declaration: a
-        # domain skill added to the shipped tree now reaches the preview and the apply together
-        # or neither, instead of landing on disk unannounced.
-        from .agent_skills import install_domain_skills
+            a.touch(p)
+        # DK.S1 — the hand-authored DOMAIN skills, copied verbatim. F8a — installs the PLAN's list.
         for p in install_domain_skills(src_skills, t.skills_dir,
                                        names=tuple(plan.domain_skill_names)):
-            touched.append(str(p))
+            a.touch(p)
+    # SYNC (Stage 5) — PRUNE any mokata-authored skill dropped from the curated set. Marker-guarded:
+    # a user's own skill is NEVER removed; the keep-set holds the pipeline AND the domain skills.
+    from .agent_skills import installed_skill_names, prune_orphan_skills
+    for p in prune_orphan_skills(t.skills_dir, installed_skill_names()):
+        a.touch(p)
+        a.pruned.append(str(p))
 
-    # 2c. SYNC (Stage 5) — after writing the current set, PRUNE any mokata-authored skill dropped
-    # from it, so the tree matches the curated set exactly (users stop seeing old/removed skills
-    # after an update). Marker-guarded: a user's own skill is NEVER removed. `plan.skill_names`
-    # is the set we keep (the intended project set — empty when the plugin is the sole source).
-    pruned: List[str] = []
-    if t.skills_dir is not None:
-        from .agent_skills import installed_skill_names, prune_orphan_skills
-        # Keep BOTH the pipeline skills just written AND the shipped domain skills just copied — a
-        # domain skill is marker-bearing but not curated, so it must be in the keep-set or the sync
-        # would delete it right after install.
-        for p in prune_orphan_skills(t.skills_dir, installed_skill_names()):
-            touched.append(str(p))
-            pruned.append(str(p))
 
-    if plan.skills_only:
-        # The vendored tier alone. Recorded only where a ledger already exists — refreshing a
-        # cloned repo's skills must not create `.mokata/` as a side effect.
-        if (Path(plan.root) / MOKATA_DIR).is_dir():
-            _record_setup_ledger(plan.root, "setup-skills-only", touched, removed=pruned,
-                                 harness=plan.harness, scope=plan.scope)
-        return touched
-
-    # 3. MCP server (auto-registered only where the harness supports it; else manual).
-    # Stage 3b.3: claude registers the RESOLVED absolute command (the SAME resolver as
-    # `mokata mcp install` — one registration path, no fork) so auto-start survives the
-    # GUI-launched PATH; other harnesses keep the bare command.
+def _write_mcp(plan: SetupPlan, a: _Applied) -> None:
+    # MCP server (auto-registered only where the harness supports it; else manual). Stage 3b.3:
+    # claude registers the RESOLVED absolute command (the SAME resolver as `mokata mcp install`).
+    t = plan.targets
     if plan.mcp_auto and t.mcp_path is not None:
         command = resolved_mcp_command() if plan.harness == "claude" else MCP_COMMAND
+        if _mcp_kept(plan.root, t.mcp_path, command) is not None:
+            return                      # r3 M6 — the user's own entry stays (the plan said so)
+        before = _mcp_entry(t.mcp_path)
         _merge_mcp(t.mcp_path, command)
-        touched.append(str(t.mcp_path))
+        a.touch(t.mcp_path)
+        # r2 M1 (FR-5) — RECORDED when setup put the entry there: it was absent, or it was an entry
+        # an earlier setup recorded (an upgrade re-resolves the command). A user's own entry that
+        # was there first is never recorded, so unsetup never takes it.
+        after = _mcp_entry(t.mcp_path)
+        if after != before and (before is None
+                                or _was_recorded(plan.root, t.mcp_path, MCP_KEY, before)):
+            a.added.append([str(t.mcp_path), MCP_KEY, after])
 
-    # 4. hooks (only if the harness supports them — capability-gated in plan_setup)
+
+def _write_hooks(plan: SetupPlan, a: _Applied) -> None:
+    # hooks (only if the harness supports them — capability-gated in plan_setup); RECORDED.
+    t = plan.targets
     if plan.with_hooks and t.settings_path is not None:
-        _merge_hooks(t.settings_path, plan.hook_commands)
-        touched.append(str(t.settings_path))
+        for p, v in _merge_hooks(t.settings_path, plan.hook_commands):
+            a.added.append([str(t.settings_path), p, v])
+        a.touch(t.settings_path)
 
-    # 5. statusLine badge (Stage 54b) — default-ON (opt-out), merge-safe. Claude-only (it's
-    # a Claude Code feature); shares settings.json with the hooks, so `--no-hooks` (leave my
-    # Claude settings alone) skips it too; skipped when settings.ux.statusline=false.
+
+def _write_statusline(plan: SetupPlan, a: _Applied) -> None:
+    # statusLine badge (Stage 54b) — default-ON (opt-out), merge-safe, claude-only; shares
+    # settings.json with the hooks, so `--no-hooks` skips it too.
+    t = plan.targets
     if (plan.with_hooks and plan.harness == "claude" and t.settings_path is not None
             and _statusline_setting_on(plan.root)):
         _merge_statusline(t.settings_path)
-        if str(t.settings_path) not in touched:
-            touched.append(str(t.settings_path))
+        a.touch(t.settings_path)
 
-    # 5b. ID.S3 — the observe-only http hooks to the IDE bus (opt-in), in the machine-local file.
+
+def _write_ide_bridge(plan: SetupPlan, a: _Applied) -> None:
+    # ID.S3 — the observe-only http hooks to the IDE bus (opt-in), in the machine-local file.
+    t = plan.targets
     if plan.ide_bridge and t.settings_path is not None:
         from .ide.bus import bridge_url, ensure_bridge
         rec = ensure_bridge(str(Path(plan.root).resolve()))
         local = t.settings_path.parent / LOCAL_SETTINGS
         _merge_ide_bridge(local, ide_bridge_hooks(bridge_url(int(rec["port"])), str(rec["token"]),
                                                   root=str(Path(plan.root).resolve())))
-        touched.append(str(local))
+        a.touch(local)
 
-    # 5c. U8 — the fail-closed http gate hooks: written when asked for, REMOVED when not.
+
+def _write_http_gates(plan: SetupPlan, a: _Applied) -> None:
+    # U8 — the fail-closed http gate hooks: written when asked for, REMOVED when not.
+    t = plan.targets
     if plan.with_hooks and plan.harness == "claude" and plan.scope == "project" \
             and t.settings_path is not None:
         local = t.settings_path.parent / LOCAL_SETTINGS
@@ -1910,30 +2040,68 @@ def apply_setup(plan: SetupPlan, *, assume_yes: bool = False, force: bool = Fals
             from .ide.bus import ensure_bridge
             rec = ensure_bridge(str(Path(plan.root).resolve()))
             wiring = http_gate_hooks(http_gate_url(int(rec["port"])), str(rec["token"]))
-        if _set_http_gates(local, wiring) and str(local) not in touched:
-            touched.append(str(local))
+        if _set_http_gates(local, wiring):
+            a.touch(local)
 
-    # 5d. 0.0.26 P31 — Claude Code's native session worktrees (rows shown in the plan above).
+
+def _write_worktree(plan: SetupPlan, a: _Applied) -> None:
+    # 0.0.26 P31 — Claude Code's native session worktrees (rows shown in the plan). The plugin
+    # route writes the same rows through `cli_commands.setup._apply_worktree_settings`.
+    t = plan.targets
     if plan.worktree_rows and t.settings_path is not None:
-        from .worktree_setup import apply_rows
-        for p in apply_rows(plan.root, t.settings_path):
-            if p not in touched:
-                touched.append(p)
+        from .worktree_setup import apply_rows_recorded
+        touched, added = apply_rows_recorded(plan.root, t.settings_path)
+        for p in touched:
+            a.touch(p)
+        a.added += [[str(t.settings_path), k, v] for k, v in added]
 
-    # 6. MCP tool grant (the "stuck-loop" fix) — default-ON, merge-safe. Grants Claude Code
-    # permission for mokata's MCP tools + enables the server so it doesn't gate each call.
-    # Claude-only, shares settings.json (so `--no-hooks` skips it), opt out with `--no-grant`.
+
+def _write_grant(plan: SetupPlan, a: _Applied) -> None:
+    # MCP tool grant (the "stuck-loop" fix) — default-ON, merge-safe, claude-only, opt out with
+    # `--no-grant`; RECORDED.
+    t = plan.targets
     if plan.grant and t.settings_path is not None:
-        _merge_grant(t.settings_path)
-        if str(t.settings_path) not in touched:
-            touched.append(str(t.settings_path))
+        for p, v in _merge_grant(t.settings_path):
+            a.added.append([str(t.settings_path), p, v])
+        a.touch(t.settings_path)
+
+
+def apply_setup(plan: SetupPlan, *, assume_yes: bool = False, force: bool = False,
+                out: Optional[Callable[[str], None]] = None) -> List[str]:
+    """Write everything the plan describes: the init, then every `WIRING` row for this harness on
+    the CLI route, in order (`--skills-only`: the vendored rows alone). Returns the touched paths."""
+    a = _Applied(emit=out or print)
+
+    # init (reuse the human-gated init; we've already gated the whole setup).
+    if plan.needs_init:
+        res = init_repo(root=plan.root, profile=plan.profile, assume_yes=True,
+                        force=force, out=a.emit)
+        if res.aborted:
+            raise SetupError(f"init failed: {res.message}")
+        a.touched.extend(res.written)
+
+    for row in WIRING:
+        if plan.harness not in row.harnesses or ROUTE_CLI not in row.routes:
+            continue
+        if plan.skills_only and not row.vendored:
+            continue
+        row.write(plan, a)
+
+    if plan.skills_only:
+        # The vendored tier alone. Recorded only where a ledger already exists — refreshing a
+        # cloned repo's skills must not create `.mokata/` as a side effect.
+        if (Path(plan.root) / MOKATA_DIR).is_dir():
+            _record_setup_ledger(plan.root, "setup-skills-only", a.touched, removed=a.pruned,
+                                 harness=plan.harness, scope=plan.scope)
+        return a.touched
 
     # KB.S1 — one batched record of the whole apply on the repo ledger (commands, skills, MCP /
-    # settings merges, prunes). Names the paths, never their contents.
-    _record_setup_ledger(plan.root, "setup", touched, removed=pruned,
-                         harness=plan.harness, scope=plan.scope, profile=plan.profile)
-
-    return touched
+    # settings merges, prunes). Names the paths, never their contents — and, 0.0.30 D (FR-5), the
+    # JSON values this run INSERTED (`added`), the record unsetup removes by.
+    _record_setup_ledger(plan.root, "setup", a.touched, removed=a.pruned,
+                         harness=plan.harness, scope=plan.scope, profile=plan.profile,
+                         **({"added": a.added} if a.added else {}))
+    return a.touched
 
 
 def _default_confirm(prompt: str) -> bool:
@@ -2158,12 +2326,434 @@ class UnsetupPlan:
     has_skills: bool = False          # an Agent Skills surface to remove (claude)
     root: str = "."                   # the project root (where session-worktree rows were written)
     worktree_files: List[str] = field(default_factory=list)   # marked rows unsetup will strip
+    # 0.0.30 D (FR-5) — what setup RECORDED inserting, per file (`{file: [(json_path, value)]}`),
+    # read from the repo's setup ledger; None when there is no ledger (`mokata reset` ran first),
+    # and then no value entry is removed: they are listed (`unresolved`) instead.
+    recorded: Optional[Dict[str, List[Tuple[str, Any]]]] = None
+    unresolved: List[Tuple[str, str, Any]] = field(default_factory=list)
+    route: str = ROUTE_CLI
+
+
+def _file_key(path: Any) -> str:
+    return os.path.normcase(os.path.realpath(str(path)))
+
+
+def recorded_additions(root: str) -> Optional[Dict[str, List[Tuple[str, Any]]]]:
+    """The JSON values setup recorded INSERTING that no unsetup has released since, per file —
+    streamed from the repo's audit ledger one line at a time (memory: the live records only). None
+    when the ledger is not there or cannot be read: then nobody can tell mokata's entries from the
+    user's, and unsetup removes none of them."""
+    from .govern.ledger import AuditLedger
+    path = AuditLedger.path_for(os.path.join(root, MOKATA_DIR))
+    live: Dict[Tuple[str, str, str], Tuple[str, Any]] = {}
+    try:
+        with open(path, encoding="utf-8") as fh:
+            for line in fh:
+                if '"setup"' not in line:
+                    continue
+                try:
+                    entry = json.loads(line)
+                except ValueError:
+                    continue
+                if not isinstance(entry, dict) or entry.get("kind") != "setup":
+                    continue
+                for field_name, keep in (("added", True), ("released", False)):
+                    for item in entry.get(field_name) or ():
+                        if not (isinstance(item, list) and len(item) == 3
+                                and isinstance(item[0], str) and isinstance(item[1], str)):
+                            continue
+                        key = (_file_key(item[0]), item[1], json.dumps(item[2], sort_keys=True))
+                        if keep:
+                            live[key] = (item[1], item[2])
+                        else:
+                            live.pop(key, None)
+    except (OSError, UnicodeDecodeError):
+        return None
+    out: Dict[str, List[Tuple[str, Any]]] = {}
+    for (fkey, _p, _v), rec in live.items():
+        out.setdefault(fkey, []).append(rec)
+    return out
+
+
+def _show_value(json_path: str, value: Any) -> str:
+    """One entry as a person reads it: a hook block by its command line, anything else as JSON."""
+    if isinstance(value, dict):
+        parts: List[str] = []
+        for h in value.get("hooks", []):
+            if isinstance(h, dict):
+                parts.append(" ".join([str(h.get("command", ""))]
+                                      + [str(x) for x in h.get("args", []) or []]))
+        return f"{json_path}: {'; '.join(parts)}"
+    return f"{json_path}: {json.dumps(value)}"
+
+
+class _Unwiring:
+    """One unsetup's working state: the JSON documents the rows edit (each loaded once and written
+    once, at `flush`), and what was removed, released and left unresolved."""
+
+    def __init__(self, plan: UnsetupPlan) -> None:
+        self.plan = plan
+        self.t = plan.targets
+        self.removed: List[str] = []
+        self.released: List[List[Any]] = []
+        self.unresolved: List[Tuple[str, str, Any]] = []
+        self._docs: Dict[Path, Dict] = {}
+        self._dirty: List[Path] = []
+
+    def note(self, path: Any) -> None:
+        if str(path) not in self.removed:
+            self.removed.append(str(path))
+
+    def doc(self, path: Optional[Path]) -> Optional[Dict]:
+        if path is None:
+            return None
+        if path not in self._docs:
+            if not path.exists():
+                return None
+            self._docs[path] = _load_json(path)
+        return self._docs[path]
+
+    def changed(self, path: Path) -> None:
+        if path not in self._dirty:
+            self._dirty.append(path)
+
+    def strip_recorded(self, path: Optional[Path], owns: Callable[[str], bool],
+                       strip: Callable[[Dict, List[Tuple[str, Any]]], bool],
+                       candidates: Callable[[Dict], List[Tuple[str, Any]]]) -> None:
+        """A VALUE row's strip: remove what setup recorded inserting in `path` that is still
+        present and equal, and release those records. With no ledger nothing is removed. Either
+        way, what mokata's mark still finds there afterwards — no record says setup added it — is
+        LISTED as `unresolved`, never removed and never silently kept."""
+        if path is None:
+            return
+        data = self.doc(path)
+        if self.plan.recorded is not None:
+            mine = [(p, v) for p, v in self.plan.recorded.get(_file_key(path), []) if owns(p)]
+            if data is not None and strip(data, mine):
+                self.changed(path)
+            self.released += [[str(path), p, v] for p, v in mine]
+        if data is not None:
+            self.unresolved += [(str(path), p, v) for p, v in candidates(data)]
+
+    def flush(self) -> None:
+        for path in self._dirty:
+            _write_or_remove_json(path, self._docs[path])
+            self.note(path)
+
+    def remove_emptied_dirs(self) -> None:
+        """UNWIRE-HARNESS-LEAVES-RESIDUE — the directories the removal emptied. `os.rmdir`, never
+        `rmtree`: a directory with ANY content of the user's stays. Claude, project scope only:
+        another harness's commands_dir parent is a directory the user owns (copilot's `.github`)."""
+        if self.plan.scope != "project" or self.plan.harness != "claude":
+            return
+        for d in (self.t.commands_dir, self.t.commands_dir.parent):
+            try:
+                os.rmdir(d)
+            except OSError:
+                continue            # absent, or not empty: not ours to remove
+            self.note(d)
+
+
+# ------------------------------------------------------------------ the rows' strips
+
+def _strip_commands(u: _Unwiring) -> None:
+    # BY MARK, never by name: every mokata-marked command in the dir goes — one an older release
+    # wrote included — and a user's own unmarked file at any name stays.
+    for p in _marked_commands(u.t.commands_dir):
+        p.unlink()
+        u.note(p)
+
+
+def _strip_skills(u: _Unwiring) -> None:
+    # keep=() → every mokata-authored (marker-bearing) skill is an orphan here; the same shared,
+    # marker-guarded prune setup uses, so a user's own skills survive and no mokata residue is left.
+    if u.t.skills_dir is not None and u.t.skills_dir.is_dir():
+        from .agent_skills import prune_orphan_skills
+        for p in prune_orphan_skills(u.t.skills_dir, ()):
+            u.note(p)
+
+
+def _is_mokata_mcp_entry(entry: Any) -> bool:
+    """The server entry `_merge_mcp` writes: its command is the `mokata-mcp` console script (bare
+    or resolved, any Windows extension). A user's own server named `mokata` running something
+    else is not ours."""
+    cmd = entry.get("command") if isinstance(entry, dict) else None
+    if not isinstance(cmd, str):
+        return False
+    from .repo_paths import split_path
+    base = (split_path(cmd) or [""])[-1].lower()
+    for ext in (".exe", ".bat", ".cmd"):
+        if base.endswith(ext):
+            base = base[:-len(ext)]
+    return base == MCP_COMMAND
+
+
+def _mcp_entry(path: Path) -> Any:
+    """The `mcpServers.mokata` entry in `path` as it is now, or None."""
+    if not path.exists():
+        return None
+    servers = _load_json(path).get("mcpServers")
+    return servers.get(MCP_SERVER_NAME) if isinstance(servers, dict) else None
+
+
+def _planned_mcp_command(harness: str) -> str:
+    """The command `_write_mcp` will register; the bare name when it cannot be resolved here (the
+    write then refuses with its own error)."""
+    if harness != "claude":
+        return MCP_COMMAND
+    try:
+        return resolved_mcp_command()
+    except SetupError:
+        return MCP_COMMAND
+
+
+def _planned_mcp_entry(harness: str) -> Dict[str, Any]:
+    return {"command": _planned_mcp_command(harness), "args": []}
+
+
+def _mcp_kept(root: str, path: Path, command: str) -> Any:
+    """0.0.30 D r3 (M6) — the user's own `mcpServers.mokata` entry that setup must KEEP, or None.
+    Kept when an entry exists, differs from what setup would write, and no live setup record says
+    an earlier setup wrote it (an earlier setup's own entry is refreshed, e.g. a re-resolved path).
+    Plan and write ask this ONE function, so the plan the human approves is what is written."""
+    try:
+        have = _mcp_entry(path)
+    except SetupError:
+        return None
+    if have is None or have == {"command": command, "args": []}:
+        return None
+    return None if _was_recorded(root, path, MCP_KEY, have) else have
+
+
+def _was_recorded(root: str, path: Path, json_path: str, value: Any) -> bool:
+    """Does a live setup record say setup put `value` at `json_path` in `path`?"""
+    recs = recorded_additions(root) or {}
+    want = json.dumps(value, sort_keys=True)
+    return any(p == json_path and json.dumps(v, sort_keys=True) == want
+               for p, v in recs.get(_file_key(path), []))
+
+
+def _mcp_candidates(data: Dict) -> List[Tuple[str, Any]]:
+    """The server entry mokata's shape identifies (it runs `mokata-mcp`) — LISTED, never removed,
+    when no record says setup added it."""
+    servers = data.get("mcpServers")
+    entry = servers.get(MCP_SERVER_NAME) if isinstance(servers, dict) else None
+    return [(MCP_KEY, entry)] if _is_mokata_mcp_entry(entry) else []
+
+
+def _base_ref_candidates(data: Dict) -> List[Tuple[str, Any]]:
+    from .worktree_setup import BASE_REF
+    wt = data.get("worktree")
+    return [(BASE_REF_KEY, BASE_REF)] if isinstance(wt, dict) and \
+        wt.get("baseRef") == BASE_REF else []
+
+
+def _strip_mcp(u: _Unwiring) -> None:
+    # r2 M1 (FR-5) — a VALUE row: by the record, never because the entry runs `mokata-mcp`.
+    u.strip_recorded(u.t.mcp_path, lambda p: p == MCP_KEY, _strip_keys, _mcp_candidates)
+
+
+def _strip_hook_row(u: _Unwiring) -> None:
+    u.strip_recorded(u.t.settings_path, lambda p: p.startswith("hooks."), _strip_hooks,
+                     _hook_candidates)
+
+
+def _strip_statusline(u: _Unwiring) -> None:
+    # BY MARK: restore the user's original (if mokata composed over one), else drop mokata's.
+    data = u.doc(u.t.settings_path)
+    sl = data.get("statusLine") if data is not None else None
+    if isinstance(sl, dict) and _is_mokata_statusline(sl):
+        wrapped = sl.get(_WRAPPED_KEY)
+        if isinstance(wrapped, dict):
+            data["statusLine"] = wrapped
+        else:
+            data.pop("statusLine", None)
+        u.changed(u.t.settings_path)
+
+
+def _local_settings(t: Targets) -> Optional[Path]:
+    return t.settings_path.parent / LOCAL_SETTINGS if t.settings_path is not None else None
+
+
+def _strip_ide_bridge_row(u: _Unwiring) -> None:
+    local = _local_settings(u.t)
+    if local is not None and _strip_ide_bridge(local):
+        u.note(local)
+
+
+def _strip_http_gates_row(u: _Unwiring) -> None:
+    local = _local_settings(u.t)
+    if local is not None and _set_http_gates(local, None):
+        u.note(local)
+
+
+def _strip_worktree(u: _Unwiring) -> None:
+    # The marked `.worktreeinclude` / `.gitignore` rows (by their marks), and `worktree.baseRef`.
+    if u.plan.scope != "project":
+        return
+    from .worktree_setup import strip_rows
+    for p in strip_rows(u.plan.root):
+        u.note(p)
+    # r2 M1 (FR-5) — `worktree.baseRef` is a VALUE: removed only because setup recorded adding it
+    u.strip_recorded(u.t.settings_path, lambda p: p == BASE_REF_KEY, _strip_keys,
+                     _base_ref_candidates)
+
+
+def _strip_grant_row(u: _Unwiring) -> None:
+    u.strip_recorded(u.t.settings_path, lambda p: p in _GRANT_PATHS, _strip_grant,
+                     _grant_candidates)
+
+
+# ------------------------------------------------------------------ the rows' plan lines
+
+def _recorded_lines(plan: UnsetupPlan, path: Optional[Path], owns: Callable[[str], bool],
+                    what: str) -> List[str]:
+    if path is None or plan.recorded is None:
+        return []
+    mine = [(p, v) for p, v in plan.recorded.get(_file_key(path), []) if owns(p)]
+    if not mine:
+        return []
+    return [f"  {what} in {path} — the {len(mine)} entr{'y' if len(mine) == 1 else 'ies'} "
+            f"setup recorded adding (your own entries kept, identical ones included):"] + \
+           [f"    {_show_value(p, v)}" for p, v in mine]
+
+
+def _say_commands(plan: UnsetupPlan) -> List[str]:
+    return [f"  every mokata-marked command in {plan.targets.commands_dir} (older releases' too; "
+            f"your unmarked files are left untouched)"]
+
+
+def _say_skills(plan: UnsetupPlan) -> List[str]:
+    t = plan.targets
+    if not (plan.has_skills and t.skills_dir is not None):
+        return []
+    return [f"  mokata Agent Skills in {t.skills_dir} (only mokata's own SKILL.md; your other "
+            f"skills are left untouched)"]
+
+
+def _say_mcp(plan: UnsetupPlan) -> List[str]:
+    return _recorded_lines(plan, plan.targets.mcp_path, lambda p: p == MCP_KEY,
+                           f"the '{MCP_SERVER_NAME}' MCP server entry")
+
+
+def _say_hooks(plan: UnsetupPlan) -> List[str]:
+    return _recorded_lines(plan, plan.targets.settings_path, lambda p: p.startswith("hooks."),
+                           "mokata hook entries")
+
+
+def _say_statusline(plan: UnsetupPlan) -> List[str]:
+    t = plan.targets
+    if t.settings_path is None:
+        return []
+    return [f"  the mokata statusLine badge in {t.settings_path} (any composed-over statusLine "
+            f"is restored)"]
+
+
+def _say_ide_bridge(plan: UnsetupPlan) -> List[str]:
+    local = _local_settings(plan.targets)
+    if local is None:
+        return []
+    return [f"  the IDE live-bridge http hooks in {local} (if wired; your own entries kept)"]
+
+
+def _say_http_gates(plan: UnsetupPlan) -> List[str]:
+    local = _local_settings(plan.targets)
+    if local is None or plan.scope != "project":
+        return []
+    return [f"  the fail-closed http gate hooks in {local} (if wired; your own entries kept)"]
+
+
+def _say_worktree(plan: UnsetupPlan) -> List[str]:
+    lines = [f"  the session-worktree lines mokata marked in {wf} (the file goes too if nothing of "
+             f"yours is in it; unmarked lines are never touched)" for wf in plan.worktree_files]
+    if plan.scope == "project":
+        lines += _recorded_lines(plan, plan.targets.settings_path, lambda p: p == BASE_REF_KEY,
+                                 "worktree.baseRef")
+    return lines
+
+
+def _say_grant(plan: UnsetupPlan) -> List[str]:
+    return _recorded_lines(plan, plan.targets.settings_path, lambda p: p in _GRANT_PATHS,
+                           "the mokata MCP tool grant")
+
+
+# ------------------------------------------------------------------ the table
+
+def _settings_target(t: Targets, root: str) -> List[Path]:
+    return [t.settings_path] if t.settings_path is not None else []
+
+
+def _local_target(t: Targets, root: str) -> List[Path]:
+    local = _local_settings(t)
+    return [local] if local is not None else []
+
+
+@dataclass(frozen=True)
+class WiringRow:
+    """One thing setup wires, with the write that puts it there and the strip that takes it back.
+
+    `target(targets, root)` names the paths the row writes; `write(plan, applied)` is setup's step;
+    `strip(unwiring)` is unsetup's. File rows strip by mokata's MARK; value rows (JSON entries a
+    user may also have) strip only what setup RECORDED inserting. `routes` / `harnesses` say where
+    setup writes the row; `describe(plan)` is the row's lines in the unsetup plan; `vendored` rows
+    are the `--skills-only` tier. A row without a strip cannot be built (0.0.30 D, FR-5)."""
+    id: str
+    target: Callable[[Targets, str], List[Path]]
+    write: Callable[[SetupPlan, "_Applied"], None]
+    strip: Callable[[_Unwiring], None]
+    routes: Tuple[str, ...]
+    harnesses: Tuple[str, ...]
+    describe: Callable[[UnsetupPlan], List[str]]
+    vendored: bool = False
+
+    def __post_init__(self) -> None:
+        for name in ("target", "write", "strip", "describe"):
+            if not callable(getattr(self, name)):
+                raise TypeError(f"WiringRow {self.id!r}: `{name}` must be callable — a row setup "
+                                f"writes that unsetup cannot take back is residue by design")
+        if not self.routes or not self.harnesses:
+            raise TypeError(f"WiringRow {self.id!r}: routes and harnesses must be named")
+
+
+_CLAUDE = ("claude",)
+_MCP_AUTO_HARNESSES = tuple(h for h in HARNESSES if _HARNESS_MCP_AUTO[h])
+
+#: Everything setup wires, in apply order. `apply_setup`, `apply_unsetup` and `render_unsetup_plan`
+#: iterate THIS; there is no second list. `test_d_unsetup_derived.BothDirections` reds on a row
+#: with no strip and on a path setup writes that no row owns.
+WIRING: Tuple[WiringRow, ...] = (
+    WiringRow("commands", lambda t, r: [t.commands_dir], _write_commands, _strip_commands,
+              (ROUTE_CLI,), HARNESSES, _say_commands, vendored=True),
+    WiringRow("skills", lambda t, r: [t.skills_dir] if t.skills_dir is not None else [],
+              _write_skills, _strip_skills, (ROUTE_CLI,), _CLAUDE, _say_skills, vendored=True),
+    WiringRow("mcp", lambda t, r: [t.mcp_path] if t.mcp_path is not None else [], _write_mcp,
+              _strip_mcp, (ROUTE_CLI,), _MCP_AUTO_HARNESSES, _say_mcp),
+    WiringRow("hooks", _settings_target, _write_hooks, _strip_hook_row, (ROUTE_CLI,), _CLAUDE,
+              _say_hooks),
+    WiringRow("statusline", _settings_target, _write_statusline, _strip_statusline, (ROUTE_CLI,),
+              _CLAUDE, _say_statusline),
+    WiringRow("ide-bridge", _local_target, _write_ide_bridge, _strip_ide_bridge_row, (ROUTE_CLI,),
+              _CLAUDE, _say_ide_bridge),
+    WiringRow("http-gates", _local_target, _write_http_gates, _strip_http_gates_row, (ROUTE_CLI,),
+              _CLAUDE, _say_http_gates),
+    WiringRow("worktree",
+              lambda t, r: _settings_target(t, r) + [Path(r).resolve() / ".worktreeinclude",
+                                                      Path(r).resolve() / ".gitignore"],
+              _write_worktree, _strip_worktree, (ROUTE_CLI, ROUTE_PLUGIN), _CLAUDE, _say_worktree),
+    WiringRow("grant", _settings_target, _write_grant, _strip_grant_row, (ROUTE_CLI,), _CLAUDE,
+              _say_grant),
+)
+
+#: The value rows' candidate finders per file, for the plan's listing (`plan.unresolved`).
+_VALUE_CANDIDATES = (_hook_candidates, _grant_candidates, _base_ref_candidates)
+_MCP_CANDIDATES = (_mcp_candidates,)
 
 
 def plan_unsetup(harness: str, root: str = ".", scope: str = "project",
-                 home: Optional[str] = None) -> UnsetupPlan:
+                 home: Optional[str] = None, route: Optional[str] = None) -> UnsetupPlan:
     if harness not in HARNESSES:
         raise ValueError(f"unknown harness '{harness}'; choose one of {HARNESSES}")
+    from .fixes import route_of
     targets = resolve_targets(scope, root, home, harness)
     tdir = _templates_dir()
     command_files = sorted(p.name for p in tdir.glob("*.md")) if tdir.is_dir() else []
@@ -2171,151 +2761,228 @@ def plan_unsetup(harness: str, root: str = ".", scope: str = "project",
     if harness == "claude" and scope == "project":
         from .worktree_setup import strip_rows
         worktree_files = strip_rows(root, apply=False)
+    recorded = recorded_additions(root)
+    unresolved: List[Tuple[str, str, Any]] = []
+    # The preview of `_Unwiring.strip_recorded`'s listing: what mokata's shape finds that no live
+    # record covers (everything it finds, when the ledger is gone).
+    files = [(targets.mcp_path, _MCP_CANDIDATES)]
+    if harness == "claude":
+        settings_finders = _VALUE_CANDIDATES if scope == "project" else \
+            (_hook_candidates, _grant_candidates)
+        files.insert(0, (targets.settings_path, settings_finders))
+    for path, finders in files:
+        if path is None or not path.exists():
+            continue
+        data = _load_json(path)
+        mine = {(p, json.dumps(v, sort_keys=True))
+                for p, v in (recorded or {}).get(_file_key(path), [])}
+        unresolved += [(str(path), p, v) for find in finders for p, v in find(data)
+                       if (p, json.dumps(v, sort_keys=True)) not in mine]
     return UnsetupPlan(harness=harness, scope=scope, targets=targets,
                        command_files=command_files,
                        has_skills=targets.skills_dir is not None,
-                       root=root, worktree_files=worktree_files)
+                       root=root, worktree_files=worktree_files, recorded=recorded,
+                       unresolved=unresolved, route=route or route_of())
 
 
 def render_unsetup_plan(plan: UnsetupPlan) -> str:
     t = plan.targets
     lines = [f"mokata unsetup {plan.harness} — scope '{plan.scope}'", ""]
     lines.append("Will remove:")
-    lines.append(f"  copied commands in {t.commands_dir}")
-    if plan.has_skills and t.skills_dir is not None:
-        lines.append(f"  mokata Agent Skills in {t.skills_dir} (only mokata's own SKILL.md; "
-                     f"your other skills are left untouched)")
-    if t.mcp_path is not None:
-        lines.append(f"  the '{MCP_SERVER_NAME}' MCP server entry in {t.mcp_path}")
-    if t.settings_path is not None:
-        lines.append(f"  mokata hook entries in {t.settings_path}")
-        lines.append(f"  the mokata statusLine badge in {t.settings_path} "
-                     f"(any composed-over statusLine is restored)")
-        lines.append(f"  the mokata MCP tool grant in {t.settings_path} "
-                     f"(enabledMcpjsonServers / permissions.allow; your own entries kept)")
-        lines.append(f"  the IDE live-bridge http hooks in {t.settings_path.parent / LOCAL_SETTINGS}"
-                     f" (if wired; your own entries kept)")
-    for wf in plan.worktree_files:
-        lines.append(f"  the session-worktree lines mokata marked in {wf} (the file goes too if "
-                     f"nothing of yours is in it; unmarked lines are never touched)")
-    if plan.scope == "project":
+    for row in WIRING:
+        if plan.harness in row.harnesses:
+            lines.extend(row.describe(plan))
+    if plan.harness == "claude" and plan.scope == "project":
         lines.append(f"  the emptied {t.commands_dir} and {t.commands_dir.parent} directories "
                      f"(only when nothing of yours is left in them)")
+    if plan.unresolved:
+        lines.append("")
+        lines.append("Will NOT remove — no record says setup added these, so mokata could not tell "
+                     "yours from mokata's" + (" (the setup ledger is gone; `mokata reset` ran "
+                                              "first?):" if plan.recorded is None else ":"))
+        lines += [f"  {f}: {_show_value(p, v)}" for f, p, v in plan.unresolved]
     lines.append("")
-    lines.append("Your .mokata/ config is left untouched (use `mokata reset` for that).")
+    lines.append("Left behind (sized, with one command each, after the removal): .mokata/ "
+                 "(`mokata reset`), the code graph, the model cache and mokata itself.")
     return "\n".join(lines)
 
 
 def apply_unsetup(plan: UnsetupPlan) -> List[str]:
-    t = plan.targets
-    removed: List[str] = []
+    """Strip every `WIRING` row for this harness — whatever route wrote it — then write each edited
+    JSON file once, then remove the directories that emptied. Returns the removed paths."""
+    return _unwire(plan).removed
 
-    # 1. commands (remove the harness's native filename — no residue across formats)
-    for name in plan.command_files:
-        p = t.commands_dir / _command_target_name(plan.harness, name)
-        if p.exists():
-            p.unlink()
-            removed.append(str(p))
 
-    # 1b. Agent Skills (claude) — remove ONLY mokata-authored SKILL.md (identified by the
-    # banner marker), then their now-empty <name>/ dirs, and the skills/ dir if we emptied it.
-    # Never touch a user's own skills; leave no mokata residue even if the curated set drifted.
-    if plan.has_skills and t.skills_dir is not None and t.skills_dir.is_dir():
-        # keep=() → every mokata-authored (marker-bearing) skill is an orphan here; the same
-        # shared, marker-guarded prune setup uses, so a user's own skills still survive unsetup
-        # and no mokata residue is left even if the curated set drifted.
-        from .agent_skills import prune_orphan_skills
-        for p in prune_orphan_skills(t.skills_dir, ()):
-            removed.append(str(p))
+def _unwire(plan: UnsetupPlan) -> _Unwiring:
+    u = _Unwiring(plan)
+    for row in WIRING:
+        if plan.harness in row.harnesses:
+            row.strip(u)
+    u.flush()
+    u.remove_emptied_dirs()
+    return u
 
-    # 2. MCP server entry
-    if t.mcp_path is not None and t.mcp_path.exists():
-        data = _load_json(t.mcp_path)
-        servers = data.get("mcpServers")
-        if isinstance(servers, dict) and MCP_SERVER_NAME in servers:
-            del servers[MCP_SERVER_NAME]
-            if servers:
-                data["mcpServers"] = servers
-            else:
-                data.pop("mcpServers", None)
-            _write_or_remove_json(t.mcp_path, data)
-            removed.append(str(t.mcp_path))
 
-    # 3. hook entries + the statusLine badge (Stage 54b) — one read/write of settings.json
-    if t.settings_path is not None and t.settings_path.exists():
-        data = _load_json(t.settings_path)
-        changed = False
+# ------------------------------------------------------------------ what is left behind
 
-        hooks = data.get("hooks")
-        if isinstance(hooks, dict):
-            for event in list(hooks):
-                entries = hooks.get(event)
-                if not isinstance(entries, list):
-                    continue
-                kept = [e for e in entries
-                        if not (isinstance(e, dict) and _is_mokata_hook(e))]
-                if len(kept) != len(entries):
-                    changed = True
-                    if kept:
-                        hooks[event] = kept
-                    else:
-                        del hooks[event]
-            if changed:
-                if hooks:
-                    data["hooks"] = hooks
-                else:
-                    data.pop("hooks", None)
+#: Progress cadence of the size walk (files between two progress lines). A cadence, not a cap.
+PROGRESS_EVERY = 10_000
 
-        # statusLine: restore the user's original (if we composed over one), else drop ours.
-        sl = data.get("statusLine")
-        if isinstance(sl, dict) and _is_mokata_statusline(sl):
-            wrapped = sl.get(_WRAPPED_KEY)
-            if isinstance(wrapped, dict):
-                data["statusLine"] = wrapped
-            else:
-                data.pop("statusLine", None)
-            changed = True
 
-        # MCP tool grant: remove exactly mokata's enabledMcpjsonServers + permissions.allow
-        # entries (the user's own entries survive).
-        if _strip_grant(data):
-            changed = True
-
-        # 0.0.26 P31 — the session-worktree base ref setup writes (the marked `.worktreeinclude`
-        # and `.gitignore` rows are stripped below, by their marks).
-        from .worktree_setup import strip_base_ref
-        if strip_base_ref(data):
-            changed = True
-
-        if changed:
-            _write_or_remove_json(t.settings_path, data)
-            removed.append(str(t.settings_path))
-
-    # 4. ID.S3 — the IDE live-bridge http hooks (machine-local settings file).
-    if t.settings_path is not None:
-        local = t.settings_path.parent / LOCAL_SETTINGS
-        if _strip_ide_bridge(local):
-            removed.append(str(local))
-        if _set_http_gates(local, None) and str(local) not in removed:
-            removed.append(str(local))
-
-    # 5. UNWIRE-HARNESS-LEAVES-RESIDUE — what wire wrote outside the harness files, by its marks
-    # (project scope only: that is where wire writes them), then the directories that removal
-    # emptied. `os.rmdir` never `rmtree`: a directory with ANY content of the user's stays.
-    if plan.scope == "project":
-        if plan.harness == "claude":
-            from .worktree_setup import strip_rows
-            removed.extend(strip_rows(plan.root))
-            # claude only: another harness's commands_dir parent is a directory the user owns
-            # (copilot's is `.github`), never one wire created.
-            for d in (t.commands_dir, t.commands_dir.parent):
+def measure_tree(path: str, *, progress: Optional[Callable[[int, int], None]] = None,
+                 every: int = PROGRESS_EVERY) -> Tuple[int, int]:
+    """`(files, bytes)` under `path` from ONE `os.scandir` walk — no cap, no timeout, symlinks
+    counted as entries and never followed. `progress(files, bytes)` every `every` files, so a
+    million-file store is visibly being sized. A file is `(1, its size)`."""
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return 0, 0
+    if not os.path.isdir(path) or os.path.islink(path):
+        return 1, st.st_size
+    files = size = 0
+    stack = [path]
+    while stack:
+        try:
+            it = os.scandir(stack.pop())
+        except OSError:
+            continue
+        with it:
+            for entry in it:
                 try:
-                    os.rmdir(d)
+                    if entry.is_dir(follow_symlinks=False):
+                        stack.append(entry.path)
+                        continue
+                    size += entry.stat(follow_symlinks=False).st_size
                 except OSError:
-                    continue            # absent, or not empty: not ours to remove
-                removed.append(str(d))
+                    pass
+                files += 1
+                if progress is not None and files % every == 0:
+                    progress(files, size)
+    return files, size
 
-    return removed
+
+def _human_size(n: int) -> str:
+    for unit in ("B", "KB", "MB", "GB"):
+        if n < 1024 or unit == "GB":
+            return f"{n} {unit}" if unit == "B" else f"{n:.1f} {unit}"
+        n /= 1024.0
+    return f"{n:.1f} GB"                                    # pragma: no cover - loop returns
+
+
+@dataclass(frozen=True)
+class LeftBehind:
+    """One thing unsetup did not remove: where, how big (one walk), and the ONE command that does."""
+    what: str
+    path: str
+    files: int
+    size: int
+    command: str
+    then: str = ""          # the plugin route's second step (D4), after `command`
+
+    def line(self) -> str:
+        step = f"`{self.command}`" + (f", then `{self.then}`" if self.then else "")
+        return (f"  {self.what}: {self.path} — ≈{_human_size(self.size)}, {self.files} "
+                f"file{'' if self.files == 1 else 's'} — {step}")
+
+
+def _model_cache_dir() -> Optional[str]:
+    """The semantic model's cache directory (the hub's whole `models--…` dir, blobs included), or
+    None when it is not on this machine. Offline; no network."""
+    from .memory.embed import MODEL2VEC_MODEL, cached_model_dir
+    snap = cached_model_dir(MODEL2VEC_MODEL)
+    if not snap:
+        return None
+    repo = os.path.dirname(os.path.dirname(snap))
+    return repo if os.path.basename(repo).startswith("models--") else snap
+
+
+def _remove_command(path: str) -> str:
+    from .install_route import quote_arg
+    if os.name == "nt":
+        return f"Remove-Item -Recurse -Force {quote_arg(path)}"
+    return f"rm -rf {quote_arg(path)}"
+
+
+def _uninstall_command(prefix: str) -> str:
+    from .install_route import PIPX, UV_PIP, UV_TOOL, detect_installer, quote_arg
+    kind = detect_installer(prefix)
+    if kind == UV_TOOL:
+        return "uv tool uninstall mokata"
+    if kind == PIPX:
+        return "pipx uninstall mokata"
+    if kind == UV_PIP:
+        return f"uv pip uninstall --python {quote_arg(prefix)} mokata"
+    # PIP, and NO_INSTALLER too (r2 L8): the env's own pip removes mokata and only mokata. A
+    # recursive delete of the environment mokata runs from is never the offered command.
+    from .fs_identity import same_entry
+    exe = sys.executable if same_entry(prefix, sys.prefix) else \
+        os.path.join(prefix, "Scripts" if os.name == "nt" else "bin", "python")
+    return f"{quote_arg(exe)} -m pip uninstall mokata"
+
+
+def _stderr_progress(what: str) -> Callable[[int, int], None]:
+    def say(files: int, size: int) -> None:
+        print(f"  sizing {what}: {files} files, ≈{_human_size(size)} so far…", file=sys.stderr,
+              flush=True)
+    return say
+
+
+def left_behind(root: str, *, home: Optional[str] = None, route: str = ROUTE_CLI,
+                env_prefix: Optional[str] = None) -> List[LeftBehind]:
+    """What unsetup leaves on this machine, each sized by one walk (progress on stderr at scale)
+    with the one command that removes it. Only what exists is listed."""
+    from .plugin_cache import _cache_path
+    from .plugin_runtime import plugin_data_dir
+    items: List[LeftBehind] = []
+
+    def add(what: str, path: Optional[str], command: str, then: str = "") -> None:
+        if not path or not os.path.lexists(path):
+            return
+        files, size = measure_tree(path, progress=_stderr_progress(what))
+        items.append(LeftBehind(what, path, files, size, command, then))
+
+    r = Path(root).resolve()
+    add(".mokata/ (this repo's memory, config and audit ledger)", str(r / MOKATA_DIR),
+        "mokata reset")
+    crg = str(r / ".code-review-graph")
+    add(".code-review-graph/ (the code graph)", crg, _remove_command(crg))
+    model = _model_cache_dir()
+    add("the semantic model cache", model, _remove_command(model or ""))
+    prefix = env_prefix or sys.prefix
+    if route == ROUTE_PLUGIN:
+        # D4 — the plugin is Claude Code's to remove; its pinned env lives in uv's cache.
+        add("the mokata plugin and its pinned env", prefix,
+            "/plugin uninstall mokata@mostack", then="uv cache clean mokata")
+    else:
+        add("mokata itself (its tool env)", prefix, _uninstall_command(prefix))
+    pointer = _cache_path(home)
+    add("~/.mokata/plugin-root (the plugin's location pointer)", pointer, _remove_command(pointer))
+    data = plugin_data_dir()
+    add("the plugin data dir", data, _remove_command(data or ""))
+    return items
+
+
+def render_left_behind(items: List[LeftBehind],
+                       unresolved: List[Tuple[str, str, Any]]) -> List[str]:
+    lines: List[str] = []
+    if unresolved:
+        by_file: Dict[str, List[str]] = {}
+        for f, p, v in unresolved:
+            by_file.setdefault(f, []).append(_show_value(p, v))
+        lines.append("")
+        lines.append("left behind — could not tell yours from mokata's: "
+                     + "; ".join(f"{f} ({len(v)} entr{'y' if len(v) == 1 else 'ies'})"
+                                 for f, v in by_file.items()))
+        for f, shown in by_file.items():
+            lines += [f"    {s}" for s in shown]
+        lines.append("  No record says setup added these: delete the ones you did not add "
+                     "yourself.")
+    if items:
+        lines.append("")
+        lines.append("Left behind — each is yours to keep or remove:")
+        lines += [i.line() for i in items]
+    return lines
 
 
 @dataclass
@@ -2324,6 +2991,8 @@ class UnsetupResult:
     plan: UnsetupPlan
     aborted: bool = False
     message: str = ""
+    left_behind: List[LeftBehind] = field(default_factory=list)
+    unresolved: List[Tuple[str, str, Any]] = field(default_factory=list)
 
 
 def unsetup_harness(
@@ -2334,22 +3003,30 @@ def unsetup_harness(
     home: Optional[str] = None,
     confirm: Optional[Callable[[str], bool]] = None,
     out: Optional[Callable[[str], None]] = None,
+    route: Optional[str] = None,
+    env_prefix: Optional[str] = None,
 ) -> UnsetupResult:
     emit = out or print
-    plan = plan_unsetup(harness, root, scope, home)
+    plan = plan_unsetup(harness, root, scope, home, route=route)
     emit(render_unsetup_plan(plan))
     if not assume_yes:
         gate = confirm or _default_confirm
         if not gate("\nRemove this wiring? [y/N] "):
             return UnsetupResult(removed=[], plan=plan, aborted=True,
                                  message="aborted by user")
-    removed = apply_unsetup(plan)
-    # KB.S1 — record the unsetup removal on the repo ledger (P7). This is where the setup/unsetup
-    # path's `prune_orphan_skills` + `_write_or_remove_json` deletions are audited; names the
-    # removed paths only. The repo's .mokata config is left intact by unsetup (only the harness
-    # wiring is removed), so the ledger survives to carry the record.
-    _record_setup_ledger(root, "unsetup", [], removed=removed, actor="cli",
-                         harness=harness, scope=scope)
+    u = _unwire(plan)
+    # KB.S1 — record the unsetup removal on the repo ledger (P7), with the setup records it
+    # RELEASED (FR-5: a later unsetup never acts on them again). Only where the store still exists:
+    # an unsetup after `mokata reset` must not bring `.mokata/` back to record itself.
+    from .repo_identity import canonical_mokata_dir
+    if os.path.isdir(canonical_mokata_dir(os.path.join(root, MOKATA_DIR))):
+        _record_setup_ledger(root, "unsetup", [], removed=u.removed, actor="cli",
+                             harness=harness, scope=scope,
+                             **({"released": u.released} if u.released else {}))
+    items = left_behind(root, home=home, route=plan.route, env_prefix=env_prefix)
     emit("")
     emit(f"removed mokata wiring for {harness} ({scope} scope).")
-    return UnsetupResult(removed=removed, plan=plan, message="ok")
+    for line in render_left_behind(items, u.unresolved):
+        emit(line)
+    return UnsetupResult(removed=u.removed, plan=plan, message="ok", left_behind=items,
+                         unresolved=u.unresolved)

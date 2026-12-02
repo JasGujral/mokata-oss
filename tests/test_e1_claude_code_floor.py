@@ -20,7 +20,7 @@ class TheFloorIsDerived(unittest.TestCase):
 
     def test_the_floor_is_the_newest_dependency_never_typed_beside_it(self):
         self.assertEqual(max(v for _f, v, _l in CC.FEATURES), CC.MIN_VERSION)
-        self.assertEqual((2, 1, 198), CC.MIN_VERSION)   # P31 session worktrees; L3 manifest-derived
+        self.assertEqual((2, 1, 295), CC.MIN_VERSION)   # 0.0.30 C (J16): hook onFailure; manifest-derived
 
     def test_versions_parse_from_what_claude_prints(self):
         self.assertEqual((2, 1, 290), CC.parse("2.1.290 (Claude Code)"))
@@ -28,9 +28,10 @@ class TheFloorIsDerived(unittest.TestCase):
 
     def test_an_older_claude_code_names_exactly_what_it_loses(self):
         self.assertEqual(["behavior.tool-hooks-in-subagents", "field.last_assistant_message",
-                          "field.tool-hook.agent_id", "behavior.worktree-session-resume"],
+                          "field.tool-hook.agent_id", "behavior.worktree-session-resume",
+                          "hook.onFailure"],
                          CC.missing_features((2, 0, 50)))
-        self.assertEqual(9, len(CC.missing_features((2, 0, 0))))
+        self.assertEqual(10, len(CC.missing_features((2, 0, 0))))
         self.assertEqual([], CC.missing_features(CC.MIN_VERSION))
 
 
@@ -53,7 +54,7 @@ class TheDoctorSaysIt(unittest.TestCase):
         self.assertIn("claude update", f.detail)
 
     def test_new_enough_or_absent_is_silent(self):
-        for v in (CC.MIN_VERSION, (2, 1, 290), None):
+        for v in (CC.MIN_VERSION, (2, 1, 306), None):
             with self.subTest(version=v):
                 self.assertNotIn("claude-code-too-old", self._codes(self._report(v)))
 

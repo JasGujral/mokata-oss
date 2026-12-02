@@ -12,8 +12,8 @@ name: install-e2e
 #      `pip install ".[full]"` — the installer fetches everything (embeddings, graph-ts,
 #      code-review-graph, ide).
 #   2. ONE `mokata setup claude --mode full --yes`: it only detects and wires — it must never
-#      start an installer (no "installing …" line), and every row must be active (no ✗, never
-#      "PARTIALLY wired"). The model is fetched from huggingface.co, which runners reach.
+#      start an installer (no "installing …" line), and every row must be active (setup's final
+#      `mokata-setup-wiring: ok` line - read alone, never a glyph in the free text). The model is fetched from huggingface.co, which runners reach.
 #   3. `mokata doctor`: the code graph is code-review-graph (not a floor), semantic recall is
 #      model2vec (not token-hash), and the repo's TypeScript is parsed (no `graph-ts-absent`).
 #   4. The installer's own upgrade keeps the extra (uv tool upgrade / pipx reinstall).
@@ -25,6 +25,14 @@ name: install-e2e
 # the pinned-dependencies property (`tests/_supply_chain_sweep.py`). What `[full]` itself fetches
 # (model2vec, code-review-graph, tree-sitter-typescript) is the product's own install path under
 # test — the same residual `real-crg.yml` and `embeddings-leg.yml` carry.
+#
+#   5. (uv-tool legs) `scripts/first_run_check.py --route cli` — the five-minute exit criterion
+#      (0.0.30 D, §3f) on the README's CLI block, parsed from the README (never typed here): its
+#      `uv tool install "mokata[full]"` runs on its own tool dir and a cold uv cache with ONE named
+#      substitution (this checkout's wheel through find-links, so the install is still this
+#      checkout), then setup's preview → --yes pair from setup.md, then the tour on a generated
+#      ~600-file repo. Gate: seconds to the tour minus the measured download <= 300 on ubuntu and
+#      windows; macOS records only. The record is kept as an artifact.
 
 on:
   workflow_dispatch:
@@ -43,6 +51,8 @@ on:
       - "src/mokata/detect.py"
       - "pyproject.toml"
       - "requirements/uv.txt"
+      - "scripts/first_run_check.py"
+      - "README.md"
       - ".github/workflows/install-e2e.yml"
 
 permissions:
@@ -55,8 +65,10 @@ jobs:
     permissions:
       contents: read
     # Measured (0.0.25): a cold full-deps install is ~1–3 min on a runner; the full-suite-free job
-    # should finish well inside 15. 25 leaves room for a slow index without hiding a hang.
-    timeout-minutes: 25
+    # should finish well inside 15. The uv-tool legs' first-run check (0.0.30 D) adds a second cold
+    # install on its own cache plus a gate that itself fails past 300 s; 35 leaves room for a slow
+    # index without hiding a hang. Re-derive from the first measured run.
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
@@ -124,8 +136,11 @@ jobs:
           if echo "$out" | grep -qE "^installing |via (uv-tool|pipx|pip|uv-pip) …"; then
             echo "::error::setup started an installer — it must only detect and wire"; exit 1
           fi
-          if echo "$out" | grep -qE "✗ |PARTIALLY wired|one line installs everything"; then
-            echo "::error::full mode is not complete after ONE install line + ONE setup"; exit 1
+          # Grade setup's ONE wiring verdict (its final line, from the wiring rows alone), never a
+          # glyph in the free text: the tour's gate demo also prints a "x" row (0.0.30 W5 F2).
+          verdict="$(echo "$out" | tr -d '\r' | grep -E '^mokata-setup-wiring: (ok|incomplete)$' | tail -n 1 || true)"
+          if [ "$verdict" != "mokata-setup-wiring: ok" ]; then
+            echo "::error::full mode is not complete after ONE install line + ONE setup (verdict: ${verdict:-none})"; exit 1
           fi
           echo "$out" | grep -q "semantic memory model .*active" \
             || { echo "::error::the semantic model row is not active"; exit 1; }
@@ -134,9 +149,18 @@ jobs:
         working-directory: ${{ env.REPO }}
         run: |
           set -euo pipefail
-          out="$(mokata doctor 2>&1 || true)"; echo "$out"
+          # setup STARTS the code graph's build in the background and never awaits it (0.0.30 D), so
+          # right after setup doctor honestly says `building`: wait for the live graph, bounded (5 min),
+          # and show the LAST doctor output either way (0.0.30 W5 F2).
+          out=""
+          for i in $(seq 1 60); do
+            out="$(mokata doctor 2>&1 || true)"
+            if echo "$out" | grep -q "code graph active (code-review-graph)"; then break; fi
+            sleep 5
+          done
+          echo "$out"
           echo "$out" | grep -q "code graph active (code-review-graph)" \
-            || { echo "::error::doctor does not report code-review-graph as the live graph"; exit 1; }
+            || { echo "::error::doctor does not report code-review-graph as the live graph (5 minutes after setup)"; exit 1; }
           echo "$out" | grep -qE "semantic: model2vec" \
             || { echo "::error::doctor does not report model2vec as the semantic tier"; exit 1; }
           if echo "$out" | grep -q "graph-ts-absent"; then
@@ -161,3 +185,19 @@ jobs:
             echo "::error::the upgrade dropped the TypeScript parser"; echo "$out"; exit 1
           fi
           echo "ok — the [full] extra survived the $ROUTE upgrade"
+
+      - name: Build this checkout's wheel (served to uv by the first-run check)
+        if: matrix.route == 'uv-tool'
+        run: uv build --wheel -o "$RUNNER_TEMP/dist" .
+
+      - name: "5 · first run: the README's CLI block to a real tour (five-minute gate; macOS records)"
+        if: matrix.route == 'uv-tool'
+        run: python scripts/first_run_check.py --route cli --mode pr --find-links "$RUNNER_TEMP/dist" --out "$RUNNER_TEMP/first-run.json"
+
+      - name: Keep the first-run record (phases, bytes, retries, substitutions)
+        if: always() && matrix.route == 'uv-tool'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: first-run-cli-${{ matrix.os }}
+          path: ${{ runner.temp }}/first-run.json
+          if-no-files-found: warn

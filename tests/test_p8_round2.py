@@ -21,6 +21,7 @@ import tracemalloc
 import unittest
 
 import _support  # noqa: F401
+from _ide_pair import pair as _ide_pair  # 0.0.30 F1: a nonce -> a viewer session
 
 from mokata.ide import tableview as T
 from mokata.knowledge import cancel as K
@@ -193,7 +194,7 @@ class F4Contained(Fresh):
         from mokata.ide.server import AppState, build_app
         c = TestClient(build_app(AppState(self.d, "tok", 9999, None, False)),
                        base_url="http://127.0.0.1:9999", follow_redirects=False)
-        c.get("/pair?t=tok")
+        _ide_pair(c)
         return c
 
     def test_a_route_read_never_opens_a_repo_file_by_a_bare_path(self):

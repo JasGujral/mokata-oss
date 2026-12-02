@@ -8,10 +8,10 @@ when_to_use: Engage when an approach removes or retires a symbol, endpoint, flag
 > so Claude engages it automatically when an approach takes code AWAY — a removal, a migration, a
 > retired shim. It is NOT a parallel advisory: it enriches refine + develop, walks the **existing
 > blast-radius** instrument over the removed symbol before anything is deleted, and records the
-> removal decision to memory + the audit ledger. mokata's non-negotiables still hold — a plan change
-> is **surfaced, human-gated, and audited** (the deviation gate), and it adds no new gate.
+> removal decision to memory + the audit ledger. A plan change is surfaced and audited (the
+> deviation gate), and it adds no new gate. What mokata enforces, and what it doesn't: [mokata.ai/security](https://mokata.ai/security/#what-mokata-enforces-and-what-it-doesnt).
 
-⛭ mokata deprecation active — gate: a plan change is surfaced, human-gated, and audited — never silent
+⛭ mokata deprecation active — gate: a plan change is shown as what, why and options, and the request and the decision go on the audit ledger
 
 # mokata · Deprecation & migration
 
@@ -70,18 +70,18 @@ caller you did not warn.
   blast-radius is empty. A caller reached only here that the spec did not capture routes through the
   ask→amend-spec loop (never a silent removal).
 - **memory + ledger** — the removal decision (what was removed, which callers migrated, why, the
-  window) is recorded as a typed `decision` through the human gate and written to the audit ledger,
+  window) is recorded as a typed `decision` through `remember` (a staged proposal) and written to the audit ledger,
   so a future reader learns why the code is gone (P7). Record it with mokata's domain-decision path —
   never as a bare `git rm`.
 
 ## Gate (deviation)
 This skill rides **deviation** — a BACKED mokata gate: a plan change (and a removal from an approved
-plan is a plan change) is surfaced, human-gated, and audited, never silent. Removing something the
+plan is a plan change) is shown as what, why and options, and its request and decision go on the audit ledger. Removing something the
 approved spec did not scope, or expanding a removal beyond approval, routes through the deviation
 gate. It adds **no new gate**: the blast-radius walk is the EXISTING SK.S1/S2 instrument (the same
 one the `api` domain uses on callers), and the removal decision is persisted through the EXISTING
-human-gated WriteGate to memory + the ledger. The blast-radius is advisory — it informs the removal,
-it does not block it — but the durable write recording the decision is human-gated (write-gate).
+`remember` tool to memory + the ledger. The blast-radius is advisory — it informs the removal,
+it does not block it — and the decision is recorded through `remember`, which stages a proposal (write-gate).
 
 ## Grounding discipline
 Decide from the call graph and the primary sources, not from assumption. Before asserting a symbol is
@@ -92,7 +92,7 @@ and CITE the URL. Flag anything you could not verify as **UNVERIFIED** rather th
 
 ## If this appears stuck
 
-This guidance runs inside a pipeline phase. If that phase appears stuck, or the harness stops it mid-run: run `mokata resume` (where the run stands and the gate that still applies) and `mokata approve --list` (anything waiting on a human). Nothing is lost — run state, approvals and the audit ledger are on disk — so re-invoke the phase to continue; `mokata doctor` names a hung MCP server or a hook that is not firing.
+This guidance runs inside a pipeline phase. If that phase appears stuck, or the harness stops it mid-run: run `mokata resume` (where the run stands and the gate that still applies) and `mokata approve --list` (anything waiting on a human). Run state, approvals and the audit ledger are kept on disk, so re-invoke the phase to continue; `mokata doctor` names a hung MCP server or a hook that is not firing.
 
 ## Rationalizations — stop if you catch yourself thinking any of these
 
@@ -112,7 +112,7 @@ Evidence, not "seems right" — check every box or say which is unmet and why:
 - [ ] blast-radius was walked on the removed symbol (`callers` / `blast_radius`) and the real callers migrated FIRST — the old path was deleted only when that blast-radius was empty
 - [ ] the reason each removed thing existed was understood before removal (Chesterton's Fence), not assumed
 - [ ] the migration was incremental and reversible (Strangler Fig), not a big-bang cut; a caller-visible removal was treated as a breaking change (versioned/announced)
-- [ ] the removal decision was recorded to memory + the ledger (human-gated), so a future reader learns why the code is gone
+- [ ] the removal decision was recorded to memory + the ledger through `remember`, so a future reader learns why the code is gone
 
 ## References — pulled in just-in-time (not loaded inline)
 
@@ -123,15 +123,15 @@ Evidence, not "seems right" — check every box or say which is unmet and why:
 **CAN**
 - classify the removal/migration surface and walk blast-radius on the removed symbol before anything is deleted
 - migrate callers incrementally (Strangler Fig), keep a shim only while a caller needs it, and version a caller-visible removal as breaking
-- record the removal decision as a typed `decision` to memory + the ledger (human-gated)
+- record the removal decision as a typed `decision` to memory + the ledger through `remember`
 
 **MUST NOT**
 - remove something the approved spec did not scope, or expand a removal beyond approval, without the deviation gate (gate: deviation)
-- persist a removal decision without the write gate (gate: write-gate)
+- persist a removal decision other than through `remember`, which stages a proposal (gate: write-gate)
 - delete a shared symbol before its blast-radius is empty, or drop a shim/flag you don't understand (advisory — Chesterton's Fence)
 
 **DEPENDS ON**
 - the spec carrying the `deprecation` domain (classified at brainstorm; amend-in if reached late) (advisory)
 - the code graph for blast-radius on the removed symbol — degrades to reading/grepping callers, and says so (advisory)
 
-> Grounding: `(gate: …)` boundaries are enforced by that gate in code; `(advisory)` ones are protocol discipline this skill follows, not a hard block.
+> Grounding: `(gate: …)` boundaries name the gate that backs them; `(advisory)` ones are protocol discipline this skill follows, not a hard block. What mokata enforces, and what it doesn't: [mokata.ai/security](https://mokata.ai/security/#what-mokata-enforces-and-what-it-doesnt). Gates cited above: `deviation` — a plan change is shown as what, why and options, and the request and the decision go on the audit ledger; `write-gate` — MCP write proposals are staged for your approval (record tools and CLI writes are not).

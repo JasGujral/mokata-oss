@@ -36,6 +36,6 @@ icon 30×112 @ (202,66).
 > **The memory + seatbelt for your AI coding agent.**
 
 Used on: README, docs site (title + description), landing hero, PyPI description, GitHub repo
-description, decks, social. The longer descriptor ("Spec-driven TDD for Claude Code —
-knowledge-aware, human-gated, local-first.") may FOLLOW the tagline as a subtitle, never
+description, decks, social. The longer descriptor ("Spec-driven TDD for Claude Code with a codebase
+knowledge graph and persistent memory.") may FOLLOW the tagline as a subtitle, never
 replace it. Don't coin new taglines per surface.

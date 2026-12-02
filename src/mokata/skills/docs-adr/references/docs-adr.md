@@ -39,8 +39,8 @@ A useful test: if getting this wrong later would be expensive, or a future reade
 ## How an ADR becomes a recorded mokata decision
 
 The ADR's essence — the decision plus its Context and Consequences — is persisted as a typed
-`decision` memory item through the human-gated WriteGate (secret-scan → human approval → audit) and
-written to the audit ledger under the `domain` kind, so it is queryable and walkable (P7), not buried
+`decision` memory item through the `remember` tool, which stages a proposal (secret-scanned, then
+approved by you), and written to the audit ledger under the `domain` kind, so it is queryable and walkable (P7), not buried
 in a docs folder. That persistence IS the governed edge: an ADR that is only a file on disk is not
 governed; an ADR recorded through mokata's decision path is. This composes with the ledger's own
 append-only, audited nature (an ADR is immutable; so is a ledger entry) and pairs with the docsync

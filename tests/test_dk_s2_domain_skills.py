@@ -27,7 +27,6 @@ import tempfile
 import unittest
 
 import _support  # noqa: F401  (puts src/ on the path)
-from mokata.govern.domain_gates import DOMAIN_GATE_IDS  # 0.0.25 Lane D2
 
 from mokata import domains as dk
 from mokata import skill_lints as sl
@@ -320,16 +319,13 @@ class TestNoNewGate(unittest.TestCase):
     """DK.S2 attaches to EXISTING gates/instruments — the backed enforcement set is unchanged."""
 
     def test_backed_gate_set_is_unchanged(self):
-        self.assertEqual(
-            sorted(g for g, r in GATES.items() if r.backed and g not in DOMAIN_GATE_IDS),
-            # PH-GATE.S0 (0.0.14) backed `approach-approval`; this stage still adds no gate.
-            # 0.0.17 stage 5 moved the SET without changing its SIZE: `self-protect` was
-            # added (it enforces at `WriteGate.submit` layer 0 and was missing from the
-            # table doc 85 §4 has listed it in since 2026-07-26) and `ship-readiness` was
-            # demoted to advisory (nothing executes it). Still no gate from THIS stage.
-            ["approach-approval", "completeness", "deviation", "hard-rule",
-             "no-code-without-failing-test", "secret-guard", "self-protect", "spec-persisted",
-             "write-gate"])
+        # The exact backed set (minus the D2 domain gates), against the ONE ruled copy in
+        # `_support.RULED_CORE_BACKED_GATES`: a gate this stage slipped in reds here, and a ruled
+        # addition (0.0.30 J12 `git-control`) changes that one set instead of six typed lists.
+        self.assertEqual(_support.core_backed_gates(),
+                         sorted(_support.RULED_CORE_BACKED_GATES))
+        for name in DK_S2_SKILLS:                  # and no skill of THIS stage is a gate at all
+            self.assertNotIn(name, GATES)
 
     def test_the_verify_ui_domains_feed_instruments_not_backed_gates(self):
         # measure-first / a11y-checklist / test-gate are SK.S1/S2 instruments, not backed hard

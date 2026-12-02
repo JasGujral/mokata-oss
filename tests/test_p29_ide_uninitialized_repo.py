@@ -29,6 +29,7 @@ import types
 import unittest
 
 import _support  # noqa: F401  (puts src/ on the path)
+from _ide_pair import pair as _pair  # 0.0.30 F1: a nonce -> a viewer session
 
 import test_p0_ide_api_contract as P0
 
@@ -59,7 +60,7 @@ def _client(root: str, features=None):
     state = AppState(root, P0.TOKEN, P0.PORT, None, False)
     app = build_app(state) if features is None else build_app(state, features=features)
     c = TestClient(app, base_url=P0.BASE, follow_redirects=False, raise_server_exceptions=False)
-    c.get(f"/pair?t={P0.TOKEN}")
+    _pair(c)
     from _ide_follow import Following
     return Following(c)
 
@@ -206,7 +207,12 @@ class GovernanceRoutesSayNotInitialized(_Stranger):
         body = finished_health(self.c).json()
         self.assertFalse(body["initialized"])
         top = body["rows"][0]
-        self.assertEqual(("setup", "not set up", SETUP), (top["key"], top["state"], top["fix"]))
+        # 0.0.30 D (FR-4): the row's fix is the door's line — one command (setup) plus its cost
+        from mokata import fixes
+        self.assertEqual(("setup", "not set up"), (top["key"], top["state"]))
+        parsed = fixes.parse(top["fix"])
+        self.assertIsNotNone(parsed, top["fix"])
+        self.assertTrue(parsed[0].startswith(SETUP), parsed)
         self.assertIn(f"run `{SETUP}`", top["detail"])
         self.assertTrue(top["lights_up"])
         keys = [r["key"] for r in body["rows"]]

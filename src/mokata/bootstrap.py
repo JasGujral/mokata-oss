@@ -17,6 +17,7 @@ import sqlite3
 from dataclasses import dataclass
 from typing import Any, List, Optional
 
+from . import claims as _claims
 from .config import Surface
 from .router import Resolution
 
@@ -56,21 +57,20 @@ INJECTION_JIT_TOP_K = 5
 
 # Inviolable gates, surfaced every session (P2 + P8 — cannot be configured away).
 _INVIOLABLE_GATES = [
-    "human-gate: every durable write (code, memory, config) is staged for approval",
-    "local-first: nothing leaves the machine unless you explicitly wire it; no telemetry",
+    _claims.GATE_2,
+    _claims.LOCAL_FIRST,
 ]
 
 # Injected on SessionStart when a repo isn't set up yet (Stage 23 Part 4): mokata asks
 # FIRST instead of waiting to be told. One offer, never a nag — the moment .mokata/ exists
 # this disappears for good. It instructs Claude to offer; it never writes anything itself.
 SETUP_OFFER = (
-    "mokata: this project is NOT set up yet (no .mokata/). Proactively OFFER to initialize "
-    "it: ask which profile (minimal / standard / full — full wires every graph & memory "
-    "provider, standard is the lean default, minimal is engine-only), then run "
-    "`/mokata:init <profile>` (or the gated `init` MCP tool). Preview first, get explicit "
-    "approval, and never write without it. If the user declines, do not ask again. Once it's "
-    "set up, OFFER `/mokata:onboard` to capture the project's rules, guardrails, conventions, "
-    "and domain context as typed memory mokata will honour — optional, never forced."
+    "mokata: this project is NOT set up yet (no .mokata/). Proactively OFFER to set it up "
+    "with `/mokata:setup full` (or another mode: seatbelt / standard / memory): it shows ONE "
+    "plan, asks ONE approval, and ends with a tour on this repo's own code. Do not "
+    "write anything until the user approves. If the user declines, do not ask again. Once it's set up, OFFER "
+    "`/mokata:onboard` to capture the project's rules, guardrails, conventions, and domain "
+    "context as typed memory mokata will honour — optional, never forced."
 )
 
 
@@ -152,6 +152,11 @@ def _render(surface: Surface, include_live: bool = True, cb: Any = None,
         drift_line = _wiring_drift_line(surface)
     if drift_line:
         lines.append(drift_line)
+    # 0.0.30 C (ST-8) — a state file the state door REFUSED is said at every session start until it
+    # is restored or moved aside (one listdir of the run-state dir; re-checked, so a hand-restored
+    # file stops being said). Under the gates: an operation on it stops until it is resolved.
+    from .briefing_cache import state_refused_lines
+    lines.extend(state_refused_lines(surface.root))
     lines.append("")
 
     # Live capability routing — the heart of "what stack am I in right now".

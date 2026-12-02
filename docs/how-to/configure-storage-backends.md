@@ -16,12 +16,13 @@ are selected through the capability router; what you configure here is each back
 
 ```bash
 mokata config get tools.sqlite.config.path          # read a value
-mokata config set tools.sqlite.config.path <value>  # update it (human-gated)
+mokata config set tools.sqlite.config.path <value>  # update it
 ```
 
-`config set` is **human-gated** (P2): it previews the old→new change, waits for your
-confirmation (`--yes` skips the prompt), validates the resulting manifest, and **hard-blocks
-any secret** before writing. The manifest stays a committed, reviewable artifact.
+`config set` previews the old→new change, waits for your confirmation (`--yes` skips the
+prompt), validates the resulting manifest, and **refuses a secret** before writing. A key that
+mokata's gates or test runner trust also needs your approval passphrase. The manifest stays a
+committed, reviewable artifact.
 
 ## Custom SQLite path
 
@@ -37,10 +38,10 @@ mokata config set tools.sqlite.config.path ~/data/mokata-memory.db
     `obsidian` and `native-memory` were deprecated in 0.0.15 and **REMOVED in mokata 0.0.18**.
     They are no longer memory backends, no longer detected, and no longer migration channels.
 
-    **Nothing on your disk was touched.** If you used the Obsidian backend, your notes are still
-    markdown files in the vault directory, exactly as mokata left them.
+    **Your notes are still on disk.** If you used the Obsidian backend, they are markdown files in
+    the vault directory.
 
-    **If your repo's manifest still names one**, mokata tells you rather than quietly serving you
+    **If your repo's manifest still names one**, mokata tells you rather than serving you
     an empty store:
 
     * with data behind it, every command **refuses**, names the vault directory, and names the
@@ -64,7 +65,7 @@ mokata config set tools.sqlite.config.path ~/data/mokata-memory.db
 
 ## Hosted Postgres (opt-in, remote)
 
-A hosted Postgres store is an **opt-in** remote backend. Two rules keep it local-first-safe:
+A hosted Postgres store is an **opt-in** remote backend. Setting it up takes three steps:
 
 1. **The DSN comes from an environment variable — never inline.** You store the *name* of the
    env var in the manifest, and the DSN itself in your shell/secret manager:
@@ -78,12 +79,12 @@ A hosted Postgres store is an **opt-in** remote backend. Two rules keep it local
    The `reconfigure --add` comes first: until the chain names `postgres`, the manifest has no
    `tools.postgres` entry and `config set` refuses the key (the manifest would be invalid).
 
-   If you try to put a DSN with credentials *into* the manifest, the secret-guard blocks the
+   If you try to put a DSN with credentials *into* the manifest, the secret scan refuses the
    write:
 
    ```bash
    mokata config set tools.postgres.config.dsn "postgresql://u:pw@host/db"
-   # → blocked — secret detected (reference an env var instead, e.g. config.dsn_env)
+   # → refused — secret detected (reference an env var instead, e.g. config.dsn_env)
    ```
 
 2. **Install the optional driver:** `pip install "mokata[postgres]"` (the `psycopg` extra).
@@ -97,21 +98,21 @@ The Postgres backend **degrades to the SQLite floor** — never a hard failure �
 unset, the env var is empty, `psycopg` isn't installed, the database is unreachable, or the shared
 schema is absent / out of the version range this build serves.
 
-**The fallback is loud, not silent.** A degrade names its failure class and the exact fix (e.g. *run
+**A fallback names itself.** A degrade names its failure class and the exact fix (e.g. *run
 `mokata team init` to provision the shared schema*), and it is **remembered** — `mokata doctor`
 reports what fell back to a floor this session, so you never believe you're reading a shared store
 while you're actually reading local SQLite.
 
-### Local-first & trust caveats
+### Trust caveats
 
-- **Nothing egresses unless you wire it.** A remote store is *explicit user wiring*; mokata
-  never sends memory off-machine otherwise. It's surfaced by the local-first netguard as a
-  network-capable tool.
-- **Adopt freely, trust nothing (P15).** A hosted store is an adopted external tool: writes to it
-  stay **human-gated** — a write is proposed, and it commits only against a human-minted approval
-  (`mokata approve <id>`), with the secret-guard hard-blocking it even then. The
-  [trust dial](configure-a-profile.md) sets how freely a tool may write; today it is **enforced on
-  the MCP write surface** (`read-only` there is a configuration bound no approval can lift).
+- **A remote store is explicit wiring.** A hosted Postgres is only reached when you configure
+  the DSN variable (`dsn_env`, default `MOKATA_PG_DSN`) and install the driver; the full list of what can leave the machine is in
+  [what mokata enforces](../security.md#what-mokata-enforces-and-what-it-doesnt).
+- **A hosted store is an adopted external tool.** A memory write that goes through a staging MCP
+  tool is proposed and commits only against an approval minted with `mokata approve <id>`, and
+  the secret scan refuses a secret even then. The [trust dial](configure-a-profile.md) sets how
+  freely a tool may write; today it is **enforced on the MCP write surface** (`read-only` there
+  is a configuration bound, not a missing approval).
 - **Provenance is preserved.** Memory carries its origin; putting it in a shared DB doesn't
   strip that.
 

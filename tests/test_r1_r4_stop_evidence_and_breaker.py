@@ -15,6 +15,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
 
 import _support  # noqa: F401  (puts src/ on the path)
+import _tr_support  # noqa: E402  (0.0.30 lane B: a person at the terminal, an observed RED)
 from _plan import (call_planned, commit_planned, emit_planned,  # noqa: F401,E402  (R2)
                    planned, sealed, with_tasks)
 
@@ -234,14 +235,26 @@ class R1StopEvidenceGate(_Run):
                          TR.read_test_record(self.d, "r1")["planned"])
 
     def test_R1_the_cli_records_a_test_run(self):
-        code, out = _cli("progress", "test-run", "--passed", "--command", "pytest -q",
-                         "--test", "test_ac_1", "--ac", "AC-1=test_ac_1", "--ac", "AC-2=test_ac_1",
-                         "--path", self.d, "--run", "r1")
-        self.assertEqual(0, code, out)
-        self.assertIn("PASSED recorded", out)
-        self.assertIsNone(_answer(self.stop()[1]))
-        self.assertEqual(1, _cli("progress", "test-run", "--passed", "--ac", "AC-1",
-                                 "--path", self.d, "--run", "r1")[0])
+        """0.0.30 TR-3: the person's `progress test-run <id>` RUNS the test through the configured
+        command and records what the runner reports (a human act: the passphrase)."""
+        import sys
+        from mokata import config_cmd
+        r = config_cmd.config_set(self.d, "settings.baseline.test_command",
+                                  _tr_support.pytest_test_command(),
+                                  assume_yes=True, person_verified=True, out=lambda *_: None)
+        self.assertTrue(r.committed, r.message)
+        tid = "tests/test_ac.py::T::test_ac_1"
+        _write(os.path.join(self.d, "tests", "test_ac.py"),
+               "import unittest\n\n\nclass T(unittest.TestCase):\n"
+               "    def test_ac_1(self):\n        self.assertEqual(1, 1)\n")
+        with _tr_support.person_at_terminal():
+            code, out = _cli("progress", "test-run", tid, "--ac", f"AC-1={tid}",
+                             "--ac", f"AC-2={tid}", "--path", self.d, "--run", "r1")
+            self.assertEqual(0, code, out)
+            self.assertIn("PASSED recorded", out)
+            self.assertIsNone(_answer(self.stop()[1]))
+            self.assertEqual(1, _cli("progress", "test-run", "--ac", "AC-1",
+                                     "--path", self.d, "--run", "r1")[0])
 
     def test_R1_the_stop_path_never_walks_the_repo(self):
         """Recorded state only — the cost cannot grow with the repository (Jas: multi-million-line
@@ -277,8 +290,9 @@ class R1StopEvidenceGate(_Run):
 
     def test_R1_the_human_override_is_the_escape_hatch(self):
         self.tests_for("AC-1")
-        code, out = _cli("gate", "override", "stop-evidence", "--reason", "spike, no tests",
-                         "--yes", "--path", self.d, "--run", "r1")
+        with _tr_support.person_at_terminal():
+            code, out = _cli("gate", "override", "stop-evidence", "--reason", "spike, no tests",
+                             "--path", self.d, "--run", "r1")
         self.assertEqual(0, code, out)
         self.assertIsNone(_answer(self.stop()[1]))
         self.assertIn("gate_override", self.kinds())
@@ -385,7 +399,8 @@ class R4FixBreaker(_Run):
 
     def setUp(self):
         super().setUp()
-        tdd_state.record(self.surface.state, "r1", red={"test_parser"})   # the TDD licence
+        tdd_state.record(self.surface.state, "r1", observed={              # the TDD licence (TR-3)
+            "test_parser": {"at": 1.0, "rc": 1, "origin": "cli", "basis": tdd_state.OBSERVED_BASIS}})
 
     def test_R4_three_identical_failing_fixes_trip_the_breaker(self):
         sigs = ("FAILED tests/test_parser.py::test_x - AssertionError at 0x7f3a2c",
@@ -438,8 +453,9 @@ class R4FixBreaker(_Run):
         for _ in range(3):
             LG.record_fix_attempt(self.d, "r1", "the failure", passed=False)
         self.assertEqual(2, self._impl_write()[0])
-        _cli("gate", "override", "fix-breaker", "--reason", "I'll take it", "--yes",
-             "--path", self.d, "--run", "r1")
+        with _tr_support.person_at_terminal():
+            _cli("gate", "override", "fix-breaker", "--reason", "I'll take it",
+                 "--path", self.d, "--run", "r1")
         self.assertEqual(0, self._impl_write()[0])
 
     def test_R4_a_tripped_breaker_lets_the_session_stop_to_escalate(self):
@@ -491,8 +507,9 @@ class R4ReviewLoopCap(_Run):
     def test_R4_the_human_override_continues_the_loop(self):
         for _ in range(LG.REVIEW_ROUND_CAP):
             self._verdict(False)
-        _cli("gate", "override", "review-loop", "--reason", "one more round", "--yes",
-             "--path", self.d, "--run", "r1")
+        with _tr_support.person_at_terminal():
+            _cli("gate", "override", "review-loop", "--reason", "one more round",
+                 "--path", self.d, "--run", "r1")
         self.assertTrue(self._verdict(True)["data"]["passed"])
 
     def test_R4_the_skills_say_when_to_stop(self):

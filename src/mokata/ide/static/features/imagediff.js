@@ -60,7 +60,12 @@
       img.alt = `${label.toLowerCase()} version of ${name}`;
       img.decoding = "async";
       img.draggable = false;
-      img.src = rawUrl(name, rev);
+      // 0.0.30 F1: an <img> cannot send the session header — it loads with a single-use ticket
+      // for exactly this URL (swipe / onion reuse this loaded image; no second load).
+      MK.ticketed(rawUrl(name, rev)).then((u) => {
+        if (ctx.dead()) return;
+        if (u) img.src = u; else img.dispatchEvent(new Event("error"));
+      });
       const dim = el("span", "imd-dim", side.width ? `${side.width}×${side.height}` : "size set by the image");
       img.addEventListener("load", () => {
         if (ctx.dead()) return;

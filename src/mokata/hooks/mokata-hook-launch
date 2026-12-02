@@ -71,6 +71,14 @@ _fail() {
     exit 1
 }
 
+# 0.0.30 C (H4) — the rung-3 child's marker is set on THAT ONE command only. An ambient value (a
+# parent shell, a CI job) must never reach rungs 0-2, where `mokata_emit` would turn a real block
+# (exit 2) into its launcher-only 73 — which the harness reads as a non-blocking error.
+unset MOKATA_LAUNCHED_VIA
+# Same for the install time rung 3 hands its child (L7): an ambient value would shrink the secret
+# guard's scan budget on rungs 0-2, where nothing was installed.
+unset MOKATA_HOOK_SPENT_S
+
 if [ $# -eq 0 ]; then
     _fail "no subcommand given"
 fi
@@ -181,13 +189,55 @@ for _dir in $_dirs; do
 done
 IFS=$_oldifs
 
-# 3 — no Python at all, but uv: the pinned package, fetched once into uv's cache (the same
-#     environment the MCP server uses, so it is one download, not two).
+# 3 — no Python at all, but uv: the pinned package from uv's cache — the environment the plugin's MCP
+#     server installs (`uvx --python ">=3.12" --from "mokata[full]==<version>" mokata-mcp`), which is
+#     an OFFLINE hit for this command. 0.0.30 C (§3b, §9 M5, J4) — hooks never fetch, with ONE
+#     exception: the secret guard during the first install, which joins that same download.
+#     Never `exec`: uv's OWN exit 2 ("no interpreter", a usage error) would reach Claude Code as a
+#     BLOCK nobody decided. The child runs with MOKATA_LAUNCHED_VIA=uvx, so `mokata_emit` exits
+#     only 0, 73 (its own block → 2 here) or 74 (its own failure, already said → 1 here).
 if [ -n "$_mk_version" ] && _mk_find_uvx; then
-    # `python -m`, not the `mokata-hook` console script: uv's generated script calls `realpath`
-    # and `dirname`, which a stripped PATH does not have (measured at L8).
-    exec "$_mk_uvx" --python ">=3.12" --from "mokata[full]==$_mk_version" python -m mokata_emit "$@"
+    _mk_from="mokata[full]==$_mk_version"
+    # Installed? A probe that runs no mokata code and reads no stdin: a cache miss here is uv's,
+    # so "installing" can never be a crashing engine read as a missing one (§9 H3).
+    if "$_mk_uvx" --offline --python ">=3.12" --from "$_mk_from" python -c "" </dev/null >/dev/null 2>&1; then
+        _mk_uv_run "$@"
+    fi
+    case $1 in
+        session-start)
+            _mk_say_installing
+            exit 0 ;;
+        secret-guard)
+            # The one hook whose absence is a hole: wait (under its 120 s timeout and
+            # `onFailure: "block"`) for the install the MCP server started, then scan. The install
+            # reads no stdin, so the payload is still there for the scan (§9 H2); the time it took
+            # is handed to the watchdog (§9 M6).
+            _mk_t0=${SECONDS:-}
+            if "$_mk_uvx" --python ">=3.12" --from "$_mk_from" python -c "" </dev/null >/dev/null 2>&1; then
+                if [ -n "$_mk_t0" ] && [ -n "${SECONDS:-}" ]; then
+                    _mk_spent=$((SECONDS - _mk_t0))
+                else
+                    _mk_spent=60
+                fi
+                _mk_uv_run "$@"
+            fi
+            _mk_note_down secret-guard uv-failed
+            _mk_secret_verdict uv-failed ;;
+        *)
+            exit 0 ;;
+    esac
 fi
 
-# 4 — nothing resolved. LOUD and non-zero: a dead gate must never look like a passing one.
+# 4 — nothing resolved. LOUD, and through a channel that runs with no runtime at all (§3b F1):
+#     session start tells the user AND the model (stdout JSON, exit 0); the secret guard answers
+#     its cannot-scan verdict by permission mode (it never allows); every other hook fails non-zero
+#     on stderr, as before. Each leaves `hooks-down.<sub>` (code no-runtime) for doctor.
+_mk_note_down "$1" no-runtime
+case $1 in
+    session-start)
+        _mk_say_no_runtime
+        exit 0 ;;
+    secret-guard)
+        _mk_secret_verdict no-runtime ;;
+esac
 _fail "subcommand $1"

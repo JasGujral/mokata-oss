@@ -19,6 +19,7 @@ import unittest
 from unittest import mock
 
 import _support  # noqa: F401
+from _ide_pair import pair as _pair  # 0.0.30 F1: a nonce -> a viewer session
 
 from mokata.ide import imagediff as IM
 from test_p9_ide_image_diff import Repo, TOKEN, PORT, BASE, png, write
@@ -152,13 +153,19 @@ class GitGoesSilent(Quiet):
         bound is 5x the 1.2 s start."""
         chunks = [self.data[i:i + 100] for i in range(0, len(self.data), 100)]
         self.assertGreater(len(chunks), 1)
+        # EVENT-DRIVEN (0.0.30 W5, mirror probe 45803186744: a Linux runner's real 1.0 s grace was missed by
+        # the burst and the read was cut): the silence is a clock the test advances - the first chunk
+        # arrives 1.2 s "after git started", every later one at once - so no runner can lengthen the burst.
         with mock.patch.object(IM, "STALL_SECS", 6.0), mock.patch.object(IM, "GRACE_SECS", 1.0), \
                 mock.patch.object(IM, "MIN_BPS", 1_000_000):
             self.assertGreater(1.2, IM.GRACE_SECS, "the start must outlast the grace")
-            self.stub([(1.2, chunks[0])] + [(0, c) for c in chunks[1:]], end=True)
-            mime, got = IM.read_image(self.d, "a.png", "HEAD")
+            self.fake = SteppedGit(chunks, [1.2] + [0.0] * (len(chunks) - 1))
+            with mock.patch.object(IM, "_popen", lambda *a, **k: self.fake), \
+                    mock.patch.object(IM, "time", self.fake.clock):
+                mime, got = IM.read_image(self.d, "a.png", "HEAD")
         self.assertEqual(self.data, got)
         self.assertFalse(self.fake.killed)
+        self.assertGreater(self.fake.clock.now, 1000.0 + IM.GRACE_SECS, "the clock ran past the grace")
 
     def test_the_pair_the_page_draws_says_git_did_not_answer(self):
         self.stub([(0, self.data[:20])])
@@ -209,7 +216,7 @@ class SteppedGit:
     def __init__(self, chunks, gap):
         self.clock = _Clock()
         self._chunks = list(chunks)
-        self._gap = gap
+        self._gap = list(gap) if isinstance(gap, (list, tuple)) else gap     # one gap, or one per chunk
         self.reads = 0
         self.killed = False
         self.ended = False
@@ -220,7 +227,7 @@ class SteppedGit:
         if not self._chunks:
             self.ended = True
             return b""
-        self.clock.now += self._gap
+        self.clock.now += self._gap.pop(0) if isinstance(self._gap, list) else self._gap
         chunk = self._chunks.pop(0)
         self.ended = not self._chunks          # the whole blob written: git exits (as `FakeGit`)
         return chunk
@@ -245,7 +252,7 @@ class TheRouteAnswers(Quiet):
         from mokata.ide.server import AppState, build_app
         self.c = TestClient(build_app(AppState(self.d, TOKEN, PORT, None, False)), base_url=BASE,
                             follow_redirects=False)
-        self.c.get(f"/pair?t={TOKEN}")
+        _pair(self.c)
 
     def test_raw_answers_504_json_with_the_words_not_a_hang(self):
         self.stub([(0, self.data[:5])])
@@ -296,7 +303,7 @@ class TheClientLeaves(Quiet):
         from mokata.ide.server import AppState, build_app
         app = build_app(AppState(self.d, TOKEN, PORT, None, False))
         c = TestClient(app, base_url=BASE, follow_redirects=False)
-        c.get(f"/pair?t={TOKEN}")
+        _pair(c)
         cookie = "; ".join(f"{k}={v}" for k, v in c.cookies.items())
         t0 = time.time()
 
@@ -311,7 +318,9 @@ class TheClientLeaves(Quiet):
                  "scheme": "http", "path": path, "raw_path": path.encode(), "root_path": "",
                  "query_string": query.encode(), "client": ("127.0.0.1", 1),
                  "server": ("127.0.0.1", PORT),
-                 "headers": [(b"host", f"127.0.0.1:{PORT}".encode()), (b"cookie", cookie.encode())]}
+                 "headers": [(b"host", f"127.0.0.1:{PORT}".encode()), (b"cookie", cookie.encode()),
+                             # 0.0.30 F1: a page's `/api/*` read carries its API secret too
+                             (b"x-mokata-session", c.headers["X-Mokata-Session"].encode())]}
         import asyncio
         asyncio.run(asyncio.wait_for(app(scope, receive, send), 150))
         return time.time() - t0

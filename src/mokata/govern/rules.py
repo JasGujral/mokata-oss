@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from typing import Dict, List, Optional
 
 from .. import MOKATA_DIR
+from .. import claims as _claims
 from ..degrade import FAILURE_UNREACHABLE, note_degraded
 
 RULE_TIERS = ("always_on", "agent_memory", "steering", "articles")
@@ -29,11 +30,11 @@ CAPS: Dict[str, Optional[int]] = {
 }
 
 # Tier 1 — the always-on reflex rules. Kept terse and well under the 60-line cap.
-ALWAYS_ON_RULES = """\
+ALWAYS_ON_RULES = f"""\
 # mokata — always-on rules (Tier 1; <= 60 lines)
 # Inviolable
-- Human-gate every durable write (code, memory, config). Nothing silent or autonomous.
-- Local-first: nothing leaves the machine unless a human wires it. No telemetry.
+{_claims.GATE_3}
+- {_claims.LOCAL_FIRST}
 # Skills (proactive dispatch)
 - Auto-engage the matching mokata skill the moment a task fits its triggers — every skill, not
   just brainstorm; announce it (⛭ banner), follow its Contract + gate, and heed its NOT-when.
@@ -45,13 +46,13 @@ ALWAYS_ON_RULES = """\
 - Degrade, never break: a missing optional tool falls back to a documented alternative.
 - Prefer the codebase graph over grep; fall back to grep when the graph is absent.
 # Safety
-- Sync hooks block (exit 2) only for security; async hooks observe and never block.
+- Sync hooks block (exit 2): the secret-guard and the run-state gate-guard. Async hooks only observe.
 - Catch secrets before they are written, committed, or sent.
-- Record every gate decision, tool call, and durable write in the audit ledger.
+- Record gate decisions in the audit ledger.
 # Governance
 - Checkable rule -> make it a gate or a hook, not prose; keep advisory rules short.
 # Memory
-- Memory is on by default and heals by surfacing old->new changes for your approval.
+- Memory is on by default and heals by surfacing old->new changes for you to decide.
 """
 
 

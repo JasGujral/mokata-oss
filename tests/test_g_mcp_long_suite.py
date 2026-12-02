@@ -472,10 +472,10 @@ class SilenceIsTheReposKnob(_Policy):
         self.assertEqual(B.NOT_RUN, res.state)
         self.assertEqual("silent", res.ending)
         text = res.render()
-        from mokata.awaiting import TEST_RUN_RED_CMD
+        from mokata.awaiting import TEST_RUN_PERSON_CMD, TEST_RUN_RED_CMD
         for needle in ("settings.baseline.silence_seconds", "now 600", "wrote nothing for 600 s",
                        "mokata config set settings.baseline.silence_seconds", "0 = never",
-                       "quiet by design", TEST_RUN_RED_CMD, "--passed"):
+                       "quiet by design", TEST_RUN_RED_CMD, TEST_RUN_PERSON_CMD):
             self.assertIn(needle, text)
         self.assertFalse(res.ok)
 
@@ -526,7 +526,9 @@ class SilenceIsTheReposKnob(_Policy):
         import argparse
         from mokata.cli_commands import diagnostics as D
         from mokata.config_cmd import config_set
-        res = config_set(self.root, "settings.baseline.silence_seconds", "321", assume_yes=True)
+        # a trusted key (0.0.30 TR-1): the person's passphrase was verified for this change
+        res = config_set(self.root, "settings.baseline.silence_seconds", "321", assume_yes=True,
+                         person_verified=True)
         self.assertTrue(getattr(res, "ok", True))
         seen = []
 

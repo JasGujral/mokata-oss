@@ -77,11 +77,32 @@ def cmd_vault(args: argparse.Namespace) -> int:
         if not args.name:
             print("error: `vault pull <name> [dest]` requires a name", file=sys.stderr)
             return 2
-        dest = args.dest or os.path.join(root, f"{args.name}.md")
+        # 0.0.30 D21 (H1): writing the copy is a WRITE — the destination is refused when it is in
+        # `.mokata/` or `.claude/` (no flag lifts that), and otherwise goes through the universal
+        # WriteGate for its scan and ledger row. `assume_yes=True` as for `memory export`: consent
+        # is the person's typed `vault pull`, and this command never had a prompt
+        # (`AGENT-YES-ON-ORDINARY-WRITES`, doc 84, is the agent-shell side of that).
+        from ..govern.trust import CLI_SURFACE
+        from ..human_acts import ProtectedDestination, refuse_protected_dest
         try:
-            _content, entry = V.vault_pull(root, args.name, dest=dest)
-        except V.VaultError as exc:
+            dest = refuse_protected_dest(args.dest or os.path.join(root, f"{args.name}.md"),
+                                         root=root)
+            content, entry = V.vault_pull(root, args.name)
+        except (V.VaultError, ProtectedDestination) as exc:
             print(f"error: {exc}", file=sys.stderr)
+            return 1
+        surface = _load_surface(root)
+        try:                                # D22: refused again AT the write (a link made since)
+            outcome = WriteGate(ledger=AuditLedger.from_mokata_dir(surface.mokata_dir)).submit(
+                WriteRequest("code", dest, content=content, actor="cli", tool="vault_pull",
+                             surface=CLI_SURFACE),
+                commit=lambda: V.vault_pull(root, args.name, dest=dest),
+                assume_yes=True)
+        except ProtectedDestination as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
+        if not outcome.committed:
+            print(f"vault pull {outcome.reason} — nothing written.", file=sys.stderr)
             return 1
         print(f"pulled '{entry.name}' [{entry.kind} v{entry.version}] → {dest}  "
               f"(by {entry.author or 'unknown'} · {entry.updated_at[:10]})")
@@ -406,7 +427,7 @@ def register(sub, common):
         help="share design artifacts (brainstorm/spec) with the team: push/list/search/pull",
     )
     p_vault.add_argument("action", choices=("push", "list", "search", "pull"),
-                         help="push a markdown artifact (gated), or list/search/pull (read-only)")
+                         help="push a markdown artifact (asks first), or list/search/pull")
     p_vault.add_argument("name", nargs="?", default=None,
                          help="entry name (push/pull), or the search query's first word")
     p_vault.add_argument("file", nargs="?", default=None,
@@ -418,19 +439,19 @@ def register(sub, common):
     p_vault.add_argument("--author", default=None,
                          help="push author for provenance (default: $USER)")
     p_vault.add_argument("--force", action="store_true",
-                         help="version a changed re-push instead of refusing (never silent)")
+                         help="version a changed re-push instead of refusing")
     p_vault.add_argument("--yes", action="store_true",
-                         help="non-interactive (approve the gated push)")
+                         help="non-interactive: answer yes to the push confirmation")
     p_vault.set_defaults(func=cmd_vault)
 
     p_session = sub.add_parser(
         "session", parents=[common],
-        help="portable / shareable tagged sessions: push (gated) / pull (gated) / list",
+        help="portable / shareable tagged sessions: push (asks first) / pull (asks first) / list",
     )
     p_session.add_argument("action", choices=("save", "push", "pull", "list", "name"),
-                           help="save this session's in-flight state (ungated, local), push the "
-                                "current session (gated), pull+rehydrate (gated), list bundles "
-                                "(local + remote, read-only), or rename a tag (gated)")
+                           help="save this session's in-flight state (local; no prompt), push the "
+                                "current session (asks first), pull+rehydrate (asks first), list "
+                                "bundles (local + remote), or rename a tag (asks first)")
     p_session.add_argument("tag", nargs="?", default=None,
                            help="the bundle tag (push/pull/name), e.g. auth-refactor")
     p_session.add_argument("newname", nargs="?", default=None,
@@ -455,12 +476,12 @@ def register(sub, common):
     p_session.add_argument("--force", action="store_true",
                            help="push: overwrite a changed bundle; pull: apply despite a "
                                 "cross-codebase fingerprint mismatch; name: overwrite a colliding "
-                                "name (never silent)")
+                                "name")
     p_session.add_argument("--yes", action="store_true",
-                           help="non-interactive (approve the gated push/pull/name)")
+                           help="non-interactive: answer yes to the push/pull/name confirmation")
     # SS.S4 — the three share flags (push).
     p_session.add_argument("--save-first", dest="save_first", action="store_true",
-                           help="push: snapshot this session (ungated save) FIRST, then bundle it "
+                           help="push: snapshot this session (a save, no prompt) FIRST, then bundle it "
                                 "— one atomic action (no gap between what you see and what you share)")
     p_session.add_argument("--allow-in-progress", dest="allow_in_progress", action="store_true",
                            help="push: consent to share an IN-PROGRESS (not-yet-approved) session; "

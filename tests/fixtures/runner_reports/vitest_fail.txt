@@ -1,0 +1,14 @@
+
+ RUN  v1.6.0 /repo
+
+ ❯ src/sum.test.ts (1)
+   × adds two numbers
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/sum.test.ts > adds two numbers
+AssertionError: expected 5 to be 4
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Duration  312ms

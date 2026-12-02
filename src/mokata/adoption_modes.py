@@ -45,6 +45,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass, field
+from .fixes import MODEL_SIZE, fix_for
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 
@@ -71,8 +72,8 @@ ADOPTION_MODES: Dict[str, ModeSpec] = {
         offers_graph=False,
         quickstart=(
             "── seatbelt mode: the gates are on ─────────────────────────────",
-            "  You got: the spec-driven TDD engine, the governance gates (human-gated",
-            "  writes, secret scanning, RED-before-GREEN), and the built-in AST code",
+            "  You got: the spec-driven TDD engine, the governance gates (secret",
+            "  scanning, RED-before-GREEN), and the built-in AST code",
             "  graph the blast-radius gate needs to answer structurally instead of by grep.",
             "  Try it now:  /brainstorm  — propose a change and watch the HARD-GATE refuse",
             "  to emit a spec until you have approved an approach.",
@@ -154,6 +155,8 @@ class ModeWiringResult:
     rerun: str = ""               # the setup command a fix names; "" = `setup_command_for(mode)`
     actions: List[str] = field(default_factory=list)  # ACT_* keys, in order: what this run DID
                                   # (0.0.29 C1 M3 — `plan_mode` must have stated each one first)
+    graph_build_due: bool = False # full mode, graph pinned + runnable: setup starts the
+                                  # background build AFTER the tour (0.0.30 D, H1)
 
     def row(self, key: str) -> Optional[DepRow]:
         return next((r for r in self.rows if r.key == key), None)
@@ -196,13 +199,38 @@ def setup_command_for(mode: str) -> str:
     0.0.26 L8: on the plugin route (a plugin hook or MCP server — `CLAUDE_PLUGIN_ROOT` — or the
     plugin's CLI launcher — `MOKATA_VIA_PLUGIN`) there is no `mokata` on PATH, so every fix line
     names the plugin's pinned command instead of a CLI the user does not have."""
-    from .plugin_runtime import on_plugin_route
-    if on_plugin_route():
-        return plugin_setup_command(mode)
-    return f"mokata setup claude --mode {mode_spec(mode).name}"
+    # 0.0.30 D (FR-1) — the plugin route's ONE setup step is the slash command; the uvx line is
+    # what that command runs, never what a person is told to type. The fix door spells both.
+    from .fixes import setup_line
+    return setup_line(mode_spec(mode).name)
 
 
-def render_quickstart(mode: str, outcome: Optional["ModeWiringResult"] = None) -> str:
+#: 0.0.30 D r2 (L4) — the plugin route has no `mokata` binary and namespaces every slash command:
+#: each quickstart line that names a CLI-only command is said the plugin's way there.
+#: `{govern}` is filled by `plugin_runtime.slash_command` (the one route door), never a literal.
+_PLUGIN_LINES = {
+    "  See the guardrails any time:  mokata rules":
+        "  See the guardrails any time:  {govern}",
+    "  `mokata memory` to see it back in the store.":
+        "  {govern} to see it back in the store.",
+    "  Try it now:  mokata query blast_radius <symbol>  — ask who actually calls a":
+        "  Try it now:  ask Claude who actually calls a function — mokata's query tool",
+    "  function; answered from the code graph, not from a grep.":
+        "  answers from the code graph, not from a grep.",
+}
+
+
+def _plugin_line(line: str) -> str:
+    import re
+    from .plugin_runtime import slash_command
+    env = {"MOKATA_VIA_PLUGIN": "1"}           # the plugin route: every command is namespaced
+    line = _PLUGIN_LINES.get(line, line).replace("{govern}", slash_command("govern", None, env=env))
+    return re.sub(r"(?<![\w:/])/(brainstorm|onboard)\b",
+                  lambda m: slash_command(m.group(1), None, env=env), line)
+
+
+def render_quickstart(mode: str, outcome: Optional["ModeWiringResult"] = None,
+                      route: Optional[str] = None) -> str:
     """The mode's printed 5-minute quickstart. Pure: renders, never writes (doc 85 §3).
 
     Every command named here is real and works on the wiring the mode actually lands — the
@@ -212,6 +240,9 @@ def render_quickstart(mode: str, outcome: Optional["ModeWiringResult"] = None) -
     0.0.25 I-02 (`INSTALL-OUTCOME-REPORT`): given an `outcome` that is not complete, the banner
     never claims "everything wired" — it says what is not, and points at the table above it."""
     lines = list(mode_spec(mode).quickstart)
+    from .fixes import ROUTE_PLUGIN
+    if route == ROUTE_PLUGIN:
+        lines = [_plugin_line(ln) for ln in lines]
     if outcome is not None and outcome.only_install_left:
         # The block above already carries the one line; repeating it here would be a second copy.
         lines[0] = lines[0].replace("everything wired", "wired, one command left")
@@ -220,6 +251,27 @@ def render_quickstart(mode: str, outcome: Optional["ModeWiringResult"] = None) -
         lines.append("  ⚠ Not every dependency is active — the table above names each "
                      "one, why, and its fix.")
     return "\n".join([""] + lines)
+
+
+#: 0.0.30 W5 F2 — setup's ONE machine-readable wiring verdict: a fixed FINAL line, produced from
+#: the wiring rows (`ModeWiringResult`) alone. The install checks (`install-e2e.yml`,
+#: `scripts/plugin_route_smoke.py`) read this line and nothing else — never a glyph in the free
+#: text, which the tour's gate demo ("✗ write-secret blocked") also writes.
+WIRING_VERDICT_PREFIX = "mokata-setup-wiring:"
+
+
+def render_wiring_verdict(outcome: "ModeWiringResult") -> str:
+    """`mokata-setup-wiring: ok` when every row the mode wants is active and nothing is noted,
+    `mokata-setup-wiring: incomplete` otherwise (including "only the install line is left")."""
+    return f"{WIRING_VERDICT_PREFIX} {'ok' if outcome.complete else 'incomplete'}"
+
+
+def parse_wiring_verdict(text: str) -> Optional[str]:
+    """The LAST verdict line of `text` ("ok" / "incomplete"), or None when there is none. A line
+    counts only whole and at its start: a quoted or indented echo of it is not a verdict."""
+    import re
+    found = re.findall(rf"^{re.escape(WIRING_VERDICT_PREFIX)} (ok|incomplete)[ \t]*\r?$", text, re.M)
+    return found[-1] if found else None
 
 
 def render_outcome(outcome: "ModeWiringResult") -> str:
@@ -268,11 +320,6 @@ _DEP_LABELS: Dict[str, str] = {
     "lexical": "word search (ripgrep)",
 }
 
-#: 0.0.26 O13 (R-b) — the row `--mode full` adds once code-review-graph is pinned: its index for
-#: THIS repo, built by setup. Not a package, so it is not in `mode_dependencies` (the I-04 check
-#: and the install line are about packages); `wire_mode` appends it after the code-graph row.
-INDEX_ROW_KEY = "code-graph-index"
-INDEX_ROW_LABEL = "code-review-graph index"
 
 #: The package a missing row names in its cause.
 _DEP_PACKAGES: Dict[str, str] = {
@@ -350,7 +397,6 @@ _PRESENT: Dict[str, Callable[[], bool]] = {
 ACT_EMBEDDER = "embedder-setting"
 ACT_MODEL_FETCH = "model-fetch"
 ACT_MODEL_LOAD = "model-load"
-ACT_SEARCH_INDEX = "search-index"
 ACT_GRAPH_PIN = "graph-pin"
 ACT_GRAPH_INDEX = "graph-index"
 
@@ -393,10 +439,7 @@ def plan_mode(root: str, mode: str, *, fetch: bool = True,
             else:
                 out.append((ACT_MODEL_FETCH, f"DOWNLOAD the semantic model {MODEL2VEC_MODEL} "
                                              f"({MODEL_SIZE}) from {MODEL_SOURCE} into the Hugging "
-                                             f"Face cache (HF_HOME) — the only network call"))
-            if mode == "full":
-                out.append((ACT_SEARCH_INDEX, "build the meaning-search index for this repo "
-                                              "(embeds your files on this machine)"))
+                                             f"Face cache (HF_HOME) — the one network call this step makes"))
     if "code-graph" in keys:
         runnable = have["code-graph"] and bool((crg_command_fn or _crg_command)())
         if (not have["code-graph"] or runnable) and not by_init \
@@ -404,8 +447,11 @@ def plan_mode(root: str, mode: str, *, fetch: bool = True,
             out.append((ACT_GRAPH_PIN, "pin code-review-graph as the code graph in "
                                        ".mokata/manifest.json"))
         if runnable and fetch and mode == "full":
-            out.append((ACT_GRAPH_INDEX, "build code-review-graph's index for this repo "
-                                         "(local, under .code-review-graph/)"))
+            from .fixes import COSTS
+            out.append((ACT_GRAPH_INDEX, "after the tour, START code-review-graph's index build "
+                                         "for this repo in the background (local, under "
+                                         f".code-review-graph/; {COSTS['graph-build']}) — setup "
+                                         "does not wait for it"))
     missing = [_DEP_PACKAGES[k] for k in keys if not have[k]]
     if missing:
         out.append(("", f"install NOTHING: {', '.join(missing)} not in this environment — the "
@@ -421,7 +467,7 @@ def render_mode_plan(mode: str, plan: List[Tuple[str, str]]) -> str:
 
 
 def _warm_model() -> str:
-    """Load (downloading on a cold cache, ~30 MB from huggingface.co) and encode once — the model
+    """Load (downloading on a cold cache, `fixes.MODEL_SIZE` from huggingface.co) and encode once — the model
     warm-up. Returns the live embedder id; raises with the reason when it cannot."""
     from .memory.embed import Model2VecEmbedder
     # 0.0.29 C1 re-verify M2/M3 — the fetch consent: this runs only under `setup --mode`, after
@@ -458,7 +504,7 @@ _EMBEDDER_KEY = "settings.memory.embedder"
 #: 0.0.29 C1 (#86, rulings C-Q1/Q2 + T-Q3) — the settings a PROFILE itself names, written by every
 #: door that lands it (`init --profile`, the wizard, `reconfigure --profile`: all `init.plan_init`)
 #: into the manifest the human approves, and shown in that plan. `full` switches the semantic tier
-#: on (`auto` degrades to hashing until mokata[full] is installed); the ~30 MB model is never
+#: on (`auto` degrades to hashing until mokata[full] is installed); the model is never
 #: fetched by init — it downloads on first use, or in `setup --mode full`'s warm-up. The
 #: code-review-graph pin is already the head of `full`'s `code_graph` chain (`profiles.py`).
 PROFILE_SETTINGS: Dict[str, Tuple[Tuple[Tuple[str, ...], str], ...]] = {
@@ -500,95 +546,6 @@ def _graph_pinned(root: str) -> bool:
     return bool(graph_pinned_tool(_load_manifest_data(root)))
 
 
-def _build_index(root: str, out: Callable[[str], None]):
-    """R-b: build code-review-graph's index now, with progress on `out`. `crg_build.build_now`
-    holds the repo's build lock (a first-use background build cannot start beside it), has NO time
-    limit (a 1M+ line repo takes many minutes), removes a partial index on failure or Ctrl+C, and
-    on a re-run over a built index is incremental (`update`)."""
-    from .knowledge import crg_build
-    if crg_build.index_built(root):
-        out("bringing code-review-graph's index up to date (incremental)")
-    else:
-        out("building code-review-graph's index for this repo — a one-time cost (many minutes on "
-            "a million-line repo; progress below); Ctrl+C skips it and the first query builds it "
-            "in the background instead")
-    return crg_build.build_now(root, on_progress=lambda s: out(f"  {s}"))
-
-
-SEARCH_ROW_KEY = "meaning-index"
-SEARCH_ROW_LABEL = "meaning search index (IDE)"
-
-
-def _build_search_index(root: str, out: Callable[[str], None]):
-    """Build (or bring up to date, or RESUME) the IDE's meaning index — `ide.search.build_index`,
-    with progress on `out`. No time limit; Ctrl+C writes a checkpoint and the next run (or the
-    first meaning search) resumes from it. Returns `(ok, detail_or_error, interrupted)`."""
-    from .ide import search as SR
-    emb = SR._load_embedder(allow_network=False)
-    meta = SR._read_meta(root)
-    out("building the meaning-search index (resumes from where it stopped; Ctrl+C keeps what is "
-        "done)" if not meta.get("complete") else
-        "bringing the meaning-search index up to date (changed files only)")
-
-    def say(p):
-        pct = 100 * p["done"] // p["total"] if p["total"] else 100
-        m, sec = divmod(int(p["elapsed"]), 60)
-        out(f"  embedding: {p['done']}/{p['total']} files ({pct}%) · {p['chunks']} chunks · "
-            f"{m}:{sec:02d}")
-    try:
-        res = SR.build_index(root, emb, on_progress=say)
-    except KeyboardInterrupt:
-        return False, "interrupted (Ctrl+C) — what was embedded is kept and the next run resumes", True
-    m, sec = divmod(int(res.get("elapsed", 0)), 60)
-    rows = res["index"].get("rows", 0)
-    return True, (f"{rows} chunks from {len(res['index'].get('files', {}))} files; "
-                  f"{res['embedded']} embedded now in {m}:{sec:02d}"), False
-
-
-def _search_index_row(root: str, emit: Callable[[str], None],
-                      build_fn: Optional[Callable[..., Any]]) -> DepRow:
-    row = DepRow(SEARCH_ROW_KEY, SEARCH_ROW_LABEL)
-    try:
-        ok, said, interrupted = (build_fn or _build_search_index)(root, emit)
-    except Exception as exc:                          # noqa: BLE001 — a row, never a lost setup
-        ok, said, interrupted = False, f"{type(exc).__name__}: {exc}"[:300], False
-    if ok:
-        row.status, row.detail = ACTIVE, said
-    else:
-        row.status, row.cause = BLOCKED, said if interrupted else f"not built — {said}"
-        row.fix = setup_command_for("full") + " (resumes)" if interrupted else "mokata doctor"
-    return row
-
-
-def _index_row(root: str, mode: str, emit: Callable[[str], None],
-               build_fn: Optional[Callable[..., Any]]) -> DepRow:
-    """The outcome row for R-b: built (and what), already built, or not built + WHY + the fix."""
-    row = DepRow(INDEX_ROW_KEY, INDEX_ROW_LABEL)
-    try:
-        res = (build_fn or _build_index)(root, emit)
-    except Exception as exc:                          # noqa: BLE001 — a row, never a lost setup
-        row.status, row.cause = BLOCKED, f"the index build could not run ({type(exc).__name__}: {exc})"
-        row.fix = "mokata graph build"
-        return row
-    if getattr(res, "busy", None) is not None:
-        row.status, row.cause = BLOCKED, (f"{res.busy.line()} in another process — it is used "
-                                          f"as soon as it finishes")
-        row.fix = "mokata graph status"
-    elif res.ok:
-        row.status, row.detail = ACTIVE, f"built: {res.detail}"
-    elif getattr(res, "interrupted", False):
-        row.status = BLOCKED
-        row.cause = ("not built — skipped with Ctrl+C; the partial index was removed, and the "
-                     "first structural query builds it in the background")
-        row.fix = "mokata graph build"
-    else:
-        row.status = BLOCKED
-        row.cause = (f"not built — {res.error}; the partial index was removed and the AST floor "
-                     f"answers meanwhile")
-        row.fix = "mokata graph build"
-    return row
-
-
 def _install_line(extra: str) -> str:
     from .install_route import plan_extra_install
     return plan_extra_install(extra).display
@@ -609,8 +566,6 @@ def wire_mode(
     embedder_wired_fn: Optional[Callable[[str], bool]] = None,
     wire_embedder_fn: Optional[Callable[..., bool]] = None,
     rerun: str = "",
-    build_index_fn: Optional[Callable[..., Any]] = None,
-    build_search_fn: Optional[Callable[..., Any]] = None,
     rg_command_fn: Optional[Callable[[], Optional[str]]] = None,
     fetch: bool = True,
     model_cached_fn: Optional[Callable[[], bool]] = None,
@@ -626,7 +581,7 @@ def wire_mode(
 
       * detects each package (model2vec, code-review-graph, tree-sitter-typescript);
       * switches the semantic tier on (`memory.embedder = auto`) and WARMS the model — the
-        ~30 MB download happens here, in setup, with its cause named when it is blocked;
+        model download (`fixes.COSTS["model"]`) happens here, with its cause named when blocked;
       * pins code-review-graph as the code graph (gated `adopt_graph`);
       * `full` only (0.0.26 O13, R-b): BUILDS code-review-graph's index for this repo, with
         progress, and adds the `code-review-graph index` row saying built / failed + why;
@@ -676,7 +631,7 @@ def wire_mode(
                 e.status = NOT_WIRED
                 e.cause = (f"{_DEP_PACKAGES['embeddings']} is not installed and the "
                            f"`memory.embedder` setting write was not committed")
-                e.fix = "mokata config set settings.memory.embedder auto"
+                e.fix = fix_for("embedder", "uncommitted")
         if e is not None and e.status not in (MISSING, NOT_WIRED):
             wired = result.embedder_wired
             if fetch:
@@ -684,28 +639,18 @@ def wire_mode(
                                       else ACT_MODEL_FETCH)
             try:
                 e.detail = ((warm_fn or _warm_model)() if fetch else
-                            f"switched on; the model (~30 MB) is fetched only by "
+                            f"switched on; the model ({MODEL_SIZE}) is fetched only by "
                             f"`{result.rerun or setup_command_for(mode)}`, after you approve its "
                             f"plan — keyword ranking meanwhile")
                 e.status = ACTIVE
             except Exception as exc:                  # noqa: BLE001 — see the D5 register
                 e.status = BLOCKED
-                e.cause = ("the model (~30 MB) could not be fetched: "
+                e.cause = (f"the model ({MODEL_SIZE}) could not be fetched: "
                            + model_fetch_cause(f"{type(exc).__name__}: {exc}"))
-                e.fix = f"fix the network cause above, then `{result.rerun or setup_command_for(mode)}`"
+                e.fix = fix_for("meaning", "model-unfetchable", mode=mode)
             if e.status == ACTIVE and not wired:
                 e.status, e.cause = NOT_WIRED, "the `memory.embedder` setting write was not committed"
-                e.fix = "mokata config set settings.memory.embedder auto"
-            if mode == "full" and fetch:
-                # 0.0.26 O13 — full mode ENDS with meaning search built, not "built on first use".
-                if e.status == ACTIVE:
-                    result.actions.append(ACT_SEARCH_INDEX)
-                    srow = _search_index_row(root, emit, build_search_fn)
-                else:
-                    srow = DepRow(SEARCH_ROW_KEY, SEARCH_ROW_LABEL, status=BLOCKED,
-                                  cause="needs the semantic model above",
-                                  fix=f"fix that row, then `{setup_command_for(mode)}`")
-                result.rows.insert(result.rows.index(e) + 1, srow)
+                e.fix = fix_for("embedder", "uncommitted")
 
         g = result.row("code-graph")
         if g is not None and g.status == MISSING:
@@ -725,11 +670,11 @@ def wire_mode(
                 g.status = NOT_WIRED
                 g.cause = ("code-review-graph is not installed and pinning it as the code graph "
                            "was not committed")
-                g.fix = "mokata graph adopt"
+                g.fix = fix_for("code-graph", "unpinned")
         elif g is not None:
             if not (crg_command_fn or _crg_command)():
                 g.status = BLOCKED
-                from .crg_resolve import INSTALL_HINT, resolve_crg
+                from .crg_resolve import resolve_crg
                 from .detect import env_scripts_dirs
                 res = resolve_crg()
                 g.cause = res.refused or (
@@ -738,7 +683,7 @@ def wire_mode(
                 if res.outside:
                     g.cause += (f"; the code-review-graph on PATH ({res.outside}) belongs to "
                                 f"another environment and is not used")
-                g.fix = INSTALL_HINT
+                g.fix = fix_for("code-graph", "not-installed")
             else:
                 pinned = bool((graph_pinned_fn or _graph_pinned)(root))
                 if not pinned:
@@ -755,12 +700,12 @@ def wire_mode(
                     if not fetch:
                         g.detail += "; its index builds on the first structural query"
                     elif mode == "full":
-                        result.actions.append(ACT_GRAPH_INDEX)
-                        idx = _index_row(root, mode, emit, build_index_fn)
-                        result.rows.insert(result.rows.index(g) + 1, idx)
+                        # 0.0.30 D (H1/J14) — the index is NOT built here: setup runs the tour
+                        # first, then starts ONE detached build (`crg_build.ensure_building`)
+                        result.graph_build_due = True
                 else:
                     g.status, g.cause = NOT_WIRED, "pinning it as the code graph was not committed"
-                    g.fix = "mokata graph adopt"
+                    g.fix = fix_for("code-graph", "unpinned")
 
         t = result.row("graph-ts")
         if t is not None and t.status != MISSING:
@@ -860,16 +805,15 @@ class FirstSessionCheck:
             return None
         # Commands are listed, never `&&`-joined: Windows PowerShell 5.1 has no `&&`.
         steps = ", then ".join(f"`{c}`" for c in self.commands)
-        text = (f"⚠ mokata {self.mode} mode is not complete here — missing: "
+        if self.via_plugin:
+            # 0.0.30 D (FR-1) — the plugin route's one step is a slash command the human types in
+            # Claude Code (it shows one plan and asks one approval); never a terminal line.
+            return (f"⚠ mokata {self.mode} mode is not complete here — missing: "
+                    f"{', '.join(self.missing)}. To finish it, the human types {steps} in Claude "
+                    f"Code: it shows one plan and asks one approval. Do not run it for them.")
+        return (f"⚠ mokata {self.mode} mode is not complete here — missing: "
                 f"{', '.join(self.missing)}. To finish it, the human runs in their terminal: "
                 f"{steps}. Do not run it for them.")
-        if self.via_plugin:
-            # 0.0.26 L8 (MP.S1): the plugin's uvx environment IS `mokata[full]==<plugin version>`,
-            # so the plugin route reaches the one-line install's end state ON the plugin route:
-            # the command runs that same pinned environment and wires only this repo's mode.
-            text += (" It runs the plugin's own pinned mokata (no pip, no separate CLI install) "
-                     "and wires only this repo's mode; the plugin keeps its hooks and MCP server.")
-        return text
 
 
 def plugin_setup_command(mode: str, *, platform: Optional[str] = None) -> str:
@@ -895,10 +839,11 @@ def finish_commands_for(mode: str, *, packages_missing: bool, mokata_on_path: bo
     settings switch themselves on when the packages land, so the install is the one command)."""
     extra = mode_spec(mode).extra
     if via_plugin:
-        # 0.0.26 L8 — the plugin route: ONE command, the plugin's pinned environment (it carries
-        # every `full` package), `--plugin` so it wires the mode and leaves the plugin's hooks and
-        # MCP server as the harness wiring. Works in bash, zsh, PowerShell and cmd alike.
-        return (plugin_setup_command(mode, platform=platform),)
+        # 0.0.30 D (FR-1) — the plugin route: ONE slash command. `/mokata:setup <mode>` runs the
+        # plugin's pinned environment (`plugin_setup_command`) behind one plan and one approval.
+        from .plugin_runtime import slash_command
+        return (f"{slash_command('setup', None, env={'MOKATA_VIA_PLUGIN': '1'})} "
+                f"{mode_spec(mode).name}",)
     cmds: List[str] = []
     if packages_missing or not mokata_on_path:
         if via_plugin or not mokata_on_path:

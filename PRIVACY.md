@@ -2,20 +2,21 @@
 
 _Last updated: 2026-06-27_
 
-mokata is an open-source, **local-first** plugin for Claude Code. It is designed so that
-your code, prompts, and project knowledge stay on your machine.
+mokata is an open-source plugin for Claude Code. The network calls it can make are listed under
+"When you ask it to" below; what it writes and what it enforces is on
+[one page](https://mokata.ai/security/#what-mokata-enforces-and-what-it-doesnt).
 
 ## What mokata collects
 
-**Nothing.** mokata has **no telemetry, no analytics, and no tracking.** It does not phone
-home, does not send usage data to MoStack or any third party, and contains no advertising.
-The maintainers of mokata receive no data about you or your usage.
+mokata has **no telemetry, no analytics, and no tracking.** It does not send usage data to
+MoStack or any third party, and contains no advertising. The one request it makes to the maintainers'
+release server is the update check you ask for, listed below.
 
 ## What mokata stores, and where
 
 mokata stores its working state **locally**, inside your project, under the `.mokata/`
-directory (configuration, memory, audit ledger, and run state). This data never leaves your
-machine unless **you** explicitly configure an external backend.
+directory (configuration, memory, audit ledger, and run state). If you configure an external backend,
+that data goes where you point it, as described below.
 
 mokata's observability hooks (the ones that only record — file writes, turn ends, session ends,
 compactions) hand each Claude Code hook event to a short-lived local spool in your home directory,
@@ -27,13 +28,26 @@ the spool and is recorded immediately instead). An event stays in the spool only
 mokata process has recorded it into the project's `.mokata/` state, normally well under a second.
 Then it is deleted.
 
+<!-- mokata:claim:LOC-2:start -->
+## When you ask it to
+
+mokata sends no telemetry. A network call happens only when you ask for one, or through a tool you wire:
+
+- `mokata update`, and the review window's update check, ask the release server for the newest version.
+- The review window's pull-request fetch reads a pull request with your own login.
+- The one-time meaning-search model download comes from huggingface.co.
+- A team Postgres you configure is reached with its driver (`psycopg`).
+- `mokata branch-protection-check` asks GitHub with `gh api`.
+- An installer you approve (`pip` or `uv`) downloads packages.
+- The plugin's `uvx` start downloads the pinned mokata package from PyPI the first time its MCP server starts.
+<!-- mokata:claim:LOC-2:end -->
+
 ## Optional external services (you control these)
 
 mokata can optionally be wired to external storage you choose and configure yourself — for
 example a Postgres / pgvector database, or an adopted code-graph server such as
-code-review-graph or serena. These integrations are **off by default**. If you enable one, data flows only to the
-endpoint **you** specify, using credentials supplied via your own environment variables;
-mokata never transmits that data anywhere else. Your use of any such third-party service is
+code-review-graph or serena. These integrations are **off by default**. If you enable one, mokata reaches the
+endpoint **you** specify, using credentials supplied via your own environment variables. Your use of any such third-party service is
 governed by that service's own privacy policy.
 
 ## Claude Code
@@ -44,9 +58,8 @@ own privacy policy, not by mokata.
 
 ## Secrets
 
-mokata includes a secret-scanning write gate that blocks credentials and high-entropy tokens
-from being written into memory, shared files, or commits. This protection runs **locally** and
-sends nothing externally.
+mokata includes a secret scanner that blocks credentials and high-entropy tokens in the writes
+it checks (memory, shared files, commits). The scan runs in-process and makes no network call.
 
 ## Changes
 

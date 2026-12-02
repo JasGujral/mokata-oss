@@ -7,10 +7,9 @@ when_to_use: Engage when mokata's per-turn routing or `spec show` names `fronten
 > **mokata Agent Skill.** This is mokata's `frontend-react` domain knowledge. mokata LOADS it — it
 > is routed by the approved spec's `domains` (classified from the approach's graph surface and the
 > touched package's declared dependencies), not by matching words in a prompt. It enriches develop
-> and review; it is not a parallel advisory. mokata's non-negotiables still hold — durable writes
-> are **human-gated**, and no component behaviour lands without a failing test first.
+> and review; it is not a parallel advisory. No component behaviour lands without a failing test first. What mokata enforces, and what it doesn't: [mokata.ai/security](https://mokata.ai/security/#what-mokata-enforces-and-what-it-doesnt).
 
-⛭ mokata frontend-react active — gate: implementation is allowed only against a recorded FAILING (RED) test
+⛭ mokata frontend-react active — gate: during an active run in Claude Code, native implementation edits are blocked until a failing (RED) test is on record
 
 # mokata · React (web) rule pack
 
@@ -65,7 +64,7 @@ discipline, not a gate this skill may claim.
 
 ## If this appears stuck
 
-This guidance runs inside a pipeline phase. If that phase appears stuck, or the harness stops it mid-run: run `mokata resume` (where the run stands and the gate that still applies) and `mokata approve --list` (anything waiting on a human). Nothing is lost — run state, approvals and the audit ledger are on disk — so re-invoke the phase to continue; `mokata doctor` names a hung MCP server or a hook that is not firing.
+This guidance runs inside a pipeline phase. If that phase appears stuck, or the harness stops it mid-run: run `mokata resume` (where the run stands and the gate that still applies) and `mokata approve --list` (anything waiting on a human). Run state, approvals and the audit ledger are kept on disk, so re-invoke the phase to continue; `mokata doctor` names a hung MCP server or a hook that is not firing.
 
 ## Rationalizations — stop if you catch yourself thinking any of these
 
@@ -103,11 +102,11 @@ Evidence, not "seems right" — check every box or say which is unmet and why:
 **MUST NOT**
 - implement component behaviour without a recorded failing test (gate: no-code-without-failing-test)
 - change an approved spec's UI scope beyond approval (gate: deviation)
-- persist a React convention to memory without the write gate (gate: write-gate)
+- persist a React convention to memory other than through `remember`, which stages a proposal (gate: write-gate)
 - claim a lint or bundle gate passed when no such gate is backed for this project (advisory)
 
 **DEPENDS ON**
 - the spec carrying the `frontend-react` domain (routed at emit from the graph surface + package.json; amend-in if reached late) (advisory)
 - the touched package's `package.json` and framework config — degrades to asking for the version, and says so (advisory)
 
-> Grounding: `(gate: …)` boundaries are enforced by that gate in code; `(advisory)` ones are protocol discipline this skill follows, not a hard block.
+> Grounding: `(gate: …)` boundaries name the gate that backs them; `(advisory)` ones are protocol discipline this skill follows, not a hard block. What mokata enforces, and what it doesn't: [mokata.ai/security](https://mokata.ai/security/#what-mokata-enforces-and-what-it-doesnt). Gates cited above: `no-code-without-failing-test` — during an active run in Claude Code, native implementation edits are blocked until a failing (RED) test is on record; `deviation` — a plan change is shown as what, why and options, and the request and the decision go on the audit ledger; `write-gate` — MCP write proposals are staged for your approval (record tools and CLI writes are not).

@@ -217,6 +217,9 @@ class EmittedCommandRoundTrip(unittest.TestCase):
         # checkout on a human's behalf.
         # 26 -> 27 at 0.0.27 G3-EVIDENCE: `evidence_commit` — it commits a run's ledger rows and
         # gate evidence to `.mokata/runs/<run>/` on a human's behalf (P2-gated).
+        # 27 -> 26 at 0.0.30 TR-1 (J5): the in-chat `approve` tool is DELETED — approving takes the
+        # person's approval passphrase, which no MCP tool can carry.
+        # 26 -> 27 at 0.0.30 D21: `vault_pull` — with a `dest` it writes a path the caller chose.
         self.assertEqual(len(described), 27,
                          f"all twenty-seven gated writes must still name the listing: {described}")
         with _Repo() as r:

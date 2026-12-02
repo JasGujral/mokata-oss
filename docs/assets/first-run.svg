@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="404" viewBox="0 0 720 404" role="img" aria-labelledby="t d">
+  <title id="t">mokata first run (still)</title>
+  <desc id="d">Inside Claude Code: /plugin marketplace add JasGujral/mokata-oss, /plugin install mokata@mostack, /mokata:setup full. Setup shows one plan, takes one approval, and ends with a tour of the repository's own code: a recently changed function and its real callers, read from disk.</desc>
+  <rect x="0" y="0" width="720" height="404" rx="12" fill="#070c09"/>
+  <circle cx="22" cy="20" r="5" fill="#2a332d"/>
+  <circle cx="40" cy="20" r="5" fill="#2a332d"/>
+  <circle cx="58" cy="20" r="5" fill="#2a332d"/>
+  <text x="360" y="24" text-anchor="middle" font-family="DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="12" fill="#8a978e">Claude Code · your repo</text>
+  <g font-family="DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" fill="#d9e4dc">
+    <text x="24" y="62"><tspan fill="#3df58c">&gt;</tspan> /plugin marketplace add JasGujral/mokata-oss</text>
+    <text x="24" y="84"><tspan fill="#3df58c">&gt;</tspan> /plugin install mokata@mostack</text>
+    <text x="24" y="106"><tspan fill="#3df58c">&gt;</tspan> /mokata:setup full</text>
+    <text x="40" y="132" fill="#8a978e">mokata setup (full mode, plugin route) — the whole plan, one approval</text>
+    <text x="40" y="152" fill="#8a978e">Apply exactly this plan?  yes</text>
+    <text x="24" y="186">mokata · tour — on this repository (read-only; nothing is written)</text>
+    <text x="24" y="214">1) Callers — <tspan fill="#3df58c">apply_discount</tspan> (src/pricing.py:1), changed recently,</text>
+    <text x="24" y="232">   is called 199 time(s) from 199 other file(s):</text>
+    <text x="40" y="254">src/orders_001.py:5  return apply_discount(sum(items), 0.1)</text>
+    <text x="40" y="274">src/orders_002.py:5  return apply_discount(sum(items), 0.1)</text>
+    <text x="40" y="294" fill="#8a978e">[lexical floor — the code graph builds in the background]</text>
+    <text x="24" y="322">2) Recall — nothing remembered yet; the starter guardrails are in force</text>
+    <text x="24" y="346">3) Gate — a planted secret in src/pricing.py: <tspan fill="#3df58c">blocked</tspan></text>
+    <text x="24" y="378" fill="#8a978e">code graph: building in the background — no restart needed</text>
+  </g>
+  <rect x="486" y="366" width="8" height="15" fill="#3df58c"/>
+</svg>

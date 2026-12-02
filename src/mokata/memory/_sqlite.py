@@ -106,7 +106,7 @@ class WalDegradeNotice(DegradeNotice):
         return (f"{glyph} local {self.subsystem}: DEGRADED — this filesystem cannot enable SQLite "
                 f"WAL, so the store stays on its previous journal mode ('{self.fallback_mode}'). "
                 f"Concurrent windows still work — a contended write WAITS (bounded) instead of "
-                f"failing — but readers and the writer now block each other. No data is at risk; "
+                f"failing — but readers and the writer now block each other. The store file is unchanged; "
                 f"moving the store to a LOCAL (non-network) filesystem restores WAL.")
 
 

@@ -206,10 +206,10 @@ class TheMatrixClaimsNothing(unittest.TestCase):
         path = self._tmp_matrix()
         for cid in hc.CRITERION_IDS[:-1]:
             hc.record_result(path, "gemini", cid, hc.PASS, client_version="0.9",
-                             recorder="owner", date="2026-10-15")
+                             recorder="owner", date="2026-10-15", root=os.path.dirname(path))
         self.assertFalse(hc.certified(hc.load_matrix(path), "gemini"))
         m = hc.record_result(path, "gemini", "C6", hc.PASS, client_version="0.9",
-                             recorder="owner", date="2026-10-15")
+                             recorder="owner", date="2026-10-15", root=os.path.dirname(path))
         self.assertTrue(hc.certified(m, "gemini"))
         self.assertFalse(hc.certified(m, "cursor"))
         self.assertIn("| Gemini CLI | pass | pass | pass | pass | pass | pass | yes |",
@@ -218,23 +218,23 @@ class TheMatrixClaimsNothing(unittest.TestCase):
     def test_manual_c1_never_certifies(self):
         path = self._tmp_matrix()
         hc.record_result(path, "codex", "C1", hc.MANUAL, client_version="1", recorder="o",
-                         date="d")
+                         date="d", root=os.path.dirname(path))
         for cid in hc.CRITERION_IDS[1:]:
             m = hc.record_result(path, "codex", cid, hc.PASS, client_version="1", recorder="o",
-                                 date="d")
+                                 date="d", root=os.path.dirname(path))
         self.assertFalse(hc.certified(m, "codex"))
 
     def test_unevidenced_or_bogus_records_are_refused(self):
         path = self._tmp_matrix()
         with self.assertRaises(ValueError):
             hc.record_result(path, "cursor", "C1", hc.PASS, client_version="", recorder="o",
-                             date="d")
+                             date="d", root=os.path.dirname(path))
         with self.assertRaises(ValueError):
             hc.record_result(path, "cursor", "C1", hc.UNTESTED, client_version="1",
-                             recorder="o", date="d")
+                             recorder="o", date="d", root=os.path.dirname(path))
         with self.assertRaises(ValueError):
             hc.record_result(path, "cursor", "C9", hc.PASS, client_version="1", recorder="o",
-                             date="d")
+                             date="d", root=os.path.dirname(path))
         self.assertFalse(os.path.exists(path))
 
     def test_hand_edited_unevidenced_pass_does_not_certify(self):
@@ -251,7 +251,7 @@ class TheMatrixClaimsNothing(unittest.TestCase):
             hc.load_matrix(path)
         with self.assertRaises(ValueError):
             hc.record_result(path, "cursor", "C1", hc.PASS, client_version="1", recorder="o",
-                             date="d")
+                             date="d", root=os.path.dirname(path))
         with open(path, encoding="utf-8") as fh:
             self.assertEqual(fh.read(), "[]")
 

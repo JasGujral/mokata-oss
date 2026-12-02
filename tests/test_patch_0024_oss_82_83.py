@@ -40,11 +40,14 @@ def _repo():
 
 
 class TheOverrideRefusesUpFrontInAnAgentShell(unittest.TestCase):
+    """0.0.30 TR-1 (J15) replaced the 0.0.24 behaviour pinned here: an agent's shell was told the
+    flag (`--yes`) that answers the override — the one line that taught an agent to self-approve.
+    Now NO flag answers it, in any shell: the override asks for the person's approval passphrase and
+    a yes/no question is never asked. Off a terminal it is refused, naming the passphrase."""
 
-    def _run(self, env, yes):
+    def _run(self, env):
         from mokata.cli_commands import gate as G
-        args = argparse.Namespace(gate="no-code-without-failing-test", reason="because", yes=yes,
-                                  actor="agent", path=".")
+        args = argparse.Namespace(gate="no-code-without-failing-test", reason="because", path=".")
         run = mock.Mock(ambiguous=False, candidates=[])
         out = io.StringIO()
         with mock.patch.dict(os.environ, env, clear=False), \
@@ -55,28 +58,23 @@ class TheOverrideRefusesUpFrontInAnAgentShell(unittest.TestCase):
             rc = G.cmd_gate_override(args)
         return rc, ask, out.getvalue()
 
-    def test_claudecode_without_yes_never_asks_and_names_the_flag(self):
-        rc, ask, out = self._run({"CLAUDECODE": "1"}, yes=False)
+    def test_claudecode_never_asks_and_names_no_flag(self):
+        rc, ask, out = self._run({"CLAUDECODE": "1"})
         self.assertEqual(rc, 1)
         ask.assert_not_called()
-        self.assertIn("--yes", out)
+        self.assertNotIn("--yes", out)
+        self.assertIn("approval passphrase", out)
 
-    def test_the_app_terminal_panel_is_asked_not_told_to_use_yes(self):
-        # 0.0.29 H-a (Jas, 2026-11-16 "Drop"): the Claude app's Terminal panel sets its own variable
-        # for the HUMAN's shell, without CLAUDECODE — the question is asked there, no `--yes` demanded.
-        env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE"}
-        env["CLAUDE_CODE_" + "ENTRYPOINT"] = "cli"
+    def test_outside_an_agent_shell_it_is_the_passphrase_never_a_yes(self):
+        env = {k: v for k, v in os.environ.items()
+               if k not in ("CLAUDECODE", "CLAUDE_CODE_CHILD_SESSION")}
+        env["CLAUDE_CODE_" + "ENTRYPOINT"] = "cli"          # the app's Terminal panel: a person
         with mock.patch.dict(os.environ, env, clear=True):
-            rc, ask, out = self._run({}, yes=False)
-        ask.assert_called_once()
-        self.assertNotIn("agent's shell", out)
-
-    def test_outside_an_agent_shell_the_question_is_still_asked(self):
-        from mokata.prompt import AGENT_SHELL_SIGNALS      # 0.0.29 H-a round 3: one definition
-        env = {k: v for k, v in os.environ.items() if k not in AGENT_SHELL_SIGNALS}
-        with mock.patch.dict(os.environ, env, clear=True):
-            rc, ask, _out = self._run({}, yes=False)
-        ask.assert_called_once()
+            rc, ask, out = self._run({})
+        self.assertEqual(rc, 1)                            # no terminal here: refused
+        ask.assert_not_called()
+        self.assertNotIn("--yes", out)
+        self.assertIn("approval passphrase", out)
 
 
 class SpecEmitRedeemsWithTheIdAlone(unittest.TestCase):

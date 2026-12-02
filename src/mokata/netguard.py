@@ -30,10 +30,9 @@ from .errors import MokataError
 NETWORK_CAPABLE_KINDS = ("mcp", "external")
 
 # Stated plainly so it can be surfaced in UIs / docs / the constitution.
-LOCAL_FIRST_STATEMENT = (
-    "mokata is local-first: nothing leaves this machine unless you explicitly wire an "
-    "external service. No telemetry."
-)
+# (0.0.30 A, LOC-1: the ONE sentence lives in `claims`, which the briefing, the always-on rules and
+# the constitution import too.)
+from .claims import LOCAL_FIRST as LOCAL_FIRST_STATEMENT
 
 
 class NetworkEgressBlocked(MokataError, RuntimeError):

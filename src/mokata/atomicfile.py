@@ -69,6 +69,61 @@ def _replace(tmp: str, path: str, *, retries: Optional[int] = None,
 
 
 _TEMP_SEQ = [0]
+_ASIDE_SEQ = [0]
+
+#: The infix every moved-aside state file carries: `<name>.json.corrupt-<epoch_ms>-<pid>-<n>`. No
+#: `.json` suffix, so no state-dir scan (`*.json`) ever reads an aside as live state.
+ASIDE_INFIX = ".corrupt-"
+
+
+def copy_aside(path: str, *, now_ms: Optional[int] = None) -> str:
+    """0.0.30 C (ST-8) — keep the bytes at `path` under a NEW name beside it and return that name,
+    WITHOUT the live path ever ceasing to exist (the pre-code attack's H1: a rename-then-replace
+    leaves a window where the key reads as absent — a crash there, or an unlocked reader, sees
+    "nothing").
+
+    The aside is an exclusive-create (`O_EXCL`) byte COPY, `fsync`ed — a primitive that can never
+    overwrite an existing file, works on every filesystem (no hard-link support needed) and, unlike a
+    hard link, shares no inode with the live file, so a later in-place write of the live path (a hand
+    edit, a non-door writer) can never change the bytes that were kept. A symlinked state file is
+    kept AS A LINK (its target is never followed or copied). A name taken by an earlier aside (same
+    millisecond, same pid) moves on to the next counter. Raises `OSError` (the caller refuses the
+    key) when no aside could be made; a partial copy is removed first."""
+    parent, base = os.path.split(path)
+    ms = int(time.time() * 1000) if now_ms is None else int(now_ms)
+    for _ in range(10000):
+        _ASIDE_SEQ[0] += 1
+        aside = os.path.join(parent, f"{base}{ASIDE_INFIX}{ms}-{os.getpid()}-{_ASIDE_SEQ[0]}")
+        try:
+            if os.path.islink(path):
+                os.symlink(os.readlink(path), aside)
+            else:
+                _exclusive_copy(path, aside)
+            return aside
+        except FileExistsError:
+            continue
+    raise FileExistsError(f"no free aside name beside {path}")
+
+
+def _exclusive_copy(src: str, dst: str) -> None:
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0) \
+        | getattr(os, "O_NOINHERIT", 0)
+    with open(src, "rb") as fh:
+        data = fh.read()
+    fd = os.open(dst, flags, 0o600)
+    try:
+        with os.fdopen(fd, "wb") as out:
+            out.write(data)
+            out.flush()
+            os.fsync(out.fileno())
+    except BaseException:
+        # D5 type-(iv) LEGITIMATE-SUPPRESS — cleanup on the way out, re-raised unchanged: a partial
+        # aside must never be read later as "the bytes mokata kept".
+        try:
+            os.unlink(dst)
+        except OSError:
+            pass
+        raise
 
 
 def _exclusive_temp(parent: str, prefix: str, suffix: str, private: bool = False) -> "tuple":

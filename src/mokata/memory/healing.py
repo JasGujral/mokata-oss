@@ -496,7 +496,7 @@ def render_proposal(p: HealingProposal) -> str:
             "  consolidate — fold it into another entry (that entry takes the merged value)",
             "  replace     — a new learning supersedes it (grounded; the old one is kept as history)",
             "  delete      — remove it (the audit ledger and git history are the archive)",
-            "Default is DEFER — every verb is human-gated; nothing is retired by silence.",
+            "Default is DEFER — a learning is not retired by silence.",
         ]
     elif p.kind == INTENTION_DUE:
         lines += [
@@ -508,6 +508,6 @@ def render_proposal(p: HealingProposal) -> str:
     else:
         lines += [
             "Nothing changes unless you act. Choose: approve / edit / reject.",
-            "Default is REJECT — memory is never rewritten without your say-so.",
+            "Default is REJECT — this prompt changes nothing unless you approve or edit.",
         ]
     return "\n".join(lines)

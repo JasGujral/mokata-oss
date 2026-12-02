@@ -194,8 +194,11 @@ class TestNosecJustificationIsDerivable(unittest.TestCase):
         self.assertNotIn("statusline_wrap_disclosure", writers)   # the preview is READ-ONLY
 
     def test_merge_statusline_has_exactly_one_caller_and_it_is_apply_setup(self):
+        # 0.0.30 D (FR-5): apply_setup runs it as the `statusline` WIRING row's write.
         callers = [fn for fn, _ in call_sites(_src(harness_setup), "_merge_statusline")]
-        self.assertEqual(callers, ["apply_setup"])
+        self.assertEqual(callers, ["_write_statusline"])
+        row = next(r for r in harness_setup.WIRING if r.id == "statusline")
+        self.assertIs(row.write, harness_setup._write_statusline)
 
     def test_merge_statusline_reads_and_writes_THE_SAME_FILE(self):
         """The whole justification reduces to this. A `_merge_statusline` that read one

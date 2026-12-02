@@ -26,6 +26,7 @@ import unittest
 from unittest import mock
 
 import _support  # noqa: F401  (puts src/ on the path)
+from _ide_pair import pair as _pair  # 0.0.30 F1: a nonce -> a viewer session
 
 try:
     from starlette.testclient import TestClient
@@ -60,7 +61,7 @@ class TheHintsDoorIsAReadNeverAnAction(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.d, ignore_errors=True)
         self.app = build_app(AppState(self.d, TOKEN, PORT, None, False))
         self.c = TestClient(self.app, base_url=BASE, follow_redirects=False)
-        self.c.get(f"/pair?t={TOKEN}")
+        _pair(self.c)
 
     def test_the_hints_path_is_mounted_for_get_and_nothing_else(self):
         methods = {}

@@ -3,8 +3,7 @@
 // READ-ONLY by construction: this file never spawns the CLI directly — all process execution
 // goes through the guarded helper in ./mokata (which only ever runs the read-only whitelist).
 // The one write-adjacent affordance is `runInTerminal`, which OPENS a terminal and types a
-// command for the HUMAN to run (and the CLI's own gates then apply) — it never auto-executes a
-// durable write. Opt-in (mokata.enable) and degrade-clean (a friendly message, never a spew).
+// command for the HUMAN to run — it never auto-executes a durable write. Opt-in (mokata.enable) and degrade-clean (a friendly message, never a spew).
 //
 // Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 
@@ -102,7 +101,7 @@ async function refreshBadge(item: vscode.StatusBarItem): Promise<void> {
   item.show();
 }
 
-// ---------------------------------------------------------------- the human-gated passthrough
+// ---------------------------------------------------------------- the terminal passthrough
 async function runInTerminal(): Promise<void> {
   // Offer the common /mokata: workflow commands. Selecting one TYPES it into a terminal for
   // the human to review and run — the extension never executes a durable write itself.
@@ -111,15 +110,15 @@ async function runInTerminal(): Promise<void> {
     "onboard", "memory", "status", "govern", "init"
   ];
   const choice = await vscode.window.showQuickPick(picks, {
-    placeHolder: "Type a mokata command into a terminal (you run it — mokata's gates still apply)"
+    placeHolder: "Type a mokata command into a terminal (you press Enter to run it)"
   });
   if (!choice) {
     return;
   }
   const term = vscode.window.createTerminal({ name: "mokata", cwd: workspaceCwd() });
   term.show();
-  // sendText(text, false): do NOT append a newline — the human presses Enter to run it. This
-  // keeps every durable action human-gated; the extension only stages the command.
+  // sendText(text, false): do NOT append a newline — the human presses Enter to run it. The
+  // extension only stages the command; the human runs it.
   term.sendText(`${cliPath()} ${choice}`, false);
 }
 
@@ -157,8 +156,8 @@ async function handleChat(
   if (intent.kind === "propose" && intent.verb) {
     const p = proposalForVerb(intent.verb, cliPath());
     stream.markdown(
-      `mokata is **read-only in chat** — I won't run a change for you. To do it yourself ` +
-      `(mokata's human gates still apply), run:\n\n\`\`\`\n${p.cli}\n\`\`\`\n` +
+      `I won't run a change for you from chat. To do it yourself, ` +
+      `run:\n\n\`\`\`\n${p.cli}\n\`\`\`\n` +
       `…or the slash command **${p.slash}** in Claude Code.`
     );
     // the button STAGES the command in a terminal (the human presses Enter) — never auto-run
@@ -193,7 +192,7 @@ function registerChatParticipant(context: vscode.ExtensionContext): void {
 // A user-initiated, merge-safe setup of the bundled mokata-mcp server in the workspace's
 // .vscode/mcp.json. This is EDITOR config (not mokata state) and is explicitly confirmed; it
 // never clobbers existing servers. VS Code then asks the user to start/trust the server — that
-// step stays the human's. mokata's MCP WRITE tools remain human-gated inside the server.
+// step stays the human's.
 async function setupCopilotMcp(): Promise<void> {
   const cwd = workspaceCwd();
   const snippet = JSON.stringify(MOKATA_MCP_CONFIG, null, 2);

@@ -3,7 +3,7 @@
 ## Pick a profile at init
 
 ```bash
-mokata init --profile minimal    # engine only, zero network egress
+mokata init --profile minimal    # engine only: the governed TDD engine, no graph or memory providers
 mokata init                      # default: standard — knowledge + memory on lean local defaults
 mokata init --profile full       # every known graph/memory provider wired
 mokata init --profile custom     # everything wired as a starting point to hand-tune
@@ -30,10 +30,10 @@ mokata init --mode full       # everything
 ### From inside Claude Code
 
 Once mokata is wired (the plugin, or `pipx install mokata` → `mokata setup claude`), you don't need the terminal —
-type **`/init full`** (or `standard` / `minimal`). It previews exactly what it will write, asks you
+type **`/init full`** (or `standard` / `minimal`). It previews what it will write, asks you
 to approve, then sets the profile. You can also just say *"set up mokata here"* and Claude will run
-the gated `init` MCP tool; on a brand-new project mokata even offers to initialize it for you
-(once — never a nag).
+the `init` MCP tool, which stages a proposal you approve with `mokata approve <id>`; on a
+brand-new project mokata also offers to initialize it for you once.
 
 ## Switch an existing repo's profile (e.g. up to `full`)
 
@@ -43,7 +43,7 @@ Already initialized? **Don't re-init** — run the re-runnable wizard:
 mokata reconfigure --profile full
 ```
 
-It is gated, idempotent, and reversible: it re-wires providers on the already-initialized repo
+It asks you to confirm (`--yes` answers the question), is idempotent, and is reversible: it re-wires providers on the already-initialized repo
 (add/remove an integration, switch a backend, change the profile) and leaves your memory and run
 state untouched. Inside Claude Code the same flow is the **`/reconfigure`** slash command.
 
@@ -90,7 +90,7 @@ one line and still carve out a single tool:
 ```jsonc
 "settings": {
   "trust": {
-    "mcp":      "propose-only",   // the default for every write arriving over MCP
+    "mcp":      "propose-only",   // the default for MCP write tools
     "remember": "read-only"       // …except this one, which may not write at all
   }
 }
@@ -99,9 +99,10 @@ one line and still carve out a single tool:
 **Where it is actually enforced — and where it is not.** Being precise here matters more than
 being impressive:
 
-- **The MCP write surface is the only place the dial has teeth today.** A `read-only` MCP tool
-  refuses to write at all, and that refusal is a **configuration bound, not a missing approval**:
-  no proposal, and no human approval, can lift it.
+- **The MCP write surface is the only place the dial has teeth today.** An MCP write tool that
+  stages proposals and is set to `read-only` refuses to write at all, and that refusal is a
+  **configuration bound, not a missing approval**: it refuses before it proposes, so there is no
+  proposal to approve.
 - **`settings.trust.cli` is accepted and validated, but enforces nothing today.** It is
   reserved — set it and no CLI behaviour changes. mokata says so rather than implying a rung it
   does not have.
@@ -109,20 +110,7 @@ being impressive:
   tools; it is not a filesystem permission. What polices a native write is the PreToolUse
   **gate-guard** (run-state) and **secret-guard** (security), which are a separate mechanism.
 
-**The honest ladder on `mcp` is two rungs, not three:**
-
-```text
-read-only  ▸  write-allowed        (propose-only == gated-write)
-```
-
-`propose-only` and `gated-write` **coincide on MCP**, because *every* MCP write already requires
-a human-minted approval — the tool call returns a proposal id, you mint the approval out-of-band
-with `mokata approve <id>`, and only a re-call carrying that id commits. Setting `propose-only`
-is still meaningful (it **pins** that floor, so a future loosening cannot silently un-pin it),
-but it buys no extra teeth today.
-
-`mokata doctor` prints this same surface-truth line whenever `settings.trust` is set, so the
-config can never quietly promise more than it delivers.
+**What the levels do on `mcp`** is on [the trust page](../security.md#the-trust-dial).
 
 ## Verify
 

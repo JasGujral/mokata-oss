@@ -22,7 +22,8 @@ THE CODE (this module):
   * minting is rate-limited (MIN_GAP between mints, MAX_MINTS per minute) so a guessing loop cannot
     churn codes; with 3 tries per ~40-bit code that is ~1e-11 per attempt.
 The threat model this does NOT cover is the one SI.3 already names: an agent that can type into
-the human's own terminal (or read its screen) — it could equally run `mokata approve --yes`.
+the human's own terminal (or read its screen) — it can read a printed code, which is why 0.0.30
+TR-1 moved approvals off this code onto the person's approval passphrase.
 
 Pure and in-memory; stdlib only. Copyright 2026 MoStack. Licensed under the Apache License, 2.0.
 """
@@ -47,7 +48,7 @@ DECISIONS = ("approve", "reject")
 NO_TTY = ("Approve here needs `mokata ide --foreground` running in your own terminal — the window "
           "prints a one-time code there (a window an agent opened has no terminal, so it can only "
           "show you the command). Or approve in any terminal:")
-IN_SESSION = ("this window was started inside a Claude Code session (`prompt.agent_shell`) — an agent's "
+IN_SESSION = ("this window was started inside a Claude Code session (`human_acts.agent_origin`) — an agent's "
               "window never approves; use the command in your own terminal:")
 SAMPLE = "SAMPLE data (`mokata ide --demo`) — there is nothing to approve"
 
@@ -61,9 +62,10 @@ def human_terminal(environ: Optional[Dict[str, str]] = None, stdin: Any = None,
                    stdout: Any = None) -> Tuple[bool, str]:
     """(available, why not) — the SAME bar as `mokata approve` (stdin is a TTY), plus stdout (the code
     is printed there) and not inside a Claude Code session. Fails closed: anything unreadable is no."""
-    from ..prompt import agent_shell, real_terminal   # 0.0.29 H-a: ONE definition of each
+    from ..human_acts import agent_origin     # 0.0.30 lane B: ONE agent test in src/
+    from ..prompt import real_terminal
     env = os.environ if environ is None else environ
-    if agent_shell(env):
+    if agent_origin(env, lookup=False):
         return False, IN_SESSION
     for stream in (sys.stdin if stdin is None else stdin, sys.stdout if stdout is None else stdout):
         try:

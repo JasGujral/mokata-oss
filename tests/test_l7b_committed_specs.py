@@ -24,6 +24,7 @@ import unittest
 from unittest import mock
 
 import _support  # noqa: F401
+import _tr_support as OBS  # noqa: E402  (0.0.30 TR-3: an OBSERVED red opens the TDD gate)
 from _support import mcp_commit
 
 from mokata import committed_specs as CS                          # noqa: E402
@@ -165,7 +166,8 @@ class TestL7bTheCommittedCopy(unittest.TestCase):
     def test_L7b_an_amendment_updates_the_committed_spec(self):
         with _Repo(commit=True) as repo:
             repo.emit()
-            T.record(Surface.load(repo.path).state, RUN, red=["test_charge"])
+            T.record(Surface.load(repo.path).state, RUN, red=["test_charge"],
+                     observed=OBS.observed("test_charge"))
             res = mcp_commit(TW.spec_amend, path=repo.path, title="payments", criteria=CRITERIA,
                              tests=TESTS, tasks=TASKS,
                              clarifications=[dict(CLARIFY[0], answer="USD")],
@@ -251,7 +253,8 @@ class TestL7bDoctorNamesTheReapproval(unittest.TestCase):
     def test_L7b_a_0025_run_is_blocked_then_migrate_and_approve_unblocks_it(self):
         with _Repo() as repo:
             self._old_spec(repo, scope={"authorized": ["src/*"], "deferred": []})
-            T.record(StateStore(T.state_dir(repo.path)), RUN, red=["test_charge"])
+            T.record(StateStore(T.state_dir(repo.path)), RUN, red=["test_charge"],
+                     observed=OBS.observed("test_charge"))
             target = os.path.join(repo.path, "src", "pay.py")
             self.assertFalse(G.check_write(repo.path, target, content="x = 1").allowed,
                              "a 0.0.25-shaped spec blocks implementation writes")

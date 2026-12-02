@@ -92,7 +92,7 @@ def build_state_fingerprint(surface: Any) -> Dict[str, Any]:
         partial = True
         note_degraded("memory", FAILURE_UNREACHABLE,
                       fallback="this view is NOT your memory — the store could not be read",
-                      fix="run `mokata doctor`", detail=str(exc))
+                      fix=_fixes().fix_for("memory", "unreadable"), detail=str(exc))
     ledger_count = 0
     try:
         from .govern import AuditLedger
@@ -165,7 +165,8 @@ class SessionDiff:
         """One bounded, deterministic line — the headline for the briefing / the govern view."""
         if self.degraded:
             # D5 — a diff against an unreadable store is not "no changes"; it is "no comparison".
-            return ("memory could not be read — this diff is INCOMPLETE (run `mokata doctor`).")
+            return ("memory could not be read — this diff is INCOMPLETE; "
+                    + _fixes().render(_fixes().fix_for("memory", "unreadable")) + ".")
         if self.first_session:
             return "first session — no prior snapshot to compare yet."
         if not self.has_changes:
@@ -264,3 +265,9 @@ def changed_since_line(surface: Any) -> Optional[str]:
         # signal. Broad because the callee spans memory + ledger + snapshot IO; re-listing its
         # classes here would drift from it, and a NameError in the briefing must not block a session.
         return None
+
+
+def _fixes():
+    """The fix door (0.0.30 D, FR-4), imported at call time."""
+    from . import fixes
+    return fixes

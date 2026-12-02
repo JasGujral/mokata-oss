@@ -947,8 +947,9 @@ def ready_to_run(root: str, proposal_id: str) -> Tuple[bool, str, str]:
     return True, "", ""
 
 
-CHAT_REFUSAL = ("a merge needs an approval typed in your own terminal (`mokata approve <id>`) or "
-                "the IDE's terminal code — an in-chat approval does not license a merge")
+CHAT_REFUSAL = ("a merge needs your approval passphrase, typed in your own terminal "
+                "(`mokata approve <id>`) or the review window's masked field — an in-chat approval "
+                "does not license a merge")
 
 
 def _check_approval(main: str, proposal_id: str, args: Dict[str, Any]) -> Tuple[bool, str, str]:

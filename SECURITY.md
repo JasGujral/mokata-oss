@@ -8,9 +8,7 @@ investigate and fix, and we disclose together once a fix is available.
 
 ## Security posture
 
-What mokata runs and where, what it writes, its network behaviour (none by default), why it never
-needs an API key, its approvals an agent cannot give itself, its threat model and what CI checks on
-every PR: **<https://mokata.ai/security/>** (source: [`docs/security.md`](docs/security.md)).
+mokata's security page is **<https://mokata.ai/security/>** (source: [`docs/security.md`](docs/security.md)).
 
 ## Supported versions
 
@@ -59,12 +57,12 @@ and packaging (including the release/supply-chain tooling).
 
 Out of scope: issues in third-party tools mokata merely *orchestrates* (report those upstream);
 findings that require a compromised host or already-leaked credentials; and the *defensive*
-feature mokata ships — the 4-layer secret protection + sync security hook (`secret_guard.py`,
-exit code 2) that blocks secrets before they are written/committed/sent. That feature is part of
+feature mokata ships — the secret-guard sync security hook (`secret_guard.py`, exit code 2) that
+blocks a credential about to be written, committed or sent. That feature is part of
 the product, not the vulnerability-reporting channel here.
 
-mokata is **local-first** and sends nothing off-machine by default; the `minimal` profile
-performs **zero network egress**.
+What mokata sends over the network, and when, is listed under
+[what leaves the machine](https://mokata.ai/security/#what-leaves-the-machine).
 
 ## Verifying a release (supply chain)
 

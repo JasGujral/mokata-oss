@@ -1,0 +1,29 @@
+{
+  "status": "provisional: the builder's values, taken from the numbers mokata states today (0.0.30 lane D), pending the release bookend's measurement on a mirror run of scripts/first_run_check.py. Only the release bookend changes this file, from that run's records; a builder never does.",
+  "measured_on": null,
+  "source": "provisional",
+  "full_install": {
+    "what": "installed size of `uv tool install \"mokata[full]\"` (CLI route)",
+    "bytes": 360000000
+  },
+  "plugin_env": {
+    "what": "uv cache growth when the plugin's MCP server first starts (plugin route)",
+    "bytes": 400000000,
+    "packages": 100
+  },
+  "model": {
+    "what": "the semantic model files (model2vec potion-base-8M), Hugging Face sizes",
+    "bytes": 30000000
+  },
+  "graph_build": {
+    "what": "code-review-graph full build, per source file (measured on django, kubernetes and TypeScript, 2-CPU)",
+    "seconds_per_file": 0.03,
+    "bytes_per_file": 150000
+  },
+  "meaning_build": {
+    "what": "meaning-search index build, per source file (same repos)",
+    "seconds_per_file": 0.007,
+    "bytes_per_file": 12000
+  },
+  "per_os": {}
+}

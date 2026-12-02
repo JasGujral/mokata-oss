@@ -22,7 +22,8 @@ class NoApplyWithoutATypedTtyAnswer(R2._Weak):
     def _cli(self, *argv, stdin=subprocess.DEVNULL, env_extra=None, strip=False, input=None, shell=None):
         env = dict(os.environ, HOME=self.home, USERPROFILE=self.home, PYTHONPATH=str(SRC), **(env_extra or {}))
         if strip:                       # the agent strips its own markers
-            env.pop("CLAUDECODE", None)     # the one marker (H-a: Jas 2026-11-16 "Drop")
+            for marker in ("CLAUDECODE", "CLAUDE_CODE_CHILD_SESSION"):   # `human_acts.agent_origin`
+                env.pop(marker, None)
         if shell:
             return subprocess.run(shell.format(py=sys.executable, root=self.root), shell=True, env=env,
                                   capture_output=True, text=True, timeout=120, stdin=subprocess.DEVNULL)
@@ -95,8 +96,15 @@ class NoApplyWithoutATypedTtyAnswer(R2._Weak):
         from mokata.mcp import tools_read
         sig = inspect.signature(tools_read.doctor)
         self.assertEqual({"path", "response_format"}, set(sig.parameters))
-        names = [n for n in dir(tools_read) if "fix" in n.lower()]
+        # 0.0.30 D (FR-4): `tools_read` imports the fix-and-cost TEXT door (`mokata.fixes`) to say
+        # a fix. That module renders a line and applies nothing; any OTHER fix-named name here —
+        # an `apply_fix`, a `fix` callable, an alias of doctor's apply path — still reds.
+        from mokata import fixes
+        names = [n for n in dir(tools_read) if "fix" in n.lower()
+                 and getattr(tools_read, n) is not fixes]
         self.assertEqual([], names)
+        self.assertEqual([], [n for n in dir(fixes) if "apply" in n.lower() or "write" in n.lower()],
+                         "the fix door renders text; it has no apply surface")
 
     def test_nothing_but_cmd_fix_reaches_apply_fix(self):
         hits = []
@@ -129,11 +137,12 @@ class NoApplyWithoutATypedTtyAnswer(R2._Weak):
         offenders = []
         for p in SRC.rglob("*.py"):
             t = p.read_text(encoding="utf-8")
-            if "CLAUDECODE" in t and p.name != "prompt.py":
+            if "CLAUDECODE" in t and p.name != "human_acts.py":
                 offenders.append(p.relative_to(SRC).as_posix())
         # Was a FINDING (Low): the IDE window's two checks spelled the marker themselves. H-a merge with
         # wave 2 (builder): `approve_codes` and `mokata ide --terminal` route through `prompt.agent_shell`;
-        # no file but prompt.py names a marker any more.
+        # no file but prompt.py names a marker any more. 0.0.30 lane B moved the ONE definition to
+        # `human_acts.agent_origin` (wording and friction only; the passphrase is the property).
         self.assertEqual([], sorted(offenders))
 
     @unittest.skipUnless(hasattr(os, "mkfifo"), "POSIX FIFO")

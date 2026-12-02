@@ -56,7 +56,7 @@ SETTINGS: Tuple[Setting, ...] = (
     # enum would have made the second a mode of the first and made it impossible to keep the
     # banner while dropping the sound.
     Setting("settings.ux.notify", "ux.notify", "true | false", "true",
-            "notify you when it is YOUR move (a gated write or a CLI prompt) — opt-out"),
+            "notify you when it is YOUR move (a write waiting for approval or a CLI prompt) — opt-out"),
     Setting("settings.ux.notify_audio", "ux.notify_audio", "true | false", "true",
             "play a sound with the notification; false keeps the notification, silent — opt-out"),
     Setting("settings.ux.notify_level", "ux.notify_level",
@@ -105,7 +105,7 @@ def render_overview(root: str, settings: Tuple[Setting, ...], *, ascii_only: boo
     """A one-screen table of the settings the wizard walks — current vs default — through the A4
     helpers. Colour-gated; zero escapes when piped / NO_COLOR / ascii_only."""
     header = box(
-        ["mokata · config wizard — walk your settings (every change is gated + ledgered)",
+        ["mokata · config wizard — walk your settings (it asks you to confirm before it changes a setting)",
          "for each:  [e]dit a new value  ·  [a]pprove keep  ·  [r]eject skip (default: skip)"],
         ascii_only=ascii_only,
     )
@@ -166,9 +166,21 @@ def run_wizard(
         if new_raw == "":
             continue                                  # empty edit → no change
 
+        # 0.0.30 TR-1 — a trusted key needs the approval passphrase, here as on `config set`.
+        from .human_acts import is_trusted_key, require_person
+        verified = False
+        if is_trusted_key(s.key):
+            emit(f"  {s.rel} is trusted by mokata's gates or test runner — type your approval "
+                 f"passphrase to change it.")
+            refused = require_person("config wizard", root=root)
+            if refused:
+                emit(f"  (skipped {s.rel} — {refused})")
+                continue
+            verified = True
         # THE ONE WRITE PATH: secret-scan + schema-validate + WriteGate human-gate + ledger.
         result = config_cmd.config_set(root, s.key, new_raw,
-                                       confirm=confirm, ledger=ledger, out=emit)
+                                       confirm=confirm, ledger=ledger, out=emit,
+                                       person_verified=verified)
         if result.committed:
             changed.append(s.key)
         elif result.findings:

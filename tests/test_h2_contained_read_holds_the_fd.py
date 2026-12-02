@@ -482,7 +482,130 @@ class NoFdLeak(unittest.TestCase):
                 self.assertEqual(before, count(), f"fd leaked on refusing {refused}")
 
 
+IDE_DIR = os.path.dirname(D.__file__)
+
+
+def _opens_in(src: str):
+    """`{qualified function: n}` of every `open(` / `os.open(` / `io.open(` call in `src`."""
+    out = {}
+
+    def visit(node, scope):
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                visit(child, scope + [child.name])
+                continue
+            if isinstance(child, ast.Call):
+                f = child.func
+                hit = (isinstance(f, ast.Name) and f.id == "open") or (
+                    isinstance(f, ast.Attribute) and f.attr == "open"
+                    and isinstance(f.value, ast.Name) and f.value.id in ("os", "io"))
+                if hit:
+                    key = ".".join(scope) or "<module>"
+                    out[key] = out.get(key, 0) + 1
+            visit(child, scope)
+    visit(ast.parse(src), [])
+    return out
+
+
+def ide_opens(corpus=None):
+    """`{(file, function): n}` — every open in `src/mokata/ide/**` (or in `corpus`, {rel: source})."""
+    if corpus is None:
+        # CORPUS: THE WORKING TREE — the IDE modules `sync-public.sh` would ship from this
+        # checkout: a new, uncommitted module with a bare open is exactly the one `OneReadDoor`
+        # must see, so the disk is truth here, not the index.
+        corpus = {}
+        for dirpath, _dirs, files in os.walk(IDE_DIR):
+            for f in files:
+                if f.endswith(".py"):
+                    p = os.path.join(dirpath, f)
+                    with open(p, encoding="utf-8") as fh:
+                        corpus[_support.posix_rel(p, IDE_DIR)] = fh.read()
+    return {(rel, fn): n for rel, src in corpus.items() for fn, n in _opens_in(src).items()}
+
+
+_STATE = "mokata's OWN state under its state dir (not a repository file)"
+_STATIC = "the IDE's own packaged static asset (not a repository file)"
+
+#: 0.0.30 F7 (IDE-READS-NOT-CONTAINED) — every open in `src/mokata/ide/**` that is NOT the contained
+#: door, with the reason it is not a read of a repository file. `(file, function) -> (count, reason)`.
+#: An open not listed, a count that grew, a stale entry or an empty reason reds (`OneReadDoor`).
+#: Repository files are read ONLY through `diffs.open_contained` (`contained_fh`/`contained_text`).
+#: The IDE-READS-MOKATA-STATE-SYMLINK pool row (wave-0 refute L10) covers the state reads below that
+#: open by name under `<repo>/.mokata/`.
+OPEN_ALLOW = {
+    ("snapshots.py", "_write_object"): (1, _STATE + ": writes a content-addressed snapshot object"),
+    ("snapshots.py", "read_object"): (1, _STATE + ": a snapshot object by its own hash name"),
+    ("snapshots.py", "capture_before_first_write"): (2, _STATE + ": the session's first-write index "
+                                                         "(read, then temp + replace)"),
+    ("snapshots.py", "_append"): (1, _STATE + ": appends to the snapshot log"),
+    ("snapshots.py", "_lines"): (1, _STATE + ": the snapshot log"),
+    ("snapshots.py", "_maybe_prune"): (2, _STATE + ": reads and rewrites the snapshot log"),
+    ("sessions.py", "_read_transcript"): (1, "a Claude Code session TRANSCRIPT under the user's "
+                                             "~/.claude/projects (not a repository file)"),
+    ("server.py", "build_app.index"): (1, _STATIC),
+    ("server.py", "build_app.feature_static"): (1, _STATIC),
+    ("server.py", "build_app._static"): (1, _STATIC),
+    ("statedir.py", "note_repo"): (1, _STATE + ": writes the user-profile `repo.txt` label"),
+    ("handoff.py", "_write"): (1, _STATE + ": writes a job handoff record (temp + replace)"),
+    ("handoff.py", "_read"): (1, _STATE + ": a job handoff record"),
+    ("handoff.py", "_spawn"): (1, _STATE + ": the handoff worker's own log (append)"),
+    ("tableview.py", "_open_plain"): (1, "a table over a file mokata extracted itself (a revision's "
+                                         "blob); a repository file's Table always carries "
+                                         "`contained_opener` (0.0.29 H2)"),
+    ("bus.py", "Tails.timeline_edits"): (1, _STATE + ": the bridge's timeline file"),
+    ("launch.py", "_proc_listener_owned"): (1, "/proc/net/tcp — the kernel's socket table"),
+    ("search.py", "_read_meta"): (1, _STATE + ": the meaning index's metadata"),
+    ("search.py", "_read_vectors"): (1, _STATE + ": the meaning index's vectors"),
+    ("search.py", "_write_index"): (2, _STATE + ": writes the meaning index (vectors + metadata)"),
+    ("workspace.py", "load"): (1, _STATE + ": the IDE workspace file"),
+    ("workspace.py", "save"): (1, _STATE + ": writes the IDE workspace file (temp + replace)"),
+    ("lsp.py", "languages"): (1, "the user's own language-server config under the home directory"),
+    ("lsp.py", "_package_bin"): (1, "an installed language server's package.json (not the "
+                                    "repository)"),
+    ("lsp.py", "_shim_script"): (1, "a Windows npm shim of an installed language server"),
+    ("usages.py", "page"): (1, _STATE + ": this IDE's own Find Usages spill file"),
+    ("usages.py", "verify_assembled"): (2, _STATE + ": this IDE's own Copy-with-Context spill file"),
+    ("usages.py", "scan_spill"): (1, _STATE + ": this IDE's own spill file"),
+    ("usages.py", "text_chunk"): (1, _STATE + ": this IDE's own spill file"),
+    ("proof.py", "_ledger_rows"): (1, _STATE + ": the audit ledger's rows"),
+    ("proof.py", "_log_events"): (1, _STATE + ": a run's event log"),
+    ("contract.py", "_read"): (1, "the packaged API contract (not a repository file)"),
+    ("features/approvals.py", "ledger_rows"): (1, _STATE + ": the audit ledger's rows"),
+}
+
+
+def open_failures(found, allow):
+    bad = []
+    for key, n in sorted(found.items()):
+        if key not in allow:
+            bad.append(f"unlisted open {key} x{n} — a repository read goes through diffs.open_contained")
+        elif n > allow[key][0]:
+            bad.append(f"{key}: {n} opens, {allow[key][0]} allowed")
+    for key, (_n, why) in sorted(allow.items()):
+        if key not in found:
+            bad.append(f"stale entry {key}")
+        if not (why or "").strip():
+            bad.append(f"{key}: no reason")
+    return bad
+
+
 class OneReadDoor(unittest.TestCase):
+    def test_every_ide_open_is_the_door_or_listed_with_its_reason(self):
+        """0.0.30 F7 — a class rule over every open in `src/mokata/ide/**` (row 29)."""
+        self.assertEqual([], open_failures(ide_opens(), OPEN_ALLOW))
+
+    def test_the_rule_reds_on_a_planted_read_by_name_and_on_a_stale_entry(self):
+        planted = {"nav.py": "import os\ndef outline(root, rel):\n"
+                             "    return open(os.path.join(root, rel)).read()\n",
+                   "x.py": "import io, os\nclass C:\n    def m(self, p):\n"
+                           "        return io.open(p), os.open(p, 0)\n"}
+        found = ide_opens(planted)
+        self.assertEqual({("nav.py", "outline"): 1, ("x.py", "C.m"): 2}, found)
+        bad = open_failures(found, {("x.py", "C.m"): (1, "r"), ("gone.py", "f"): (1, "r")})
+        self.assertTrue(any("unlisted" in b and "nav.py" in b for b in bad), bad)
+        self.assertTrue(any("2 opens" in b for b in bad), bad)
+        self.assertTrue(any("stale" in b and "gone.py" in b for b in bad), bad)
+
     def _fn(self, mod_file, name):
         with open(mod_file, encoding="utf-8") as fh:
             tree = ast.parse(fh.read())

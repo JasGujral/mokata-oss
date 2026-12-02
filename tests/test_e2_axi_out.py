@@ -56,7 +56,9 @@ class TestHome(unittest.TestCase):
             rc, out, err = _run(["--path", d])
         self.assertEqual((0, ""), (rc, err))
         self.assertIn("not set up", out)
-        self.assertIn("mokata init", out)
+        # 0.0.30 D (FR-1): the next step is setup (one plan, one approval, a tour), not bare init
+        from mokata.fixes import ROUTE_CLI, setup_line
+        self.assertIn(setup_line("full", ROUTE_CLI), out)
         self.assertNotIn("arguments are required", out + err)
 
     def test_bare_mokata_in_an_initialized_repo_shows_live_state_and_next(self):

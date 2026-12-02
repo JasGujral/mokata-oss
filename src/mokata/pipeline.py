@@ -44,7 +44,7 @@ PHASE_GATES: Dict[str, Gate] = {
         "check", enforcement="hard"),
     "emit": Gate(
         "emit-approval",
-        "Emitting durable output (spec/code) is human-gated.",
+        "Emitting a spec waits for your confirmation or approval.",
         "human", enforcement="hard"),
 }
 

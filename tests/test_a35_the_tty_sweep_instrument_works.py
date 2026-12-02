@@ -119,21 +119,36 @@ def stall_limit(slowest_gap_s, floor_s=STALL_FLOOR_S, factor=STALL_FACTOR):
 
 
 def _beats(progress_path):
+    """The COMPLETE beats: a line still being written (no newline yet) is not a beat."""
     try:
         with io.open(progress_path, encoding="utf-8") as fh:
-            return [ln.rstrip("\n") for ln in fh if ln.strip()]
+            return [ln.rstrip("\n") for ln in fh if ln.endswith("\n") and ln.strip()]
     except OSError:
         return []
 
 
+def _progress(beats):
+    """(booted, test beats). 0.0.30 G4: the instrument writes `boot pid=N` when it installs. The
+    FIRST boot ends interpreter start (graded by its own floor); a later `boot` is a child process a
+    test spawned with the instrument inherited — never progress, so it cannot reset the clock of a
+    test that hangs while its child starts."""
+    booted = any(b.startswith("boot ") for b in beats)
+    return booted, sum(1 for b in beats if not b.startswith("boot "))
+
+
 def run_sweep(modules, extra_tree=None, stall_floor_s=STALL_FLOOR_S, stall_factor=STALL_FACTOR,
-              poll_s=0.25):
-    """Run the sweep over `modules` and return (proc, journal records)."""
+              poll_s=0.25, boot_floor_s=STALL_FLOOR_S, hook_dir=SWEEP_HOOK_DIR):
+    """Run the sweep over `modules` and return (proc, journal records).
+
+    Two clocks (0.0.30 G4): until the instrument's `boot` beat — interpreter start and site import,
+    which a slow disk or a loaded runner stretches and no test controls — silence is graded against
+    `boot_floor_s` (production: the same generous `STALL_FLOOR_S`), and that gap is NOT a test gap
+    (it never feeds `slowest`). After `boot`, the stretched limit applies as before."""
     import time
     env = dict(os.environ)
     env["TTYSWEEP"] = "1"
     env["PYTHONPATH"] = os.pathsep.join(
-        [SWEEP_HOOK_DIR] + ([extra_tree] if extra_tree else [])
+        [hook_dir] + ([extra_tree] if extra_tree else [])
         + ([env["PYTHONPATH"]] if env.get("PYTHONPATH") else []))
     with tempfile.TemporaryDirectory() as tmp:
         journal = os.path.join(tmp, "ttysweep.jsonl")
@@ -159,12 +174,19 @@ def run_sweep(modules, extra_tree=None, stall_floor_s=STALL_FLOOR_S, stall_facto
                                 stdout=out_fh, stderr=err_fh)
             proc = tree.proc
             last_n, last_t, slowest = 0, time.monotonic(), 0.0
-            stalled = None
+            booted, stalled = False, None
             try:
                 while tree.poll_exit() is None:
                     time.sleep(poll_s)
-                    n = len(_beats(progress))
+                    now_booted, n = _progress(_beats(progress))
                     now = time.monotonic()
+                    if not booted:
+                        if now_booted:                 # interpreter start is over: not a test gap
+                            booted, last_t = True, now
+                        elif now - last_t > boot_floor_s:
+                            stalled = now - last_t
+                            break
+                        continue
                     if n != last_n:
                         slowest = max(slowest, now - last_t)
                         last_n, last_t = n, now
@@ -177,8 +199,13 @@ def run_sweep(modules, extra_tree=None, stall_floor_s=STALL_FLOOR_S, stall_facto
             with io.open(path, encoding="utf-8", errors="replace") as fh:
                 return fh.read()
         stdout, stderr = _read(out_path), _read(err_path)
+        if stalled is not None and not booted:
+            raise AssertionError(
+                "the tty sweep HUNG: stuck before the instrument loaded — no `boot` beat for %.0fs "
+                "(boot floor %.0fs). Interpreter start and site import never finished.\n--- tail "
+                "---\n%s" % (stalled, boot_floor_s, (stdout + stderr)[-1500:]))
         if stalled is not None:
-            beats = _beats(progress)
+            beats = [b for b in _beats(progress) if not b.startswith("boot ")]
             raise AssertionError(
                 "the tty sweep HUNG: no test boundary for %.0fs (limit %.0fs = max(%ds floor, %dx "
                 "the slowest gap seen, %.1fs)) over %d module(s), after %d beat(s). It is judged "
@@ -377,6 +404,67 @@ class NoTestReachesAPromptOnTheAmbientStdin(unittest.TestCase):
                                 stall_floor_s=1.5, stall_factor=3, poll_s=0.1)
         self.assertEqual(0, proc.returncode, proc.stdout + proc.stderr)
         self.assertRegex(proc.stderr, r"Ran 2 tests")
+
+    # ---- 0.0.30 G4 (`SPEC-TRISTATE-LOWS`, M1): interpreter start is graded by its OWN floor -------
+    def _slow_hook(self, planted, delay_s):
+        """A hook dir whose `sitecustomize` sleeps `delay_s` BEFORE the instrument installs — a slow
+        interpreter start (a cold disk, a loaded runner), which precedes the `boot` beat."""
+        hook = os.path.join(planted, "hook")
+        os.makedirs(hook)
+        with io.open(os.path.join(hook, "sitecustomize.py"), "w", encoding="utf-8") as fh:
+            fh.write("import sys, time\ntime.sleep(%r)\nsys.path.insert(0, %r)\n"
+                     "import _tty_prompt_sweep  # noqa\n" % (delay_s, _TESTS))
+        return hook
+
+    def test_a_SLOW_INTERPRETER_START_is_not_read_as_a_hang_by_the_post_boot_floor(self):
+        """3 s before the instrument loads, against a 1.5 s post-boot floor: the gap before `boot`
+        is graded against the boot floor (production 120/600 s), so this is NOT a hang. With the
+        boot gap graded by the post-boot floor (M10), it is cut off as HUNG."""
+        with tempfile.TemporaryDirectory() as planted:
+            with io.open(os.path.join(planted, "test_planted_quick.py"), "w",
+                         encoding="utf-8") as fh:
+                fh.write("import unittest\n\n\nclass Q(unittest.TestCase):\n"
+                         "    def test_a(self):\n        pass\n")
+            proc, _ = run_sweep(["test_planted_quick"], extra_tree=planted, stall_floor_s=1.5,
+                                stall_factor=3, poll_s=0.1, hook_dir=self._slow_hook(planted, 3))
+        self.assertEqual(0, proc.returncode, proc.stdout + proc.stderr)
+        self.assertRegex(proc.stderr, r"Ran 1 test")
+
+    def test_an_instrument_that_never_loads_reds_HUNG_by_the_boot_floor(self):
+        with tempfile.TemporaryDirectory() as planted:
+            with io.open(os.path.join(planted, "test_planted_quick.py"), "w",
+                         encoding="utf-8") as fh:
+                fh.write("import unittest\n\n\nclass Q(unittest.TestCase):\n"
+                         "    def test_a(self):\n        pass\n")
+            with self.assertRaises(AssertionError) as caught:
+                run_sweep(["test_planted_quick"], extra_tree=planted, boot_floor_s=3,
+                          hook_dir=self._slow_hook(planted, 90))
+        self.assertIn("HUNG", str(caught.exception))
+        self.assertIn("before the instrument loaded", str(caught.exception))
+
+    def test_a_module_that_hangs_before_its_first_test_still_reds_HUNG(self):
+        with tempfile.TemporaryDirectory() as planted:
+            with io.open(os.path.join(planted, "test_planted_import_hang.py"), "w",
+                         encoding="utf-8") as fh:
+                fh.write("import time, unittest\ntime.sleep(90)\n\n\n"
+                         "class Q(unittest.TestCase):\n    def test_a(self):\n        pass\n")
+            with self.assertRaises(AssertionError) as caught:
+                run_sweep(["test_planted_import_hang"], extra_tree=planted, stall_floor_s=3,
+                          stall_factor=3)
+        self.assertIn("HUNG", str(caught.exception))
+        self.assertIn("stuck before the first test", str(caught.exception))
+
+    def test_only_the_first_boot_is_progress_and_a_torn_line_is_not_a_beat(self):
+        """A child process a test spawns inherits TTYSWEEP and boots the instrument too: its `boot`
+        line must not reset the stall clock mid-hang. A beat still being written is not a beat."""
+        with tempfile.TemporaryDirectory() as tmp:
+            p = os.path.join(tmp, "progress.log")
+            with io.open(p, "w", encoding="utf-8") as fh:
+                fh.write("boot pid=1\nstart t.a\nend t.a\nboot pid=2\nboot pid=3\nstart t.b")
+            self.assertEqual(["boot pid=1", "start t.a", "end t.a", "boot pid=2", "boot pid=3"],
+                             _beats(p))
+            self.assertEqual((True, 2), _progress(_beats(p)))
+            self.assertEqual((False, 0), _progress([]))
 
     def test_the_stall_limit_scales_with_the_slowest_gap_and_never_drops_below_the_floor(self):
         self.assertEqual(STALL_FLOOR_S, stall_limit(0.0))

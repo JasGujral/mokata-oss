@@ -15,7 +15,7 @@ import os
 import shutil
 from datetime import datetime, timezone
 from dataclasses import dataclass, field
-from typing import Callable, List, Optional
+from typing import Any, Callable, List, Optional
 
 from .. import MOKATA_DIR, TEMP_LOCAL_DIRNAME
 
@@ -31,6 +31,12 @@ STATE_SUBDIRS = (TEMP_LOCAL_DIRNAME, "memory", "state", "audit")
 # IDENTITY + when + actor only — never any repo content — so a wiped repo still leaves an auditable
 # trace that mokata was here and was removed (P7/P22).
 _TOMBSTONE_FILE = "removals.json"
+
+#: 0.0.30 D (FR-5) — the order note every reset plan carries. Unsetup removes the JSON entries setup
+#: RECORDED adding, and that record is in the audit ledger this reset deletes: reset first, and
+#: unsetup can only list those entries, not remove them.
+RESET_ORDER_NOTE = ("If you wired a harness, run `mokata unsetup claude` first: it reads what setup "
+                    "recorded adding, and that record goes with this reset.")
 
 
 @dataclass
@@ -92,21 +98,21 @@ def _write_tombstone(root: str, removed: List[str], keep_config: bool, actor: st
         "backed_up": backed_up,
     }
     path = _tombstone_path(user_home)
+    # 0.0.30 C (ST-8) — through the ONE door (`state.rmw_json`, policy SET_ASIDE): locked and atomic
+    # (it was neither), and a tombstone file that cannot be read is kept aside and said rather than
+    # silently replaced by a one-entry list.
+    from ..errors import StateUnreadable
+    from ..state import rmw_json
+
+    def _append(data: Any) -> list:
+        return (list(data) if isinstance(data, list) else []) + [entry]
     try:
-        try:
-            with open(path, encoding="utf-8") as fh:
-                data = json.load(fh)
-            if not isinstance(data, list):
-                data = []
-        except (OSError, ValueError):
-            data = []
-        data.append(entry)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w", encoding="utf-8") as fh:
-            json.dump(data, fh, indent=2)
-    except OSError:
+        rmw_json(path, _append, key="reset_tombstone", default=None,
+                 render=lambda d: json.dumps(d, indent=2))
+    except (OSError, StateUnreadable):
         # A tombstone that can't be written is non-fatal — the removal already happened; on a
-        # broken/unwritable home we lose only the trace, never the reset itself.
+        # broken/unwritable home we lose only the trace, never the reset itself (a refusal leaves
+        # its sidecar, which doctor lists).
         pass
 
 
@@ -129,7 +135,8 @@ def reset_state(root: str, keep_config: bool = False,
 
     if not assume_yes:
         gate = confirm or _default_confirm
-        preview = "mokata reset will remove:\n  " + "\n  ".join(plan.targets)
+        preview = ("mokata reset will remove:\n  " + "\n  ".join(plan.targets)
+                   + "\n" + RESET_ORDER_NOTE)
         if not gate(preview):
             return ResetResult(removed=[], aborted=True, message="aborted by user")
 

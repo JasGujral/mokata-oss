@@ -338,10 +338,19 @@ class TheR_L6_PostureIsPublished(unittest.TestCase):
 
     def test_the_posture_names_every_required_fact(self):
         doc = _read("docs/security.md")
-        low = doc.lower()
-        for must in ("## security posture", "what runs, and where", "what it writes",
-                     "network: none by default", "no api key", "127.0.0.1", "pairing token",
-                     "tty", "threat model", "prompt injection", "never ingests third-party skills",
+        low = doc.lower().replace("*", "")       # emphasis is styling, not the fact
+        # How a browser gets into the IDE is a fact the posture must state. Until 0.0.30 it was a
+        # per-start "pairing token"; lane F (J13) replaced that with a one-time pairing link that
+        # becomes a session, and put the embedded terminal behind the approval passphrase — so
+        # the posture now names both, as SENTENCES (a bare "one-time link" also occurs in the
+        # terminal-fallback line, and survived a mutant that dropped the pairing statement).
+        for must in ("## security posture", "what runs, and where", "what writes directly",
+                     "what leaves the machine", "sends no telemetry", "no api key", "127.0.0.1",
+                     "a browser is paired by a one-time link and then holds a session",
+                     "one-time pairing page", "httponly cookie",
+                     "the embedded terminal needs your approval passphrase",
+                     "no ide credential is on a command line",
+                     "tty", "threat model", "prompt injection", "does not ingest third-party skills",
                      "scripts/security_lint.py", "mcp-scan", "private vulnerability reporting"):
             self.assertIn(must, low, must)
 

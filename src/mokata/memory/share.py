@@ -76,7 +76,7 @@ def scan_export_item(item: MemoryItem) -> list:
     return scan(text=f"{item.subject}\n{item.value}", path=item.subject, for_send=True)
 
 
-def export_memory(store: Any, dest: Optional[str] = None) -> dict:
+def export_memory(store: Any, dest: Optional[str] = None, *, root: Optional[str] = None) -> dict:
     """Return the active memory items (with provenance) as a shareable dict; optionally
     write it to `dest`. READ-ONLY on the source — it never mutates the store.
 
@@ -91,6 +91,10 @@ def export_memory(store: Any, dest: Optional[str] = None) -> dict:
     the credential it is refusing. The artifact's on-disk shape is unchanged (schema_version / kind /
     items); `blocked` rides the RETURNED dict only, so the recipient of the file never learns which
     keys held secrets."""
+    if dest is not None:
+        # 0.0.30 D21: never into `.mokata/` or `.claude/` — except mokata's own backups folder
+        from ..human_acts import refuse_protected_dest, write_caller_path
+        dest = refuse_protected_dest(dest, root=root, own=(BACKUPS_DIRNAME,))   # D23: `root` with a dest
     items = [i for i in store.backend.all(statuses=(ACTIVE,))
              if i.mtype in store.enabled_types]
     kept: List[MemoryItem] = []
@@ -113,12 +117,8 @@ def export_memory(store: Any, dest: Optional[str] = None) -> dict:
         # `remember`/`apply_proposal`, which refuse a doc this build may not write.
         "items": [i.to_dict() for i in kept],   # to_dict carries provenance
     }
-    if dest is not None:
-        parent = os.path.dirname(dest)
-        if parent:
-            os.makedirs(parent, exist_ok=True)
-        with open(dest, "w", encoding="utf-8") as fh:
-            fh.write(json.dumps(data, indent=2) + "\n")
+    if dest is not None:                    # 0.0.30 D22: replaced over the name, never through it
+        write_caller_path(dest, json.dumps(data, indent=2) + "\n", root=root, own=(BACKUPS_DIRNAME,))
     return {**data, "blocked": blocked}
 
 
@@ -203,8 +203,8 @@ class MemoryImportPlan:
         more = "" if self.count <= len(self.sample) else f", … (+{self.count - len(self.sample)})"
         fresh = self.count - self.already
         dup = f" ({self.already} already present)" if self.already else ""
-        return (f"memory import: {fresh} new of {self.count} item(s){dup} — human-gated, secret-"
-                f"scanned, provenance-stamped. e.g. {shown}{more}")
+        return (f"memory import: {fresh} new of {self.count} item(s){dup} — each restored item is "
+                f"secret-scanned and provenance-stamped; the command asks before restoring, or takes --yes. e.g. {shown}{more}")
 
 
 def plan_memory_import(store: Any, data: Any, source: str = "") -> MemoryImportPlan:

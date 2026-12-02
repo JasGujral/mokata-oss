@@ -1,6 +1,6 @@
 """WORKTREE write tools — WT.S3 FR-WT-2/3/6 (0.0.23 E3): `worktree_clean` and `worktree_remove`.
 
-The destructive half of the worktree surface, in-harness and HUMAN-GATED like every other MCP write
+The destructive half of the worktree surface, in-harness and staged for approval like the other MCP write proposals
 (SI.3, the `reset` shape): the first call PROPOSES — it renders the exact plan/target and removes
 nothing; a human mints the approval out-of-band (`mokata approve <id>`); the re-call with that
 `proposal_id` commits once. The approval is CONTENT-BOUND: the proposal args carry the plan's

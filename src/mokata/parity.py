@@ -93,8 +93,8 @@ def _surfaces() -> List[CommandSurface]:
         CommandSurface("resume", slash=("resume",),
                        note="resuming a run (read-only preview, gates still apply) → slash"),
         CommandSurface("skill", slash=("skill-author",),
-                       note="authoring a skill (RED-GREEN-for-docs, human-gated write) → "
-                            "slash drives the gated author path"),
+                       note="authoring a skill (RED-GREEN-for-docs; the write asks, or takes `--yes`) → "
+                            "slash drives the same author path"),
         CommandSurface("update", slash=("update",),
                        note="updating mokata (the plan, one confirm, the installer's command, "
                             "then skills + wiring) → slash shows the plan, runs on the user's yes"),
@@ -102,7 +102,7 @@ def _surfaces() -> List[CommandSurface]:
                        note="version + how-to-update (offline; opt-in check) → slash"),
         CommandSurface("ide", slash=("review-window",),
                        mcp_read=("ide_status", "ide_open", "ide_sessions"),
-                       note="the read-only review window (stage E2) — `/mokata:review-window` is what "
+                       note="the review window (stage E2) — `/mokata:review-window` is what "
                             "opens it for THIS session: the prompt hook is the one surface that "
                             "knows which session asked, so it opens or re-focuses the window; "
                             "the agent finds it, points the human at code and reads the session "
@@ -142,8 +142,8 @@ def _surfaces() -> List[CommandSurface]:
                             "`docsync` (no target) sweeps + drift-detects the docs against the "
                             "code (skill counts, command names, install path, symbols); the "
                             "read-only AUDIT is the default in-harness surface. The RECONCILE fix "
-                            "rides the EXISTING human-gated write (preview → approve), so it needs "
-                            "no new write tool → slash drives the audit + the gated reconcile."),
+                            "rides the EXISTING write path (preview → approve), so it needs "
+                            "no new write tool → slash drives the audit + the reconcile."),
         CommandSurface("reconfigure", slash=("reconfigure",), mcp_write=("reconfigure",),
                        note="re-runnable reconfigure wizard — change what's wired later "
                             "(add/remove integration, switch backend, change profile); gated + "
@@ -153,7 +153,7 @@ def _surfaces() -> List[CommandSurface]:
                             "team-readiness preflight, or `set local|team` (TM.S1). Choosing a "
                             "mode is an interactive, session-scoped decision → slash drives the "
                             "SAME gated CLI path (`set team` refuses fail-closed until TM.S2; "
-                            "`set local` back is a human-gated config write). The mode itself is "
+                            "`set local` back is a config write that asks, or takes `--yes`). The mode itself is "
                             "ALSO surfaced identically across every harness via the SessionStart "
                             "bootstrap line (context injection) + the statusline badge — never a "
                             "single-harness surface."),
@@ -258,13 +258,13 @@ def _surfaces() -> List[CommandSurface]:
                             "surface. WT.S3 brings the destructive half in-harness: "
                             "`worktree_clean` / `worktree_remove` are propose-only gated writes "
                             "(a human mints the approval), re-checked at apply and routed through "
-                            "`WorktreeManager.remove` — the one remove path. The gated merge adds "
+                            "`WorktreeManager.remove`. The gated merge adds "
                             "`worktree_merge`: the gated merge (evidence at the branch head, a "
                             "human's approval of exactly that merge; `merge_gate`, one "
                             "implementation for CLI / IDE / MCP)."),
         CommandSurface("decompose", slash=("decompose",), mcp_read=("decompose",),
                        note="propose an independent-subtask split of the spec ACs (read-only) "
-                            "→ read tool + slash; the confirm + fan-out stay the human-gated "
+                            "→ read tool + slash; the confirm + fan-out stay in the "
                             "`decompose --run` / exec flow (Stage 54f)"),
         CommandSurface("watch", slash=("watch",), mcp_read=("lanes", "ide_sessions"),
                        note="watch the run: the terminal lanes, or the IDE's Sessions screen "
@@ -291,15 +291,16 @@ def _surfaces() -> List[CommandSurface]:
                        note="recall/consolidate_proposals → read; remember/share/heal and the "
                             "M-4/R5 drafted-summary submit → gated writes"),
         CommandSurface("vault", slash=("vault",),
-                       mcp_read=("vault_list", "vault_search", "vault_pull"),
-                       mcp_write=("vault_push",),
-                       note="list/search/pull → read; push → gated write"),
+                       mcp_read=("vault_list", "vault_search"),
+                       mcp_write=("vault_push", "vault_pull"),
+                       note="list/search → read; push → gated write; pull → a write (with a "
+                            "dest it is propose-only, and never into .mokata/ or .claude/)"),
         CommandSurface("session", slash=("session",),
                        mcp_read=("session_list", "session_save"),
                        mcp_write=("session_push", "session_pull", "session_name"),
                        note="portable tagged sessions (Stage 55a/55b): list → read (spans local "
                             "+ remote transports); push/pull/name → gated writes (secret-scanned "
-                            "+ human-gated on EVERY transport — local/postgres; content-hash "
+                            "+ approved the same way on EVERY transport — local/postgres; content-hash "
                             "verified + cross-codebase mismatch surfaced on pull; rename never a "
                             "silent clobber). SS.S0 `save` → an UNGATED read tool (`session_save`): "
                             "a LOCAL snapshot of this session's in-flight state is the user's own "
@@ -312,26 +313,26 @@ def _surfaces() -> List[CommandSurface]:
                        mcp_read=("stacks_list", "stacks_search", "stacks_show"),
                        mcp_write=("stacks_install",),
                        note="community stacks & skill marketplace (Stage 70): list/search/show a "
-                            "CURATED versioned index → read tools; install → the human-gated, "
-                            "secret-scanned adopt path (reuses scan + apply_manifest). NO hosted "
+                            "CURATED versioned index → read tools; install → the secret-scanned "
+                            "adopt path, which asks or takes `--yes` (reuses scan + apply_manifest). NO hosted "
                             "marketplace — publish is over git/the vault, discover is a reviewable "
                             "index.json, install is gated. Degrade-clean (no index/source → a "
                             "clear message)"),
         CommandSurface("team", slash=("team",),
                        note="zero-setup team sync (Stage 69): adopt a shared governed stack + "
                             "(optionally) point shared memory/sessions at the team's OWN managed "
-                            "Postgres via an env-var DSN → slash drives the human-gated, "
-                            "secret-scanned adopt/connect (mokata hosts nothing; the DSN secret "
+                            "Postgres via an env-var DSN → slash drives the secret-scanned "
+                            "adopt/connect, which ask or take `--yes` (mokata hosts nothing; the DSN secret "
                             "is never stored). status is read-only"),
         CommandSurface("spec", slash=("spec",), mcp_read=("spec_show",),
                        mcp_write=("spec_emit", "spec_amend"),
-                       note="SI-DEV.0 — EMIT the spec: the completeness gate, then a human-gated "
-                            "write of `emitted_spec` + `spec_corpus`. The slash command drives the "
+                       note="SI-DEV.0 — EMIT the spec: the completeness gate, then a staged "
+                            "write of `emitted_spec` + `spec_corpus` that `mokata approve` commits. The slash command drives the "
                             "gated path (propose → `mokata approve <id>` → commit); the CLI twin "
                             "(`mokata spec emit --file`) is the use-anywhere surface and — row A3 "
                             "— drives the SAME propose path when it has no human to ask: at "
                             "a TTY it prompts and an explicit No ends there, off one it stages a "
-                            "proposal and exits 3, so the two surfaces no longer disagree about "
+                            "proposal and exits 3 when a tracked run exists (with no run it stages nothing and exits 1), so the two surfaces no longer disagree about "
                             "what a refusal leaves behind. This is the "
                             "ONLY writer of the spec the `spec-persisted` gate and `spec-check` "
                             "read — before it, both were unsatisfiable. HANDOFF.G1 adds the READ "
@@ -348,21 +349,12 @@ def _surfaces() -> List[CommandSurface]:
 
         # --- install / diagnostic PLUMBING → intentionally CLI-or-hook (each with reason) -
         CommandSurface("approve", exempt=(
-            "SI.3 — the out-of-band human approval for a durable MCP write. An in-chat MCP tool "
-            "(`mcp__mokata__approve`) NOW EXISTS but is a DEFAULT-OFF, ledgered OPT-IN (AP-MCP, "
-            "doc 85 §5 D26 amendment) — deliberately NOT a standing in-harness surface, which is "
-            "why `approve` stays exempt here rather than declaring one. SI.3's reasoning is intact "
-            "and still the default posture: an in-harness approve surface lets the MODEL approve "
-            "its own writes (the `approve=true` flag, since deleted, WAS that surface — a consent "
-            "flag the model typed itself), and P2 says a gate the gated party can open is not a gate. AP-MCP does "
-            "not refute that; it BOUNDS it: the tool ships OFF (`settings.approvals.in_chat=false`; "
-            "enabling is a human-gated TTY config write, ledgered), NEVER rides the `mcp__mokata__*` "
-            "auto-grant (setup writes an explicit `permissions.ask` entry so Claude Code prompts on "
-            "every call), and reuses every SI.3 invariant verbatim (single-use, content-hashed, "
-            "session-scoped, clock-expiry, actor=`chat-relayed` in the ledger). Out of the box the "
-            "model still cannot mint its own consent — it may only REFERENCE a proposal by id, at a "
-            "terminal, exactly as before. The write tools' propose path remains the default "
-            "in-harness surface (they return the proposal and tell the model to ask the human).")),
+            "SI.3 + TR-1 — the human approval for a durable write. DELIBERATELY has no MCP "
+            "tool and no slash command: an in-harness approve surface lets the MODEL approve its "
+            "own writes, and P2 says a gate the gated party can open is not a gate. The in-chat "
+            "`approve` tool (AP-MCP) was deleted (J5): it was the one approval that "
+            "skipped the approval passphrase. Approving takes the passphrase, typed with echo off "
+            "at a terminal or into the review window's masked field.")),
         CommandSurface("gate", exempt=(
             "SI.1 — the run-state gates' status + P14 override. DELIBERATELY has no MCP tool and "
             "no slash command: an in-harness surface would let the MODEL clear the very gate that "
@@ -385,7 +377,7 @@ def _surfaces() -> List[CommandSurface]:
             "install plumbing — reverses `setup`; a harness-config + filesystem teardown "
             "run from the shell, the mirror of `setup`.")),
         CommandSurface("migrate", exempt=(
-            "SIMP.S2 — a one-time, human-gated migration of the DEPRECATED vault channel into "
+            "SIMP.S2 — a one-time migration (it asks, or takes `--yes`) of the DEPRECATED vault channel into "
             "the canonical store, run from the shell. "
             "The DETECT+OFFER is in-harness: the once-per-repo deprecation WARN a read emits names "
             "the migration command (the `worktree` pattern), so the gap is disclosed, not silent. "
@@ -393,8 +385,8 @@ def _surfaces() -> List[CommandSurface]:
             "It also ANSWERS an already-removed channel by name rather than as a typo, so this "
             "surface outlives the last migration it can run.")),
         CommandSurface("graph", exempt=(
-            "GR.S2 code-graph adoption. `graph adopt` is a DELIBERATE human-gated durable "
-            "manifest write (P2) — the same class as `reconfigure`/`config set`, best made at a "
+            "GR.S2 code-graph adoption. `graph adopt` is a DELIBERATE durable "
+            "manifest write (P2, it asks, or takes `--yes`) — the same class as `reconfigure`/`config set`, best made at a "
             "terminal, not model-invocable; the detect-and-OFFER path already surfaces the offer "
             "in-flow at setup and the read-only overlay discloses first use. `graph status` is "
             "diagnostic and overlaps `index`/`doctor`'s backend line. The AST floor answers "
@@ -438,7 +430,7 @@ def _surfaces() -> List[CommandSurface]:
             "disclosure mirror of `release-check`. Not a user workflow.")),
         CommandSurface("branch-protection-check", exempt=(
             "release plumbing — a FAIL-CLOSED preflight (TM.S12a) asserting the public mirror's "
-            "default branch is protected (no force-push/deletion, required status checks) before a "
+            "default branch is protected (it forbids force-pushes and deletion and requires status checks) before a "
             "cut; run from the shell by `release.sh` via `gh`. Not a user workflow.")),
         CommandSurface("bootstrap", exempt=(
             "hook plumbing — prints the SessionStart briefing; invoked BY the SessionStart "

@@ -6,12 +6,12 @@ afterward (per-layer and per-tool), and the manifest is a committed, reviewable 
 
 Each profile yields a **deterministic enabled set** — same profile in, same stack out.
 
-| Profile | Layers enabled | code_graph chain | memory_store chain | Network egress |
-|---|---|---|---|---|
-| `minimal` | engine, governance | — (none) | — (none) | **zero** |
-| `standard` **(default)** | engine, knowledge, memory, governance | ast → ripgrep → grep | sqlite | local-only |
-| `full` | engine, knowledge, memory, governance | code-review-graph → serena → ast → ripgrep → grep | sqlite | only present tools, all gated |
-| `custom` | all (starting point) | full chains (hand-tune) | full chains (hand-tune) | — |
+| Profile | Layers enabled | code_graph chain | memory_store chain |
+|---|---|---|---|
+| `minimal` | engine, governance | — (none) | — (none) |
+| `standard` **(default)** | engine, knowledge, memory, governance | ast → ripgrep → grep | sqlite |
+| `full` | engine, knowledge, memory, governance | code-review-graph → serena → ast → ripgrep → grep | sqlite |
+| `custom` | all (starting point) | full chains (hand-tune) | full chains (hand-tune) |
 
 ## How toggling works
 
@@ -22,13 +22,11 @@ Each profile yields a **deterministic enabled set** — same profile in, same st
   degrades to the next provider in the chain.
 - **Memory types** (`persistent`, `decision`, `episodic`) toggle independently under
   `settings.memory`. Memory is on by default; turning a type off removes it cleanly
-  (writes refused, reads never surface it).
+  (writes refused, reads do not surface it).
 - **The trust dial** (`settings.trust`) is one flat map keyed by write **surface** (`mcp`,
   `cli`) or by a single **tool** — the tool's level beats the surface's. Levels are
-  `read-only` · `propose-only` · `gated-write` (the default). Be precise about what it does
-  today: it is enforced on the **MCP write surface**, where the real ladder is `read-only` ▸
-  write-allowed — `propose-only` behaves exactly like `gated-write`, because every MCP write
-  *already* needs a human-minted `mokata approve <id>`. On `cli` the dial is accepted and
+  `read-only` · `propose-only` · `gated-write` (the default). What the dial does on the MCP surface is on
+  [the trust page](security.md#the-trust-dial). On `cli` the dial is accepted and
   validated but **not yet enforced**. See the
   [manifest reference](reference/manifest.md#settings-the-generic-toggle-store).
 - **Capabilities are chosen through one router.** There is a single detection path:
@@ -37,13 +35,12 @@ Each profile yields a **deterministic enabled set** — same profile in, same st
   adopted (grep is the universal floor beneath it); SQLite (stdlib) is the guaranteed floor for
   `memory_store`.
 
-## Local-first
+## What each profile wires
 
-`minimal` wires no network-capable tools and is proven to perform **zero network egress**.
-`standard` (the default) stays fully local (embedded AST floor + grep + SQLite). `full` *declares* egress-capable
-providers (MCP / external tools), but they only act when actually present and every durable
-action is human-gated — nothing leaves the machine unless you wire it, and there is no
-telemetry.
+`minimal` wires no graph or memory providers. `standard` (the default) wires the embedded AST floor,
+grep and SQLite. `full` also declares the external graph providers (MCP / external tools); a
+provider only acts when it is actually present. What can leave the machine, and when, is listed
+once in [what mokata enforces](security.md#what-mokata-enforces-and-what-it-doesnt).
 
 ## Default & how to change your profile
 
@@ -54,7 +51,7 @@ the safest first run, and the one we recommend starting from.
 To use a different profile:
 
 - **At init:** `mokata init --profile full` (or `minimal` / `custom`). To switch an existing
-  project, re-run with `--force`: `mokata init --profile full --force` (human-gated; an
+  project, re-run with `--force`: `mokata init --profile full --force` (it asks first, or takes `--yes`; an
   overwrite guard protects your committed config).
 - **Or name an on-ramp instead:** `mokata init --mode {seatbelt,memory,full}` is a graduated
   adoption alias — `seatbelt` and `memory` both resolve to `standard`, `full` to `full` — plus a

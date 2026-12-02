@@ -189,12 +189,9 @@ class TheFinderConvicts(unittest.TestCase):
 
 #: At-risk packages the server does not yet import, each with the row that owns the fix. The
 #: real-tree check reds in BOTH directions: a new one appears, or one here is fixed and stays listed.
-KNOWN_OPEN = {
-    # firstrun._init_preview -> mokata.cli -> cli_commands._common -> mokata.execmode, whose
-    # __init__ imports its own submodules. Found by the 0.0.29 E closure; the fix is one import in
-    # ide/server.py, which is outside lane E's files.
-    "mokata.execmode": "IDE-IMPORT-LOCK-EXECMODE (doc 84)",
-}
+#: Empty since 0.0.30 lane F (`IDE-IMPORT-LOCK-EXECMODE`: `ide/server.py` imports `mokata.execmode`
+#: eagerly, beside `engine`, `events` and `mcp`).
+KNOWN_OPEN: dict = {}
 
 
 class TheServerImportsThemBeforeItCanServe(unittest.TestCase):

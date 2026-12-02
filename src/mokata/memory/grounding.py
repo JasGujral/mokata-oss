@@ -374,7 +374,7 @@ def _check_link(c: Citation) -> CitationVerdict:
     host = parts.hostname or ""
     if not host or not _HOST_RE.match(host) or ("." not in host and host != "localhost"):
         return CitationVerdict(c, False, "link has no valid host")
-    return CitationVerdict(c, True, "well-formed link (not fetched — mokata never goes online)")
+    return CitationVerdict(c, True, "well-formed link (not fetched — mokata does not fetch links)")
 
 
 def _check_date(c: Citation) -> CitationVerdict:
@@ -399,7 +399,7 @@ def check_grounding(item: Any, root: str, layer: Any = None) -> GroundingReport:
         return GroundingReport()
     if not root:
         return GroundingReport(checked=False,
-                               reason="no repository root — the store was built without a surface")
+                               reason="there is no repository root: the store was built with no surface")
     shas = resolve_shas([c.target for c in cites if c.kind == SHA], root)
     verdicts: List[CitationVerdict] = []
     for c in cites:

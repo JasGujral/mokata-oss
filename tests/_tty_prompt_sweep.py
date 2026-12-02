@@ -131,7 +131,23 @@ def _run(self, result=None):
         _beat("end")
 
 
+def _boot():
+    """0.0.30 G4 — the instrument is INSTALLED: interpreter start and site import are over. The
+    sweep grades the silence before this line by its own floor (a slow interpreter start is not a
+    hung test) and the silence after it by the stretched per-test limit. The pid says which process
+    booted: a child a test spawns inherits the instrument, and only the FIRST boot ends start-up."""
+    path = os.environ.get("TTYSWEEP_PROGRESS")
+    if not path:
+        return
+    try:
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write("boot pid=%d\n" % os.getpid())
+    except OSError:
+        pass
+
+
 if os.environ.get("TTYSWEEP") == "1":
     sys.stdin = _ForcedTtyStdin(sys.stdin)
     builtins.input = _input
     unittest.TestCase.run = _run
+    _boot()

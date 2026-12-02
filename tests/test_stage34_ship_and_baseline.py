@@ -68,7 +68,7 @@ class TestShipSkill(unittest.TestCase):
         prompt = get_skill("ship").prompt
         low = prompt.lower()
         # explicitly human-owned, only on confirmation
-        self.assertIn("never merges", low)
+        self.assertIn("only on the human's explicit choice", low)
         self.assertIn("explicit confirmation", low)
         self.assertIn("let the human choose", low)
         # the generated template carries the same (single source)

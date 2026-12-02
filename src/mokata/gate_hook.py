@@ -471,8 +471,12 @@ def _red_set(store: StateStore, run_id: str) -> Optional[Set[str]]:
         return None                                      # unreadable -> uncertain -> ALLOW
     if not isinstance(data, dict) or not isinstance(data.get("red"), list):
         return None                                      # present but corrupt/wrong-shape -> ALLOW
-    red, _green = from_state(data)
-    return red
+    # 0.0.30 TR-3 — the licence is a RED mokata SAW (`observed`: it ran the test and the runner's
+    # own report named it failed), never the `red` list, which a claim (`TddGuard.record_red`) or a
+    # run with no runner report also fills. A run recorded before 0.0.30 has no `observed`: blocked,
+    # with the way on (run the test through mokata).
+    from .tdd_state import observed_of
+    return set(observed_of(data))
 
 
 def _read(store: StateStore, key: str) -> Optional[dict]:
@@ -520,9 +524,9 @@ def _progress_says_approved(store: StateStore, run_id: str) -> bool:
 def _record_red_sentence() -> str:
     """0.0.29 lane G (#82-2) — the NON-override road to a RED the user already has, named before the
     override. Imported lazily, on the block branch only (as `APPROVE_CMD` is)."""
-    from .awaiting import TEST_RUN_RED_CMD
-    return ("Only if you ran the test and saw it fail, record that: "
-            f"`{TEST_RUN_RED_CMD}` (its FULL id).")
+    from .awaiting import TEST_RUN_PERSON_CMD, TEST_RUN_RED_CMD
+    return ("Run the test through mokata so it sees it fail: "
+            f"`{TEST_RUN_RED_CMD}` (or, in your terminal, `{TEST_RUN_PERSON_CMD}`).")
 
 
 def _red_set_empty(store: StateStore, run_id: str) -> Optional[bool]:
@@ -716,7 +720,7 @@ def _decide_for_run(root: str, path: str, run: "RunResolution", content: str) ->
                 notice = (
                     localize_commands("mokata: run-state gates are OFF for this window — this run has no REGISTERED "
                     "mokata pipeline, so mokata is not policing these edits (an unregistered run "
-                    "is never blocked, by design). Register one with /mokata:brainstorm to turn "
+                    "with no approved approach or spec is not blocked, by design). Register one with /mokata:brainstorm to turn "
                     "enforcement on.", root))
             return GateOutcome(True, "no active mokata run — not policed", notice=notice)
         if GATE_PHASE in read_override(root, run.run_id):
@@ -731,7 +735,7 @@ def _decide_for_run(root: str, path: str, run: "RunResolution", content: str) ->
             return GateOutcome(
                 False,
                 f"{GATE_PHASE}: this run's brainstorm progress records an approved, chosen "
-                f"approach, but no approval is on record — its save did not land (the "
+                f"approach, but no approval is on record — its save may not have landed (if the "
                 f"`session_save` answer that carried it said so). {os.path.basename(path)} is "
                 f"implementation. Re-call `session_save` with the approved brainstorm, or "
                 f"override: mokata gate override {GATE_PHASE} --reason \"<why>\"",

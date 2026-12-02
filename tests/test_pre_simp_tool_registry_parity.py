@@ -30,7 +30,8 @@ SNAPSHOT_FULL = [
     # SNAPSHOT_WRITE and neither faces the SI.3 propose-only sweep.
     'review_status', 'review_record',
     'vault_list', 'vault_search',
-    'vault_pull', 'stacks_list', 'stacks_search', 'stacks_show',
+    # 0.0.30 D21 — `vault_pull` LEFT the read block (it is a write now, appended at the WRITE tail)
+    'stacks_list', 'stacks_search', 'stacks_show',
     # M-4/R5 (0.0.16) — the drafting-request read tool, appended to the tail of the READ block
     # (reads register before writes), so no pre-existing position moves.
     'consolidate_proposals',
@@ -64,7 +65,8 @@ SNAPSHOT_FULL = [
     # 0.0.27 P21 — `worktree_merge`, the gated merge. APPENDED to the WRITE tail (same rule).
     'worktree_merge',
     'evidence_commit',                 # 0.0.27 G3-EVIDENCE — a run record (gated), appended
-    'approve',
+    # 0.0.30 J5 — the in-chat `approve` tool is DELETED (an approval takes the passphrase).
+    'vault_pull',                      # 0.0.30 D21 — a dest is a write; appended
 ]
 SNAPSHOT_WRITE = [
     'remember', 'import_stack', 'reset', 'apply_proposal', 'memory_export', 'memory_import',
@@ -77,6 +79,7 @@ SNAPSHOT_WRITE = [
     'explain_commit',                  # 0.0.27 P46 — appended, see SNAPSHOT_FULL
     'worktree_merge',                  # 0.0.27 P21 — appended, see SNAPSHOT_FULL
     'evidence_commit',                 # 0.0.27 G3-EVIDENCE — appended, see SNAPSHOT_FULL
+    'vault_pull',                      # 0.0.30 D21 — appended, see SNAPSHOT_FULL
 ]
 
 

@@ -24,6 +24,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
 
 import _support  # noqa: F401  (puts src/ on the path)
+from _ide_pair import pair as _pair  # 0.0.30 F1: a nonce -> a viewer session
 
 from mokata import session_index as SI
 from mokata.hook_cli import run_with_stdin
@@ -130,7 +131,7 @@ class _Repo(unittest.TestCase):
         state = AppState(self.root, "tok", PORT, None, False)
         c = TestClient(build_app(state), base_url=f"http://127.0.0.1:{PORT}",
                        follow_redirects=False)
-        c.get("/pair?t=tok")
+        _pair(c)
         return c
 
     def focus(self, c, sid):

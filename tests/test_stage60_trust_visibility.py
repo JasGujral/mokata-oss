@@ -93,7 +93,8 @@ class TestLiveGovern(unittest.TestCase):
                               render_governance_html(view, refresh_secs=2)):
                 # no external resource loads — self-contained, never leaves the machine
                 self.assertNotIn("http://", html_text)
-                self.assertNotIn("https://", html_text)
+                # the one URL is the trust page, named as text in the always-on rule (not a load)
+                self.assertNotIn("https://", html_text.replace("https://mokata.ai/security/#what-mokata-enforces-and-what-it-doesnt", ""))
                 self.assertNotIn("//cdn", html_text)
                 self.assertNotIn("src=", html_text)
 
@@ -271,7 +272,7 @@ class TestShipWhySummary(unittest.TestCase):
             decision = record_finish_decision(led, MERGE)
             self.assertFalse(decision.approved)
             self.assertIn("NOT approved", decision.render())
-            self.assertIn("never", decision.render().lower())
+            self.assertIn("the git action is yours to run", decision.render().lower())
             # the ledger recorded the decision but with approved=False
             finish = [e for e in led.entries() if e["kind"] == "finish"][0]
             self.assertFalse(finish["approved"])

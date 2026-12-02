@@ -268,10 +268,8 @@ mutant "D03 ★★★ SHARE_KIND is RENAMED — free for our code, and every bac
   'SHARE_KIND = "mokata-memory-backup"' "$T11"
 
 mutant "D04 ★★ export stops writing the file it says it wrote" "$SH" \
-  '    if dest is not None:
-        parent = os.path.dirname(dest)' \
-  '    if False:
-        parent = os.path.dirname(dest)' "$T11"
+  '    if dest is not None:                    # 0.0.30 D22: replaced over the name, never through it' \
+  '    if False:' "$T11"
 
 mutant "D05 ★★ import silently restores NOTHING — the remedy the refusal names is a no-op" "$SH" \
   '    incoming = [MemoryItem.from_dict(d) for d in data["items"]]' \

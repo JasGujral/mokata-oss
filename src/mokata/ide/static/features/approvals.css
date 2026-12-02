@@ -11,8 +11,13 @@
 .ap-render { max-height: 220px; overflow: auto; white-space: pre-wrap; background: var(--bg); border: 1px solid var(--line);
   border-radius: 6px; padding: 6px 8px; margin: 6px 0; }
 .ap-acts { gap: 6px; flex-wrap: wrap; }
-.ap-coderow { gap: 6px; margin-top: 6px; }
-.ap-code { width: 11ch; letter-spacing: .08em; text-transform: uppercase; }
+/* 0.0.30 TR-1 — the masked passphrase field (`MK.passphraseField`, reused by the terminal tier) */
+.pf-row { gap: 6px; margin-top: 6px; flex-wrap: wrap; align-items: center; }
+.pf-label { flex-basis: 100%; }
+.pf-input { width: 24ch; max-width: 100%; }
+.pf-input:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.pf-error { flex-basis: 100%; margin: 2px 0 0; color: var(--del); }
+.ap-head:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .ap-note.bad { color: var(--del); }
 .ap-cmd { display: inline-block; font-family: var(--mono); font-size: 12px; margin-top: 2px; }
 .ap-ledger { margin: 4px 0 0; padding-left: 16px; color: var(--text2); }

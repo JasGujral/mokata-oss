@@ -340,15 +340,6 @@ _register("extras_install.py", {
 })
 
 _register("adoption_modes.py", {
-    "_search_index_row": (DEGRADE_CLEAN,
-        "0.0.26 O13 — setup's meaning-index build. Anything it raises becomes a BLOCKED `meaning "
-        "search index (IDE)` row with the class and message as its cause, so the setup table says "
-        "why and the result is not complete; it never costs the user the rest of setup."),
-    "_index_row": (DEGRADE_CLEAN,
-        "0.0.26 O13 (R-b) — setup's code-review-graph index build. Anything it raises becomes a "
-        "BLOCKED `code-review-graph index` row with the class and message as its cause and "
-        "`mokata graph build` as its fix, so the setup table says why and the result is not "
-        "complete; it never costs the user the rest of setup."),
     "wire_mode": (DEGRADE_CLEAN,
         "0.0.26 L1 — the mode's detect-and-wire step (embedder + model warm-up for memory|full; "
         "code-review-graph pin + TS parser for full), the SAME contract as `onboarding.run_wizard` "
@@ -427,11 +418,6 @@ _register("events/store.py", {
         "here and the reason this is not a silent degrade: an unreadable toggle must never "
         "quietly switch an audit surface OFF."),
     "enabled_for_root": (SUPPRESS_OK, "the cached form of the same read, same reading."),
-})
-_register("govern/resume.py", {
-    "PipelineCheckpoint._save": (SUPPRESS_OK,
-        "0.0.26 O18 — reads the stored record only to KEEP its write-once `created_at`; unreadable "
-        "keeps what the object holds, and the save itself still raises as before."),
 })
 _register("govern/ledger.py", {
     "AuditLedger._project": (SUPPRESS_OK,
@@ -575,10 +561,17 @@ _register("hook_cli.py", {
         "systemMessage saying it is UNVERIFIED and to run `mokata doctor`."),
 })
 _register("hook_cli.py", {
-    "_read_stdin_bounded._reader": (SUPPRESS_OK,
-        "A torn-down/errored stdin IS 'no input' — there is no other answer to give. The docstring "
-        "promises `Never raises`, and the caller falls back to its own default (its own contract). "
-        "Nothing degrades: the hook still runs, on the default it would have used anyway."),
+    # 0.0.30 C (ST-10) — the secret guard's broad handlers (`secret_verdict` and
+    # `_run_bounded._run` catch `(Exception, KeyboardInterrupt)`, which the sweep does not count). Each turns an exception into a VERDICT the
+    # harness is shown (ask or block by permission mode, a fixed code + the class name), never into
+    # an allow and never into silence: the D5 headline site, finished.
+    "_secret_verdict": (DEGRADE_CLEAN,
+        "0.0.30 C — two inner degrades, each said: the recorded false positives cannot be read → scan "
+        "with NONE of them (stricter) and a fixed notice; findings whose report cannot be rendered → "
+        "still BLOCK with a fixed message naming the count."),
+    "_render_secret": (SUPPRESS_OK,
+        "0.0.30 C — the `hooks-down` marker is the extra; the verdict rendered right after it is the "
+        "answer. A marker that cannot be written must not change a block or an ask."),
     "_bounded._run": (SUPPRESS_OK,
         "`_read_stdin_bounded._reader`'s sibling, added for OSS issue #43 to bound the hook's own "
         "WORK the way that one bounds its stdin. Broad for the same reason and with the same "
@@ -953,22 +946,59 @@ _register("mcp/consent.py", {
         "surfacing read must never be able to fail the propose it is decorating (the same "
         "discipline as the `awaiting` reporters). The store IO announces itself at its owner."),
 })
-_register("mcp/tools_approve.py", {
-    "_in_chat_enabled": (DEGRADE_CLEAN,
-        "AP-MCP. Gates the in-chat `approve` tool on `settings.approvals.in_chat`. Broad IS the "
-        "contract because the failure mode must FAIL CLOSED to a named default: an uninitialized / "
-        "unparseable / unreadable manifest reads as OFF (returns False), so a broken config can "
-        "NEVER hand the model an in-chat approve surface. `config_get` funnels several failure "
-        "classes (ManifestError, ConfigError, OSError) into 'no such setting'; the signal is the "
-        "default-OFF verdict itself — the tool then returns `_disabled(...)`, which names the "
-        "human-gated TTY enable path to the user's face. Default-OFF is the documented posture, so "
-        "swallowing to it loses nothing."),
-    "_approval_seq": (SUPPRESS_OK,
-        "Cosmetic. Echoes the audit-ledger seq of the `approved` entry the call JUST wrote, purely "
-        "so the transcript can point at the record. The approval has ALREADY committed at this "
-        "point; a ledger re-read failure omits the `ledger_seq` field and nothing else — the id is "
-        "a convenience, not the authority. Registered SUPPRESS_OK: never fail an already-minted "
-        "approval over a cosmetic echo."),
+# 0.0.30 TR-1 (J5): `mcp/tools_approve.py` is DELETED — its two entries went with it.
+_register("human_acts.py", {
+    "passphrase_check": (SUPPRESS_OK,
+        "0.0.30 TR-1. THE check every human act and the IDE's masked field call; its contract is "
+        "`never raises`. Broad IS the contract because the failure mode must FAIL CLOSED: any fault "
+        "(an unreadable record, a scrypt refusal, a lock that will not open) answers NO — `ok=False` "
+        "with the reason naming the exception class — so a broken check can only refuse a human act, "
+        "never let one through. Not silent: the reason is shown to the person who typed."),
+    "require_person": (SUPPRESS_OK,
+        "0.0.30 TR-1. Cosmetic: the desktop notification that a passphrase prompt is waiting "
+        "(`notify.announce_prompt`, which has its own rate limit and degrade notices). A failed "
+        "notification must never block or decide the act; the prompt itself is still shown."),
+    "_ledger": (SUPPRESS_OK,
+        "0.0.30 TR-1. Opening the repo's audit ledger to record a passphrase set / wrong answer. No "
+        "ledger is no ledger ROW, never a failed or a granted act: the passphrase record (the "
+        "control) is written either way, and the act's own outcome does not depend on the row."),
+    "_wrong": (SUPPRESS_OK,
+        "0.0.30 TR-1. After a wrong answer the COUNT and the lock are written first (the control); "
+        "the two handlers guard only the ledger row and the desktop notification after it. "
+        "Neither can unlock or approve anything; swallowing them keeps a broken notifier from "
+        "turning a wrong answer into a crash at the prompt."),
+    "agent_origin": (SUPPRESS_OK,
+        "0.0.30 TR-1. WORDING ONLY: the process-ancestry walk that adds 'this looks like an agent's "
+        "shell' to a prompt. It never grants and never refuses (B rule); a failed walk is simply no "
+        "note — the passphrase is the property."),
+    "_cli_flags": (SUPPRESS_OK,
+        "0.0.30 TR-1 round 2 (M2). Deriving mokata's value-taking flags from `cli.build_parser` for "
+        "lane 0. A parser that cannot be built leaves both sets EMPTY, and `_mokata_act` then reads "
+        "every flag BOTH ways (value-taking and not) — strictly more refusing, never less."),
+    "_deny_path": (SUPPRESS_OK,
+        "0.0.30 TR-1 round 2 (D19 a). No account home: the Read deny rule falls back to the file's "
+        "absolute spelling, which names the same file. Friction, not the property."),
+    "names_the_secret": (SUPPRESS_OK,
+        "0.0.30 TR-1 round 3 (D20). No account home resolvable: the file-name check that ran just "
+        "before still refuses a command naming the record; only the normalised path forms are lost."),
+    "_secret_names": (SUPPRESS_OK,
+        "0.0.30 TR-1 round 2 (D19 a). No account home resolvable: lane 0 still looks for the "
+        "passphrase file's NAME in every command; only the directory spellings are lost."),
+})
+_register("hook_cli.py", {
+    "_human_act_refusal": (DEGRADES_LOUD,
+        "0.0.30 TR-1 lane 0. Fails OPEN by design — the human act itself still needs the person's "
+        "passphrase, so this lane is friction, not the property — and LOUDLY: "
+        "`note_degraded('gate-guard human-act lane', …)` names that the command was not checked."),
+    "_own_record_paths": (SUPPRESS_OK,
+        "0.0.30 TR-1. Assembling the own-record guard's set piece by piece (ledger path, passphrase "
+        "path, the project env's bin dirs): a piece that cannot be resolved is LEFT OUT so the rest "
+        "still guard — the run record and the manifest are always in the set. The whole guard is "
+        "fail-open by the lane's own contract (`_own_record_refusal`)."),
+    "_manifest_of": (SUPPRESS_OK,
+        "0.0.30 TR-1. Reading the manifest only to find `settings.python` for the project env; an "
+        "unreadable manifest means the env is resolved without it (the same resolver the test "
+        "runner uses). It decides nothing about the manifest itself."),
 })
 
 _register("_updater.py", {
@@ -2300,6 +2330,12 @@ _register("engine/amend.py", {
         "FAILS CLOSED (`plan.ok = False`, gate `blast-radius`) — a gate that fails open silently "
         "must not fail open at all. Stays broad because the graph backend is a pluggable optional "
         "dep; broad + fail-CLOSED is safe, broad + fail-open was the bug."),
+    "_begin_committed_amend": (DEGRADES_LOUD,
+        "0.0.30 G5 — the SAME gate 2 for an amendment to a COMMITTED spec with no run state (a "
+        "fresh clone). Same posture as `begin_amend` above: a lens that raises on a "
+        "scope-WIDENING amendment REFUSES it (`plan.ok = False`, gate `blast-radius`, the reason "
+        "names the exception class) — fail CLOSED, never an approval as if the lens had run. Broad "
+        "for the same reason: the graph backend is a pluggable optional dep."),
 })
 _register("engine/emit.py", {
     "mark_emitted": (DEGRADES_LOUD,
@@ -2652,6 +2688,25 @@ _register("atomicfile.py", {
         "The one legitimate `except BaseException` in the codebase: unlink-the-temp-file then "
         "`raise`. It must be BaseException so a KeyboardInterrupt mid-write also cleans up, and "
         "nothing is swallowed — every exception is re-raised unchanged."),
+    "_exclusive_copy": (SUPPRESS_OK,
+        "0.0.30 C (ST-8) — the state door's aside copy: a partial aside is unlinked, then the "
+        "exception is re-raised unchanged, so a torn copy is never read later as the kept bytes."),
+})
+_register("state.py", {
+    "_door": (SUPPRESS_OK,
+        "0.0.30 C (ST-8) — the SET_ASIDE temp write: the temp file is unlinked and the exception "
+        "re-raised unchanged; the live file has not been touched yet (temp first, M21)."),
+})
+_register("briefing_cache.py", {
+    "state_refused_lines": (SUPPRESS_OK,
+        "0.0.30 C (ST-8) — the briefing's refused-state warning: a root the resolver cannot place "
+        "has no store to list, and the briefing is never broken by its own warning. `mokata doctor` "
+        "lists the same rows loudly."),
+})
+_register("govern/doctor.py", {
+    "state_door_dirs": (SUPPRESS_OK,
+        "0.0.30 C (ST-8) — choosing which directories to list for refused/aside state files. A root "
+        "or optional surface the resolver cannot place has no files to list; two handlers, one type."),
 })
 _register("winacl.py", {
     "create_private_file": (SUPPRESS_OK,
@@ -3191,6 +3246,18 @@ _register("engine/emit.py", {
     "run_quality_gate": (DEGRADE_CLEAN,
         "0.0.23 D5 — the rules member's inputs (spec corpus, memory decisions). Unreadable means "
         "an empty input to an ADVISORY member; no blocking member depends on them."),
+})
+_register("tour.py", {
+    "_graph_built": (SUPPRESS_OK,
+        "0.0.30 D (FR-3) — a status read that decides whether the tour ASKS the built graph. False "
+        "means the lexical floor answers, and the tour's basis line names the floor, so the "
+        "degraded answer is never presented as the graph's."),
+    "_graph_label": (SUPPRESS_OK,
+        "0.0.30 D (FR-3) — the tour's basis LABEL only: an unreadable build status leaves the "
+        "ordinary 'not built' label with the fix door's command; nothing is answered from it."),
+    "_graph_callers": (DEGRADES_LOUD,
+        "0.0.30 D (FR-3) — a built graph that fails to answer is a real failure: `note_degraded` "
+        "says so once on stderr and the tour falls back to the lexical floor, labelled as such."),
 })
 _register("quiet_spawn.py", {
     "spawn_jobbed": (SUPPRESS_OK,

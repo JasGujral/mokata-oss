@@ -1,7 +1,11 @@
 # CI test-only tooling (NOT a mokata runtime dependency).
 # PyYAML is imported only by the workflow-lint tests; the mokata package itself
 # ships no YAML dependency. Installed in both jsonschema matrix legs.
+# pytest is run AS A CHILD by the test-run recording tests (tr3 / r1_r4 / g_save: a scratch repo
+# whose test_command is `python -m pytest`); declared here so a missing runner is a broken
+# environment, never a product red (0.0.30 W5 F1; tests/_pytest_prereq.py is the one guard).
 #
 # Compiled to ci.txt with per-package hashes — see requirements/README.md for the
 # single regen command. Do not edit ci.txt by hand.
 pyyaml
+pytest

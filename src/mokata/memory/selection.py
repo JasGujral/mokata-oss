@@ -225,15 +225,17 @@ def _unasked_semantic_embedder() -> Optional[Any]:
         return Model2VecEmbedder()
     except ModelUnavailable as exc:
         if _extra_is_installed():
-            from .embed import ModelNotCached, model_fetch_cause
-            fix = (str(exc) if isinstance(exc, ModelNotCached) else
-                   model_fetch_cause(str(exc)) + "; then re-run `" + _setup_full()
-                   + "` (it warms the model once)")
-            cause = "the `embeddings` extra is installed but the model could not be loaded"
+            from .embed import ModelNotCached, _door_model_fix, model_fetch_cause
+            fix = _door_model_fix(exc)
+            why = str(exc) if isinstance(exc, ModelNotCached) else model_fetch_cause(str(exc))
+            cause = f"the `embeddings` extra is installed but the model could not be loaded ({why})"
         else:
-            fix = ("pip install 'mokata[embeddings]'  (~30MB, numpy-only) — or set "
-                   "`memory.embedder: hashing` to say token-hash vectors are deliberate")
-            cause = "the `embeddings` extra is not installed"
+            from .. import fixes
+            fix = fixes.fix_for("meaning", "not-installed")
+            # the SECOND door, said in prose (the fix carries one command): asking for hashing
+            # still works — a refusal with no door is a removal (0.0.30 W3)
+            cause = ("the `embeddings` extra is not installed (or set memory.embedder: hashing to "
+                     "say token-hash vectors are deliberate)")
         note_degraded(
             "memory-semantic", FAILURE_ENGINE,
             fallback=f"semantic recall is OFF — a pgvector store was selected but no embedder was "
@@ -261,7 +263,7 @@ def _note_vector_degrade(failures: List[Exception]) -> None:
             "memory-semantic", FAILURE_ENGINE,
             fallback=f"semantic recall is OFF — the index was built with "
                      f"'{exc.stamped[0]}' but '{exc.current[0]}' is configured",
-            fix=f"re-embed the index with `{exc.MIGRATION_COMMAND}` (preview first — it is gated)",
+            fix=f"re-embed the index with `{exc.MIGRATION_COMMAND}` (it previews first, then asks)",
             detail="refusing to rank a query against another embedder's vectors")
         return
     note_degraded(
@@ -479,9 +481,3 @@ def _identity_and_access_for(surface: Any) -> Tuple[Any, Any]:
                           fix="repair the manifest (`mokata doctor`), then retry",
                           detail=str(exc))
     return identity, access
-
-
-def _setup_full() -> str:
-    """0.0.26 L8 — `setup --mode full` as THIS route runs it (the plugin route has no CLI)."""
-    from ..adoption_modes import setup_command_for
-    return setup_command_for("full")

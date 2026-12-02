@@ -11,16 +11,19 @@
 > `scripts/directory_listing.py`.)_
 <!-- mokata:directory-listing:end -->
 
-## Install (two commands, inside Claude Code)
+## Install (inside Claude Code, in your repo)
 
 ```text
 /plugin marketplace add JasGujral/mokata-oss
 /plugin install mokata@mostack
+/mokata:setup full
 ```
 
+The first two install the plugin; it is live as soon as `/plugin install` finishes — no restart.
+The third sets this repo up: one plan, one approval, then a tour of your own code (below).
+
 `/plugin marketplace add` reads `.claude-plugin/marketplace.json` from the GitHub repo and
-registers it as a marketplace named `mostack` — a self-hosted marketplace needs no approval — and
-`@mostack` is that name. Nothing is installed into your project's Python environment and nothing
+registers it as a marketplace named `mostack`, and `@mostack` is that name. Nothing is installed into your project's Python environment and nothing
 needs `pip`.
 
 **One pinned version for everything.** The MCP server starts as
@@ -44,20 +47,32 @@ the first session says how to get uv:
 then restart Claude Code.
 
 **First start costs one download.** uv fetches `mokata[full]` once: about 100 packages, ~400 MB in
-uv's cache (13 s on a fast link when measured; minutes on a slow one). The first session says so.
-If `/mcp` shows mokata failed while it downloads, reconnect it there when the download ends.
+uv's cache (13 s on a fast link when measured; minutes on a slow one). If `/mcp` shows mokata
+failed during that first download, select Reconnect there. `/mokata:setup full` never starts the
+download itself: while it is still under way, setup says so in one line and stops — run it again
+when `/mcp` shows mokata connected.
 
-**Finish full mode in a repo** (the code graph, search by meaning, lexical search — the same end
-state as `uv tool install "mokata[full]"` + `mokata setup claude --mode full`): run the command the
-first briefing names, in the repo,
+**`/mokata:setup full` — one plan, one approval** (the code graph, search by meaning, lexical search — the
+same end state as `uv tool install "mokata[full]"` + `mokata setup claude --mode full`). It runs
+the plugin's pinned environment and:
 
-```text
-uvx --python ">=3.12" --from "mokata[full]==<plugin version>" mokata setup claude --mode full --plugin
-```
+1. shows ONE plan — the repo's init (when it has no `.mokata/` yet), Claude Code's session-worktree
+   settings, the mode's settings, the semantic model download (~30 MB from huggingface.co), the
+   tour, and the code graph's background build with its time and disk cost — and writes nothing;
+2. asks you for ONE approval of exactly that plan;
+3. applies it, runs the tour on your repo (a recently changed function and its real callers, read
+   from your files, before any index exists), then starts the code graph's build in the
+   background. The closing block says it is building; `/mokata:doctor` and the review window show
+   its progress.
 
-or `/mokata:init full`. `--plugin` initializes the repo if needed (human-gated), switches semantic
-memory on and warms its model, and pins code-review-graph — and writes no `.claude/` hooks or
-`.mcp.json`, because the plugin already is that wiring.
+It writes no `.claude/` hooks, statusLine, MCP grant, `.mcp.json`, commands or skills, because
+the plugin already is that wiring — only `worktree.baseRef` in `.claude/settings.json`,
+`.worktreeinclude` and one `.gitignore` row. No restart.
+
+**Uninstall (two steps).** In the repo, run `mokata unsetup claude` through the plugin's launcher
+(`MOKATA_VIA_PLUGIN=1 sh "$(cat ~/.mokata/plugin-root)/src/mokata/hooks/mokata-launch" unsetup claude`):
+it removes what setup wrote and lists what is left behind, with sizes and one removal command
+each. Then `/plugin uninstall mokata@mostack`.
 
 **Check it:** `/mokata:doctor` reports the plugin route — uv found · package resolved · plugin and
 package versions match · MCP server running · hooks firing — and each failing check's fix.
@@ -82,21 +97,19 @@ Either route makes the slash commands available — `/mokata:brainstorm`, `/moka
 - **SessionStart** → `hooks/session_start.py` (async/observability) — injects the bootstrap
   briefing.
 - **PreToolUse** → `hooks/secret_guard.py` (sync **security**, **exit code 2**, matcher
-  `Write|Edit|MultiEdit|Bash`) — blocks a write or shell command carrying a secret. **Never
-  overridable:** no approval, and no flag, lifts it.
+  `Write|Edit|MultiEdit|Bash`) — blocks a write or shell command carrying a secret. **Not
+  overridable with `mokata gate override`**, which covers the run-state gates only.
 - **PreToolUse** → `hooks/gate_guard.py` (sync **methodology / run-state**, **exit code 2**,
-  matcher `Write|Edit|MultiEdit|NotebookEdit`) — blocks a write that breaks the run's discipline:
-  `approach-approval`, `spec-persisted`, `no-code-without-failing-test`, `spec-scope`.
-  **Overridable** — but only
-  explicitly, by a human: `mokata gate override <gate> --reason "<why>"`, re-confirmed
-  interactively, scoped to that session, and written to the audit ledger. There is deliberately
-  **no env-var kill switch, no MCP tool, and no slash command** for it.
+  matcher in `hooks/hooks.json`) — blocks a write that breaks the run's discipline.
+  **Overridable** with `mokata gate override <gate> --reason "<why>"`, scoped to that session
+  and written to the audit ledger; the override needs your approval passphrase (see
+  [what mokata enforces](../security.md#what-mokata-enforces-and-what-it-doesnt)).
 - **PostToolUse** → `hooks/dirty_track.py` (async/bookkeeping, matcher
   `Write|Edit|MultiEdit|NotebookEdit`) — records touched paths into the session graph dirty-set
   so the code graph is reconciled before the next query answers. It never blocks (always exits 0).
 
-The two `PreToolUse` guards are *sync* blocks, and they differ in kind: security is absolute, methodology is
-accountable. The gate-guard fires **only inside an active mokata run**, and never on a test
+The two `PreToolUse` guards are *sync* blocks, and they differ in kind: no `gate override` lifts
+a secret-guard block, while a run-state block can be overridden on the ledger. The gate-guard never blocks a test
 file — you must be able to write the failing test.
 
 Confirm the exact install handle in `.claude-plugin/marketplace.json`. To verify the

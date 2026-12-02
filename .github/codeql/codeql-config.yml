@@ -1,0 +1,9 @@
+name: mokata
+
+# Scope of the CodeQL scan on the public mirror: the code the wheel ships.
+# `tests/` and `bench/` create world-readable temp files and unclosed handles on purpose and the suite
+# grades their behaviour; `scripts/` is release and CI tooling the wheel does not ship.
+paths-ignore:
+  - tests
+  - bench
+  - scripts

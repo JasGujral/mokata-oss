@@ -1,33 +1,29 @@
 ---
 name: init
-description: mokata · Initialize mokata or switch profile (minimal/standard/full) — human-gated, no pip needed.
+description: mokata · Initialize mokata or switch profile (minimal/standard/full) — asks first, no pip needed.
 argument-hint: "[profile]   # minimal | standard | full (default: ask)"
 allowed-tools: Bash, Read
 ---
 
 # mokata · init (set up the project / choose a profile)
 
-You are setting up mokata in this project, or switching its profile, entirely from inside
-Claude Code — no `pip install` required. mokata bundles its whole engine and has no runtime
-dependencies, so stock Python runs it. Writing `.mokata/manifest.json` is a durable write,
-so this is **human-gated**: preview → explicit approval → apply. Never write without approval.
+You are setting up mokata in this project, or switching its profile, from inside Claude Code.
+Writing `.mokata/manifest.json` changes the project,
+so do it in order: preview → ask the user for an explicit yes → apply. Do not write before
+that yes: `mokata init` takes `--yes`, so the ask is yours to make.
 
-## 1. Resolve the engine
+## 1. Which route?
 
-`${CLAUDE_PLUGIN_ROOT}` is NOT expanded inside command bodies, so discover the bundled
-engine instead:
+Read the cached plugin root: `cat ~/.mokata/plugin-root` → `ROOT` (the plugin's MCP server and its
+SessionStart hook write it). If that file is missing/empty, search the Claude Code plugins directory
+for a `mokata` plugin that contains `src/mokata/__init__.py`, and set `ROOT` to it.
 
-- Read the cached plugin root: `cat ~/.mokata/plugin-root` → `ROOT`.
-- If that file is missing/empty, find the plugin directory another way: search the Claude
-  Code plugins directory for a `mokata` plugin that contains `src/mokata/__init__.py`, and
-  set `ROOT` to it. (If a `mokata` CLI happens to be on PATH, you may use it directly.)
-- Build the engine command using the **absolute interpreter** (do not rely on a bare
-  `python3` being on PATH):
+**Plugin route (`ROOT` found):** the plugin already carries the commands, skills, hooks and MCP
+server, and setting a repo up there is ONE step with one plan and one yes. Do not run
+`init` here: follow `/mokata:setup` instead (pass the profile as its mode — `full`, `standard`; a
+`minimal` profile is mode `seatbelt`) and stop.
 
-  ```bash
-  PY="$(command -v python3 || command -v python)"
-  mokata() { PYTHONPATH="$ROOT/src" "$PY" -m mokata "$@"; }   # skip when a `mokata` CLI is on PATH
-  ```
+**CLI route (no plugin, a `mokata` CLI on PATH):** continue below, using `mokata` directly.
 
 ## 2. Resolve the profile
 
@@ -35,7 +31,7 @@ Take the profile from `$ARGUMENTS` (one of `minimal` / `standard` / `full`). If 
 empty, use the profile the user already named in the conversation; if they named none, ask
 the user which they want, briefly explaining the trade-off:
 
-- **minimal** — engine only; no external capabilities; zero network egress.
+- **minimal** — engine only; no external capabilities wired.
 - **standard** (default) — engine + codebase graph + memory on lean, local, dependency-free
   defaults (grep + SQLite).
 - **full** — wires every known graph and memory provider (each degrades to its floor if
@@ -60,14 +56,14 @@ write — `.mokata/` **and** the harness wiring — and writes nothing. If `.mok
 already exists, tell the user this will **overwrite** it (a profile switch, e.g.
 `standard → full`) and that the constitution is preserved.
 
-## 4. Human gate
+## 4. Ask
 
 Ask the user to confirm explicitly. Do **not** proceed without a clear yes. If they decline,
 stop — and don't ask again.
 
 ## 5. Apply
 
-Only after approval:
+Only after that yes:
 
 ```bash
 mokata init --profile '<profile>' --yes --path .
@@ -76,19 +72,6 @@ mokata init --profile '<profile>' --yes --path .
 ⚠ If a manifest already existed and the user confirmed the overwrite, add `--force` — **to the
 step 3 preview as well, then re-show it**. Any flag that reaches this command and not that one
 means the user approved a plan for a different run.
-
-### 5b. Plugin route, `full` profile: finish the mode
-
-If `ROOT` came from `~/.mokata/plugin-root` (the plugin route) and the profile is `full`, finish
-full mode with the plugin's own pinned environment (`mokata[full]` at the plugin's version — the
-semantic model, code-review-graph and the TypeScript parser are already in it; this wires them and
-warms the model). It writes only this repo's mokata settings, which the user approved in step 4:
-
-```bash
-sh "$ROOT/src/mokata/hooks/mokata-launch" setup claude --mode full --plugin --yes --path .
-```
-
-Show its table verbatim; a ✗ row names its cause and fix.
 
 ## 6. Verify + report
 

@@ -113,6 +113,40 @@ class RecordRefused(MokataError):
         return f"{self.path} refused ({self.reason}) — run `mokata doctor --fix`"
 
 
+class StateUnreadable(MokataError):
+    """0.0.30 C (ST-8) — a state file EXISTS but the state door could not read it, and the key's
+    policy (`state.policy_for`) is REFUSE: the operation stops, the bytes are untouched, the mutator
+    never ran. Deliberately NOT an `OSError`/`ValueError`: a narrow `except OSError` around an update
+    must not swallow a refusal as if it were a full disk. A HARD error (`failure_class` ""). `code` is
+    one of a fixed set (`parse`, `not-object`, `schema`, `os-<Class>`, `in-use`) — never exception
+    text. `line()` is what a surface says: the file, the code, and the remedy that exists."""
+
+    def __init__(self, path: str, key: str, code: str) -> None:
+        super().__init__(f"{path} cannot be read ({code})")
+        self.path = path
+        self.key = key
+        self.code = code
+
+    def line(self) -> str:
+        return (f"{self.path} cannot be read ({self.code}); mokata did not change it. Restore it, "
+                f"or run `mokata doctor --fix` to move it aside (nothing is deleted).")
+
+
+class StateKeyRefused(MokataError):
+    """0.0.30 C (D22) — a `StateStore` key that would name a file OUTSIDE the store: empty, absolute
+    or drive-qualified, holding a path separator (either slash), or holding `..`. Raised where every
+    key becomes a path, before anything is opened. A HARD error, deliberately NOT an `OSError` or a
+    `ValueError` (a narrow except must not read it as an IO problem). `code` is one of `empty`,
+    `absolute`, `separator`, `dotdot`; the message shows at most 60 characters of the key."""
+
+    def __init__(self, key: str, code: str) -> None:
+        shown = key if len(key) <= 60 else key[:57] + "..."
+        super().__init__(f"state key {shown!r} refused ({code}): a state key names a file inside "
+                         f"the store, never a path")
+        self.key = key
+        self.code = code
+
+
 class DegradedCapability(MokataError):
     """A capability could not be built, and the caller degrades to a documented floor.
 

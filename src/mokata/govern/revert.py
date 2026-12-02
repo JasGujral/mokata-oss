@@ -77,8 +77,19 @@ class ReversibleStateStore:
 
     def write(self, key: str, value: Any) -> UndoRecord:
         with self._op_lock():
-            before = self.store.read(key)
-            self.store.write(key, value)
+            # 0.0.30 C (ST-8) — `before` is captured INSIDE the target's own door: an unreadable
+            # target is refused by its policy (never recorded as "there was nothing" and overwritten).
+            # The undo log is checked FIRST (its door, writing nothing): a target must never change
+            # when the record that would undo it cannot be appended.
+            from ..state import UNCHANGED
+            self.store.update(self.undo_key, lambda cur: UNCHANGED, default={"records": []})
+            box: dict = {}
+
+            def _swap(cur: Any) -> Any:
+                box["before"] = cur
+                return value
+            self.store.update(key, _swap, default=None)
+            before = box.get("before")
             record = {"target": key, "before": before, "after": value}
             merged = self.store.update(
                 self.undo_key,

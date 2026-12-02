@@ -38,6 +38,8 @@ import time
 import unittest
 
 import _support  # noqa: F401  (puts src/ on the path)
+from _ide_pair import session_headers  # 0.0.30 F1
+from _ide_pair import pair as _pair  # 0.0.30 F1: a nonce -> a viewer session
 
 from mokata import approval
 from mokata import session_index as SI
@@ -124,6 +126,9 @@ class _Live:
         for _ in range(200):
             try:
                 if self.get("/api/ping").status_code == 200:
+                    # 0.0.30 F1: the control token answers ping; reads are a paired session's
+                    self.headers = {"Host": f"127.0.0.1:{self.port}",
+                                    **session_headers(self.port, TOK)}
                     return
             except Exception:  # noqa: BLE001 — not up yet
                 time.sleep(0.05)
@@ -159,7 +164,8 @@ class _SSE:
         self.q = queue.Queue()
         self.conn = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
         self.conn.request("GET", "/api/events?client=t", headers={
-            "Host": f"127.0.0.1:{port}", "X-Mokata-Token": token, "Accept": "text/event-stream"})
+            "Host": f"127.0.0.1:{port}", **session_headers(port, token),
+            "Accept": "text/event-stream"})
         self.resp = self.conn.getresponse()
         assert self.resp.status == 200, self.resp.status
         threading.Thread(target=self._read, daemon=True).start()
@@ -634,7 +640,7 @@ class CancelOnAJobStopsIt(_Repo):
         state = AppState(self.d, TOK, 9999, None, False)
         self.addCleanup(state.close)
         c = TestClient(build_app(state), base_url="http://127.0.0.1:9999", follow_redirects=False)
-        c.get(f"/pair?t={TOK}")
+        _pair(c)
         started = threading.Event()
 
         def work():
@@ -678,7 +684,7 @@ class WithTheIdeClosedNothingIsLost(_Repo):
         state = AppState(self.d, TOK, 9999, None, False)
         self.addCleanup(state.close)
         c = TestClient(build_app(state), base_url="http://127.0.0.1:9999", follow_redirects=False)
-        c.get(f"/pair?t={TOK}")
+        _pair(c)
         h = c.get("/api/activity/history?session=S1&limit=500").json()
         self.assertIsNone(h["next"])
         self.assertEqual({"events": 14, "writes": 3, "resumes": 0}, h["total"])

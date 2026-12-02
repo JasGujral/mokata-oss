@@ -53,6 +53,7 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src"))
 
 import _support                                                     # noqa: E402
+import _tr_support  # noqa: E402  (0.0.30 lane B: observed RED, a person at the terminal)
 from _plan import (call_planned, commit_planned, emit_planned,  # noqa: F401,E402  (R2)
                    planned, sealed, with_tasks)
 from mokata import gate_hook as G                                  # noqa: E402
@@ -100,12 +101,13 @@ def _emit_spec(root, run=RUN):
 
 
 def _record_red(root, run=RUN, test_id="test_login"):
-    _raw_store(root).write(T.state_key(run), T.to_state(run, red=[test_id], green=[]))
+    # 0.0.30 TR-3: a RED mokata OBSERVED (the runner's report named it failed) — the only licence
+    _raw_store(root).write(T.state_key(run), _tr_support.observed_state(run, red=[test_id]))
 
 
 def _record_green(root, run=RUN, test_id="test_login"):
     _raw_store(root).write(T.state_key(run),
-                           T.to_state(run, red=[test_id], green=[test_id]))
+                           _tr_support.observed_state(run, red=[test_id], green=[test_id]))
 
 
 def _envelope(path, cwd, tool="Write", session_id="cc-session-1"):
@@ -194,9 +196,10 @@ class TestSI1Regression(unittest.TestCase):
             self.assertEqual(code, 0, f"post-green refactor was blocked: {err!r}")
 
     def test_the_gate_matches_the_in_tool_guard_it_shadows(self):
-        """The hook is a NET UNDER `TddGuard`, not a second opinion: where the guard refuses
-        implementation (no RED on record), the hook blocks; where the guard allows it, the hook
-        allows. Same gate id, same meaning, new enforcement point."""
+        """The hook is a NET UNDER `TddGuard`: where the guard refuses implementation (no RED on
+        record), the hook blocks. 0.0.30 TR-3 made the hook STRICTER than the guard on purpose: a
+        RED the guard was merely TOLD (`record_red`) does not open the hook; only a RED mokata
+        observed (its runner's report named the test failed) does. Same gate id."""
         with tempfile.TemporaryDirectory() as d:
             surface = _repo(d)
             _approve(d), _emit_spec(d)
@@ -207,6 +210,8 @@ class TestSI1Regression(unittest.TestCase):
 
             guard.record_red("test_login")
             self.assertTrue(guard.allow_implementation("test_login"))         # guard: allow
+            self.assertFalse(G.check_write(d, os.path.join(d, "a.py"), RUN).allowed)  # a claim: block
+            _record_red(d)                                                    # observed by mokata
             self.assertTrue(G.check_write(d, os.path.join(d, "a.py"), RUN).allowed)   # hook: allow
             self.assertEqual(G.GATE_TDD, "no-code-without-failing-test")      # doc 85 §4's id
             del surface
@@ -287,8 +292,8 @@ class TestOverride(unittest.TestCase):
 
     def _override(self, d, gate, reason="shipping a hotfix"):
         from mokata.cli import main
-        return main(["gate", "override", gate, "--reason", reason, "--yes",
-                     "--run", RUN, "--path", d])
+        with _tr_support.person_at_terminal():        # 0.0.30 TR-1: the person's passphrase
+            return main(["gate", "override", gate, "--reason", reason, "--run", RUN, "--path", d])
 
     def test_ledgered_session_scoped_override_makes_the_hook_allow(self):
         with tempfile.TemporaryDirectory() as d:
@@ -313,7 +318,7 @@ class TestOverride(unittest.TestCase):
             self.assertEqual(rec["run"], RUN)
             self.assertEqual(rec["scope"], "session")
             self.assertEqual(rec["decision"], "override")
-            self.assertEqual(rec["actor"], "human")
+            self.assertTrue(rec["actor"].startswith("human:"), rec["actor"])
             self.assertEqual(rec["reason"], "shipping a hotfix")
             self.assertIn("at", rec)                               # when
             self.assertIn("entry_hash", rec)                       # chained (MS.S3) — tamper-evident
@@ -363,7 +368,7 @@ class TestOverride(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             _repo(d)
             with self.assertRaises(SystemExit):        # argparse: --reason is required
-                main(["gate", "override", G.GATE_TDD, "--yes", "--run", RUN, "--path", d])
+                main(["gate", "override", G.GATE_TDD, "--run", RUN, "--path", d])
 
     def test_declining_the_reconfirmation_leaves_the_gate_enforced(self):
         """P14 re-confirmation: without an explicit yes (non-interactive stdin -> No, fail-closed),
@@ -379,7 +384,7 @@ class TestOverride(unittest.TestCase):
             _repo(d)
             _approve(d), _emit_spec(d)
             rc = main(["gate", "override", G.GATE_TDD, "--reason", "nope",
-                       "--run", RUN, "--path", d])          # no --yes, stdin not a TTY -> declined
+                       "--run", RUN, "--path", d])          # stdin not a TTY -> no passphrase
             self.assertEqual(rc, 1)
             self.assertEqual(G.read_override(d, RUN), frozenset())
             self.assertEqual(_hook(os.path.join(d, "src", "auth.py"), d,
@@ -542,26 +547,32 @@ class TestFailOpen(unittest.TestCase):
         D5 — and it is no longer SILENT about it. Failing open means the gate is enforcing NOTHING
         while the badge and the docs tell the user governance is on; the write is still allowed (the
         fail-open contract is untouched, rc 0), it just stops being a secret."""
+        # 0.0.30 C (ST-9, design §7 row 20): the notice moved from stderr at exit 0 (which Claude
+        # Code never shows) to a `systemMessage` carrying a fixed code + the class only, and a
+        # hooks-down marker — doctor answers "what is down?" from the marker.
         import io
+        import json as _json
+        from unittest import mock
         import mokata.gate_hook as gh
-        from mokata import degrade
         original = gh.check_write
         gh.check_write = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom"))
-        err = io.StringIO()
-        degrade.reset_degrade_notices()
+        out = io.StringIO()
         try:
-            with tempfile.TemporaryDirectory() as d, contextlib.redirect_stderr(err):
+            with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as data, \
+                    mock.patch.dict(os.environ, {"CLAUDE_PLUGIN_DATA": data}), \
+                    contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
                 _repo(d)
                 rc = hook_cli.gate_guard_main(["--path", os.path.join(d, "a.py"), "--cwd", d])
+                marker = os.path.exists(os.path.join(data, "hooks-down.gate-guard"))
             self.assertEqual(rc, 0, "the fail-open floor must still allow the write")
-            self.assertIn("DEGRADED", err.getvalue())
-            self.assertIn("FAILING OPEN", err.getvalue())
-            self.assertIn("mokata doctor", err.getvalue())
-            # the notice is RECORDED, not just printed — doctor can answer "what degraded?"
-            self.assertIn("gate-guard", [n.subsystem for n in degrade.emitted_notices()])
+            msg = _json.loads(out.getvalue())["systemMessage"]
+            self.assertIn("failing open", msg)
+            self.assertIn("engine-error, RuntimeError", msg)
+            self.assertNotIn("boom", msg)
+            self.assertIn("mokata doctor", msg)
+            self.assertTrue(marker, "the failure is RECORDED, not just shown")
         finally:
             gh.check_write = original
-            degrade.reset_degrade_notices()
 
     def test_check_write_never_raises(self):
         with tempfile.TemporaryDirectory() as d:

@@ -44,8 +44,9 @@ carries the client version, the person who recorded it and a date. `manual` is n
    ```
 
    A green contract run **does not certify a client**. It shows what any conforming client
-   would see, and it never writes to the matrix. To stand in for the human approval, it runs
-   `mokata approve <id> --yes` in a separate process.
+   would see, and it never writes to the matrix. To stand in for the human approval, it mints
+   the approval in its own process (`approval.approve`, actor `harness-cert`) — not through the
+   MCP session under test; `mokata approve` itself needs the person's passphrase.
 
 2. **The owner's checklist.** This is what the matrix records. Run it with the real client:
 

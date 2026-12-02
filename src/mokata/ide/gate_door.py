@@ -29,12 +29,20 @@ from typing import Any, Dict, Optional, Tuple
 GATE_PATH = "/api/gate"
 
 
-def http_answer(verdict: Tuple[int, str]) -> Tuple[int, Optional[Dict[str, Any]]]:
-    """`(status, json-body-or-None)` for one verdict from `pretooluse_verdict`. Pure: the mapping is
-    the whole of this door's logic, so it is tested without a server."""
-    code, message = verdict
-    if code == 0:
-        return 200, None
+def http_answer(verdict: Tuple[int, str, str]) -> Tuple[int, Optional[Dict[str, Any]]]:
+    """`(status, json-body-or-None)` for one verdict from `pretooluse_verdict` — `(code, message,
+    decision)`. Pure: the mapping is the whole of this door's logic, so it is tested without a server.
+    block → `deny`; ask (the secret guard could not scan in a mode that asks, 0.0.30 C) → `ask`;
+    allow → an empty body, or a `systemMessage` when a gate said something (the gate guard failing
+    open)."""
+    code, message, decision = verdict
+    if decision == "ask":
+        return 200, {"hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "ask",
+            "permissionDecisionReason": message.strip() or "mokata could not check this call"}}
+    if code == 0 and decision != "block":
+        return 200, ({"systemMessage": message.strip()} if message.strip() else None)
     return 200, {"hookSpecificOutput": {
         "hookEventName": "PreToolUse",
         "permissionDecision": "deny",

@@ -7,8 +7,7 @@ when_to_use: Engage when the user wants code made faster or lighter and the chan
 > **mokata Agent Skill.** This is mokata's `optimize` capability, surfaced so Claude can engage it
 > automatically when the moment fits. It runs the SAME protocol as the `/mokata:optimize` command,
 > from one shared source — follow that protocol directly here; do not hand off to a parallel
-> flow. mokata's non-negotiables still hold: durable writes are **human-gated** (preview, then
-> explicit approval), and this capability's own gate is never silently skipped.
+> flow. mokata's non-negotiables still hold: MCP write proposals are staged for your approval (record tools and CLI writes are not); follow this capability's own gate.
 
 ⛭ mokata optimize active — gate: keep no change without a before/after measurement proving the win
 
@@ -27,7 +26,7 @@ Decide from the code, not from assumption. Before you assert anything about type
 
 ## If this appears stuck
 
-If a step appears stuck, or the harness stops it mid-run: run `mokata resume` (where the run stands and the gate that still applies) and `mokata approve --list` (anything waiting on a human). Nothing is lost — run state, approvals and the audit ledger are on disk — so re-invoke `/mokata:optimize` to continue. Where the harness limits foreground time, start a long test run in the background; `mokata doctor` names a hung MCP server or a hook that is not firing.
+If a step appears stuck, or the harness stops it mid-run: run `mokata resume` (where the run stands and the gate that still applies) and `mokata approve --list` (anything waiting on a human). Run state, approvals and the audit ledger are kept on disk, so re-invoke `/mokata:optimize` to continue. Where the harness limits foreground time, start a long test run in the background; `mokata doctor` names a hung MCP server or a hook that is not firing.
 
 ## Rationalizations — stop if you catch yourself thinking any of these
 
@@ -63,4 +62,4 @@ Evidence, not "seems right" — check every box or say which is unmet and why:
 **DEPENDS ON**
 - a green suite and a measurable target (advisory)
 
-> Grounding: `(gate: …)` boundaries are enforced by that gate in code; `(advisory)` ones are protocol discipline this skill follows, not a hard block.
+> Grounding: `(gate: …)` boundaries name the gate that backs them; `(advisory)` ones are protocol discipline this skill follows, not a hard block. What mokata enforces, and what it doesn't: [mokata.ai/security](https://mokata.ai/security/#what-mokata-enforces-and-what-it-doesnt). Gates cited above: `deviation` — a plan change is shown as what, why and options, and the request and the decision go on the audit ledger.

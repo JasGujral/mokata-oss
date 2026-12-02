@@ -108,10 +108,10 @@ def test_history(tid: str, red: set, green: set, suite: Optional[Dict[str, Any]]
     if st is not None:
         if st != latest:
             hist.append({"state": st, "basis": "last suite run", "at": suite.get("at"),
-                         "source": suite.get("source") or "cli"})
+                         "source": suite.get("origin") or "runner"})
             latest = st if st != "not-run" else latest      # not running is not an outcome
         elif hist:
-            hist[-1].update(at=suite.get("at"), source=suite.get("source") or "cli")
+            hist[-1].update(at=suite.get("at"), source=suite.get("origin") or "runner")
     for r in reruns.get(tid, ()):
         hist.append({"state": r["state"], "basis": "re-run here", "at": r["at"], "job": r["job"],
                      "source": "ide"})
@@ -497,15 +497,30 @@ def ide_actor() -> str:
 
 
 def record_rerun(root: str, run_id: str, command: str, results: List[Dict[str, Any]],
-                 complete: bool) -> Dict[str, Any]:
+                 complete: bool, origin: str = "ide", actor: str = "") -> Dict[str, Any]:
     """Write an IDE re-run into the run's test record (`test_runs.record_test_run`, the record the
     Stop gate reads) with its provenance — ruled 2026-10-28: it counts as evidence and is always
     told apart from an agent run. Each test RED or GREEN by its own exit; the run's verdict
     (`test_runs.verdict_of`) is failed / not-all-ran / cancelled / passed — a cancelled or partial
     run never reads as passing, and never as FAILED. A test that never RAN (`not-run`: the runner
     could not start) is not an outcome — never RED, never GREEN — and is named in the record's
-    `not_run`; a job in which nothing ran records nothing."""
-    from ..test_runs import record_test_run
+    `not_run`; a job in which nothing ran records nothing.
+
+    0.0.30 TR-3: this is the record half of `test_runs.observe` for every origin (`ide`, `cli`,
+    `mcp`). A test whose id names a file but no test in it at the tree (`test_runs.stamps_of`) is
+    not-run, whatever the exit code. Each outcome carries its basis (the runner's report, or the
+    exit code alone) and its exit code; only a report-based RED is observed."""
+    from ..test_runs import record_test_run, stamps_of
+    from ..test_ids import test_path_of
+    # Round 2: rows are downgraded IN PLACE, so the caller's answer (`observe`, the IDE job) says
+    # exactly what was recorded — a class id or a missing test is `not-run` in both.
+    results = list(results)
+    pathed = [r["id"] for r in results if r["state"] in ("green", "red") and test_path_of(r["id"])]
+    if pathed:
+        stamps = stamps_of(root, pathed)
+        for r in results:
+            if r["id"] in stamps and stamps[r["id"]] is None:
+                r.update(state="not-run", note="no such test in the tree")
     ran = [r for r in results if r["state"] in ("green", "red")]
     if not ran:                  # nothing ran (could not start): there is no outcome to record
         return {}
@@ -515,9 +530,11 @@ def record_rerun(root: str, run_id: str, command: str, results: List[Dict[str, A
     skipped = {r["id"]: r.get("note") or "could not start" for r in results
                if r["state"] == "not-run"}
     return record_test_run(root, run_id, passed=all(outcome.values()),
-                           command=command, results=outcome, source="ide",
-                           actor=ide_actor(), exit_code=bad if isinstance(bad, int) else -1,
-                           not_run=skipped, complete=complete)
+                           command=command, results=outcome, origin=origin,
+                           actor=actor or ide_actor(), exit_code=bad if isinstance(bad, int) else -1,
+                           not_run=skipped, complete=complete,
+                           basis={r["id"]: r.get("basis") or "exit-code" for r in ran},
+                           rcs={r["id"]: r.get("rc") for r in ran})
 
 
 def check_test_ids(ids: Iterable[Any]) -> List[str]:
@@ -578,9 +595,14 @@ def run_tests(root: str, argv: List[str], ids: List[str],
     # (handing the bare name to Popen would let the OS search `.` or a relative PATH entry,
     # which is the repo).
     head, not_found = resolve_runner(root, argv[0], path_var, project_bins=_env_bins(penv))
+    # 0.0.30 TR-3: which runner this is (from the CONFIGURED argv), so each test's output is read
+    # by that runner's report scanner — RED only on the runner's own word (`test_ids.classify`).
+    from ..test_ids import ReportScan, classify, runner_of
+    runner = runner_of(argv)
     argv = [*(head or [argv[0]]), *argv[1:]]
     out = {"tail": bytearray(), "bytes": 0}
     results: List[Dict[str, Any]] = []
+    scan_now: Dict[str, Any] = {"scan": None, "part": b""}
 
     def emit(note: str) -> None:
         report(done=len(results), total=len(ids), unit="tests", note=note,
@@ -592,13 +614,34 @@ def run_tests(root: str, argv: List[str], ids: List[str],
         out["tail"].extend(chunk)
         if len(out["tail"]) > OUTPUT_TAIL:
             del out["tail"][:len(out["tail"]) - OUTPUT_TAIL]
+        sc = scan_now["scan"]
+        if sc is not None:
+            # line by line (bounded: a line longer than the tail is fed in pieces — a report line
+            # is short, and a piece can never be mistaken for one that starts a line)
+            buf = scan_now["part"] + chunk
+            *done, rest = buf.split(b"\n")
+            for ln in done:
+                sc.feed(ln.decode("utf-8", "replace"))
+            if len(rest) > OUTPUT_TAIL:
+                sc.feed(rest.decode("utf-8", "replace"))
+                rest = b""
+            scan_now["part"] = rest
+
+    def flush_scan() -> None:
+        sc = scan_now["scan"]
+        if sc is not None and scan_now["part"]:
+            sc.feed(scan_now["part"].decode("utf-8", "replace"))
+        scan_now["part"] = b""
 
     complete = False
     try:
         for tid in ids:
             checkpoint()
             t0 = time.time()
+            scan_now["scan"] = None
             take(f"$ {' '.join(argv)} {tid}\n".encode("utf-8"))
+            scan_now["scan"] = ReportScan(runner, [tid]) if runner else None
+            scan_now["part"] = b""
             emit(f"running {tid}")
             try:
                 # The process door: Windows suspended, into the tree's Job Object, then resumed (a
@@ -621,8 +664,15 @@ def run_tests(root: str, argv: List[str], ids: List[str],
                 rc = _drive(tree, take, lambda: emit(f"running {tid}"))
             finally:
                 tree.close()                # ends anything left (as KILL_ON_JOB_CLOSE would)
-            st = "green" if rc == 0 else "red"
-            row = {"id": tid, "state": st, "rc": rc, "seconds": round(time.time() - t0, 2)}
+            flush_scan()
+            # TR-3 (refute M2): RED only when the runner's own report names this test failed; a
+            # kill, a "not found", "no tests collected" is not-run, never RED.
+            st, basis, why = classify(runner, rc, tid, scan_now["scan"])
+            scan_now["scan"] = None
+            row = {"id": tid, "state": st, "rc": rc, "seconds": round(time.time() - t0, 2),
+                   "basis": basis}
+            if why:
+                row["note"] = why[:300]
             ended = tree.last_end
             if ended is not None and not ended.ok:      # reported, never swallowed (R3)
                 row["note"] = ended.why[:300]

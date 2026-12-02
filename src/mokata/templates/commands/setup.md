@@ -1,80 +1,84 @@
 ---
 name: setup
-description: mokata · Guided first-run setup — detect your tools, ask what to wire, then wire it with your approval. Human-gated.
-argument-hint: "[profile]   # minimal | standard | full (default: ask)"
+description: mokata · Guided first-run setup — detect your tools, show ONE plan of what to wire, ask one approval, then a tour on your own code. Asks once.
+argument-hint: "[mode]   # seatbelt | standard | memory | full (default: full)"
 allowed-tools: Bash, Read
 ---
 
-# mokata · setup (the magical first run — from zero to wired in minutes)
+# mokata · setup (one plan, one approval, a real result on this repo)
 
-You are giving the user a **guided first run**: detect what's installed, ask which integrations
-to wire and which profile to use, then wire it all — **with their explicit approval at every
-durable step**. mokata **detects → recommends → runs with approval**; it **never silently
-installs** a third-party tool. Writing config / harness wiring is a durable write, so this is
-**human-gated**: preview → approval → apply.
+You are setting mokata up in this repo. It is ONE step: show the whole plan, get ONE explicit
+yes, apply exactly that plan. `mokata setup` takes `--yes`, so the ask is yours to make — do not
+write without the yes, and do not ask a second time for the same run.
 
-## 1. Resolve the engine
+The mode comes from `$ARGUMENTS` (`seatbelt`, `standard`, `memory` or `full`). If `$ARGUMENTS` is
+empty, use `full`.
 
-`${CLAUDE_PLUGIN_ROOT}` is NOT expanded inside command bodies, so discover the bundled engine:
+## 1. Which route?
 
-- Read the cached plugin root: `cat ~/.mokata/plugin-root` → `ROOT`.
-- If that file is missing/empty, search the Claude Code plugins directory for a `mokata` plugin
-  containing `src/mokata/__init__.py` and set `ROOT` to it. (If a `mokata` CLI is on PATH, use
-  it directly.)
-- Define the engine as a shell FUNCTION on the **absolute interpreter** — arguments then reach
-  it as separate words, never re-parsed by `eval` (pass user or repo text single-quoted):
+Read the cached plugin root: `cat ~/.mokata/plugin-root` → `ROOT`. The plugin's MCP server writes
+it when it starts, and so does the SessionStart hook. If the file is missing or empty, search the
+Claude Code plugins directory for a `mokata` plugin containing `src/mokata/__init__.py` and set
+`ROOT` to it.
 
-  ```bash
-  PY="$(command -v python3 || command -v python)"
-  mokata() { PYTHONPATH="$ROOT/src" "$PY" -m mokata "$@"; }   # skip when a `mokata` CLI is on PATH
-  ```
+- `ROOT` found → **plugin route**, section 2.
+- No plugin, and a `mokata` CLI on PATH → **CLI route**, section 3.
 
-## 2. Detect the environment (read-only)
+## 2. Plugin route
 
-Show the user what's actually installed — graph backends, memory backends, Postgres /
-vector — so the choices are grounded:
+The plugin already wires the commands, skills, hooks and MCP server, so this step sets up this
+repo only; the plan in 2b lists every file it would write.
+
+**2a. Is the plugin's environment downloaded?** Check offline (this downloads nothing):
 
 ```bash
-mokata detect --path .
-mokata init --profile standard --preview --path .   # detected tools + what each profile wires
+V="$(sed -n 's/^__version__ = "\(.*\)"/\1/p' "$ROOT/src/mokata/__init__.py")"
+uvx --offline --python ">=3.12" --from "mokata[full]==$V" python -c "" </dev/null >/dev/null 2>&1 && echo cached || echo downloading
 ```
 
-## 3. Ask the profile + what to wire
+If it printed `downloading`, tell the user exactly this one line and STOP — do not run anything
+else, and never start the download yourself (the MCP server is the one thing that downloads it):
 
-Ask the user (briefly explaining the trade-off):
+> mokata is still downloading — `/mokata:setup full` — costs: a one-time ~400 MB download (about 100 packages) into uv's cache, already under way: run it again when /mcp shows mokata connected, or select Reconnect there if it shows failed
 
-- **profile** — `minimal` (engine only), `standard` (engine + graph + memory on lean local
-  defaults), or `full` (every known provider).
-- **which detected integrations to wire** — e.g. a present graph backend or Postgres
-  (`MOKATA_PG_DSN`). For anything detected-but-not-installed, **recommend** the install command
-  (e.g. `pip install 'mokata[postgres]'`) and let the user run it — **never install it for them**.
-- **wire the harness?** — copy the slash commands, register the `mokata` MCP server, and wire the
-  SessionStart + secret-guard hooks + the stage badge.
-
-## 4. Human gate
-
-Show exactly what will be written/wired and ask for an explicit yes. Do **not** proceed without
-it. If they decline, stop — and don't ask again.
-
-## 5. Apply (only after approval)
+**2b. Preview the whole plan (writes nothing).** Run it with the Bash tool's `timeout` set to
+`600000`:
 
 ```bash
-# scaffold config for the chosen profile:
-mokata init --profile '<profile>' --yes --path .
-# wire a detected integration into the manifest (example — Postgres memory via an env-var DSN):
-# mokata config set capabilities.memory_store.fallback '["postgres","sqlite"]' --yes --path .
-# wire mokata into Claude Code (commands + MCP + hooks + badge):
-# mokata setup claude --yes --path .
+MOKATA_VIA_PLUGIN=1 sh "$ROOT/src/mokata/hooks/mokata-launch" setup claude --mode '<mode>' --plugin --preview --path .
 ```
 
-The CLI's own interactive wizard (`mokata init` in a terminal, or `mokata init --wizard`) does
-the same detect → ask → wire flow end-to-end; from inside Claude Code you drive the gated steps
-above.
+Show the output **verbatim**. Its last line names the plan's digest.
 
-## 6. The 30-second recap + next step
+**2c. One approval.** Ask the user for an explicit yes to that plan. If they decline, stop and do
+not ask again.
 
-After applying, run `mokata status --path .` and tell the user, in one short block: what
-was detected, what got wired, the graph/memory that's now standing, the 5 starter guardrails (the
-constitution), and the **one next step** — `/mokata:brainstorm` to start their first governed
-change (or `/mokata:tour` for a 60-second demo). Remind them to restart Claude Code so the
-SessionStart briefing reflects the new stack.
+**2d. Apply exactly that plan.** Same command, with `--yes --plan <digest>` instead of
+`--preview`, and the Bash tool's `timeout` set to `600000`:
+
+```bash
+MOKATA_VIA_PLUGIN=1 sh "$ROOT/src/mokata/hooks/mokata-launch" setup claude --mode '<mode>' --plugin --yes --plan '<digest>' --path .
+```
+
+If it refuses because the plan changed, show the new plan and ask again — that is a new plan, not
+the same run. Otherwise show the output verbatim: it ends with the tour on this repo and a closing
+block. No restart is needed.
+
+## 3. CLI route
+
+```bash
+mokata setup claude --mode '<mode>' --preview --path .
+```
+
+Show the plan verbatim, ask for ONE explicit yes, then run:
+
+```bash
+mokata setup claude --mode '<mode>' --yes --path .
+```
+
+Show the output verbatim. It ends with the tour on this repo. Then the user restarts Claude Code
+once so the hooks load.
+
+## 4. Next step
+
+Point the user at `/mokata:brainstorm` to start their first governed change.

@@ -1,28 +1,23 @@
 """approve — the SI.3 out-of-band human approval for a durable MCP write.
 
-This command is the DEFAULT act the model cannot perform. Every mokata write tool returns a
-*proposal* and commits nothing; only an approval minted HERE — in a separate process, through a
+This command is the DEFAULT act the model cannot perform. A mokata MCP tool that stages a write returns a
+*proposal* and commits nothing; only an approval minted by a person (HERE, or in the review window), in a separate process, through a
 terminal the model does not own — lets that write land, exactly once.
 
 It is the same discipline SI.1 put on the gate override (`cli_commands/gate.py`), for the same
-reason. Historically it had NO MCP tool at all; AP-MCP (doc 85 §5 D26 amendment) adds ONE bounded
-exception — an in-chat `mcp__mokata__approve` tool that does the SAME act as this command — but
-DEFAULT-OFF and opt-in (`settings.approvals.in_chat`), never riding the `mcp__mokata__*` auto-grant
-(setup writes an explicit `permissions.ask` prompt), and reusing every invariant below verbatim
-(actor=`chat-relayed` in the ledger). The reasoning that kept an approve surface out by default is
-intact and remains the out-of-the-box posture: an in-harness approve surface would let the model
-approve its own writes, which is precisely the hole this command closes — the opt-in only lets a
-team that accepts the named residual risk redeem an approval in-flow. See `parity.py` + AP-MCP.
+reason. 0.0.30 (J5): there is NO MCP approve tool — the opt-in in-chat one (AP-MCP) was deleted,
+because under the approval passphrase it would have been the one approval that skips it.
 
   * **explicit**       — you name the proposal id the model showed you. There is no "approve all",
                          and deliberately NO env-var auto-approve: an env var is a side door any
                          process can open silently, which is the opposite of a human decision.
+                         The write decided is the write shown (a content change meanwhile refuses).
   * **shown in full**  — the tool, the target, and what would be written are printed BEFORE the
                          question, so the thing you approve is the thing you saw.
-  * **re-confirmed**   — an interactive y/N. Off a TTY it FAILS CLOSED (P2): a non-interactive shell
-                         cannot approve by accident. A genuinely non-interactive HUMAN flow (CI, a
-                         script) passes `--yes`, which is the human's own environment saying it —
-                         never a tool parameter the model can type.
+  * **passphrase**     — 0.0.30 TR-1 (J15): the person's APPROVAL PASSPHRASE, typed with echo off at
+                         a terminal (`human_acts.require_person`). Off a TTY it FAILS CLOSED (P2).
+                         There is no `--yes` and no `--actor`: no flag, env var, piped stdin or
+                         process ancestry stands in for it, and the passphrase is never shown.
   * **single-use**     — the approval licenses exactly ONE commit of exactly the content you saw
                          (content-hashed), then it is burned.
   * **run-scoped**     — it belongs to the PIPELINE run it was proposed for, and expires on a
@@ -47,7 +42,7 @@ def _root(path: str) -> str:
     """The repo whose proposals we are approving.
 
     Deliberately does NOT go through `_load_surface`: that exits(1) on a repo with no manifest, and
-    the one write that is proposed against an UNINITIALIZED repo is `init` itself — refusing to
+    `init` (and `stacks_install`) can be proposed against an UNINITIALIZED repo — refusing to
     approve it would make init the single tool the human could not gate. An initialized repo still
     gets the normal root-walk (so `mokata approve` works from a subdirectory); an uninitialized one
     falls back to the path as given, which is exactly where `init` staged its proposal."""
@@ -66,9 +61,12 @@ def _ledger(root: str):
 def cmd_approve(args: argparse.Namespace) -> int:
     """Approve ONE proposed durable write — or, with no id, list what is waiting on you."""
     from .. import approval
-    from ..prompt import confirmed, decline_notice
+    from ..human_acts import actor, require_person
 
     root = _root(args.path)
+
+    if getattr(args, "set_passphrase", False):
+        return _set_passphrase(root)
 
     # `--list` is the road back for a human who lost the id, and it is the command mokata itself
     # EMITS (`awaiting.LIST_CMD`) from every propose-path result, from doctor, and from the
@@ -101,13 +99,17 @@ def cmd_approve(args: argparse.Namespace) -> int:
     print()
 
     if getattr(args, "reject", False):
-        # 0.0.26 P38 — the NO, on the same bar as the yes: shown in full, re-confirmed at a TTY
-        # (fails closed off one), ledgered. Rejecting an unredeemed approval takes it back.
-        decision = confirmed(args.yes, "", f"REJECT this {p.tool} write? It will not be written.")
-        if not decision:
-            print(f"nothing was rejected — {decline_notice(decision)}.")
+        # 0.0.26 P38 — the NO, on the same bar as the yes: shown in full, ledgered. 0.0.30 TR-1: the
+        # bar is the approval passphrase (J15), typed with echo off; nothing else answers it.
+        print(f"To REJECT this {p.tool} write (it will not be written), type your approval "
+              f"passphrase.")
+        refused = require_person("reject", root=root)
+        if refused:
+            print(f"nothing was rejected — {refused}")
             return 1
-        res = approval.reject(root, p.proposal_id, actor=args.actor, ledger=_ledger(root))
+        if _changed_since_shown(root, p):
+            return 1
+        res = approval.reject(root, p.proposal_id, actor=actor(), ledger=_ledger(root))
         print(("rejected: " if res.ok else "error: ") + f"{p.proposal_id} — {res.message}")
         return 0 if res.ok else 1
 
@@ -115,13 +117,16 @@ def cmd_approve(args: argparse.Namespace) -> int:
         print(f"already approved (by {p.approved_by or 'you'}) — the model can redeem it once.")
         return 0
 
-    question = f"Approve this {p.tool} write? It commits ONCE, then the approval is burned."
-    decision = confirmed(args.yes, "", question)
-    if not decision:
-        print(f"nothing was approved and nothing will be written — {decline_notice(decision)}.")
+    print(f"To approve this {p.tool} write — it commits ONCE, then the approval is burned — type your "
+          f"approval passphrase.")
+    refused = require_person("approve", root=root)
+    if refused:
+        print(f"nothing was approved and nothing will be written — {refused}")
+        return 1
+    if _changed_since_shown(root, p):
         return 1
 
-    res = approval.approve(root, p.proposal_id, actor=args.actor, ledger=_ledger(root))
+    res = approval.approve(root, p.proposal_id, actor=actor(), ledger=_ledger(root))
     if not res.ok:
         print(f"error: {res.message}")
         return 1
@@ -130,6 +135,58 @@ def cmd_approve(args: argparse.Namespace) -> int:
     print(f"The model may now commit this ONE write by re-calling {p.tool} with "
           f"proposal_id={p.proposal_id}.")
     print("It is single-use and expires with this session — nothing to remember to turn off.")
+    return 0
+
+
+def _changed_since_shown(root: str, shown) -> bool:
+    """The write decided is the write shown: a proposal whose content changed while the person was
+    typing is refused (and said), never decided."""
+    from .. import approval
+    now = approval.load(root, shown.proposal_id)
+    if now is None or now.content_hash != shown.content_hash:
+        print(f"error: proposal '{shown.proposal_id}' changed while you were deciding — nothing was "
+              f"decided. Run `mokata approve {shown.proposal_id}` again to see it as it is now.")
+        return True
+    return False
+
+
+def _set_passphrase(root: str) -> int:
+    """`mokata approve --set-passphrase` — set (or change: the old one is asked first) the approval
+    passphrase. Typed with echo off, twice; never shown. Ledgered."""
+    from .. import human_acts as H
+    from ..prompt import real_terminal
+    import sys
+    if not (real_terminal(sys.stdin) and real_terminal(sys.stdout)):
+        print("not set — the approval passphrase is typed at a terminal (stdin and stdout must be a "
+              "terminal), never piped or passed as an argument.")
+        return 1
+    why = H.agent_origin()
+    if why:
+        print(f"note: this looks like an agent's shell ({why}) — if you are the person, go on; never "
+              f"paste your passphrase into a chat.")
+    state = H.passphrase_check(None, route="cli", root=root)
+    old = None
+    if state.set:
+        old = H._read_secret("Current approval passphrase: ", None)
+        if not old:
+            print("not changed — no passphrase was typed")
+            return 1
+    elif state.reason and "no approval passphrase is set" not in state.reason:
+        print(f"not set — {state.reason}")
+        return 1
+    print(f"Choose an approval passphrase: at least {H.MIN_LENGTH} characters, not all digits. "
+          f"mokata never shows it and keeps only a slow hash at {H.passphrase_path()}.")
+    new = H.read_new_passphrase()
+    if new is None:
+        print("not set — the two entries were empty or did not match")
+        return 1
+    try:
+        got = H.set_passphrase(new, old, root=root)
+    except H.HumanActError as exc:
+        print(str(exc))
+        return 1
+    print(f"approval passphrase {'changed' if old else 'set'} — "
+          f"{H._set_line(got['created_at'])}")
     return 0
 
 
@@ -143,10 +200,11 @@ def _age(seconds: float) -> str:
 def _list(root: str) -> int:
     """What is waiting on the human — id, tool, age, and the command that resolves it.
 
-    READ-ONLY, and deliberately CONTENT-FREE. This is the one approve surface that is
-    non-interactive, so unlike `mokata approve <id>` — which fails closed off a TTY and shows the
-    write in full because a human asked at their own terminal — this one can be run by the model
-    and its output can land in a transcript. So it obeys the `awaiting` module's discipline
+    READ-ONLY, and deliberately CONTENT-FREE. This is the one approve surface that asks for no
+    passphrase, so unlike `mokata approve <id>` — which shows the write in full and takes the
+    person's approval passphrase — its output may be pasted into a transcript. (An agent's tools
+    cannot run it: hook lane 0 refuses `mokata approve` in every form, 0.0.30 TR-1; the agent learns
+    what waits from the MCP tools' AWAITING blocks.) So it obeys the `awaiting` module's discipline
     exactly: ids, tools and commands, never `summary`, `preview`, or `target` (a memory write's
     target is `memory:<subject>` — the user's own words). The full write is one command away, at
     the human's terminal, where it belongs."""
@@ -201,11 +259,9 @@ def register(sub, common):
                            help="list the writes waiting on you — id, tool and age, read-only "
                                 "(the same as passing no id; this is the spelling mokata emits)")
     p_approve.add_argument("--reject", action="store_true",
-                           help="REJECT the proposal instead (same re-confirmation; ledgered); "
+                           help="REJECT the proposal instead (same passphrase; ledgered); "
                                 "an approval not yet redeemed is taken back")
-    p_approve.add_argument("--actor", default="human",
-                           help="who is approving (default: human; recorded to the ledger)")
-    p_approve.add_argument("--yes", action="store_true",
-                           help="skip the interactive re-confirmation (a HUMAN's own "
-                                "non-interactive flow: CI, a script). Never a tool parameter.")
+    p_approve.add_argument("--set-passphrase", action="store_true",
+                           help="set (or change) your approval passphrase — typed with echo off, "
+                                "never shown; every approval asks for it")
     p_approve.set_defaults(func=cmd_approve)

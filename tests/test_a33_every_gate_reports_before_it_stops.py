@@ -25,7 +25,7 @@ import _support  # noqa: F401  (puts src/ on the path)
 from _code_lines import code_line_texts
 
 from mokata import disclosure as D
-from mokata.packaging import ReleaseNotesCheck
+from mokata.packaging import ReleaseNotesCheck, ReleasesPageReport
 
 _REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 RELEASE_SH = os.path.join(_REPO, "scripts", "release.sh")
@@ -211,7 +211,7 @@ class TheCheckStatesItsOwnREACHABLECeiling(unittest.TestCase):
                                 D.NOT_CHECKABLE, "no corpus here"),),
             corpus_supplied=False, cutting="0.0.21")
         res = ReleaseNotesCheck(target="0.0.21", notes_version="0.0.21", section_found=True,
-                               claims=report)
+                               claims=report, releases_page=ReleasesPageReport(found=True))
         self.assertTrue(res.claims_undecided, "the premise")
         self.assertEqual(2, res.reachable_exit)
         self.assertIn("0 is UNREACHABLE here", res.reachable_note())
@@ -222,7 +222,7 @@ class TheCheckStatesItsOwnREACHABLECeiling(unittest.TestCase):
         would still pass — which would make the resolving gate's bar unclearable instead."""
         report = D.DisclosureReport(verdicts=(), corpus_supplied=True, cutting="0.0.21")
         res = ReleaseNotesCheck(target="0.0.21", notes_version="0.0.21", section_found=True,
-                               claims=report)
+                               claims=report, releases_page=ReleasesPageReport(found=True))
         self.assertEqual(0, res.reachable_exit)
         self.assertIn("0 is a fair bar", res.reachable_note())
 
@@ -231,7 +231,7 @@ class TheCheckStatesItsOwnREACHABLECeiling(unittest.TestCase):
         ceiling was 2 would be absent from exactly the runs someone reads to write a brief."""
         report = D.DisclosureReport(verdicts=(), corpus_supplied=True, cutting="0.0.21")
         res = ReleaseNotesCheck(target="0.0.21", notes_version="0.0.21", section_found=True,
-                               claims=report)
+                               claims=report, releases_page=ReleasesPageReport(found=True))
         self.assertTrue(res.ok, "the premise: this run passes")
         self.assertIn("best attainable exit", res.render())
 

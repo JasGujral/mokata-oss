@@ -51,12 +51,12 @@ def _wire(mode="full", **kw):
         graph_pinned_fn=lambda _r: False, embedder_wired_fn=lambda _r: False,
         wire_embedder_fn=lambda root, **k: calls["wire"].append(root) or True,
         adopt_fn=lambda root, **k: calls["adopt"].append(k) or mock.Mock(committed=True),
-        build_index_fn=lambda root, out: calls["index"].append(root) or _built(),
-        build_search_fn=lambda root, out: calls["search"].append(root) or (True, "built", False),
         rg_command_fn=lambda: "/x/bin/rg")
     base.update(kw)
     with tempfile.TemporaryDirectory() as d:
         res = A.wire_mode(d, mode, **base)
+    # 0.0.30 D (H1/J14): wire_mode builds no index; setup starts the graph build after the tour
+    calls["index"] = [1] if res.graph_build_due else []
     return res, calls
 
 
@@ -99,7 +99,7 @@ class FullWiresBeforeInstall(unittest.TestCase):
         res, c = _wire(present={**ALL, "code-graph": lambda: False})
         self.assertEqual(1, len(c["adopt"]))
         self.assertEqual([], c["index"])
-        self.assertIsNone(res.row(A.INDEX_ROW_KEY), "no index row: it builds on first use")
+        self.assertFalse(res.graph_build_due, "no build due: it builds on first use")
         self.assertEqual(A.MISSING, res.row("code-graph").status)
 
     def test_a_blocked_model_keeps_its_own_cause_and_fix(self):

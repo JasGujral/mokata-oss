@@ -29,7 +29,7 @@ next Claude Code launch.
   mokata() { PYTHONPATH="$ROOT/src" "$PY" -m mokata "$@"; }   # skip when a `mokata` CLI is on PATH
   ```
 
-## 2. Diagnose (read-only)
+## 2. Diagnose
 
 Run the real `initialize` handshake against whatever is currently registered:
 
@@ -46,11 +46,12 @@ mokata mcp status
     Python ≥ 3.12. Relay the command's own one-line fix (`pip install -U mokata` on ≥ 3.12) and
     stop; do not pretend `install` will fix it.
 
-## 3. Repair (a durable write — be transparent)
+## 3. Repair (it writes directly — be transparent)
 
 `mokata mcp install` **writes/repairs** the Claude Code registration (`.mcp.json`, or
-`~/.claude.json` for user scope), resolving `mokata-mcp` to an absolute path. It is **merge-safe**
-(never touches your other MCP servers or keys) and **idempotent** (safe to run again). Tell the
+`~/.claude.json` for user scope), resolving `mokata-mcp` to an absolute path. It writes directly:
+it neither asks nor takes `--yes`. It is **merge-safe**
+(it leaves your other MCP servers and keys alone) and **idempotent** (safe to run again). Tell the
 user you're about to repair the registration, then run it:
 
 ```bash

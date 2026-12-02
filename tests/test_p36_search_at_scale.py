@@ -23,6 +23,7 @@ from pathlib import Path
 from unittest import mock
 
 import _support  # noqa: F401  (puts src/ on the path)
+from _ide_pair import pair as _pair  # 0.0.30 F1: a nonce -> a viewer session
 
 from mokata.ide import search as SR
 
@@ -97,7 +98,7 @@ class R16_NoHardStop(unittest.TestCase):
             _many_hits(d)
             c = TestClient(build_app(AppState(d, "tok", 9999, None, False)),
                            base_url="http://127.0.0.1:9999")
-            c.get("/pair?t=tok")
+            _pair(c)
             h = {"Origin": "http://127.0.0.1:9999"}
             first = c.post("/api/search", json={"q": "needle", "sync_ms": 2000}, headers=h).json()
             nxt = c.post("/api/search", json={"q": "needle", "offset": first["next_offset"],
@@ -140,7 +141,7 @@ class R18_MeaningNeverA500(unittest.TestCase):
             _write(d, "src/a.py", "def a():\n    return 1\n")
             st = AppState(d, "tok", 9999, None, False)
             c = TestClient(build_app(st), base_url="http://127.0.0.1:9999")
-            c.get("/pair?t=tok")
+            _pair(c)
             h = {"Origin": "http://127.0.0.1:9999"}
             with mock.patch.object(type(st.source), "meaning",
                                    side_effect=RecursionError("maximum recursion depth exceeded")), \

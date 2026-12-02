@@ -225,7 +225,7 @@ class DeprecationNotice:
     def render(self, *, ascii_only: bool = False) -> str:
         glyph = "[deprecated]" if ascii_only else "⚠ deprecated"
         if self.migration:
-            how = f"Migrate now with `{self.migration}` (one-time, human-gated)."
+            how = f"Migrate now with `{self.migration}` (one-time; it asks first)."
         else:
             how = ("No migration needed — the graph is derived data; re-index with your current "
                    "code-graph backend.")
@@ -442,7 +442,7 @@ REMOVED: Dict[str, Any] = {
         channel="memory-share", what="memory-share.json channel",
         data="mokata has deleted nothing — a memory-share.json is a backup FILE you own.",
         remedy=("This release still READS that file: `mokata memory import --file <path>` "
-                "restores it into the canonical store — previewed first, human-gated, secret-"
+                "restores it into the canonical store — previewed first, asks first, secret-"
                 "scanned, provenance preserved. The channel file IS a mokata memory backup, so "
                 "there is nothing to convert and no older mokata to install."),
         removed="0.0.18", path="memory-share.json"),
@@ -464,7 +464,7 @@ REMOVED: Dict[str, Any] = {
               "and the design-artifact vault they sat inside is UNCHANGED and still supported."),
         remedy=("This release still reads those bundles: move them into "
                 "`.mokata/session-bundles/` and `mokata session list` shows them, `mokata session "
-                "pull <tag>` resumes one — content-hash verified, human-gated and secret-scanned "
+                "pull <tag>` resumes one — content-hash verified, asks first and secret-scanned "
                 "exactly as a local bundle always was. There is nothing to convert and no older "
                 "mokata to install."),
         removed="0.0.18", path=os.path.join("vault", "sessions")),
@@ -482,7 +482,7 @@ REMOVED: Dict[str, Any] = {
                    "edges on a Python repo with no install, and `mokata graph adopt` pins a "
                    "code-review-graph or serena for cross-language depth."),
         remedy=("Clear the dead wiring with `mokata reconfigure --remove neo4j` (reversible, "
-                "human-gated, no residue), then `mokata index` to refresh against what answers "
+                "asks first, no residue), then `mokata index` to refresh against what answers "
                 "now. There is no older mokata to install and nothing to convert."),
         removed="0.0.18"),
 }

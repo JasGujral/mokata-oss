@@ -6,7 +6,7 @@ Until SI-DEV.0 NEITHER had a writer any human or model could reach: the gate blo
 the guard always found nothing. This command (and its `spec_emit` MCP twin) is that writer.
 
 Both surfaces route through `engine/emit.py` — the completeness gate first (an acceptance criterion
-with no test refuses the emit and writes nothing), then the human WriteGate. Same gates the engine
+with no test refuses the emit and no spec is written), then the human WriteGate. Same gates the engine
 pipeline runs; re-invoked, never reimplemented.
 
 Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
@@ -164,7 +164,7 @@ def _await_a_human(surface, spec, store, run_id: "str | None", emit_args: dict,
     from ..engine.emit import EMIT_TOOL, preview_content
 
     if not run_id:
-        print("emit declined at the write gate — nothing was written (no human was asked: stdin "
+        print("emit declined at the write gate — no spec was written (no human was asked: stdin "
               "is not a TTY).")
         print("  There is no tracked pipeline run here to attach a proposal to, so there would be "
               "nothing for `mokata approve` to redeem.")
@@ -357,7 +357,7 @@ def cmd_spec_emit(args: argparse.Namespace) -> int:
         decision = decisions[-1] if decisions else None
         if decision is not None and not decision.answered_by_human:
             return _await_a_human(surface, spec, store, run_id, emit_args, tests)
-        print(f"emit declined at the write gate — nothing was written ({out.reason}).")
+        print(f"emit declined at the write gate — no spec was written ({out.reason}).")
         return 1
 
     if redeemed:
@@ -638,6 +638,62 @@ def cmd_spec_migrate(args: argparse.Namespace) -> int:
     return 1
 
 
+def _amend_committed(args: argparse.Namespace, surface, ledger) -> int:
+    """0.0.30 G5 — `spec amend --file` with NO run state: CI blocked on a stale committed spec and
+    the developer is in a fresh clone. The amended spec replaces the committed copy it names by
+    title, through the same gates and the same human gate; the only other write is its audit-ledger record."""
+    from ..engine.amend import begin_amend, finish_amend
+    from ..engine.emit import spec_for_emit
+    from ..prompt import read_yes_no
+
+    if not args.file:
+        print("error: --file is required (the WHOLE amended spec as JSON, not a patch).",
+              file=sys.stderr)
+        return 1
+    try:
+        spec, tests = spec_for_emit(_read_payload(args), surface.root)
+    except (OSError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    from ..knowledge import KnowledgeLayer
+    layer = KnowledgeLayer.from_surface(surface)
+    print("mokata · spec amend — no run has state here; amending the COMMITTED spec titled "
+          f"{spec.title!r} (running the gates)…", flush=True)
+    plan = begin_amend(surface, spec, tests, run_id="", store=surface.state, reason=args.reason,
+                       item=args.item, ledger=ledger, layer=layer)
+    if not plan.ok:
+        print(f"[BLOCK] {plan.gate} — {plan.reason_text}")
+        for ac in plan.unmapped:
+            print(f"  unmapped: {ac} — no test covers it")
+        print("\nNothing was written.")
+        return 1
+    from ..repo_paths import name_of
+    target = name_of(plan.committed_path, surface.root)
+    print(f"mokata · spec amend  {target}  v{plan.from_version} -> v{plan.to_version}")
+    print(plan.diff.render())
+    if plan.scope_widened:
+        print("  ! this WIDENS the scope — the blast radius was re-computed (Lens-1):")
+        if plan.impact is not None:
+            from ..brainstorm_impact import render_impacts
+            print("    " + render_impacts([plan.impact]).replace("\n", "\n    "))
+            if plan.lens_basis:
+                print(f"    basis: {plan.lens_basis}")
+    if plan.red_owed:
+        print(f"  new criteria owe a failing test: {', '.join(plan.red_owed)}")
+    print()
+    outcome = finish_amend(
+        plan, store=surface.state, ledger=ledger, assume_yes=args.yes,
+        confirm=None if args.yes else (
+            lambda text: read_yes_no(text, f"Write {target} as v{plan.to_version}?")))
+    if not outcome.committed:
+        print(f"nothing was written — {outcome.reason}.")
+        print(f"  re-run this command with --yes   (writes {target} as v{plan.to_version})")
+        return 1
+    print(f"{target} amended to v{outcome.version} — the diff is on the audit ledger. "
+          f"Commit {target} so CI checks the amended spec.")
+    return 0
+
+
 def cmd_spec_amend(args: argparse.Namespace) -> int:
     """SI-DEV — the FORCED PHASE REGRESSION. Not a text edit to the spec: the run leaves `develop`,
     the new scope re-earns every gate, and the spec lands as vN+1 with vN superseded."""
@@ -650,12 +706,13 @@ def cmd_spec_amend(args: argparse.Namespace) -> int:
     if err:
         print(f"error: {err}", file=sys.stderr)
         return 1
-    if run_id is None:
-        print("error: no mokata run has state in this repo — there is no spec to amend.",
-              file=sys.stderr)
-        return 1
-
     ledger = AuditLedger.from_mokata_dir(surface.mokata_dir)
+    if run_id is None:
+        if args.abort:
+            print("no amendment is in progress — nothing to abort.")
+            return 0
+        # 0.0.30 G5 (E-Q3) — no run has state (a fresh clone): amend the COMMITTED spec.
+        return _amend_committed(args, surface, ledger)
 
     if args.abort:
         if abort_amend(store, run_id, ledger=ledger):
@@ -745,18 +802,18 @@ def cmd_spec_amend(args: argparse.Namespace) -> int:
 def register(sub, common):
     p_spec = sub.add_parser(
         "spec", parents=[common],
-        help="emit / amend the spec (human-gated) — the persisted spec implementation is gated on",
+        help="emit / amend the spec — development is gated on the persisted spec",
     )
     ssub = p_spec.add_subparsers(dest="spec_command", required=True)
 
     p_emit = ssub.add_parser(
         "emit", parents=[common],
-        help="emit a spec: completeness gate (every AC maps to a test), then the human write gate")
+        help="emit a spec: completeness gate (every AC maps to a test), then a confirmation (or a proposal for `mokata approve`)")
     p_emit.add_argument("--file", required=True,
                         help="the spec as JSON (title + criteria + tests); '-' reads stdin")
     p_emit.add_argument("--yes", action="store_true",
-                        help="skip the interactive write-gate confirmation (a HUMAN's own "
-                             "non-interactive flow: CI, a script)")
+                        help="answer yes to the confirmation without prompting (for CI or a "
+                             "script; an agent with a shell can pass it too)")
     p_emit.set_defaults(func=cmd_spec_emit)
 
     p_amend = ssub.add_parser(
@@ -789,10 +846,11 @@ def register(sub, common):
     p_mig = ssub.add_parser(
         "migrate", parents=[common],
         help="give a spec approved before 0.0.26 its task plan (one task over all its criteria), "
-             "human-gated; seals the plan hash so the run's writes are allowed again")
+             "asks first; seals the plan hash so the run's writes are allowed again")
     p_mig.add_argument("run_id", help="the run whose spec to migrate (`mokata doctor` names it)")
     p_mig.add_argument("--yes", action="store_true",
-                       help="approve non-interactively (a HUMAN's own flow)")
+                       help="answer yes to the confirmation (for CI or a script; an agent with a shell "
+                            "can pass it too)")
     p_mig.set_defaults(func=cmd_spec_migrate)
 
     p_task = ssub.add_parser(

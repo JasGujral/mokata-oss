@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import time
 from datetime import datetime, timezone
-from typing import Any, List, Optional, Sequence
+from typing import Any, Dict, List, Optional, Sequence
 
 # `brainstorm.PIPELINE_PHASES` is read where it is used, not at import: `brainstorm` drags in
 # prior_art + brainstorm_impact + manifest, and this module sits on every Stop/PreCompact hook's
@@ -54,18 +54,19 @@ class PipelineCheckpoint:
         # one (an object loaded before another process registered the run must not erase it),
         # stamped now when the checkpoint is being created by ANY path (register, mark_passed,
         # emit, a phase gate). A legacy checkpoint that exists without it stays without it.
-        try:
-            stored = self.store.read(self.key)
-        except Exception:  # noqa: BLE001 — an unreadable record: keep what this object holds
-            stored = {}
-        if stored is None:
-            self.created_at = self.created_at if self.created_at is not None else time.time()
-        elif isinstance(stored, dict) and isinstance(stored.get("created_at"), (int, float)) \
-                and not isinstance(stored.get("created_at"), bool):
-            self.created_at = float(stored["created_at"])
-        if self.created_at is not None:
-            payload["created_at"] = self.created_at
-        self.store.write(self.key, payload)
+        # 0.0.30 C (ST-8) — the stored record is read INSIDE the key's door (one lock across read →
+        # payload → replace): an unreadable checkpoint is refused by its policy (`pipeline_run__` is
+        # REFUSE — a gate reads it), never overwritten with what this object happens to hold.
+        def _payload(stored: Any) -> Dict[str, Any]:
+            if stored is None:
+                self.created_at = self.created_at if self.created_at is not None else time.time()
+            elif isinstance(stored, dict) and isinstance(stored.get("created_at"), (int, float)) \
+                    and not isinstance(stored.get("created_at"), bool):
+                self.created_at = float(stored["created_at"])
+            if self.created_at is not None:
+                payload["created_at"] = self.created_at
+            return payload
+        self.store.update(self.key, _payload, default=None)
 
     def ensure_registered(self) -> bool:
         """PH-GATE.S0 / RUN-REG — REGISTER this run: persist an empty checkpoint iff none exists yet,

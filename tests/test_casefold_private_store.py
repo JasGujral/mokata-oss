@@ -31,6 +31,7 @@ import unittest
 from unittest import mock
 
 import _support  # noqa: F401
+from _ide_pair import pair as _pair  # 0.0.30 F1: a nonce -> a viewer session
 
 from mokata import repo_paths as RP
 from mokata.ide import snapshots as S
@@ -301,7 +302,7 @@ class TheRoutes(Repo):
         from mokata.ide.server import AppState, build_app
         state = AppState(self.d, TOKEN, PORT, None, False)
         self.c = TestClient(build_app(state), base_url=BASE, follow_redirects=False)
-        self.c.get(f"/pair?t={TOKEN}")
+        _pair(self.c)
 
     def calls(self, path):
         """(label, response) for every read door, with `path` as the file asked for."""
@@ -564,7 +565,7 @@ class AWriteIntoAPrivatePathIsRecordedPathOnly(unittest.TestCase):
         self.write_through_the_hooks(".MOKATA/x")
         c = TestClient(build_app(AppState(self.d, TOKEN, PORT, None, False)), base_url=BASE,
                        follow_redirects=False)
-        c.get(f"/pair?t={TOKEN}")
+        _pair(c)
         tl = c.get("/api/timeline", params={"session": "S1"})
         self.assertEqual(200, tl.status_code)
         self.assertIn(self.HOOK, tl.text)

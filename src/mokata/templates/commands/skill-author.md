@@ -1,6 +1,6 @@
 ---
 name: skill-author
-description: mokata · Author a new mokata skill test-first (RED-GREEN-for-docs); the write is human-gated.
+description: mokata · Author a new mokata skill test-first (RED-GREEN-for-docs); the write asks first.
 argument-hint: "<name> --summary <s> --require <doc>:<must-contain> --content-file <f>"
 allowed-tools: Bash, Read, Write
 ---
@@ -10,7 +10,7 @@ allowed-tools: Bash, Read, Write
 Author a new `/<name>` skill the mokata way: **test-first for docs** (G6). You declare what
 the skill's content MUST contain (`--require name:must-contain`, repeatable); the draft is
 checked against those requirements (**RED**) and only a passing draft (**GREEN**) is promoted
-to a command. Writing the rendered command is a durable write, so it is **human-gated**.
+to a command. `mokata skill author` writes the rendered command only with `--yes`, or after it asks you.
 
 ## How to run
 
@@ -33,12 +33,12 @@ to a command. Writing the rendered command is a durable write, so it is **human-
 
    If it reports RED (a requirement unmet), revise the draft until every requirement passes.
 
-4. **Approve the write** — only after the draft is GREEN and the user confirms, add `--yes`:
+4. **Write it** — only after the draft is GREEN and the user confirms, add `--yes`:
 
    ```bash
    mokata skill author '<name>' --summary 'mokata · <one-liner>' \
      --require '<doc>':'<must-contain>' --content-file '<draft.md>' --yes --path .
    ```
 
-   The write goes through the universal gate (a secret in the content is hard-blocked even
-   when approved). Report where the new skill was written.
+   The write goes through the write gate (a secret in the content blocks it even with
+   `--yes`). Report where the new skill was written.

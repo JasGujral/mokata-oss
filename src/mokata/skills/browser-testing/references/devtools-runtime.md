@@ -66,7 +66,7 @@ where the agent meets live, attacker-influenceable browser content.
 ## How a run becomes a recorded result in mokata
 
 What a run showed — the reproduction, the captured console/network/DOM evidence, the fix's runtime
-confirmation — is recorded as a typed `context` memory item through the human-gated write path and
+confirmation — is recorded as a typed `context` memory item through the `remember` tool, which stages a proposal, and
 written to the audit ledger under the `domain` kind, so the next run can see it. The test gate is a
 review/verify instrument: runtime behaviour is exercised through the test phase before it is trusted,
 and the browser-captured signal is part of what the test asserts, not a manual side-check.

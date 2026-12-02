@@ -229,7 +229,8 @@ class TestNoShippedSkillLeaksAnInternalDocPath(unittest.TestCase):
         # The correction drops the internal-path clause but must KEEP the meaning.
         footer = sc.render_contract_md("develop").splitlines()[-1]
         self.assertIn("(gate: …)", footer)
-        self.assertIn("enforced by that gate in code", footer)
+        self.assertIn("name the gate that backs them", footer)
+        self.assertNotIn("enforced by that gate in code", footer)
         self.assertIn("advisory", footer)
         self.assertIn("not a hard block", footer)
         self.assertNotIn("docs/build", footer)

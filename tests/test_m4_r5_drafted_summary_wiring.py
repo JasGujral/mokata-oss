@@ -91,7 +91,7 @@ class TestBareCliIsUnchanged(unittest.TestCase):
             _repo_with_turns(d)
             code, out, _ = _run(["memory", "consolidate", "--path", d])
             self.assertEqual(code, 0)
-            self.assertIn("PROPOSAL-ONLY", out)
+            self.assertIn("this list is proposals only", out)
             self.assertIn("(summarize) [episodic] sess-alpha", out)
             # the placeholder VALUE, unchanged — no drafter was injected, so none was drafted
             self.assertIn("summary of 3 episodic turns in 'sess-alpha'", out)

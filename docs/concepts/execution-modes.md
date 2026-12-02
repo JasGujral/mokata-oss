@@ -2,15 +2,15 @@
 
 At the start of **every** pipeline run — and every implementation (`develop`, `playbook`,
 `exec`) — mokata asks which execution mode to use. The default is the sequential gated flow;
-parallel is the governed opt-in.
+parallel is an opt-in.
 
-## We always ask first
+## The choice is offered up front
 
-The choice — **parallel subagents vs. sequential flow** — is offered up front, every time,
-and mokata **never fans out without your pick**. It's kept light (progressive disclosure):
+The choice — **parallel subagents vs. sequential flow** — is offered up front,
+and a saved `ask` default means the run does not fan out until you choose. It's kept light (progressive disclosure):
 asked **once per run**, not per sub-task, with a sensible default (sequential = lowest
 cost). A saved `settings.execution.default` (`ask` | `sequential` | `parallel`, default
-`ask`) lets power users skip the prompt without ever making parallel a silent default. The
+`ask`) lets you skip the prompt; the default is never parallel. The
 chosen fan-out maps to the harness's real subagents (Claude Code's Task mechanism); a
 harness without subagents degrades to sequential with a clear message.
 
@@ -38,9 +38,8 @@ required. This is the floor that always works.
   passes: **spec-compliance** then **code-quality**.
 - **Concurrent fan-out** — tasks run at once (a thread pool).
 
-Parallel runs **surface a token/cost estimate before running**, stay inside the existing
-gates + audit ledger + token budget, **log every subagent decision**, and **degrade to the
-sequential flow** when subagent execution is unavailable — never a hard failure.
+Parallel runs **surface a token/cost estimate before running**, stay inside the token budget, **log each subagent decision** to the audit ledger, and **degrade to the
+sequential flow** when subagent execution is unavailable.
 
 ## Assisted task decomposition (Stage 54f)
 
@@ -51,20 +50,20 @@ adds **no** fan-out logic of its own — it reuses the selector and `run_tasks`.
 
 **decompose → confirm → parallel/sequential:**
 
-1. **Decompose (read-only, derived).** From the emitted spec's acceptance criteria it
+1. **Decompose (a derived proposal; it changes nothing).** From the emitted spec's acceptance criteria it
    proposes **one independent subtask per AC** and infers **dependencies**: two subtasks that
    touch the **same symbol or file** are kept ordered (a `depends_on` edge). The **code
    graph** verifies independence when one is wired (it expands each symbol's blast-radius
    neighbourhood, catching links the text alone would miss); otherwise the **lexical floor**
    is used and independence is flagged **unverified**.
-2. **Confirm (human-gated, logged).** The proposed split + dependency plan is presented
-   compactly; **nothing fans out until you confirm**. You can approve as-is, **edit** (name
+2. **Confirm (logged).** The proposed split + dependency plan is presented
+   compactly, and the confirmed tasks are what flow into the run (`confirm_decomposition`). You can approve as-is, **edit** (name
    the subtasks to keep), or reject. The decision is recorded in the audit ledger.
 3. **Run (the existing flow).** Confirmed tasks flow into `resolve_execution_choice` (shows
    the cost estimate, asks parallel-vs-sequential, default **sequential**) → `run_tasks`
    (isolation + two-stage review + degrade-clean).
 
-**Conservative by construction.** It **never silently parallelizes** work that might be
+**Conservative by construction.** It does not parallelize work that might be
 dependent: when dependencies exist — or independence is unverified because no graph is wired
 — concurrent **fan-out is withheld** and isolated tasks run in **declared order** (you're told
 why). Degrade-clean: no spec/ACs → a friendly "nothing to split"; subagents unavailable →

@@ -374,14 +374,14 @@ class HostileServer(_Calls):
             uri = "file:///%s%%3A%s" % (drive.lower(), rest)
         sel = {"start": {"line": 0, "character": 4}, "end": {"line": 0, "character": 9}}
         base = {"name": "parse", "range": sel, "selectionRange": sel}
-        lines = L.CallLines()
+        lines = L.CallLines(self.repo)
         lines.want(abspath, 0)
         lines.load()
         inside = L.call_row(self.repo, dict(base, uri=uri), lines)
         self.assertEqual((CORE, False, "def parse(text):"), (inside["path"], inside["outside"], inside["snippet"]))
         for bad in ("file://evilhost/share/app/core.py", "file:////evilhost/share/app/core.py",
                     "file://evilhost/c$/x.py"):
-            row = L.call_row(self.repo, dict(base, uri=bad), L.CallLines())
+            row = L.call_row(self.repo, dict(base, uri=bad), L.CallLines(self.repo))
             self.assertTrue(row["outside"], bad)
             self.assertEqual("", row["snippet"])
 
@@ -905,7 +905,7 @@ class CallLinesBound(unittest.TestCase):
         with open(p, "wb") as fh:
             fh.write(b"function caller(){return parse(1)}" + b";x=1" * 2_000_000 + b"\n")
             fh.write(b"function after(){}\n")
-        lines = L.CallLines()
+        lines = L.CallLines(d)
         lines.want(p, 0)
         lines.want(p, 1)
         tracemalloc.start()

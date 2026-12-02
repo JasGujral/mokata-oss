@@ -24,6 +24,7 @@ import time
 import unittest
 
 import _support  # noqa: F401  (puts src/ on the path)
+from _ide_pair import pair as _pair  # 0.0.30 F1: a nonce -> a viewer session
 from _plan import commit_planned
 
 from mokata.init import init_repo
@@ -51,7 +52,7 @@ def _client(root, demo=False):
     from mokata.ide.server import AppState, build_app
     state = AppState(root, "tok", 9999, None, demo)
     c = TestClient(build_app(state), base_url="http://127.0.0.1:9999")
-    c.get("/pair?t=tok")
+    _pair(c)
     c.state = state
     return c
 
@@ -328,7 +329,7 @@ class ReRun(unittest.TestCase):
 
     def test_an_ide_re_run_is_recorded_as_evidence_with_its_provenance(self):
         """An IDE re-run is written to the run's test record — each test RED or GREEN by its own
-        exit, the run with source "ide", the human as actor, the command, the exit code and the
+        exit, the run with origin "ide" (source "runner": mokata ran it), the human as actor, the command, the exit code and the
         time — so it counts as evidence yet can always be told apart from an agent's run."""
         from mokata.tdd_state import load
         from mokata.test_runs import read_test_record
@@ -340,7 +341,7 @@ class ReRun(unittest.TestCase):
         wait_job(self.c, r.json()["id"])
         suite = read_test_record(self.d, RUN)["last_suite"]
         self.assertEqual(("ide", ide_actor(), cmd, 1, "failed", ["t_fail", "t_ok"]),
-                         (suite["source"], suite["actor"], suite["command"], suite["exit_code"],
+                         (suite["origin"], suite["actor"], suite["command"], suite["exit_code"],
                           suite["verdict"], suite["tests"]))
         self.assertGreaterEqual(suite["at"], t0)
         red, green = load(_store(self.d, RUN), RUN)
@@ -353,7 +354,8 @@ class ReRun(unittest.TestCase):
     def test_the_stop_gate_sees_an_ide_re_run(self):
         """The Stop gate's evidence check reads an IDE re-run like any recorded run: before it,
         'no test run is recorded'; after a passing re-run of every mapped test, no test reason
-        stands; a run recorded through the CLI says source "cli"."""
+        stands; a run recorded through the CLI says origin "cli" (and source "runner": 0.0.30 TR-3,
+        every record is mokata's own runner's)."""
         from mokata.stop_gate import missing_evidence
         from mokata.test_runs import read_test_record, record_test_run
         _set_command(self.d, f'"{sys.executable}" runner.py')
@@ -368,8 +370,8 @@ class ReRun(unittest.TestCase):
         wait_job(self.c, r.json()["id"])
         self.assertTrue(failed(missing_evidence(self.d, RUN)))
         record_test_run(self.d, RUN, passed=True, command="pytest", tests=["t_fail"])
-        self.assertEqual(("cli", None), (read_test_record(self.d, RUN)["last_suite"]["source"],
-                                         read_test_record(self.d, RUN)["last_suite"]["exit_code"]))
+        last = read_test_record(self.d, RUN)["last_suite"]
+        self.assertEqual(("runner", "cli", None), (last["source"], last["origin"], last["exit_code"]))
 
     def test_cancel_ends_the_tests_whole_process_tree_and_frees_the_lane(self):
         """Cancel ends a test that started a helper process sharing its output: the job stops at

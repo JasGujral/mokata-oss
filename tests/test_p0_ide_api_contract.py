@@ -22,6 +22,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -34,6 +35,7 @@ import unittest
 from pathlib import Path
 
 import _support  # noqa: F401  (puts src/ on the path)
+from _ide_pair import pair as _pair  # 0.0.30 F1: a nonce -> a viewer session
 from _ide_follow import Following
 
 from mokata.ide import contract as C
@@ -113,7 +115,7 @@ def client(root: str, demo: bool = False, features=None):
     state = AppState(root, TOKEN, PORT, None, demo)
     app = build_app(state) if features is None else build_app(state, features=features)
     c = TestClient(app, base_url=BASE, follow_redirects=False)
-    c.get(f"/pair?t={TOKEN}")
+    _pair(c)
     # 0.0.29 D5 `CI-TIMING-LOWS-0028`: a jobbed route is read the way the PAGE reads it — through
     # its 202 handle to the final answer (`_ide_follow.Following`). A probe that means to see the
     # 202 sets `sync_ms` itself, which `Following` honours. Before, a slow runner answered
@@ -127,11 +129,37 @@ def send(c, entry, probe):
     for k, v in probe.get("path", {}).items():
         path = path.replace("{" + k + "}", v)
     if entry["path"] == "/pair":
+        # 0.0.30 F1: `{nonce}` is a fresh one-time nonce, `{control}` the record's control token
+        # (which must open nothing here). A probe runs as a fresh browser, then re-pairs.
+        from _ide_pair import nonce, state_of, unpair
+        fill = {"{nonce}": nonce(c), "{control}": state_of(c).control}
+        unpair(c)
+        try:
+            if entry["method"] == "GET":
+                return c.get(path, params={k: fill.get(v, v)
+                                           for k, v in probe.get("query", {}).items()})
+            raw = probe["raw"]
+            for k, v in fill.items():
+                raw = raw.replace(k, v)
+            hdr = {"Content-Type": "application/x-www-form-urlencoded",
+                   "Origin": probe.get("origin", ORIGIN["Origin"])}
+            return c.post(path, content=raw.encode(), headers=hdr)
+        finally:
+            _pair(c)           # leave the client paired for the next probe
+    if probe.get("control"):
+        # a control-token call (the launcher, the MCP tools): the header, no session, no Origin
+        from _ide_pair import SESSION_HEADER, state_of
+        saved_cookies, saved = dict(c.cookies), c.headers.pop(SESSION_HEADER, None)
         c.cookies.clear()
         try:
-            return c.get(path, params=probe.get("query"))
+            hdr = {"X-Mokata-Token": state_of(c).control}
+            if entry["method"] == "GET":
+                return c.get(path, params=probe.get("query"), headers=hdr)
+            return c.post(path, json=probe.get("body", {}), headers=hdr)
         finally:
-            c.get(f"/pair?t={TOKEN}")           # leave the client paired for the next probe
+            c.cookies.update(saved_cookies)
+            if saved is not None:
+                c.headers[SESSION_HEADER] = saved
     if entry.get("kind") == "stream" and entry["path"] == "/api/events":
         with c.stream("GET", path, params=probe.get("query")) as r:
             first = next(r.iter_lines())
@@ -142,6 +170,46 @@ def send(c, entry, probe):
     if "raw" in probe:
         return c.post(path, content=probe["raw"].encode(), headers=ORIGIN)
     return c.post(path, json=probe.get("body", {}), headers=ORIGIN)
+
+
+@contextlib.contextmanager
+def person_state(probe, root, server=None):
+    """The person's side a probe needs (`contract.py`: `person`), in a temporary home — never the
+    real one — with `"{proposal}"` in its body replaced by a pending proposal made for it. A probe
+    with no `person` is yielded unchanged. 0.0.30 W1: lane B's passphrase made 403 (a wrong answer)
+    and 423 (locked out) answers of `POST /api/approvals/decide`; neither is reachable from the repo
+    alone, so they were declared and never probed. 0.0.30 D25: `window-budget-spent` — the window's
+    one passphrase budget (`AppState.passphrase_door`, the `server` here) spent, so decide answers
+    429 and asks B nothing; the budget is given back after the probe."""
+    state = probe.get("person")
+    if not state:
+        yield probe
+        return
+    if state not in ("passphrase-set", "passphrase-locked", "window-budget-spent"):
+        raise AssertionError(f"unknown person state {state!r} in a contract probe")
+    import _tr_support as T
+    from mokata import approval
+    from mokata import human_acts as H
+    with T.temp_home() as home:
+        T.set_pass(home)
+        if state == "passphrase-locked":
+            for i in range(H.MAX_WRONG):
+                H.passphrase_check(f"probe guess {i}", route="ide")
+            assert H.passphrase_check(route="ide").locked_until, "the lockout did not take"
+        door = server.passphrase_door if server is not None else None
+        if state == "window-budget-spent":
+            assert door is not None, "a window-budget probe needs the server's state"
+            used, door.used = door.used, door.tries
+        p = approval.propose(root, tool="remember", args={"n": 1}, run_id="R-1",
+                             target="memory:probe", summary="a contract probe",
+                             preview="a contract probe")
+        body = {k: (p.proposal_id if v == "{proposal}" else v)
+                for k, v in probe.get("body", {}).items()}
+        try:
+            yield dict(probe, body=body)
+        finally:
+            if state == "window-budget-spent":
+                door.used = used
 
 
 def check(resp, entry, probe, schemas):
@@ -222,6 +290,25 @@ class TheContractIsTheApp(_Fixture):
                 self.assertEqual(set(e["responses"]), probed,
                                  "every declared status is probed, every probed status declared")
 
+    def test_the_doors_in_the_contract_are_the_doors_registered(self):
+        """0.0.30 F1: which routes the CONTROL token opens and which are the person's (`human`)
+        tier are declared in the contract and are exactly what the registry mounted."""
+        from mokata.ide.routes import TICKET_PATHS
+        _c, app, _s = client(self.d)
+        table = app.state.registry.table()
+        idx = C.route_index(self.contract)
+        for r in table:
+            e = idx[(r["path"], r["method"])]
+            with self.subTest(route=f"{r['method']} {r['path']}"):
+                self.assertEqual(bool(e.get("control")), r["control"])
+                self.assertEqual(e.get("tier", "viewer"), r["tier"])
+        self.assertEqual({"/api/ping", "/api/focus", "/api/open", "/api/pair-link"},
+                         {r["path"] for r in table if r["control"]})
+        self.assertEqual(set(TICKET_PATHS), {r["path"] for r in table if r["ticket"]})
+        self.assertEqual({"/api/term/open", "/api/term/input", "/api/term/resize",
+                          "/api/term/close", "/api/term/out"},
+                         {r["path"] for r in table if r["tier"] == "human"})
+
     def test_the_kinds_in_the_contract_are_the_kinds_registered(self):
         _c, app, _s = client(self.d)
         reg = {(r["path"], r["method"]): r["kind"] for r in app.state.registry.table()}
@@ -240,14 +327,15 @@ class TheContractIsTheApp(_Fixture):
 class EveryAnswerMatchesItsShape(_Fixture):
 
     def test_every_probe_answers_as_the_contract_says(self):
-        real, _a, _s = client(self.d)
+        real, _a, real_state = client(self.d)
         demo, _a2, _s2 = client(tempfile.gettempdir(), demo=True)
         errs = []
         n = 0
         for e in self.contract["routes"]:
             for p in e["probes"]:
-                resp = send(demo if p.get("demo") else real, e, p)
-                errs.extend(check(resp, e, p, self.contract["schemas"]))
+                with person_state(p, self.d, real_state) as p:
+                    resp = send(demo if p.get("demo") else real, e, p)
+                    errs.extend(check(resp, e, p, self.contract["schemas"]))
                 n += 1
         self.assertEqual([], errs)
         self.assertGreaterEqual(n, 70)

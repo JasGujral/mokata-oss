@@ -114,7 +114,7 @@ class TestLegacyDestIsNowJustAPath(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             store = _repo(d)
             store.remember(MemoryItem.create("y", "2"), assume_yes=True)
-            legacy = os.path.join(d, MOKATA_DIR, "memory-share.json")
+            legacy = os.path.join(d, "memory-share.json")   # 0.0.30 D21: not in .mokata/
 
             err = io.StringIO()
             with redirect_stdout(io.StringIO()), redirect_stderr(err):
@@ -249,7 +249,7 @@ class TestRoundTrip(unittest.TestCase):
             store_a.remember(MemoryItem.create("prefer-tabs", "advisory-only", kind="rule"),
                              assume_yes=True)
             backup = os.path.join(a, MOKATA_DIR, "backups", "memory-rt.json")
-            export_memory(store_a, dest=backup)
+            export_memory(store_a, dest=backup, root=a)
             src = {i.subject: i for i in store_a.all_active()}
 
             store_b = _repo(b)

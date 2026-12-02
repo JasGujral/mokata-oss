@@ -238,9 +238,23 @@ def cmd_config(args: argparse.Namespace) -> int:
             print("error: `config set <key> <value>` requires a value",
                   file=sys.stderr)
             return 2
+        # 0.0.30 TR-1 — a key the gates or the test runner trust is a HUMAN ACT: the change is shown,
+        # then it needs the person's approval passphrase; `--yes` never answers it.
+        from ..human_acts import is_trusted_key, require_person
+        verified = False
+        if is_trusted_key(args.key):
+            found, old = config_cmd.config_get(args.path, args.key)
+            print(f"mokata config set {args.key}: {old if found else '(unset)'} -> {args.value}")
+            print("This setting decides what mokata's gates or test runner trust — type your "
+                  "approval passphrase to change it.")
+            refused = require_person("config set", root=args.path)
+            if refused:
+                print(refused)
+                return 1
+            verified = True
         # config_set prints its own preview / rejection detail; we add only the result.
         res = config_cmd.config_set(args.path, args.key, args.value,
-                                    assume_yes=args.yes)
+                                    assume_yes=args.yes or verified, person_verified=verified)
         if res.committed:
             print(f"set {res.key}")
             return 0
@@ -336,7 +350,8 @@ RESTART_LINE = ("running Claude Code sessions in this repo must be restarted to 
 
 
 class FixStep:
-    """One staged change. `kind`: `rotate` · `rebake` · `stop-ide` · `reset-trust` · `refuse`."""
+    """One staged change. `kind`: `rotate` · `rebake` · `stop-ide` · `reset-trust` · `state-aside`
+    (0.0.30 C) · `refuse`."""
 
     def __init__(self, kind: str, path: str, why: str = "", **extra) -> None:
         self.kind, self.path, self.why = kind, path, why
@@ -486,6 +501,12 @@ def fix_plan(root: str) -> "list":
     elif t_state in ("foreign", "odd"):
         steps.append(FixStep("refuse", t_p, t_v.reason if t_v is not None else
                              "not a regular file this user can open"))
+    # 0.0.30 C (ST-8) — a state file the state door REFUSED: move it aside (nothing is deleted), so
+    # the next update starts from the key's default. Consent is to the bytes shown (their digest).
+    from ..govern.doctor import state_door_dirs, state_fix_steps
+    for row in state_fix_steps(state_door_dirs(root)):
+        steps.append(FixStep("state-aside", row["path"], row["code"],
+                             digests={row["path"]: HS.file_digest(row["path"])}))
     return steps
 
 
@@ -530,6 +551,10 @@ def plan_lines(steps: "list", staged: bool = False) -> "list":
             else:
                 out.append(f"  REMOVE {_text(s.path)} (weak: {_text(s.why)}); no IDE answers on its "
                            f"port: nothing is stopped")
+        elif s.kind == "state-aside":
+            out.append(f"  MOVE ASIDE {_text(s.path)}: mokata cannot read it ({_text(s.why)}) and "
+                       f"refuses every update of it; its bytes are kept beside it (nothing is "
+                       f"deleted) and the next update starts it fresh")
         elif s.kind == "reset-trust":
             out.append(f"  RESET workspace trust to NOT trusted: {_text(s.path)} is "
                        f"{'writable' if s.extra.get('written') else 'readable'} by others "
@@ -654,6 +679,17 @@ def apply_fix(root: str, steps: "list", *, second_yes=None, out=print) -> int:
         how = "writable" if s.extra.get("written") else "readable"
         out(f"workspace trust was reset because the record was {how} by others: re-trust in the IDE"
             + (f" (WARNING: {res['ledger_error']})" if res.get("ledger_error") else ""))
+    for s in [s for s in steps if s.kind == "state-aside"]:
+        from ..state import set_aside
+        try:
+            aside = set_aside(s.path)
+            touched.append(s.path)
+            out(f"{s.path}: moved aside to {aside} (nothing deleted)")
+        except FileNotFoundError:
+            out(f"{s.path}: already gone; nothing to move")
+        except OSError as exc:
+            out(f"{s.path}: could NOT be moved aside ({type(exc).__name__}); it is left as it was")
+            failed.append(s.path)
     if touched or failed or stopped:
         _fix_ledger(root, touched, stopped=stopped, rotated=rotated, trust_reset=trust_reset,
                     failed=failed)
@@ -678,7 +714,7 @@ def cmd_fix(args: argparse.Namespace) -> int:
     """`mokata doctor --fix`: the plan, then ONE y/N typed by a human at a real terminal, then apply.
     THERE IS NO `--yes` (0.0.29 H-a round 3, coordinator ruling): an agent can strip any marker from its
     environment, so the only consent this command takes is an answer read from an interactive TTY. No
-    TTY: the plan is shown and nothing changes. An agent's shell (`prompt.agent_shell`) is refused
+    TTY: the plan is shown and nothing changes. An agent's shell (`human_acts.agent_origin`) is refused
     earlier, with its own line — defense in depth, not the gate."""
     import os
     from .. import prompt
@@ -692,9 +728,10 @@ def cmd_fix(args: argparse.Namespace) -> int:
         print("mokata doctor --fix: nothing to change")
         return 0
     print("\n".join(plan_lines(steps)))   # shown BEFORE the question, and when nobody can answer it
-    signal = prompt.agent_shell()
+    from ..human_acts import agent_origin     # 0.0.30 lane B: ONE agent test in src/
+    signal = agent_origin(lookup=False)
     if signal:
-        print(f"nothing was changed — this is an agent's shell ({signal} is set): the answer must be "
+        print(f"nothing was changed — this is an agent's shell ({signal}): the answer must be "
               f"yours, typed at your own terminal. Run `mokata doctor --fix` in your own terminal to "
               f"apply the plan above.")
         return 1
@@ -747,7 +784,7 @@ def register(sub, common):
 
     p_config = sub.add_parser(
         "config", parents=[common],
-        help="get/set config, or run the gated settings wizard (set/wizard are human-gated)",
+        help="get/set config, or run the settings wizard (set and wizard ask first)",
     )
     p_config.add_argument("action", choices=("get", "set", "wizard"),
                           help="read a key, set one (preview + confirm), or walk the settings wizard")

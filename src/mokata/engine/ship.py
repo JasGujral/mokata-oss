@@ -71,16 +71,14 @@ class FinishDecision:
         else:
             lines.append("  (no audited changes recorded for this run)")
         lines.append("")
-        lines.append("mokata records the decision; the git action is yours to run — it never "
-                     "merges/PRs/deletes on its own.")
+        lines.append("mokata records the decision; the git action is yours to run.")
         return "\n".join(lines)
 
 
 def record_finish_decision(ledger: Any, choice: str, approve: Optional[bool] = None,
                            note: str = "") -> FinishDecision:
     """Record the human's landing choice (one of LANDING_OPTIONS) in the audit ledger.
-    mokata performs the git action ONLY when `approve` is the human's explicit yes; it
-    never merges/PRs/deletes on its own. This records the decision; it does not land it.
+    This records the decision; it does not run the merge, the PR or the delete.
 
     Stage 60: the returned decision also carries the read-only "what I changed and WHY" recap
     (a bounded `audit --why` over this run's ledger) so finishing a run shows what changed.

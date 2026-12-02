@@ -52,7 +52,7 @@ RISK_FORMULA = ("risk = reason weight (secret-blocked 90 · awaiting-approval 70
 REASON_TEXT = {
     SECRET_BLOCK: "a secret was blocked — the write cannot land until the secret is removed",
     AWAITING: "AWAITING APPROVAL — mokata is waiting on a human (this is not an error)",
-    GATE_BLOCK: "blocked at a gate, and nothing has been written since",
+    GATE_BLOCK: "blocked at a gate, and no activity has been recorded since",
     TURN_ENDED: "the agent ended its turn — it is your move",
 }
 

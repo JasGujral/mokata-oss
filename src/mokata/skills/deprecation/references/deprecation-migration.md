@@ -52,8 +52,8 @@ removing a caller you did not warn.
 ## How a removal decision becomes a recorded result in mokata
 
 A removal decision — what was removed, which callers migrated, why, the deprecation window — is
-recorded as a typed `decision` memory item through the human-gated WriteGate (secret-scan → human
-approval → audit) and written to the audit ledger under the `domain` kind, so a future reader learns
+recorded as a typed `decision` memory item through the `remember` tool, which stages a proposal
+(secret-scanned, then approved by you), and written to the audit ledger under the `domain` kind, so a future reader learns
 why the code is gone (P7). The blast-radius walk on the removed symbol is the EXISTING mokata
 instrument (the same one the `api` domain uses on callers); a removal from an approved plan is a plan
 change and routes through the EXISTING deviation gate. This skill adds **no new gate**.

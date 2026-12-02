@@ -1,14 +1,14 @@
 """WRITE / durable tools — the thin AGGREGATOR over the per-domain write-tool modules.
 
 Every tool here is PROPOSE-ONLY and ALWAYS human-gated, with an approval THE MODEL CANNOT MINT
-(SI.3). Calling one returns the staged change and writes nothing. The only thing that commits it is
+(SI.3). Calling one without an approved `proposal_id` returns the staged change (or a read-only answer) and commits nothing. The only thing that commits it is
 an approval a HUMAN minted out-of-band, in a process this one is not driving:
 
     1. the model calls the tool                  -> status "proposed" + a proposal_id. Nothing writes.
     2. the HUMAN runs `mokata approve <id>`      -> a separate process, a TTY re-confirm, ledgered.
     3. the model re-calls with proposal_id=<id>  -> verified, committed once, approval BURNED.
 
-`approve`/`confirm` are still ACCEPTED (schema stability — no caller breaks) but DEMOTED: they commit
+`approve`/`confirm` arguments were deleted (0.0.28): a call carrying one is refused as an unknown argument and commits
 nothing. The consent lives in `approval.py`, and the whole consent boundary lives in `mcp/consent.py`.
 
 Layout (PRE-SIMP, release 0.0.15 — split for the SIMP.S3 removal)
@@ -43,7 +43,7 @@ from .tools_config import (config_set, export_stack, import_stack, init,
 from .tools_memory import (apply_proposal, consolidate, memory_export,
                            memory_import, remember)
 from .tools_session import session_name, session_pull, session_push
-from .tools_share import vault_push
+from .tools_share import vault_pull, vault_push
 from .tools_spec import spec_amend, spec_check, spec_emit
 from .tools_team import audit_share, events_share
 from .tools_worktree import worktree_clean, worktree_merge, worktree_remove
@@ -58,6 +58,7 @@ __all__ = [
     "worktree_clean",       # WT.S3 (0.0.23 E3) — appended, same discipline
     "worktree_remove",      # WT.S3 (0.0.23 E3) — appended, same discipline
     "worktree_merge",       # 0.0.27 P21 — appended, same discipline
+    "vault_pull",           # 0.0.30 D21 — moved from the read tools: a dest is a write
 ]
 
 # ---- registration: registry-driven, in the EXACT historical order (parity with the pre-split
@@ -104,3 +105,6 @@ _tool("worktree_merge", "write")(worktree_merge)    # merge ONE worktree's branc
 # APPENDED (same rule).
 from .tools_evidence import evidence_commit  # noqa: E402
 _tool("evidence_commit", "write")(evidence_commit)  # a run record into the repo (gated)
+# 0.0.30 D21 (H1) — `vault_pull` MOVED from the read block: with a `dest` it writes a path the
+# caller chose, and a write is a write. APPENDED (same rule).
+_tool("vault_pull", "write")(vault_pull)            # an artifact out to a dest (gated)

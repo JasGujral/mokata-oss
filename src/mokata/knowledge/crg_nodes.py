@@ -32,7 +32,7 @@ import sqlite3
 from typing import Any, Dict, List, Optional, Tuple
 
 from ..errors import DegradedCapability
-from ..repo_paths import name_of, path_of
+from ..repo_paths import escapes_root, name_of, path_of
 from .cancel import checkpoint, report
 
 #: Rows read per batch of the full symbol scan (each batch is one checkpoint + one progress line).
@@ -176,7 +176,7 @@ class NodeReader:
             rel = str(name_of(path, base))
         except ValueError:                      # another drive (Windows)
             return None
-        return None if rel == ".." or rel.startswith("../") else rel
+        return None if escapes_root(rel) else rel
 
     def _abs_variants(self, rel: str, base: str) -> List[str]:
         return [path_of(base, rel)]

@@ -210,15 +210,15 @@ def register(sub, common):
     p_decomp = sub.add_parser(
         "decompose", parents=[common],
         help="propose an independent-subtask split of the emitted spec's ACs; --run "
-             "human-gates the confirm then feeds the existing exec flow (Stage 54f)",
+             "asks you to confirm, then feeds the existing exec flow (Stage 54f)",
     )
     p_decomp.add_argument("--run", action="store_true",
-                          help="confirm the split (human-gated) and run it via the existing "
-                               "execution flow (default: just show the read-only split)")
+                          help="confirm the split (asks first) and run it via the existing "
+                               "execution flow (default: just show the split)")
     p_decomp.add_argument("--ascii", action="store_true",
                           help="ASCII glyphs instead of unicode in the split view")
     p_decomp.add_argument("--yes", action="store_true",
-                          help="approve the confirm non-interactively (with --run)")
+                          help="answer yes to the confirmation (with --run; for CI or a script)")
     p_decomp.set_defaults(func=cmd_decompose)
 
     p_play = sub.add_parser(

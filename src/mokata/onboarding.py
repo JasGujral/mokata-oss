@@ -748,7 +748,7 @@ def render_did_summary(result: WizardResult) -> str:
     for w in result.wired:
         lines.append(f"  ✓ {w}")
     lines.append("  ✓ 5 starter guardrails written (the constitution articles — "
-                 "human-gate, local-first, spec-before-code, degrade-don't-break, auditable)")
+                 "approval, where your data goes, spec-before-code, degrade-don't-break, auditable)")
     if result.recommended:
         lines.append("  • recommended (NOT installed — your call):")
         for r in result.recommended:
@@ -760,75 +760,5 @@ def render_did_summary(result: WizardResult) -> str:
         lines.append("  " + result.gate_notice.replace("\n", "\n  "))
     if result.next_step:
         lines.append(f"\n  Next: `{result.next_step}` — start your first governed change. "
-                     f"(`mokata tour` for a 60-sec demo.)")
+                     f"(`mokata tour` shows mokata on this repo's own code.)")
     return "\n".join(lines)
-
-
-# ----------------------------------------------------------------- /mokata:tour (read-only demo)
-# A short, SELF-CONTAINED demo. It writes NOTHING to the user's repo: the memory recall runs in
-# an in-memory SQLite store, and the gate-catch only SCANS a sample line. Deterministic.
-_TOUR_SAMPLE = '''\
-# sample.py
-def load_config(path):          # ← the thing under change
-    return read_file(path)
-
-def main():
-    cfg = load_config("app.toml")   # main() calls load_config'''
-
-# Assembled from fragments so no literal credential lives in the source (mokata's own
-# secret-guard would otherwise block committing this file — the very protection being demoed).
-_SAMPLE_KEY = "AKIA" + "IOSFODNN7" + "EXAMPLE"
-_TOUR_SECRET_LINE = f'aws_key = "{_SAMPLE_KEY}"   # oops — a real credential in the diff'
-
-
-def _tour_graph_demo(ascii_only: bool) -> str:
-    arrow = "->" if ascii_only else "→"
-    return ("1) Graph query — ask the codebase a structural question instead of grepping:\n\n"
-            f"{_TOUR_SAMPLE}\n\n"
-            "    $ mokata query callers load_config\n"
-            f"    load_config  {arrow}  called by: main  (sample.py:6)\n"
-            "  mokata answers from the code graph (and falls back to grep when no backend is "
-            "wired) — try it on your own repo with `mokata query callers <symbol>`.")
-
-
-def _tour_memory_demo(ascii_only: bool) -> str:
-    from .memory import MemoryItem, MemoryStore
-    from .memory.backends import SQLiteBackend
-    store = MemoryStore(SQLiteBackend(":memory:"))     # in-memory — touches no disk
-    store.remember(MemoryItem.create("db.engine", "postgres",
-                                     source="a decision you made earlier"), assume_yes=True)
-    hits = store.recall("db.engine")
-    val = hits[0].value if hits else "(none)"
-    return ("2) Memory recall — mokata remembers your project's decisions so the agent stops "
-            "re-asking:\n\n"
-            "    (earlier) remembered:  db.engine = postgres\n"
-            "    $ mokata recall db.engine\n"
-            f"    {val}   ← surfaced back, with its provenance, when it's relevant.")
-
-
-def _tour_gate_demo(ascii_only: bool) -> str:
-    from .govern.secrets import scan
-    from .legibility import gate_verdict, unblock_hint
-    findings = scan(text=_TOUR_SECRET_LINE)
-    kind = findings[0].kind if findings else "secret"
-    verdict = gate_verdict("write-secret", False,
-                           f"a secret ({kind}) is in the change", action=unblock_hint(
-                               "write-secret"), ascii_only=ascii_only)
-    return ("3) Gate catch — the seatbelt. mokata scans every write; a secret is a HARD block "
-            "approval can't override:\n\n"
-            f"    {_TOUR_SECRET_LINE}\n\n"
-            f"    {verdict}\n"
-            "  Nothing committed. That's the guarantee on every durable write — local, "
-            "human-gated, auditable.")
-
-
-def build_tour(*, ascii_only: bool = False) -> str:
-    """The read-only first-run demo as text: a graph query, a live memory recall (in-memory),
-    and a real secret gate-catch. Self-contained — writes nothing to the user's repo."""
-    head = ("mokata · 60-second tour — the memory + seatbelt for your AI coding agent.\n"
-            "(read-only; nothing here touches your repo)\n")
-    body = "\n\n".join([_tour_graph_demo(ascii_only), _tour_memory_demo(ascii_only),
-                        _tour_gate_demo(ascii_only)])
-    tail = (localize_commands("\n\nThat's it. Next: `mokata init` (or `/mokata:setup`) to wire mokata into THIS "
-            "repo, then `/mokata:brainstorm` your first change.", None))
-    return head + "\n" + body + tail

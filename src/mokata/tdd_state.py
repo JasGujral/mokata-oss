@@ -154,9 +154,29 @@ def phase_of(red: Iterable[str], green: Iterable[str]) -> str:
     return PHASE_GREEN if red_set <= green_set else PHASE_RED
 
 
-def to_state(run_id: str, red: Iterable[str], green: Iterable[str]) -> Dict[str, Any]:
-    """The persisted value for `run_id` — sorted, deduped id lists (deterministic bytes)."""
-    return {"run_id": run_id, "red": sorted(set(red)), "green": sorted(set(green))}
+def to_state(run_id: str, red: Iterable[str], green: Iterable[str],
+             observed: Optional[Dict[str, Dict[str, Any]]] = None) -> Dict[str, Any]:
+    """The persisted value for `run_id` — sorted, deduped id lists (deterministic bytes), and (0.0.30
+    TR-3) `observed`: the REDs mokata SAW — `{test id: {at, rc, origin, basis}}`, the only thing the
+    TDD gate opens on."""
+    out: Dict[str, Any] = {"run_id": run_id, "red": sorted(set(red)), "green": sorted(set(green))}
+    if observed:
+        out["observed"] = {k: dict(observed[k]) for k in sorted(observed)}
+    return out
+
+
+#: The one basis an observed RED may have: the test runner's own report named the test failed.
+OBSERVED_BASIS = "report"
+
+
+def observed_of(data: Any) -> Dict[str, Dict[str, Any]]:
+    """`{test id: {at, rc, origin, basis}}` — the observed REDs in a persisted value (TR-3). Only an
+    entry whose basis is the runner's report counts; anything else (a hand-written `red`, a claim, a
+    run with no parser) is not an observation. Degrade-clean: a wrong shape reads as none."""
+    if not isinstance(data, dict) or not isinstance(data.get("observed"), dict):
+        return {}
+    return {k: dict(v) for k, v in data["observed"].items()
+            if isinstance(k, str) and isinstance(v, dict) and v.get("basis") == OBSERVED_BASIS}
 
 
 def from_state(data: Any) -> Tuple[Set[str], Set[str]]:
@@ -193,7 +213,8 @@ def load(store: Any, run_id: str) -> Tuple[Set[str], Set[str]]:
 
 
 def record(store: Any, run_id: str, *, red: Iterable[str] = (),
-           green: Iterable[str] = ()) -> Tuple[Set[str], Set[str]]:
+           green: Iterable[str] = (),
+           observed: Optional[Dict[str, Dict[str, Any]]] = None) -> Tuple[Set[str], Set[str]]:
     """Persist a transition and return the new `(red, green)`.
 
     A locked read-modify-write (`StateStore.update`) that UNIONS the given ids into what is already
@@ -201,10 +222,20 @@ def record(store: Any, run_id: str, *, red: Iterable[str] = (),
     re-record is idempotent. The write is atomic (temp file → fsync → `os.replace`), so a `kill -9`
     at any instant leaves the whole previous phase or the whole new one — never a torn file."""
     add_red, add_green = set(red), set(green)
+    add_obs = {k: dict(v) for k, v in (observed or {}).items()
+               if isinstance(v, dict) and v.get("basis") == OBSERVED_BASIS}
 
     def _mutator(current: Any) -> Dict[str, Any]:
         cur_red, cur_green = from_state(current)
-        return to_state(run_id, cur_red | add_red, cur_green | add_green)
+        # TR-3: `observed` is carried through every write (a TddGuard red never drops it) and only
+        # ever grows from a runner record — a high-water mark, like `red`. A later observation of the
+        # same test replaces an earlier one (under the store's lock: two runs cannot interleave).
+        obs = observed_of(current)
+        for k, v in add_obs.items():
+            prev = obs.get(k)
+            if prev is None or (v.get("at") or 0) >= (prev.get("at") or 0):
+                obs[k] = v
+        return to_state(run_id, cur_red | add_red | set(add_obs), cur_green | add_green, obs)
 
     new = store.update(state_key(run_id), _mutator, default=None)
     return from_state(new)

@@ -10,6 +10,237 @@ All notable changes to mokata are documented here. The format is based on
 > early-stage, fast-moving project. The detailed build history lives in the repository's internal
 > build log.
 
+## [0.0.30] — 2026-11-28
+
+**An agent cannot approve its own work, a hook that is down says so, and setup ends in a real result.**
+Approvals now rest on a passphrase you set once; a test counts as failing only when mokata ran it and
+saw it fail; a state file that cannot be read is no longer written over; a hook that cannot run says so
+at every session start; the secret guard never lets a write through because it could not scan; setup
+shows its plan, then runs the tour on your own repository; the IDE's pairing token is out of the command
+line; and the Releases page lists only the major changes of each release.
+
+The docs now say what mokata does, no more. Which writes wait for your approval, which are recorded
+directly and which commands ask at a terminal is now written once, on one generated page of the security
+docs, from what the code does; the briefing, the help text, the skills and the README point to it, and a
+test fails when the text and the code differ.
+
+### ⚠ Upgrade notes
+- **Approvals need a passphrase.** `mokata approve`, `mokata approve --reject`, `gate override`,
+  `progress test-run`, a trusted `config set` key and the config wizard ask for an approval passphrase
+  that you set once with `mokata approve --set-passphrase`. You type it with echo off at a real terminal,
+  or into the masked field of the IDE's approval card. Five wrong answers lock every approval for 15
+  minutes, then longer, up to 24 hours. The `--yes` and `--actor` flags are removed from these commands,
+  and the in-chat MCP `approve` tool is deleted. An agent's shell is refused for these commands.
+- **A failing test counts only when mokata ran it.** The gate opens on a failure that mokata observed
+  by running the test; a failure typed into a record no longer opens it. From an agent, the route is
+  MCP `baseline` with the test ids.
+- **Claude Code 2.1.295 or newer is required** (it was 2.1.198). The secret guard now uses the hook
+  setting that stops a write when the guard itself fails, and that setting needs 2.1.295.
+- **The IDE takes no `--token`.** The review window is paired through a one-time page that only you can
+  read; a pairing link gives a view-only window, and the embedded terminal opens only after you type the
+  approval passphrase in the window, each time a terminal is opened and after a page reload.
+- **Setup no longer builds the meaning-search index or the code graph while you wait.** The graph build
+  starts in the background; semantic search is built from the IDE by a click that shows its cost.
+- **The changelog page of the docs site is replaced by the Releases page** (`docs/releases.md`).
+
+### Added
+- **An approval passphrase** (see the upgrade notes). Approvals, gate overrides, trusted settings and the
+  IDE's approval card ask for it.
+- **A hook that is down says so.** Every session start names each mokata hook that could not run, to you
+  and to the model, until that hook runs again; `mokata doctor` and the CLI route's status line say it too.
+  While mokata is still installing on first run, the session start says "installing", not "broken".
+- **The secret guard always ends in one of three answers**: it scanned and allowed, it blocked, or it asked
+  you. When it could not scan, it asks in the permission modes where Claude Code shows the question and
+  blocks in every other mode, saying how to switch.
+- **A state file that cannot be read is never written over.** An update to a file mokata cannot read stops
+  with the path, the reason and the fix; a file no gate reads is moved aside and reported. `mokata doctor`
+  lists unreadable keys and `mokata doctor --fix` moves them aside.
+- **First run.** On the plugin route, `/mokata:setup` shows one plan and applies it on one approval; the tour
+  runs on your repository and reports real callers and a recall from your own store; the degraded messages
+  built on the new fix door name one fix with its cost. `mokata unsetup claude` removes only what setup recorded adding, keeps a value
+  of yours that differs from mokata's, and lists what it left behind with its size and one removal command.
+- **Setup's last line is a result you can read:** `mokata-setup-wiring: ok` or `mokata-setup-wiring: incomplete`,
+  decided from the wiring rows alone, so the tour's demo of a blocked write cannot turn it into a failure.
+- **One trust page.** `docs/security.md` has a section, "What mokata enforces, and what it doesn't", generated from
+  the code: which MCP tools stage a proposal, which tools and commands write directly, which commands ask,
+  what leaves the machine and what the hooks enforce.
+- **A Releases page** (`docs/releases.md`): the major changes of each release in a fixed short shape,
+  checked by `mokata release-notes-check`. The GitHub release body is that entry.
+- **A committed spec can be amended in a fresh clone** (`mokata spec amend --file`), and `mokata ci-check`
+  reads the repository's tests once for all committed specs.
+- **`git-control` is the sixteenth backed gate**, counted and listed wherever gates are.
+
+### Changed
+- **Docs, help text, skills and the briefing no longer promise that every write is gated.** They say what the
+  code does (see Known limitations). `explain_save` is no longer marked read-only, `recall` and
+  `consolidate_proposals` say they write their own state, and the VS Code extension and the Homebrew
+  description no longer call themselves read-only or "human-gated".
+- **The paired IDE window lands with keyboard focus on its first landmark** instead of the page body.
+- **The IDE's Health view shows one broken `config` row when the manifest cannot be read**, instead of
+  failing the whole view.
+- **The prompt hook loads fewer modules**, which makes it faster on every prompt.
+- **Releases are checked against CodeQL** by `release.sh`: a red or missing CodeQL check on the release
+  pull request refuses the cut. The baseline check reports and does not refuse until it is armed.
+
+### Fixed
+- **Security: the IDE pairing token is out of the command line**, the browser's address-bar history, the
+  model's context and any cookie another program on 127.0.0.1 could replay. The 0.0.29 notes promised this fix for
+  0.0.30 (`IDE-PAIR-TOKEN-IN-ARGV`); it is delivered here.
+- **Security: a test result is no longer evidence if the test or its config files changed while it ran.**
+- **Security: a destination you name is refused when it is mokata's own manifest or settings**, in any letter
+  case, including a hard link or a symlink swapped in after the check (`vault pull --dest`, `plan export --to`,
+  docsync).
+- **Security: IDE reads of repository files cannot be redirected by a symlink or a swap**, and the remaining
+  path comparisons by string now use the same file-identity check.
+- **Security: a secret split across lines by `+`, a backslash or adjacent strings is blocked** and redacted
+  on every line it spans (up to two blank or comment lines between the pieces).
+- **Wrong result: a write whose path contains macOS's own random temp-folder name is no longer blocked as a
+  secret**; a real key in the same place still is.
+
+### Security
+- The approval passphrase is stored only as a scrypt hash in an owner-only file; the agent's tools refuse to
+  read it; a command that names a way to approve is refused early with a message that says why. On Windows the
+  refusal also sees the Windows spellings of the file's path (`%APPDATA%`, `$env:APPDATA`, `C:/...`, `\\?\C:\...`,
+  `\\localhost\c$\...`, any letter case) and the commands that copy, pack, search or print a folder
+  (`robocopy`, `xcopy`, `findstr /s`, `Copy-Item -Recurse`, `Compress-Archive`, `Get-Content`, `type`).
+
+### Known limitations
+- **Approval residue.** The passphrase stops an agent that cannot see you type. It cannot stop a tool that
+  scripts a browser on the review window while you type, or you telling someone the passphrase. The early
+  refusal of an agent's command is a text match: a program the agent writes and runs outside every hook is
+  not seen, though it still cannot approve without the passphrase.
+- **Not every write waits for your approval.** MCP write proposals are staged until you run
+  `mokata approve <id>`. These MCP tools record evidence directly, with no proposal and no approval:
+  `baseline`, `explain_save`, `progress_mark`, `review_record`, `run_finish` and `session_save`;
+  `review_record` is the evidence `ship` accepts that the review ran, and the agent records it itself.
+  From an agent shell with no terminal and no `--yes`, these commands ask nothing and write directly:
+  `export`, `mcp install`, `memory export`, `plan export`, `playbook`, `progress finish`,
+  `progress fix-attempt`, `progress mark`, `progress record-review`, `progress working-set` and
+  `vault pull`. The other command-line writes ask at a terminal or take `--yes`; that is a step on the
+  audit ledger, not proof of a person, and an agent with a shell can pass it. The security page lists
+  these commands from what the code does.
+- **The trust dial needs no passphrase.** `mokata config set settings.trust.mcp <level> --yes` changes it
+  without one, so an agent with a shell can loosen it. `settings.trust.cli` is accepted and enforces
+  nothing.
+- **A failing test an agent wrote counts as a failure.** An observed failure is not tied to the spec's test
+  ids, so a test that only asserts false is a valid red.
+- **Anyone who can ask for an approval can lock you out of it.** Five wrong answers lock every approval; the
+  IDE routes each hold three tries per server, and a viewer can use them up.
+- **Two IDE actions are not behind the passphrase:** Health's update button and the run-tests click. The
+  language-server trust card still prints a one-time code to the server's terminal.
+- **A blind write can still replace an unreadable state file** that an update would refuse.
+- **Windows: the refusal of an agent's read of the passphrase file is a text match.** It does not see a
+  `cmd /c` or `powershell -c` wrapper around a reader, a `findstr /s /d:` that names a parent folder of the
+  file, a PowerShell `-Param:value` form with a wildcard path, 8.3 short names, or a path built in a variable.
+  It can also refuse a harmless listing of a parent folder piped to `cat`, `type` or `more`. On macOS and
+  Linux a PowerShell copy or archive of a parent folder (`Copy-Item -Recurse`, `Compress-Archive`) is not
+  seen. The file holds only a slow hash; the passphrase's length and the cost of each guess stand behind it.
+- **Windows: the passphrase file's location follows `%USERPROFILE%`.** A program started with another
+  `USERPROFILE` looks for the file there. On macOS and Linux the location comes from the account, not the
+  environment.
+- **A secret split across lines is joined only so far.** Three or more blank or comment lines between the
+  pieces, a block comment (`/* */`) or an SQL `--` comment between them, a string that itself spans lines,
+  more than 8 pieces or 2048 characters are not joined.
+- **First run: 109 older fix messages are not yet in the one place.** They are listed, shrink-only, in a test
+  data file, and the costs the first run shows are provisional.
+- **The CodeQL baseline check reports but does not refuse** until a read of zero critical and zero high
+  alerts has been seen; JavaScript and workflow files are not scanned.
+- **Windows test runs.** A test command that resolves only to a batch file (`mvn.cmd`, `gradlew.bat`,
+  an explicit `.cmd`/`.bat`, or one spelled with a trailing dot such as `run.cmd.`) or to a command
+  host (`cmd.exe`, `powershell.exe`) cannot be run by mokata: it is refused before anything starts,
+  the IDE re-run is disabled and the gated merge is not possible for that project, because the merge
+  needs mokata's own suite result and merge-override does not substitute for it. Set the test command
+  to a real executable (for example `node <runner.js>`), or merge that project from macOS, Linux or
+  WSL.
+- **Windows batch files found on PATH.** A `.bat` or `.cmd` on PATH that a status-line or baseline
+  line names is run by its absolute path, but cmd reads the batch's own body with your repository as
+  the current folder, so a command inside it can be found in the repository. A PATH entry inside the
+  repository (a repo-local virtual environment, for example) is now resolved like any other.
+- **Stopping a suite over MCP.** There is no separate stop operation: a told-running suite that keeps
+  printing, or any suite with `silence_seconds` set to `0`, is stopped by cancelling the request (or
+  re-calling and cancelling it) or by ending the server. A command that starts its own session
+  (`setsid`) escapes the process-group end on POSIX, though ending the server still reaches it.
+  An unattended `graph adopt --yes` has no time limit.
+- **A changed working tree is detected by HEAD, status, size and modification time.** An edit to a
+  gitignored file, or a same-size edit with its modification time restored, is not seen, so a
+  re-call can be joined to the earlier run.
+- **Spec checks in team mode.** Any teammate's decision write makes open spec-check results stale;
+  re-run them before merging.
+- **MCP.** The MCP server clears `GIT_ASKPASS`, so an https credential that comes only from an
+  askpass helper (for example VS Code's) is not used by `vault_push` or `worktree_merge`. The
+  `remember` tool reports a bad date in an intention (for example month 13) as "an intention needs
+  a due condition" rather than as a bad date.
+- **Plugin route:** for a short time during a release the marketplace can offer a version that PyPI
+  does not serve yet. `mokata doctor --plugin` says so; wait and retry.
+- **File privacy.** On a disk without access control (FAT, exFAT, some network mounts) a file the
+  disk reports as yours is accepted, and the files are only as private as the disk. Files under `.mokata/runs/` are written
+  with your normal file permissions (your umask); they hold run state, not tokens. ReFS file ids,
+  UNC and NFS spellings of a repository path, and Windows reparse points at file creation are not
+  verified (no test machine).
+- **Containment.** A linked worktree's or submodule's git directory outside the repository is
+  judged a moment later than the repository's own stores, so a swap at exactly that moment can still
+  be seen. Bind mounts inside the repository, and a hard link inside it to a file outside, are that
+  file; mokata cannot tell them apart.
+- **Hook timings.** The first hook after an install or upgrade pays a one-time compile. On a very
+  large progress log (8 MiB), the session-start hook can run above its 150 ms target. Hook limits on
+  Linux and Windows are the macOS measurements times 2, not measured on those systems.
+- **Redaction.** In rare shapes a few bytes of a private key's last line can be left (a 1-3
+  character last line, a key written with two different comment styles, a line split around a
+  variable), and one line right after a key with no header can be hidden as well. PGP and PKCS#12
+  bodies are caught by their marker or file suffix only. A project tag whose only lowercase piece is
+  a short function word or a hex-looking word is not treated as a tag.
+- **Proof.** On Windows, a symlink written with `/` and `..` never proves, and a test reached through
+  a junction never proves at HEAD. Hard links and bind mounts are the same bytes under two names;
+  mokata cannot tell them apart.
+- **Callers and Callees.** Callees from the code graph miss calls made in a decorator or a default
+  argument, and a recursive function does not list itself. Without a language server the first
+  answer waits for one index of the repository (shared, with progress and Cancel); two such waits
+  can hold up a third question until one is cancelled.
+- **Language server:** trust is not bound to the server's command line, and the trust status says
+  so. A pnpm `global-dir` set in `.npmrc`, or a yarn `global-folder` set only in `.yarnrc`, is not
+  read, so that server is not found (mokata says so and runs nothing). Hover, definition and
+  references have no silence limit; they wait behind their job's Cancel.
+- **Very large TypeScript repositories:** the first ripple page is fast, but the fully resolved
+  picture (Continue) still takes about 195 seconds on the measured tree.
+- **Review window.** The image pixel difference is shown but feeds no gate. About 51 controls show
+  the browser's default focus ring instead of mokata's, and the editor tabs have no arrow-key
+  movement. A table count that fails with no reason prints `not counted: undefined`.
+- **Setup.** `mokata unsetup` reformats a `settings.json` that uses an inline array or object
+  in a layout Python's JSON writer cannot reproduce (the content is unchanged). `.code-review-graph/`
+  stays after unwire (it is data, not wiring). A plugin installed before any Claude session ran is
+  not detected, so the wizard asks as before. With the embedding model not yet downloaded, the
+  notice says the engine could not be loaded.
+- **Command hints.** One message (pgvector unavailable during a memory migration) still suggests
+  `mokata team init --vector`; `mokata team init` has no `--vector` option. Some messages print the
+  plugin form `/mokata:<name>` where a shorter form would also work; it is always valid.
+- **`mokata index` is Python only.** Impact and blast radius from it do not cover Go, TypeScript,
+  Rust or Java; the command says so.
+- **The `.git/hooks` and `.git/config` gate has limits** (described in `docs/security.md`). It does
+  not see a computed `cd` (`cd "$D"`, `cd -`, `popd`), Bash mokata cannot parse (variables, `eval`,
+  heredoc-fed interpreters, `find -exec`, `xargs`), or commands that change config as a side effect
+  (`git remote add`, `git push -u`, `git branch -u`); a hard link to `.git/config` is not seen on
+  FAT, exFAT or some SMB shares. Approving the proposal takes your approval passphrase; the gate makes
+  the write visible. Writes to `.gitattributes`, `.git/info/attributes` and `.gitmodules` are not gated, nor are
+  global git config keys other than `core.hooksPath` (for example `core.sshCommand`).
+- **The gated merge commit is unsigned** (`mokata worktree merge` runs no signing program).
+- **Team audit.** The shared team audit log carries absolute local file paths from `init`, so a
+  teammate sees your home and folder names; on macOS a repository under `$TMPDIR` can make the
+  publish refuse (a random folder name is scored as a token).
+- **CSV:** a single record over 64 MiB is refused; a keyed comparison of 1,000,000 rows in reverse
+  order takes about 71 seconds (measured for 0.0.27); a keyed comparison matches keys exactly, so
+  case matters, and there is no regex filter.
+- **On a case-sensitive disk a directory named `.Git` is refused.**
+- **Not in this release, and not scheduled:** hunk-level stage and discard, PR review submit and
+  other git hosts.
+- **Carried over from earlier releases, not re-verified for this release:** the Windows IDE terminal
+  and the `.cmd` hook launcher are not verified on a real Windows desktop; Windows 8.3 short names
+  and alternate streams are not verified for the IDE's file reads on a real Windows desktop; on
+  Windows a spec proposal can wait ~20 s while another mokata process writes the same run's state;
+  follow mode is unproven against a real `claude` session; runs created before 0.0.26 keep the
+  previous re-entry behaviour until a new run is registered; a restarted MCP server is recognised
+  only within two launcher processes of Claude's hooks; the clean-machine install workflow has not
+  run on a release runner.
+
 ## [0.0.29] — 2026-11-18
 
 **Cancel means stopped, and long suites finish.** Cancelling an MCP call or pressing Ctrl-C now

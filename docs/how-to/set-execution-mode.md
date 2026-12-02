@@ -1,9 +1,8 @@
 # How-to: set the execution mode
 
-**Every implementation asks first.** At the start of any implementation run (the `develop`
-skill, `playbook`, `exec`) mokata presents the choice — **parallel subagents vs. the
-sequential gated flow** — and never fans out without your pick. The default is the
-sequential gated flow (lowest cost), and it's asked **once per run**, not per sub-task.
+At the start of an implementation run (the `develop` skill, `playbook`, `exec`) you choose
+between **parallel subagents** and the **sequential gated flow**. The default is the
+sequential gated flow (lowest cost), and the choice is made **once per run**, not per sub-task.
 
 ```bash
 mokata exec                        # sequential gated flow (default, lowest cost)
@@ -22,7 +21,7 @@ mokata playbook --parallel --fanout
 
 ## Save a preference (skip the prompt)
 
-Power users can avoid the per-run prompt with a saved default in the manifest:
+You can skip the per-run prompt with a saved default in the manifest:
 
 ```bash
 mokata config set settings.execution.default sequential   # always sequential, no prompt
@@ -30,11 +29,9 @@ mokata config set settings.execution.default parallel      # always parallel (is
 mokata config set settings.execution.default ask           # the default — ask each run
 ```
 
-`ask` is the default: always offered, never friction-by-design. A saved `sequential` /
-`parallel` honors the choice without re-prompting.
+`ask` is the default. A saved `sequential` or `parallel` is used without asking again.
 
-What parallel guarantees: a **token/cost estimate before running** (shown when the choice
-is offered), staying inside the existing gates + audit ledger + token budget, **every
-subagent decision logged**, and a clean **degrade to sequential** — with a clear message —
-when the harness has no subagents. See
+Parallel mode shows a **token/cost estimate before running** (when the choice is offered),
+logs each subagent decision to the audit ledger, and **degrades to sequential** with a
+message when the harness has no subagents. See
 [execution modes](../concepts/execution-modes.md).

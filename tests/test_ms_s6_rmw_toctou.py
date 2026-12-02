@@ -44,7 +44,7 @@ from mokata.config import Surface
 from mokata.govern.resume import PipelineCheckpoint
 from mokata.govern.revert import RevertError, ReversibleStateStore, gated_reversible_write
 from mokata.memory.store import MemoryStore
-from mokata.state import StateStore
+from mokata.state import StateStore, rmw_json
 
 _CTX = mp.get_context("spawn")  # stable across POSIX/Windows; children re-import cleanly
 
@@ -498,7 +498,7 @@ class SweepGuardTest(unittest.TestCase):
         (vault.commit_push, "vault artifact + index"),
         (session_transport._FileTransport.write_bundle, "session bundle"),
         (flush_liveness.store_state, "flush liveness"),
-        (flush_liveness.update_state, "flush liveness RMW"),
+        (rmw_json, "the state door (flush liveness RMW, tombstone, publish marks)"),
         (team_health.store, "team health cache"),
         (visibility.capture_session_snapshot, "session snapshot"),
         (StateStore._atomic_write, "state store"),
@@ -518,7 +518,8 @@ class SweepGuardTest(unittest.TestCase):
         rmw = [
             (vault.update_index, "index_lock"),         # ... which is itself an oslock file_lock
             (vault.commit_push, "index_lock"),
-            (flush_liveness.update_state, "file_lock"),
+            (flush_liveness.update_state, "rmw_json"),     # 0.0.30 C: through the state door
+            (rmw_json, "file_lock"),
             (StateStore.update, "file_lock"),
         ]
         for func, primitive in rmw:

@@ -24,10 +24,10 @@ mokata() { PYTHONPATH="$ROOT/src" "$PY" -m mokata "$@"; }   # skip when a `mokat
 mokata update --check --path .   # the plan: what is newer, the release notes, the command
 ```
 
-Show the user the plan. **Only if the user says to update**, run it with their consent:
+Show the user the plan. **Only if the user says to update**, run it:
 
 ```bash
-mokata update --yes --path .     # ONLY after the user approved the update
+mokata update --yes --path .     # ONLY after the user said to update
 ```
 
 On Windows the update runs after mokata exits (Windows locks its files); the next `mokata`

@@ -7,7 +7,7 @@ when_to_use: Engage when mokata's per-turn routing or `spec show` names `fronten
 > **mokata Agent Skill.** This is mokata's `frontend-perf` domain knowledge. mokata LOADS it when
 > the approved spec routes both a React web surface and a performance surface — never on a prompt
 > keyword. It specialises the `performance` skill for the browser and feeds the same measure-first
-> instrument. Durable writes are **human-gated**; no change is kept without a before/after number.
+> instrument. No change is kept without a before/after number. What mokata enforces, and what it doesn't: [mokata.ai/security](https://mokata.ai/security/#what-mokata-enforces-and-what-it-doesnt).
 
 ⛭ mokata frontend-perf active — gate: no optimization is kept without a before/after measurement proving the win
 
@@ -61,7 +61,7 @@ after reading the cited page.
 
 ## If this appears stuck
 
-This guidance runs inside a pipeline phase. If that phase appears stuck, or the harness stops it mid-run: run `mokata resume` (where the run stands and the gate that still applies) and `mokata approve --list` (anything waiting on a human). Nothing is lost — run state, approvals and the audit ledger are on disk — so re-invoke the phase to continue; `mokata doctor` names a hung MCP server or a hook that is not firing.
+This guidance runs inside a pipeline phase. If that phase appears stuck, or the harness stops it mid-run: run `mokata resume` (where the run stands and the gate that still applies) and `mokata approve --list` (anything waiting on a human). Run state, approvals and the audit ledger are kept on disk, so re-invoke the phase to continue; `mokata doctor` names a hung MCP server or a hook that is not firing.
 
 ## Rationalizations — stop if you catch yourself thinking any of these
 
@@ -81,7 +81,7 @@ Evidence, not "seems right" — check every box or say which is unmet and why:
 - [ ] the cause was identified from the measurement, and the fix aims at it
 - [ ] the after-measurement used the same conditions; the change was kept only above the noise
 - [ ] a guard (budget, render-count test, or recorded baseline) now fails on regression
-- [ ] the before/after box was recorded to memory + the ledger through the write gate
+- [ ] the before/after box was recorded to memory + the ledger through `remember`
 
 ## References — pulled in just-in-time (not loaded inline)
 
@@ -93,10 +93,10 @@ Evidence, not "seems right" — check every box or say which is unmet and why:
 **CAN**
 - measure one metric under stated conditions and identify the cause from the numbers
 - make the smallest fix on request, then keep it only when the after-measurement clears the noise
-- record the before/after box as a typed `context` entry to memory + the ledger (human-gated)
+- record the before/after box as a typed `context` entry to memory + the ledger through `remember`
 
 **MUST NOT**
-- persist a performance decision without the write gate (gate: write-gate)
+- persist a performance decision other than through `remember`, which stages a proposal (gate: write-gate)
 - change an approved spec's budget or scope beyond approval (gate: deviation)
 - keep a change without a before/after measurement, or call a lab proxy a field metric (advisory)
 
@@ -104,4 +104,4 @@ Evidence, not "seems right" — check every box or say which is unmet and why:
 - the spec carrying `frontend-perf` (routed when `frontend-react` and `performance` are both in play) (advisory)
 - a production build and a measuring tool the project has — degrades to stating what could not be measured (advisory)
 
-> Grounding: `(gate: …)` boundaries are enforced by that gate in code; `(advisory)` ones are protocol discipline this skill follows, not a hard block.
+> Grounding: `(gate: …)` boundaries name the gate that backs them; `(advisory)` ones are protocol discipline this skill follows, not a hard block. What mokata enforces, and what it doesn't: [mokata.ai/security](https://mokata.ai/security/#what-mokata-enforces-and-what-it-doesnt). Gates cited above: `write-gate` — MCP write proposals are staged for your approval (record tools and CLI writes are not); `deviation` — a plan change is shown as what, why and options, and the request and the decision go on the audit ledger.

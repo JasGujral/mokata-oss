@@ -49,9 +49,9 @@ def _approved_session(topic="Add a Slugify Helper!"):
 class TestApprovalWritesPlan(unittest.TestCase):
     def test_persist_writes_internal_plan_file(self):
         with tempfile.TemporaryDirectory() as d:
-            plans_dir = os.path.join(d, ".mokata", "plans")
+            plans_dir = os.path.join(d, ".mokata", "temp_local", "plans")
             s = _approved_session()
-            persist_approach(s, StateStore(os.path.join(d, "state")), plans_dir=plans_dir)
+            persist_approach(s, StateStore(os.path.join(d, "state")), plans_dir=plans_dir, root=d)
             slug = P.plan_slug(s.topic)
             path = os.path.join(plans_dir, f"{slug}.md")
             self.assertTrue(os.path.isfile(path), "the internal plan file must be written")
@@ -66,7 +66,7 @@ class TestApprovalWritesPlan(unittest.TestCase):
             store = StateStore(os.path.join(d, "state"))
             s = _approved_session()
             state_path = persist_approach(s, store,
-                                          plans_dir=os.path.join(d, ".mokata", "plans"))
+                                          plans_dir=os.path.join(d, ".mokata", "temp_local", "plans"), root=d)
             self.assertTrue(os.path.isfile(state_path), "the run-state hand-off still writes")
 
     def test_slug_is_a_safe_filename(self):
@@ -78,7 +78,7 @@ class TestApprovalWritesPlan(unittest.TestCase):
 class TestHardGate(unittest.TestCase):
     def test_unapproved_session_writes_no_plan_via_persist(self):
         with tempfile.TemporaryDirectory() as d:
-            plans_dir = os.path.join(d, ".mokata", "plans")
+            plans_dir = os.path.join(d, ".mokata", "temp_local", "plans")
             s = BrainstormSession("unapproved topic")
             s.propose_approaches([
                 Approach("a", "x", pros=["p"], cons=["c"]),
@@ -86,15 +86,15 @@ class TestHardGate(unittest.TestCase):
             ])
             # no approve() → the HARD-GATE must refuse, and NOTHING is written.
             with self.assertRaises(BrainstormGateError):
-                persist_approach(s, StateStore(os.path.join(d, "state")), plans_dir=plans_dir)
+                persist_approach(s, StateStore(os.path.join(d, "state")), plans_dir=plans_dir, root=d)
             self.assertFalse(os.path.isdir(plans_dir), "no plan dir may be created")
 
     def test_save_approach_plan_refuses_unapproved(self):
         with tempfile.TemporaryDirectory() as d:
-            plans_dir = os.path.join(d, ".mokata", "plans")
+            plans_dir = os.path.join(d, ".mokata", "temp_local", "plans")
             s = BrainstormSession("still exploring")
             with self.assertRaises(BrainstormGateError):
-                save_approach_plan(s, plans_dir)
+                save_approach_plan(s, plans_dir, root=d)
             self.assertFalse(os.path.exists(plans_dir))
 
 
@@ -108,7 +108,7 @@ class TestDegradeClean(unittest.TestCase):
                 fh.write("not a directory")
             s = _approved_session()
             store = StateStore(os.path.join(d, "state"))
-            state_path = persist_approach(s, store, plans_dir=os.path.join(clash, "sub"))
+            state_path = persist_approach(s, store, plans_dir=os.path.join(clash, "sub"), root=d)
             self.assertTrue(os.path.isfile(state_path), "approval survives a plan-write failure")
 
     def test_save_approach_plan_returns_none_on_failure(self):
@@ -117,7 +117,7 @@ class TestDegradeClean(unittest.TestCase):
             open(clash, "w", encoding="utf-8").close()
             s = _approved_session()
             # plans_dir under a file → cannot create; degrade to None (not an exception).
-            self.assertIsNone(save_approach_plan(s, os.path.join(clash, "plans")))
+            self.assertIsNone(save_approach_plan(s, os.path.join(clash, "plans"), root=d))
 
 
 class TestPlanFileOps(unittest.TestCase):
@@ -143,32 +143,32 @@ class TestPlanFileOps(unittest.TestCase):
 
     def test_export_creates_project_copy(self):
         with tempfile.TemporaryDirectory() as d:
-            plans_dir = os.path.join(d, ".mokata", "plans")
+            plans_dir = os.path.join(d, ".mokata", "temp_local", "plans")
             dest = os.path.join(d, "plans")
             self._seed(plans_dir, "alpha")
-            res = P.export_plan(plans_dir, dest, "alpha")
+            res = P.export_plan(plans_dir, dest, "alpha", root=d)
             self.assertTrue(res.written)
             self.assertFalse(res.existed)
             self.assertTrue(os.path.isfile(os.path.join(dest, "alpha.md")))
 
     def test_export_reports_on_overwrite_and_does_not_clobber(self):
         with tempfile.TemporaryDirectory() as d:
-            plans_dir = os.path.join(d, ".mokata", "plans")
+            plans_dir = os.path.join(d, ".mokata", "temp_local", "plans")
             dest = os.path.join(d, "plans")
             self._seed(plans_dir, "alpha")
-            P.export_plan(plans_dir, dest, "alpha")
+            P.export_plan(plans_dir, dest, "alpha", root=d)
             # the user edited their committable copy
             target = os.path.join(dest, "alpha.md")
             with open(target, "w", encoding="utf-8") as fh:
                 fh.write("MY EDITS")
             # a second export must NOT silently clobber — it reports.
-            res = P.export_plan(plans_dir, dest, "alpha")
+            res = P.export_plan(plans_dir, dest, "alpha", root=d)
             self.assertTrue(res.existed)
             self.assertFalse(res.written)
             self.assertIn("force", res.reason.lower())
             self.assertEqual(open(target, encoding="utf-8").read(), "MY EDITS", "must not overwrite without force")
             # with force, it overwrites and says so.
-            res2 = P.export_plan(plans_dir, dest, "alpha", force=True)
+            res2 = P.export_plan(plans_dir, dest, "alpha", force=True, root=d)
             self.assertTrue(res2.written)
             self.assertTrue(res2.existed)
             self.assertEqual(open(target, encoding="utf-8").read(), "# plan alpha\n")
@@ -176,8 +176,8 @@ class TestPlanFileOps(unittest.TestCase):
     def test_export_missing_plan_raises(self):
         with tempfile.TemporaryDirectory() as d:
             with self.assertRaises(P.PlanError):
-                P.export_plan(os.path.join(d, ".mokata", "plans"),
-                              os.path.join(d, "plans"), "ghost")
+                P.export_plan(os.path.join(d, ".mokata", "temp_local", "plans"),
+                              os.path.join(d, "plans"), "ghost", root=d)
 
 
 class TestCliDispatch(unittest.TestCase):
@@ -198,7 +198,7 @@ class TestCliDispatch(unittest.TestCase):
             from mokata.config import Surface
             surface = Surface.load(d)
             s = _approved_session()
-            persist_approach(s, surface.state, plans_dir=surface.plans_dir)
+            persist_approach(s, surface.state, plans_dir=surface.plans_dir, root=d)
             slug = P.plan_slug(s.topic)
 
             rc, out = self._run(["plan", "list", "--path", d])

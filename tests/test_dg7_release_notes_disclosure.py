@@ -83,7 +83,18 @@ FULL_NOTES = """mokata **9.9.9 — "the release."**
 """
 
 
-def _tree(tmp, *, changelog=FIXTURE_CHANGELOG, notes=FULL_NOTES, omit=()):
+FIXTURE_PAGE = """# Releases
+
+## 9.9.9 — 2026-01-01
+**The release.**
+
+A fixture release.
+
+[Full changelog and 1 known limitation](https://github.com/JasGujral/mokata-oss/blob/main/CHANGELOG.md#unreleased--999)
+"""
+
+
+def _tree(tmp, *, changelog=FIXTURE_CHANGELOG, notes=FULL_NOTES, omit=(), page=FIXTURE_PAGE):
     """Lay down the two files the gate reads; either can be omitted to prove the missing-file
     path is a NAMED failure rather than a crash."""
     if "changelog" not in omit:
@@ -92,6 +103,10 @@ def _tree(tmp, *, changelog=FIXTURE_CHANGELOG, notes=FULL_NOTES, omit=()):
     if "notes" not in omit:
         with open(os.path.join(tmp, "RELEASE_NOTES.md"), "w", encoding="utf-8") as fh:
             fh.write(notes)
+    if "page" not in omit:                  # 0.0.30 lane E: the Releases page is a third thing read
+        os.makedirs(os.path.join(tmp, "docs"), exist_ok=True)
+        with open(os.path.join(tmp, "docs", "releases.md"), "w", encoding="utf-8") as fh:
+            fh.write(page)
     return tmp
 
 
@@ -180,6 +195,12 @@ class TestItActuallyFails(unittest.TestCase):
         res = self._check()
         self.assertTrue(res.ok, res.render())
 
+    def test_a_missing_or_wrong_releases_page_is_red_though_the_notes_are_right(self):
+        res = self._check(omit=("page",))
+        self.assertTrue(res.version_ok and res.disclosure_ok)
+        self.assertFalse(res.ok)
+        self.assertIn("docs/releases.md is missing", res.render())
+
     def test_prose_may_be_rewritten_entirely_as_long_as_the_facts_survive(self):
         rewritten = (
             "mokata **9.9.9**\n\n"
@@ -240,7 +261,8 @@ class TestItActuallyFails(unittest.TestCase):
 
     def test_a_release_declaring_no_limitation_has_nothing_to_disclose(self):
         clean = "# Changelog\n\n## [Unreleased] — 9.9.9\n\n### Added\n\n- a thing.\n"
-        res = self._check(changelog=clean, notes="mokata **9.9.9 — a clean release.**\n")
+        plain = FIXTURE_PAGE.replace("Full changelog and 1 known limitation", "Full changelog")
+        res = self._check(changelog=clean, notes="mokata **9.9.9 — a clean release.**\n", page=plain)
         self.assertTrue(res.ok, res.render())
         self.assertEqual(res.limitation_count, 0)
 

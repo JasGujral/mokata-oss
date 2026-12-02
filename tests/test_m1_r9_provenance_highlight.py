@@ -109,7 +109,7 @@ class TheGateNamesWhatIsBeingDisplaced(unittest.TestCase):
             self.assertNotIn("REPLACES", surface)
             self.assertEqual(
                 "mokata · propose to remember [decision] fresh = 'value'\n"
-                "Nothing is stored unless you approve.", surface)
+                "This is a preview: the item is stored when you approve it.", surface)
 
     def test_the_enforcement_promotion_names_whose_rule_it_is(self):
         """Making a rule HARD is the highest-leverage change in the store."""
@@ -288,7 +288,7 @@ class RenderingNeverBreaksTheGate(unittest.TestCase):
 
             item = MemoryItem.create("db", "mysql", mtype=DECISION, supersedes=["gone"])
             surface = s.store.render_write(item)
-            self.assertIn("Nothing is stored unless you approve.", surface)
+            self.assertIn("This is a preview: the item is stored when you approve it.", surface)
 
     def test_a_supersedes_id_that_no_longer_exists_is_simply_absent(self):
         with _Store() as s:
@@ -296,7 +296,7 @@ class RenderingNeverBreaksTheGate(unittest.TestCase):
                                      supersedes=["nonexistent-id"])
             surface = s.store.render_write(item)
             self.assertNotIn("REPLACES", surface)
-            self.assertIn("Nothing is stored unless you approve.", surface)
+            self.assertIn("This is a preview: the item is stored when you approve it.", surface)
 
     def test_the_gate_still_commits_with_a_malformed_prior(self):
         """The end-to-end shape of pin 8: a poisoned/garbled prior does not stop the human from

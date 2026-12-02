@@ -23,9 +23,9 @@ from __future__ import annotations
 
 import os
 import re
-import shutil
 from dataclasses import dataclass
 from typing import List, Optional
+from . import TEMP_LOCAL_DIRNAME
 from .errors import MokataError
 
 # Dir name shared by the internal working area (under `.mokata/temp_local/`) and the exported,
@@ -55,17 +55,20 @@ def plan_path(plans_dir: str, slug: str) -> str:
     return os.path.join(plans_dir, f"{slug}.md")
 
 
-def write_plan_file(plans_dir: str, slug: str, content: str) -> Optional[str]:
+def write_plan_file(plans_dir: str, slug: str, content: str, *, root: str) -> Optional[str]:
     """Write `content` to `<plans_dir>/<slug>.md`, creating the dir. Returns the path, or None
     on any filesystem failure — the caller decides whether that's fatal (at approval it is NOT:
-    the run-state hand-off remains the source of truth, so a plan-file miss must never break it)."""
+    the run-state hand-off remains the source of truth, so a plan-file miss must never break it).
+
+    0.0.30 D23 M-2: the plans dir is caller-steerable, so the file is written through
+    `write_caller_path` — refused into `.claude/` or onto the manifest, replaced over the name
+    (never through a link). Its home, `.mokata/temp_local/plans/`, is the one `.mokata/` entry it
+    owns. A refusal is a failed save like any other: None, and the approval stands."""
+    from .human_acts import ProtectedDestination, write_caller_path
     try:
-        os.makedirs(plans_dir, exist_ok=True)
-        path = plan_path(plans_dir, slug)
-        with open(path, "w", encoding="utf-8") as fh:
-            fh.write(content)
-        return path
-    except OSError:
+        return write_caller_path(plan_path(plans_dir, slug), content, root=root,
+                                 own=(TEMP_LOCAL_DIRNAME,))
+    except (OSError, ProtectedDestination):
         return None
 
 
@@ -103,7 +106,8 @@ class PlanExport:
         return self.written and self.existed
 
 
-def export_plan(plans_dir: str, dest_dir: str, slug: str, force: bool = False) -> PlanExport:
+def export_plan(plans_dir: str, dest_dir: str, slug: str, force: bool = False, *,
+                root: str) -> PlanExport:
     """Copy the internal `<plans_dir>/<slug>.md` to `<dest_dir>/<slug>.md` (the committable copy).
 
     User-INITIATED (the user runs `mokata plan export`), so no separate gate — but it must never
@@ -117,8 +121,11 @@ def export_plan(plans_dir: str, dest_dir: str, slug: str, force: bool = False) -
     if existed and not force:
         return PlanExport(slug, src, dest, written=False, existed=True,
                           reason=f"{dest} already exists — pass --force to overwrite it")
-    os.makedirs(dest_dir, exist_ok=True)
-    shutil.copyfile(src, dest)
+    # 0.0.30 D22: `--to` is the caller's folder — refused into `.mokata/` / `.claude/`, replaced
+    # over the name (a `shutil.copyfile` onto a hard link would write the manifest's inode)
+    from .human_acts import write_caller_path
+    with open(src, "rb") as fh:
+        write_caller_path(dest, fh.read(), root=root)
     return PlanExport(slug, src, dest, written=True, existed=existed,
                       reason="overwrote the existing copy" if existed else "created")
 

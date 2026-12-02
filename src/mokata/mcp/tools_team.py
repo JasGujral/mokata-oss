@@ -67,7 +67,7 @@ def audit_share(path: _Path = ".", proposal_id: _ProposalId = "") -> Dict[str, A
 
     Opt-in: off until `mokata config set settings.audit.shared true`. Reports how many entries would
     publish and writes nothing until a human approves. Append-only, per person; the log goes to the
-    team's own Postgres and nothing is sent to mokata or Anthropic. A secret is blocked even when approved.
+    team's own Postgres. A secret is blocked even when approved.
 
     Returns: status "proposed" (available, pending, message), then "committed" with `published`;
     "in_sync" when nothing is new; "disabled" when sharing is off; "unavailable" with no database
@@ -116,7 +116,7 @@ def events_share(path: _Path = ".", proposal_id: _ProposalId = "") -> Dict[str, 
 
     Opt-in: off until `mokata config set settings.events.shared true`. Reports how many events would
     publish and writes nothing until a human approves. Append-only and idempotent; it goes to the
-    team's own Postgres and nothing is sent to mokata or Anthropic. A secret is blocked even when approved.
+    team's own Postgres. A secret is blocked even when approved.
 
     Returns: status "proposed" (available, pending, notify_state, notify_why), then "committed" with
     published, already_there and remaining; "in_sync" when nothing is new; "disabled" when sharing is

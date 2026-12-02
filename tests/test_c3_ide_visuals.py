@@ -23,6 +23,7 @@ import unittest
 from unittest import mock
 
 import _support  # noqa: F401  (puts src/ on the path)
+from _ide_pair import pair as _pair  # 0.0.30 F1: a nonce -> a viewer session
 
 from mokata.ide import nav
 from mokata.ide import visuals as V
@@ -173,7 +174,7 @@ class TheEndpoint(unittest.TestCase):
         from mokata.ide.server import AppState, build_app
         c = TestClient(build_app(AppState(root, "tok", 9999, None, demo)),
                        base_url="http://127.0.0.1:9999")
-        c.get("/pair?t=tok")
+        _pair(c)
         from _ide_follow import Following
         return Following(c)
 

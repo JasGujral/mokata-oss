@@ -28,5 +28,5 @@ After the change:
 ## Behaviour must be preserved
 
 If a change alters behaviour to gain speed, it is no longer a pure optimization — it routes
-through the deviation gate like any other plan change. Speed is never a licence to quietly
+through the deviation gate, as a plan change does. Speed is never a licence to quietly
 change what the code does.

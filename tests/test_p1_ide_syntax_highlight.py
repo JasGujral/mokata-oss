@@ -35,6 +35,7 @@ from pathlib import Path
 from unittest import mock
 
 import _support  # noqa: F401  (puts src/ on the path)
+from _ide_pair import pair as _pair  # 0.0.30 F1: a nonce -> a viewer session
 
 from mokata.ide import highlight as H
 
@@ -69,7 +70,7 @@ def _client(root, demo=False):
     from mokata.ide.server import AppState, build_app
     c = TestClient(build_app(AppState(root, TOKEN, PORT, None, demo)), base_url=BASE,
                    follow_redirects=False)
-    c.get(f"/pair?t={TOKEN}")
+    _pair(c)
     return c
 
 

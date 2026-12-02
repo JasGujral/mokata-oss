@@ -71,7 +71,7 @@
     <button type="button" id="follow" class="follow" aria-pressed="false" title="Follow: open each file a session edits as it edits it">Follow edits</button>
     <button type="button" id="join-leave" class="link small">leave</button></div>
   <ul id="join-list" class="list join-list"></ul>
-  <p class="small dim pad-x">Follow focuses the window on a session, opens each file it edits, and makes it the target of anything you send with <b>Send to session</b>.</p>
+  <p class="small dim pad-x">Follow keeps the window on a session, opens its files as they change, and makes it the target of what you send with <b>Send to session</b>.</p>
   <div class="lp-head"><h2>Compare branches</h2></div>
   <div class="row">
     <div class="combo" id="base" data-label="base branch" data-placeholder="base…"></div><span>…</span>
@@ -178,7 +178,7 @@
           <div class="s-toggles" role="group" aria-label="how to search">
             <button type="button" class="pill s-tog" data-stoggle="regex" aria-pressed="false" title="Regular expression (Alt+R)" aria-label="regular expression">.*</button>
             <button type="button" class="pill s-tog" data-stoggle="case" aria-pressed="false" title="Match case (Alt+C)" aria-label="match case">Aa</button>
-            <button type="button" class="pill s-tog" data-stoggle="meaning" aria-pressed="false" title="Also rank by meaning — local model, nothing leaves your machine (Alt+M)">Meaning</button>
+            <button type="button" class="pill s-tog" data-stoggle="meaning" aria-pressed="false" title="Also rank by meaning — runs a local model (Alt+M)">Meaning</button>
           </div>
           <div class="s-toggles" id="s-scope" role="radiogroup" aria-label="search in">
             <span class="small dim">in</span>
@@ -468,6 +468,10 @@
     <span class="spacer"></span>
     <button type="button" id="term-close" class="btn ghost" hidden>Close</button>
   </div>
+  <!-- 0.0.30 F1b (J17): a terminal opens only after your approval passphrase (B's masked field) -->
+  <div id="term-pass" class="term-pass" hidden>
+    <p id="term-pass-why" class="small">Type your approval passphrase to open a terminal. It is asked each time a terminal is opened, and again after a reload.</p>
+  </div>
   <div id="term-screen" class="term-screen mono" tabindex="0" aria-label="terminal output and input">
     <div id="term-sb"></div><div id="term-scr"></div>
   </div>
@@ -509,7 +513,21 @@
       <section class="hp-sec hp-about" aria-labelledby="hp-about-h">
         <h3 id="hp-about-h">About this window</h3>
         <p class="small mono" id="hp-engines"><span>graph: <b id="st-graph">…</b></span> · <span>matcher: <b id="st-matcher">…</b></span> <span id="st-extra"></span></p>
-        <p class="small dim">Read-only and localhost-only. No API key: mokata calls no model.</p>
+        <p class="small dim">Localhost only. No API key: mokata calls no model. What the window can write and fetch is listed below. What mokata enforces, and what it doesn't: mokata.ai/security.</p>
+        <details class="small dim"><summary>What can this window write?</summary><ul>
+          <li>Approve or reject a proposed write. It needs your approval passphrase, typed into the card's masked field.</li>
+          <li>Merge, sync, delete or clean a worktree. The window proposes, you approve it with <code>mokata approve &lt;id&gt;</code> in a terminal or on the window's approvals card, then one git job runs.</li>
+          <li>Set up mokata here. It shows what it will write and what it costs, and the click must carry that plan back.</li>
+          <li>Update mokata. It shows the exact command and the click must carry it back.</li>
+          <li>Rebuild the code graph, the AST index, the search index or the meaning-search index (a meaning search builds it when it is missing). It writes derived data under <code>.mokata/</code>.</li>
+          <li>Save a review page. <code>explain_commit</code> stages a proposal for <code>mokata approve</code>.</li>
+          <li>Run a terminal, the project's tests or a language server you trusted. What runs has your rights and is not gated by mokata; the terminal needs your approval passphrase.</li>
+          <li>Keep its own state: open tabs, context you send to a session, trust and pairing records, in mokata's own folders and never in your source files.</li>
+        </ul><p>Network, each on your click:</p><ul>
+          <li>Check for a newer mokata release.</li>
+          <li>Fetch a pull request, with your own git login.</li>
+          <li>Download the meaning-search model once, from huggingface.co.</li>
+        </ul></details>
       </section>
     </div>
   </div>

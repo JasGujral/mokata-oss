@@ -78,7 +78,9 @@ class TheFloorIsDerived(unittest.TestCase):
         self.assertEqual(max(core), CC.MIN_VERSION)
 
     def test_opt_in_surfaces_do_not_raise_the_floor(self):
-        self.assertGreater(CC.since("hook.onFailure"), CC.MIN_VERSION)
+        newest_opt_in = max(CC.parse(s["since"]) for s in CC.MANIFEST["surfaces"]
+                            if s["scope"] == "opt-in" and s["since"])
+        self.assertLessEqual(newest_opt_in, CC.MIN_VERSION)   # the floor is core-derived only
         self.assertEqual(["hook.type.http", "hook.command.args"],
                          [s["id"] for s in CC.opt_in_surfaces("--ide-bridge")])
 
@@ -86,12 +88,19 @@ class TheFloorIsDerived(unittest.TestCase):
         self.assertEqual(CC.since("hook.onFailure"), HS.HTTP_GATES_MIN_CLAUDE_CODE)
 
     def test_the_floor_today(self):
-        # P31 session worktrees (default on): resume returns a session to its worktree from 2.1.198.
-        # Below that, agent_id on tool hooks (2.1.69) is what lets the gate tell a subagent apart.
-        self.assertEqual((2, 1, 198), CC.MIN_VERSION)
-        self.assertEqual(["behavior.worktree-session-resume"], CC.missing_features((2, 1, 197)))
-        self.assertEqual(["field.tool-hook.agent_id", "behavior.worktree-session-resume"],
-                         CC.missing_features((2, 1, 68)))
+        # 0.0.30 C (J16): the secret guard's `onFailure: "block"` is core, so the floor is 2.1.295.
+        # Below it, P31 session worktrees (2.1.198) and agent_id on tool hooks (2.1.69) go next.
+        self.assertEqual((2, 1, 295), CC.MIN_VERSION)
+        self.assertEqual(["hook.onFailure"], CC.missing_features((2, 1, 294)))
+        self.assertEqual(["behavior.worktree-session-resume", "hook.onFailure"],
+                         CC.missing_features((2, 1, 197)))
+        self.assertEqual(["field.tool-hook.agent_id", "behavior.worktree-session-resume",
+                          "hook.onFailure"], CC.missing_features((2, 1, 68)))
+
+    def test_the_secret_guards_fail_closed_timeout_is_core(self):
+        row = [s for s in CC.MANIFEST["surfaces"] if s["id"] == "hook.onFailure"][0]
+        self.assertEqual("core", row["scope"])
+        self.assertIn("hook.input.permission_mode", [s["id"] for s in CC.MANIFEST["surfaces"]])
 
 
 class EverySurfaceMokataWiresIsListed(unittest.TestCase):
@@ -140,7 +149,7 @@ class DocsAgreeWithTheManifest(unittest.TestCase):
         # minimum of the release they were written for, on purpose — grading a history reds the
         # floor guard on its own records. `_internal_scope` derives the boundary from sync-public.
         files = [ROOT / "README.md"] + [p for p in (ROOT / "docs").rglob("*.md")
-                                        if p.name != "changelog.md"
+                                        if p.name != "releases.md"
                                         and _internal_scope.is_shipped(str(ROOT), str(p))]
         for p in files:
             for n, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):

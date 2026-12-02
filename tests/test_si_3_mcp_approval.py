@@ -48,6 +48,7 @@ from unittest import mock
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src"))
 
 import _support  # noqa: F401  (puts src/ on the path, and runs the stage-05 provisioning preflight)
+import _tr_support as T  # noqa: E402  (0.0.30 TR-1: the person at a terminal, a temp home)
 
 from mokata import approval as A                                   # noqa: E402
 from mokata import session                                         # noqa: E402
@@ -307,17 +308,18 @@ class TestTheModelCannotMint(unittest.TestCase):
 
 
 class TestApproveCli(unittest.TestCase):
-    """(d) The out-of-band command: fail-closed off a TTY, re-confirmed on one."""
+    """(d) The out-of-band command: fail-closed off a TTY; on one, it takes the person's approval
+    passphrase (0.0.30 TR-1, J15) — a y/N an agent could answer is gone."""
 
     def setUp(self):
         self.repo = _Repo()
         self.addCleanup(self.repo.close)
         self.pid = TW.remember(path=self.repo.path, subject="db", value="pg")["proposal_id"]
 
-    def _run(self, argv, tty=True, answer="y"):
+    def _run(self, argv, tty=True, answer=T.PASS):
         out = io.StringIO()
-        with mock.patch("mokata.prompt._stdin_is_tty", return_value=tty), \
-             mock.patch("builtins.input", return_value=answer), \
+        with T.person_at_terminal(answer), \
+             mock.patch("mokata.prompt.real_terminal", return_value=tty), \
              mock.patch("sys.stdout", out), mock.patch("sys.stderr", out):
             code = cli_main(argv)
         return code, out.getvalue()
@@ -331,14 +333,15 @@ class TestApproveCli(unittest.TestCase):
         self.assertEqual(code, 1, "a non-TTY approve MUST fail closed")
         self.assertEqual(A.load(self.repo.path, self.pid).status, A.STATUS_PROPOSED)
 
-    def test_tty_yes_approves_and_ledgers(self):
-        code, out = self._run(["approve", self.pid, "--path", self.repo.path], tty=True, answer="y")
+    def test_tty_passphrase_approves_and_ledgers(self):
+        code, out = self._run(["approve", self.pid, "--path", self.repo.path], tty=True)
         self.assertEqual(code, 0, out)
         self.assertEqual(A.load(self.repo.path, self.pid).status, A.STATUS_APPROVED)
         self.assertTrue(self.repo.entries(A.LEDGER_KIND))
 
-    def test_tty_no_declines(self):
-        code, _ = self._run(["approve", self.pid, "--path", self.repo.path], tty=True, answer="n")
+    def test_a_wrong_passphrase_declines(self):
+        code, _ = self._run(["approve", self.pid, "--path", self.repo.path], tty=True,
+                            answer="not the passphrase")
         self.assertEqual(code, 1)
         self.assertEqual(A.load(self.repo.path, self.pid).status, A.STATUS_PROPOSED)
 
@@ -351,34 +354,24 @@ class TestApproveCli(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn(self.pid, out)
 
-    def test_the_ci_path_pre_minted_approval_then_a_non_interactive_commit(self):
-        """The genuinely non-interactive HUMAN flow: consent comes from the environment the human
-        owns (the approve command, run beforehand with --yes), never from a tool parameter."""
-        code, _ = self._run(["approve", self.pid, "--yes", "--path", self.repo.path], tty=False)
-        self.assertEqual(code, 0, "an explicit --yes IS the human's own non-interactive act")
+    def test_no_flag_stands_in_for_the_passphrase(self):
+        """0.0.30 TR-1 (J15) deleted the 0.0.14 "CI path" (`approve --yes` off a terminal): a flag
+        is exactly what an agent's shell can type. `--yes` is now an unknown argument, and nothing
+        is approved; the write stays uncommittable."""
+        with self.assertRaises(SystemExit):
+            self._run(["approve", self.pid, "--yes", "--path", self.repo.path], tty=False)
+        self.assertEqual(A.load(self.repo.path, self.pid).status, A.STATUS_PROPOSED)
         res = TW.remember(path=self.repo.path, subject="db", value="pg", proposal_id=self.pid)
-        self.assertEqual(res["status"], "committed")
+        self.assertNotEqual(res["status"], "committed")
 
-    def test_approve_mcp_tool_is_a_default_off_opt_in(self):
-        """AMENDED by AP-MCP (doc 85 §5 D26 amendment): an in-chat `approve` MCP tool NOW EXISTS,
-        but as a DEFAULT-OFF, ledgered opt-in — so the SI.1 lesson still holds out of the box. The
-        model may reference a proposal; it cannot mint consent unless a human first enables the
-        opt-in (itself a gated config write) AND approves each call (the tool never rides the
-        auto-grant). This pins the amendment's binding shape, not the tool's absence."""
+    def test_no_mcp_tool_approves(self):
+        """AMENDED AGAIN by 0.0.30 TR-1 (J5): the AP-MCP in-chat `approve` tool is DELETED — it was
+        the one approval that skipped the person's passphrase. The SI.1 lesson in its original
+        form: the model may reference a proposal; no MCP tool can mint consent. No tool is named
+        `approve`, and no tool has a kind other than read or write."""
         from mokata.mcp.registry import TOOLS, tool_names
-        self.assertIn("approve", tool_names(), "AP-MCP: the in-chat approve tool is registered")
-        # it is its OWN kind — never a propose-only 'write' — so the SI.3 write-tool sweeps in this
-        # file (which prove no write tool commits on a model-typed param) do not touch it.
-        spec = next(t for t in TOOLS if t.name == "approve")
-        self.assertNotEqual(spec.kind, "write")
-        # DEFAULT-OFF is the load-bearing negative: with the setting absent it refuses and approves
-        # nothing — the model cannot get an in-chat approve surface out of a default install.
-        pid = TW.remember(path=self.repo.path, subject="db", value="pg")["proposal_id"]
-        from mokata.mcp import tools_approve as TA
-        off = TA.approve(path=self.repo.path, proposal_id=pid)
-        self.assertEqual(off["status"], "disabled")
-        self.assertEqual(A.load(self.repo.path, pid).status, A.STATUS_PROPOSED,
-                         "a default (opt-in OFF) install must not let the tool mint consent")
+        self.assertNotIn("approve", tool_names())
+        self.assertEqual({"read", "write"}, {t.kind for t in TOOLS})
 
 
 class TestTheLedgerChain(unittest.TestCase):

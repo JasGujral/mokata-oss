@@ -364,7 +364,7 @@ def new_worktree_notice(surface: Any, *, ascii_only: bool = False) -> Optional[s
         glyph = "[i]" if ascii_only else "↳"
         return (f"{glyph} new git worktree(s) since the last session: {names}{more} — "
                 f"`mokata worktree list` shows them; `mokata worktree clean` tidies merged ones "
-                f"(human-gated).")
+                f"(it asks first).")
     except Exception:  # noqa: BLE001 — a notice is data; its absence costs nothing
         return None
 

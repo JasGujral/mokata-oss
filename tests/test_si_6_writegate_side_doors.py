@@ -219,7 +219,7 @@ class TestExportIsScanned(unittest.TestCase):
             _plant(store, "leaked.key", f"the prod key is {fake_secret()}")
 
             dest = os.path.join(d, "share.json")
-            data = export_memory(store, dest=dest)
+            data = export_memory(store, dest=dest, root=d)
 
             self.assertEqual(data["blocked"], ["leaked.key"],
                              "the blocked item is named by its KEY (P23)")
@@ -248,7 +248,7 @@ class TestExportIsScanned(unittest.TestCase):
             _s, store = _store(d)
             _plant(store, "clean.fact", "nothing sensitive")
             dest = os.path.join(d, "share.json")
-            export_memory(store, dest=dest)
+            export_memory(store, dest=dest, root=d)
             with open(dest, encoding="utf-8") as fh:
                 on_disk = json.load(fh)
             self.assertEqual(sorted(on_disk), ["items", "kind", "schema_version"])
@@ -305,7 +305,7 @@ class TestExportIsScanned(unittest.TestCase):
             _s, store = _store(d)
             _plant(store, "clean.fact", "nothing sensitive")
             dest = os.path.join(d, "share.json")
-            data = export_memory(store, dest=dest)
+            data = export_memory(store, dest=dest, root=d)
             with open(dest, encoding="utf-8") as fh:
                 self.assertEqual(fh.read(), export_payload(data))
 
@@ -556,10 +556,48 @@ class TestBatchDerivation(unittest.TestCase):
 # ======================================================================================
 
 # Durable-write PRIMITIVES. A call to one of these persists bytes outside the process.
-_NAME_WRITERS = {"atomic_write_text", "atomic_write_bytes"}
-_ATTR_WRITERS = {"write_text", "write_bytes", "atomic_write_text", "atomic_write_bytes"}
-_SHUTIL_MUT = {"copy", "copy2", "copytree", "move", "rmtree"}
-_OS_MUT = {"remove", "unlink", "rename", "replace", "rmdir"}
+# 0.0.30 B round 5 (D22 M2): `write_caller_path` (THE caller-path writer), `shutil.copyfile` /
+# `copyfileobj`, `os.link` / `symlink`, `Path.hardlink_to` / `symlink_to` and
+# `tempfile.NamedTemporaryFile(delete=False)` (below, in the visitor) are write sites too — each
+# makes or fills a file, and a link is a second name for one.
+_NAME_WRITERS = {"atomic_write_text", "atomic_write_bytes", "write_caller_path"}
+_ATTR_WRITERS = {"write_text", "write_bytes", "atomic_write_text", "atomic_write_bytes",
+                 "write_caller_path", "hardlink_to", "symlink_to"}
+_SHUTIL_MUT = {"copy", "copy2", "copytree", "move", "rmtree", "copyfile", "copyfileobj"}
+_OS_MUT = {"remove", "unlink", "rename", "replace", "rmdir", "link", "symlink"}
+# 0.0.30 B round 5 (lane C's finding): a raw `os.open` with a write flag is a file write too —
+# `atomicfile._exclusive_copy` and the private-file creators write that way. The flags are read off
+# the call, or off the assignments in the same file of a name the call passes (`flags`, `_FLAGS`).
+_OS_OPEN_WRITE_FLAGS = {"O_WRONLY", "O_RDWR", "O_CREAT", "O_EXCL", "O_TRUNC", "O_APPEND"}
+
+
+def _flag_names(expr):
+    """The `O_*` names in a flags expression (`os.O_CREAT`, a bare `O_CREAT`), and the plain names it uses."""
+    flags, names = set(), set()
+    for n in ast.walk(expr):
+        if isinstance(n, ast.Attribute) and n.attr.startswith("O_"):
+            flags.add(n.attr)
+        elif isinstance(n, ast.Name):
+            (flags if n.id.startswith("O_") else names).add(n.id)
+        elif isinstance(n, ast.Constant) and isinstance(n.value, str) and n.value.startswith("O_"):
+            flags.add(n.value)             # getattr(os, "O_NOFOLLOW", 0)
+    return flags, names
+
+
+def _flag_vars(tree):
+    """{name: the O_* flags any assignment to it in this file mentions}."""
+    out = {}
+    for n in ast.walk(tree):
+        targets, value = [], None
+        if isinstance(n, ast.Assign):
+            targets, value = n.targets, n.value
+        elif isinstance(n, (ast.AugAssign, ast.AnnAssign)) and n.value is not None:
+            targets, value = [n.target], n.value
+        for t in targets:
+            for leaf in ast.walk(t):
+                if isinstance(leaf, ast.Name):
+                    out.setdefault(leaf.id, set()).update(_flag_names(value)[0])
+    return out
 # DB.S5 adds `record_usage` — the memory backends' usage-telemetry writer. It is listed HERE, with
 # the three governed mutators, on purpose: it does issue a real UPDATE against the durable store,
 # so the audit must SEE it and someone must classify it. Leaving it off this list would have let a
@@ -595,7 +633,19 @@ _SQL_EXEC = {"execute", "executemany", "executescript"}
 # halves say what is true of THAT definition — a reason inherited from a sibling is the same
 # collapse in a new costume.
 GATED = {
-    ("config_cmd.py", "config_set._commit"): "WriteGate @config_cmd.py:161 (config_set)",
+    # 0.0.30 round 3 (H-A) — THE MANIFEST DOOR. The only function that writes `.mokata/manifest.json`
+    # (pinned by `test_tr1_manifest_door.WriterLedger`, derived). The four manifest commit closures
+    # (`config_set._commit`, `adopt_graph._commit`, `apply_manifest._commit`, `team._gated_write._commit`)
+    # now reach disk only through it, so they are DERIVED and carry no entry of their own; its fifth
+    # caller is init's scaffold (`InitPlan.write_files`, LEDGERED, KB.S1), which keeps the trusted keys
+    # as they are. On top of the gate the door refuses a trusted-key change the person did not make.
+    ("mcp/tools_explain.py", "_commit_fn.commit"): "0.0.30 B round 5 (D22) — explain_commit's "
+        "commit closure, handed to `_gated_write` after the human approved the proposal; writes the "
+        "page through `write_caller_path` (it went through `SafeDir.write` before).",
+    ("human_acts.py", "write_manifest"): "WriteGate commit closures of config_set / adopt_graph / "
+                                          "apply_manifest / team._gated_write, plus init's ledgered "
+                                          "scaffold; refuses a trusted-key change without the "
+                                          "passphrase",
     # L7b (0.0.26) — the opt-in committed spec `.mokata/specs/<run>.json`. Its ONE caller is
     # `engine/emit.spec_commit`, which runs only inside the spec-emit / spec-amend WriteGate commit
     # closures, so it is written by the same human approval that lands the spec.
@@ -606,12 +656,8 @@ GATED = {
     # `commit_run_record._commit` closure writes through `explain/safedir.py:SafeDir.write` (no link
     # followed on any component), so it is DERIVED — classified by the writer it reaches and pinned
     # as that writer's caller in CALLER_PINS — and carries no hand-written entry here.
-    ("knowledge/graph_adopt.py", "adopt_graph._commit"): "WriteGate @knowledge/graph_adopt.py "
-                                             "(adopt_graph pins the code graph into the manifest "
-                                             "— GR.S2)",
     ("cli_commands/skills.py", "_skill_author.commit"): "WriteGate @cli_commands/skills.py:197",
     ("docsync.py", "reconcile_doc.commit"): "WriteGate @docsync.py:421",
-    ("team.py", "_gated_write._commit"): "WriteGate @team.py:92 — the generic team committer.",
     ("team.py", "_join_vault._commit"): "WriteGate @team.py:679 (_join_vault) — the vault-pull "
         "leg of `team join`, whose per-item writes ride ONE batch approval. Split from the "
         "`_gated_write` entry above at the 0.0.17 review: they are two closures in two flows and "
@@ -681,12 +727,6 @@ GATED = {
     ("share.py", "export_manifest"): "SI.6b — per-KEY egress scan lives HERE (`plan_export`); the "
                                      "file write is gated by both callers (mcp `_gated_write` / cli "
                                      "WriteGate, kind=send). Same shape as memory/share.py above.",
-    ("share.py", "apply_manifest._commit"): "WriteGate @share.py:265 (apply_manifest) — SI.6b. The UNTRUSTED "
-                             "incoming stack is boundary-scanned before the gate (a secret REFUSES "
-                             "the whole file, P15); the write itself now sits in the commit closure "
-                             "the gate runs, so `apply_manifest` is no longer a write site at all. "
-                             "The MCP twins wrap it in `_gated_write` and pass no ledger, so one "
-                             "write still records exactly one decision.",
     # ---- session_transport.py — raw bundle committers, one entry per TRANSPORT (0.0.17 review F1).
     # ⚠ THE CALLER LIST BELOW IS CORRECTED, and the correction is the point (0.0.17 review F3a).
     # The old single entry read "sole callers are the two gated session_bundle committers
@@ -829,6 +869,7 @@ GATED = {
 
 # ---- register 2: UNGATED BY DESIGN. Not a governed durable write. Each carries its reason.
 UNGATED_BY_DESIGN = {
+    ("tour.py", "_recall"): "0.0.30 D (FR-2) — NOT a write: the tour's recall, one SELECT of the newest `decision` row on the repo's memory.db through `connect_sqlite_readonly` (`mode=ro`/immutable URI, no pragmas), which cannot create or modify the file. The detector matches `.execute`.",
     ("explain/safedir.py", "SafeDir.write"): "0.0.27 P46 CHANGE-EXPLAINER — the explainer STORE under gitignored temp_local/reviews/ (pages, their sidecars, the fact-bundle cache, hand-off requests, MCP job status files), written through a directory opened component-by-component with no link followed (O_NOFOLLOW, fstat-matched). The PAGE is model-authored content: Claude Code writes the narrative, mokata grounds every claim, drops the uncited, renders it with zero scripts and validates it against a positive allowlist before this write. Ungated by design (ruled D3, the review_record precedent): an OBSERVATION of a review, never read back as an instruction, touching no committed file; gating it would put an approval on every explanation. Committing a page INTO the repo is the separate, gated `explain_commit` (_gated_write). Bounded by count (KEEP_PAGES/KEEP_BUNDLES/KEEP_REQUESTS/KEEP_JOBS); losing it loses a page, not code. ⚠ The primitive has a SECOND user whose write is NOT by-design-ungated: 0.0.27 G3-EVIDENCE round 3 routes the committed run record `.mokata/runs/<run>/` through it from `run_record.commit_run_record._commit`, a closure handed to WriteGate.submit (pinned in CALLER_PINS) — that write is GATED by its caller, and this entry's by-design reason covers only the explainer store's calls.",
     ("explain/safedir.py", "SafeDir.unlink"): "0.0.27 P46 CHANGE-EXPLAINER — the explainer store's VISIBLE count-based prune under gitignored temp_local/reviews/: removes one exact generated file name (never a directory, never through a link) through the verified directory descriptor, and every answer that prunes says how many it removed. Committed pages are never touched (they are outside temp_local). Ungated by design for the reason SafeDir.write is: store maintenance of derived, gitignored runtime state.",
     ('git_safe.py', 'Git.close'): "0.0.27 P21 — removes the private, empty `core.hooksPath` directory this `Git` made for one job (`tempfile.mkdtemp`, 0700, under the OS temp dir). mokata's own scratch; never the repo, nothing approved lives in it.",
@@ -865,13 +906,14 @@ UNGATED_BY_DESIGN = {
     ("ide/handoff.py", "_write"): "0.0.26 P37 (close-confirms-background) — the IDE's job HANDOFF records under gitignored temp_local/ide/jobs/ (or ~/.mokata/ide-repos/<hash>/ide/jobs/ on an un-set-up repo, P29): which kept job (an index build/update, the meaning index, mokata update) the closing IDE handed to a detached worker or cancelled, its progress and its outcome, and the worker's log. Run-state, not the repo: no committed file, nothing approved; bounded (KEEP_RECORDS, pruned). The worker runs only the work its record's KIND maps to (`handoff.WORK`). This site writes one record atomically (temp + os.replace).",
     ("ide/handoff.py", "_prune"): "0.0.26 P37 (close-confirms-background) — the IDE's job HANDOFF records under gitignored temp_local/ide/jobs/ (or ~/.mokata/ide-repos/<hash>/ide/jobs/ on an un-set-up repo, P29): which kept job (an index build/update, the meaning index, mokata update) the closing IDE handed to a detached worker or cancelled, its progress and its outcome, and the worker's log. Run-state, not the repo: no committed file, nothing approved; bounded (KEEP_RECORDS, pruned). The worker runs only the work its record's KIND maps to (`handoff.WORK`). This site removes the records (and logs) past KEEP_RECORDS — never a live worker's.",
     ("ide/handoff.py", "_spawn"): "0.0.26 P37 (close-confirms-background) — the IDE's job HANDOFF records under gitignored temp_local/ide/jobs/ (or ~/.mokata/ide-repos/<hash>/ide/jobs/ on an un-set-up repo, P29): which kept job (an index build/update, the meaning index, mokata update) the closing IDE handed to a detached worker or cancelled, its progress and its outcome, and the worker's log. Run-state, not the repo: no committed file, nothing approved; bounded (KEEP_RECORDS, pruned). The worker runs only the work its record's KIND maps to (`handoff.WORK`). This site opens the worker's own log beside its record (append).",
-    ("ide/workspace.py", "load"): '0.0.26 P2 (ID-TABS) — the IDE WORKSPACE (open tabs, scroll, explorer dirs, mode/panel, focused session) under gitignored temp_local/ide/, beside the server record. UI state, not the repo: it touches no committed file and approves nothing. Bounded (MAX_BYTES, every list capped). `load` only MOVES a corrupt file aside (never deletes or overwrites it — the user-owned-data rule).',
     ("ide/workspace.py", "save"): '0.0.26 P2 (ID-TABS) — the IDE WORKSPACE (open tabs, scroll, explorer dirs, mode/panel, focused session) under gitignored temp_local/ide/, beside the server record. UI state, not the repo: it touches no committed file and approves nothing. Bounded (MAX_BYTES, every list capped). `load` only MOVES a corrupt file aside (never deletes or overwrites it — the user-owned-data rule).',
     ("ide/firstrun.py", "_move_record"): '0.0.26 P39 (FIRST-RUN) — after the human ran `mokata init` from the Welcome screen\'s consent (a gated job), the IDE\'s own SERVER RECORD moves from the user profile into the now-governed repo\'s gitignored temp_local/ide/ (via `_write_record`) and the profile copy is removed, so `mokata ide` / `/mokata:review-window` find the open window where they now look. Only this process\'s own record (pid-checked); no repo file.',
     ("ide/statedir.py", "note_repo"): '0.0.26 P29 (IDE-UNINITIALIZED-REPO) — a one-line `repo.txt` label in the USER profile (~/.mokata/ide-repos/<key>/) naming which repo an un-set-up repo\'s IDE scratch state belongs to. Written once, beside the server record; touches no repo file and approves nothing.',
     ("ide/usages.py", "_unlink"): "0.0.27 P4 (ID-COPY-CONTEXT) — removes a Find Usages / Copy with Context SPILL file (owner-only, under gitignored temp_local/ide/spill/, or the user-profile IDE dir on an un-set-up repo) that this IDE wrote: on replace, discard, Cancel, failure and IDE stop, and a dead process's leftovers at the next start (pid in the name, `sweep`). Scratch for one answer — no committed file, nothing approved; losing it costs one re-run.",
     ("ide/server.py", "_write_record"): '0.0.22 E2 — the review-window SERVER RECORD (port, pid, token) under gitignored temp_local/ide/, mode 0600, removed on exit. Transient run-state: it says whether a window is open so `/mokata:review-window` re-focuses it instead of starting another.',
     ("ide/server.py", "_remove_record"): '0.0.22 E2 — the review-window SERVER RECORD (port, pid, token) under gitignored temp_local/ide/, mode 0600, removed on exit. Transient run-state: it says whether a window is open so `/mokata:review-window` re-focuses it instead of starting another.',
+    ("ide/server.py", "write_pair_page"): "0.0.30 F1 (IDE pairing) — the one-time PAIRING PAGE the browser launcher is handed instead of a URL holding a secret: one private (0600) file under a random name in a fresh `mkdtemp` (`mokata-pair-*`, the per-user temp dir), never the repo. Transient: removed when its nonce is redeemed, expires (15 min) or is evicted. It touches no committed file and approves nothing. This site writes the page.",
+    ("ide/server.py", "_remove_page_dir"): "0.0.30 F1 (IDE pairing) — the one-time PAIRING PAGE the browser launcher is handed instead of a URL holding a secret: one private (0600) file under a random name in a fresh `mkdtemp` (`mokata-pair-*`, the per-user temp dir), never the repo. Transient: removed when its nonce is redeemed, expires (15 min) or is evicted. It touches no committed file and approves nothing. This site removes the page's own dir — only a `mokata-pair-*` dir directly under the temp dir.",
     ("notify.py", "_debounced"): "Lane F — the notification RATE LIMITER's stamp, under gitignored "
         "temp_local/. It DOES write (it creates the inode and stamps its mtime — see REFUSED in "
         "test_si_6_behavioural_write_freedom); what it does not write is CONTENT. Transient "
@@ -900,9 +942,38 @@ UNGATED_BY_DESIGN = {
         "mode — a monotonic counter has no CAS conflict to resolve, and un-approved rows do not "
         "belong in an approval ledger.",
     ("atomicfile.py", "atomic_write_text"): "the write PRIMITIVE itself — no target of its own",
+    ("claims.py", "drive_cli"): "0.0.30 A r4 — `claims.drive_cli`, the derived-cli_direct probe: runs each no-`--yes` leaf in a SCRATCH copy of a scratch repo under the OS temp dir (own HOME) and diffs the tree; never the user's repo, never reachable from the CLI, MCP or hooks. A developer/test probe.",
+    ("claims.py", "drive_cli.once"): "0.0.30 A r4 — `claims.drive_cli`, the derived-cli_direct probe: runs each no-`--yes` leaf in a SCRATCH copy of a scratch repo under the OS temp dir (own HOME) and diffs the tree; never the user's repo, never reachable from the CLI, MCP or hooks. A developer/test probe.",
+    ("claims.py", "fresh_copy"): "0.0.30 A r4 — `claims.drive_cli`, the derived-cli_direct probe: copies the scratch repo (each no-`--yes` leaf runs in a SCRATCH copy of a scratch repo under the OS temp dir (own HOME) and diffs the tree; never the user's repo, never reachable from the CLI, MCP or hooks. A developer/test probe. 0.0.30 W5: the copy is made by `fresh_copy` (a new name each time), the previous one removed by `rm_tree`.",
+    ("claims.py", "rm_tree"): "0.0.30 A r4 — `claims.drive_cli`, the derived-cli_direct probe: copies the scratch repo (each no-`--yes` leaf runs in a SCRATCH copy of a scratch repo under the OS temp dir (own HOME) and diffs the tree; never the user's repo, never reachable from the CLI, MCP or hooks. A developer/test probe. 0.0.30 W5: the copy is made by `fresh_copy` (a new name each time), the previous one removed by `rm_tree`.",
+    ("claims.py", "apply"): "0.0.30 A — `python -m mokata.claims --apply`, a developer door: rewrites the marked blocks of the docs named in claims.BLOCK_HOMES through the atomic helper. Not a user write surface: not reachable from the CLI, MCP or hooks, and it writes documentation the maintainer then reviews in git.",
+    ('atomicfile.py', '_exclusive_temp.create'): "0.0.30 B round 5 label (raw `os.open` with a write flag, lane C's finding) — the atomic helper's own O_EXCL temp beside the file it replaces; no target of its own",
+    ('deprecation.py', 'warn_deprecated'): "0.0.30 B round 5 label (raw `os.open` with a write flag, lane C's finding) — an O_EXCL once-only notice MARKER under temp_local/ — empty, never read as content",
+    ('deprecation.py', 'warn_removed'): "0.0.30 B round 5 label (raw `os.open` with a write flag, lane C's finding) — an O_EXCL once-only notice MARKER under temp_local/ — empty, never read as content",
+    ('gate_hook.py', 'notice_once'): "0.0.30 B round 5 label (raw `os.open` with a write flag, lane C's finding) — an O_EXCL once-per-session notice MARKER in the run-state dir",
+    ('govern/graph_required.py', 'fire_upgrade_notice_once'): "0.0.30 B round 5 label (raw `os.open` with a write flag, lane C's finding) — an O_EXCL once-only notice MARKER in the run-state dir",
+    ('knowledge/crg_build.py', '_acquire'): "0.0.30 B round 5 label (raw `os.open` with a write flag, lane C's finding) — the graph build's O_EXCL LOCK file (pid + time), reaped when its holder dies",
+    ('knowledge/graph_adopt.py', 'disclose_first_use'): "0.0.30 B round 5 label (raw `os.open` with a write flag, lane C's finding) — an O_EXCL first-use disclosure MARKER in the run-state dir",
+    ('merge_lock.py', 'IndexLock.acquire'): "0.0.30 B round 5 label (raw `os.open` with a write flag, lane C's finding) — git's own `index.lock` (O_EXCL), held for the span of a human-approved merge",
+    ('notify.py', 'claim_first_notice'): "0.0.30 B round 5 label (raw `os.open` with a write flag, lane C's finding) — an O_EXCL once-only notice MARKER under temp_local/",
+    ('oslock.py', '_open'): "0.0.30 B round 5 label (raw `os.open` with a write flag, lane C's finding) — the advisory LOCK sidecar (O_RDWR|O_CREAT, no content) beside a store mokata owns",
+    ('winacl.py', '_probe'): "0.0.30 B round 5 label (raw `os.open` with a write flag, lane C's finding) — a random O_EXCL probe file in a folder being made private, removed at once",
+    ('winacl.py', 'create_private_file'): "0.0.30 B round 5 label (raw `os.open` with a write flag, lane C's finding) — the owner-only O_EXCL file primitive; no target of its own — every caller is registered for the file it makes",
+    ("human_acts.py", "write_caller_path"): "0.0.30 B round 5 (D22) — THE write primitive for a "
+        "path a CALLER names: refuses the protected folders, an existing name with a second link or "
+        "that IS a protected file, then replaces a temp over the NAME (never writes through it). No "
+        "target of its own — every caller is registered for the write it makes (pinned below).",
+    ("ide/tableview.py", "spool_revision"): "0.0.30 B round 5 label (NamedTemporaryFile "
+        "delete=False) — a side file of `git show` inside the TemporaryDirectory `diff_files` "
+        "creates and removes; read once for a table diff, never a governed write.",
+    ("plans.py", "export_plan"): "0.0.30 B round 5 label (was `shutil.copyfile`, now "
+        "`write_caller_path`) — `mokata plan export [--to DIR]`: the user's own command copying "
+        "their plan to a committable folder they name; never clobbers without --force. Refused "
+        "into `.mokata/` / `.claude/`, replaced over the name.",
     ("winacl.py", "make_private_dir"): "0.0.28 C — the born-private DIRECTORY primitive (a 0700 / "
         "one-ACE-DACL mkdir); no target of its own — every caller names the directory and is "
-        "registered for it (`safedir._step`, `usages.SpillWriter`)",
+        "registered for it (`safedir._step`, `usages.SpillWriter`, `human_acts._ensure_dir` — the "
+        "passphrase record's own directory, 0.0.30 TR-1)",
     ("winacl.py", "_staged_create"): "0.0.28 C — macOS only: the private file is created in an "
         "ACL-stripped stage directory under the SAME parent and linked into place; the "
         "`create_private_file` primitive's own mechanism, no target of its own",
@@ -929,11 +1000,6 @@ UNGATED_BY_DESIGN = {
         "is only its memory. (The ACCEPT path writes no project file at all — it runs pip.) "
         "(0.0.26 L1: the mode-wide decline from `adoption_modes` is GONE with the mode's self-"
         "install — setup no longer asks, so there is no 'no' to remember.)",
-    ("govern/lifecycle.py", "_write_tombstone"): "KB.S1 — the USER-scoped removal TOMBSTONE in "
-        "~/.mokata/removals.json (repo identity + when + actor, NO repo content). Same class as "
-        "user_prefs above: a user-profile record, not a governed PROJECT write. It exists BECAUSE "
-        "a reset deletes the repo's own audit ledger — the removal must be recorded where the "
-        "removal cannot reach (P22). The `_remove` it audits is in LEDGERED below.",
     ("govern/ledger.py", "AuditLedger.record"): "the audit ledger IS the record of gate decisions "
                                     "— gating it would recurse",
     ("govern/ledger.py", "AuditLedger._write_counter"): "the ledger's O(1) seq sidecar (MS.S3)",
@@ -988,11 +1054,6 @@ UNGATED_BY_DESIGN = {
         "<run_id>/: observability tier, the same class as `progress_events` above. It records what "
         "a gate already decided (verdict, typed artifacts, the checks it exercised); it changes no "
         "code, memory or config, and the gate it describes has already run.",
-    ("team_events.py", "save_mark"):
-        "0.0.22 C1 — the event publisher's OWN high-water mark per (namespace, hashed DSN), under "
-        "temp_local/events/. Machine-local bookkeeping that records what an already-GATED publish "
-        "sent (it runs inside that publish's commit, after the egress gate approved the batch); "
-        "it holds two numbers-and-ids per key, never content and never the DSN.",
     # R1.S1a — the typed event stream. FOUR sites, because the sweep sees SQL statements and not
     # just methods, and each one deserves its own answer rather than a shared wave.
     ("events/store.py", "EventStore.emit"):
@@ -1043,6 +1104,26 @@ UNGATED_BY_DESIGN = {
         "(excluding the sessions already counted), over `_read_connect`. Same reading as `count`: "
         "a read in the receiver net, nothing in it writes.",
     ("state.py", "StateStore._atomic_write"): "StateStore — process/run state under temp_local/",
+    # 0.0.30 C (ST-8) — the STATE DOOR. Every read-modify-write of a JSON state file goes through
+    # these; the writers that delegate to them (flush liveness, the reset tombstone, the publish
+    # marks, the IDE workspace's aside) are DERIVED now, not hand-written here.
+    ("state.py", "StateStore.update"): "0.0.30 C — the state door's locked RMW of process/run state "
+        "under temp_local/ (refuses or sets aside an unreadable file; never reads it as absent)",
+    ("state.py", "rmw_json"): "0.0.30 C — the same door for a JSON state file outside a StateStore "
+        "(flush liveness, session index, publish marks, the user-scoped reset tombstone)",
+    ("state.py", "set_aside"): "0.0.30 C — the human remedy (`mokata doctor --fix`, the IDE "
+        "workspace): copy an unreadable state file aside, then remove the live file. Nothing deleted",
+    ("state.py", "_clear_sidecar"): "0.0.30 C — removes the `.unreadable` note beside a state file "
+        "once it reads again; run-state only",
+    ("state.py", "_unlink_quiet"): "0.0.30 C — removes the door's own temp/aside on a failed set-aside",
+    ("atomicfile.py", "_exclusive_copy"): "0.0.30 C — the aside copy: an O_EXCL byte copy of an "
+        "unreadable state file to a NEW `.corrupt-…` name; never over an existing file",
+    ("atomicfile.py", "copy_aside"): "0.0.30 C — the aside of a SYMLINKED state file is kept as a "
+        "link (`os.symlink` to the same target, a NEW `.corrupt-…` name); its target is never followed",
+    ("state.py", "_note_sidecar"): "0.0.30 C — the `.unreadable` note (a fixed code, O_EXCL) beside a "
+        "refused state file; run-state only",
+    ("govern/resume.py", "PipelineCheckpoint._save"): "0.0.30 C — the pipeline checkpoint, run-state "
+        "under temp_local/, saved through `StateStore.update` (the door)",
     ("state.py", "StateStore.delete"): "StateStore — process/run state under temp_local/",
     ("knowledge/ast_backend.py", "AstBackend._save_cache"): "GR.S1 — the incremental AST edge cache under "
                                                  "temp_local/ (transient, same class as run state; "
@@ -1158,7 +1239,6 @@ UNGATED_BY_DESIGN = {
         "clean resume itself is the step a human approved.",
     ("govern/revert.py", "ReversibleStateStore.revert"): "undo of a state write under temp_local/",
     ("flush_liveness.py", "store_state"): "flush backoff/liveness state under temp_local/",
-    ("flush_liveness.py", "update_state"): "flush backoff/liveness state under temp_local/",
     ("flush_liveness.py", "clear_state"): "flush backoff/liveness state under temp_local/",
     ("team_health.py", "store"): "health verdict cache under temp_local/",
     ("branch_protection.py", "ProtectionCache.store"): "0.0.22 A1 — the last-read branch-protection "
@@ -1191,7 +1271,11 @@ UNGATED_BY_DESIGN = {
                                 "the re-hash-and-refuse has been in `vault_pull` since 35d, so "
                                 "'hash-verified' was never aspirational. DB.S9 added only the "
                                 "AUDIT of a caught tamper (`vault_integrity` ledger row) — the "
-                                "verification itself was already there.",
+                                "verification itself was already there. 0.0.30 D21: the dest "
+                                "is a WRITE — `refuse_protected_dest` refuses `.mokata/` and "
+                                "`.claude/` inside this function, the CLI pull runs it inside a "
+                                "WriteGate commit and the MCP tool is a propose-only write; "
+                                "`team._join_vault` passes no dest.",
     # ==================================================================================
     # SI.6-DELEGATED-BLINDNESS — the SQL receiver class (0.0.17 stage 1a). 50 sites the sweep
     # could not see at all until this stage; 6 of them are GATED (above) and these 44 are not.
@@ -1495,15 +1579,22 @@ LEDGERED = {
         "`setup` ledger entry names the files. Atomic, append-only, idempotent.",
     ("worktree_setup.py", "strip_rows"): "0.0.29 C1 (UNWIRE-HARNESS-LEAVES-RESIDUE) — the inverse of "
         "`_append_lines`: removes ONLY mokata's marked block from `.worktreeinclude` / `.gitignore` "
-        "(a user's unmarked line is never touched). Reached only from `apply_unsetup`, after "
+        "(a user's unmarked line is never touched). Reached only from the `worktree` WIRING row's strip "
+        "(`_strip_worktree`, run by `_unwire`), after "
         "`render_unsetup_plan` LISTED these removals and the human confirmed; each destination "
         "passes `_gate_config_destination` first; the `unsetup` ledger entry names the files.",
-    ("harness_setup.py", "apply_unsetup"): "0.0.29 C1 — `os.rmdir` of `.claude/commands/` and "
+    ("harness_setup.py", "_Unwiring.remove_emptied_dirs"): "0.0.29 C1 — `os.rmdir` of `.claude/commands/` and "
         "`.claude/` ONLY when empty after unsetup's own removals (never rmtree: a user file keeps "
         "the directory). Listed in the unsetup plan the human confirmed; recorded in the "
         "`unsetup` ledger entry.",
     ("harness_setup.py", "_write_command_file"): "KB.S1 — materializes a command template; "
         "apply_setup records the batched `setup` entry naming the commands. Byte-identical write.",
+    ("agent_skills.py", "copy_skill_references"): "0.0.30 B round 5 label (shutil.copyfile) — "
+        "KB.S1: copies the package skills' references/ into setup's target skills dir; "
+        "apply_setup records the batched `setup` entry.",
+    ("agent_skills.py", "install_domain_skills"): "0.0.30 B round 5 label (shutil.copyfile) — "
+        "KB.S1: installs the domain skills into setup's target skills dir; apply_setup records the "
+        "batched `setup` entry.",
     ("agent_skills.py", "write_skill_files"): "KB.S1 — writes SKILL.md; apply_setup records the "
         "batched `setup` entry naming the skills. (The `python -m mokata.agent_skills` regen of the "
         "SHIPPED plugin tree is a build tool, not a governed project write — no repo ledger there.)",
@@ -1515,6 +1606,13 @@ LEDGERED = {
         "(~/.mokata/removals.json via `_write_tombstone`) that SURVIVES the deletion of the repo's "
         "own ledger — repo identity + when + actor, no repo content. The MCP `reset` already gated "
         "it; the CLI/library path now audits it too (parity).",
+    ("human_acts.py", "_write"): "0.0.30 TR-1 (J15) — the APPROVAL PASSPHRASE record in the "
+        "ACCOUNT's user config dir (never the repo, never `$HOME`): a scrypt hash, its salt, when it "
+        "was set and the wrong-answer count/lock. Written owner-only (`private=True`) under the "
+        "record's own file lock. A set is ledgered (`passphrase_set`, a fingerprint of the record — "
+        "never the hash or the text) and each wrong answer is ledgered (`passphrase_wrong`). WHY "
+        "LEDGERED AND NOT GATED: it IS the gate's secret — routing it through a proposal would need "
+        "the passphrase to approve setting the passphrase. Never repo content.",
     ("ide/trust.py", "_write"): "0.0.27 P24 (ID-LSP-READONLY-EARLIER, R3; verification M2) — the "
         "WORKSPACE TRUST record in the USER profile (~/.mokata/ide-repos/<key>/trust.json): whether a "
         "human let the IDE run this repo's language servers (they execute project code). Bespoke "
@@ -1572,16 +1670,18 @@ DECLARED_CALLERS = {
     # which is what `CALLER-LIST-UNPINNED` (doc 84) exists to end.
     # 0.0.22 D2 — all three RE-DERIVED (read at the new lines, not bumped): HP.S2 added six lines
     # to `build_session_bundle` above them, so 695/1004/1005 moved to 701/1010/1011.
+    # 0.0.30 C (D22) — +10 for hydrate_bundle's bundle-key refusal: 1016/1017 -> 1026/1027 (read at
+    # the new lines).
     # 0.0.29 C2 — +1 for the `localize_commands` import: 706/1015/1016 -> 707/1016/1017 (read at the
     # new lines, not adjusted until green).
     # 0.0.29 G round 2 — all three RE-DERIVED (read at the new lines): `plan_session_push
     # --save-first` now refuses a save that did not land (five lines), so 701/1010/1011 -> 706/1015/1016.
     ("session_transport.py", "_FileTransport.write_bundle"): (
-        ("session_bundle.py", 707), ("session_bundle.py", 1016)),
+        ("session_bundle.py", 707), ("session_bundle.py", 1026)),
     ("session_transport.py", "PostgresTransport.write_bundle"): (
-        ("session_bundle.py", 707), ("session_bundle.py", 1016)),
-    ("session_transport.py", "_FileTransport.delete_bundle"): (("session_bundle.py", 1017),),
-    ("session_transport.py", "PostgresTransport.delete_bundle"): (("session_bundle.py", 1017),),
+        ("session_bundle.py", 707), ("session_bundle.py", 1026)),
+    ("session_transport.py", "_FileTransport.delete_bundle"): (("session_bundle.py", 1027),),
+    ("session_transport.py", "PostgresTransport.delete_bundle"): (("session_bundle.py", 1027),),
     # ⚠ BOTH NUMBERS RE-DERIVED AT 0.0.18 LANE D SLICE 4, NOT ADJUSTED UNTIL THEY PASSED. This
     # slice edited the prose above both call sites (`tools_share.py`'s docstring had spent three
     # releases calling itself the deletion set; `collab.py` gained a removed-bundle announcer), so
@@ -1596,7 +1696,9 @@ DECLARED_CALLERS = {
     # ⚠ 69 -> 101 at 0.0.28 I2: `tools_share.py`'s tool signatures/docstrings were rewritten (schema
     # metadata + Returns/Errors sections), which moved the call. RE-DERIVED with an AST walk for the
     # `commit_push` call in that file (the `lambda: commit_push(...)` inside `_gated_write`).
-    ("vault.py", "commit_push"): (("cli_commands/collab.py", 130), ("mcp/tools_share.py", 101)),
+    # ⚠ 146 -> 151 at 0.0.30 B round 5: `vault pull` above it catches a refusal AT the write (D22),
+    # five lines. RE-DERIVED by reading the line (`entry=V.commit_push(...)`), not by nudging.
+    ("vault.py", "commit_push"): (("cli_commands/collab.py", 151), ("mcp/tools_share.py", 101)),
     ("memory/vector.py", "PgVectorBackend.put"): (("memory/reembed.py", 124),),
 }
 
@@ -1667,6 +1769,12 @@ GATED_CALLER_EXCEPTIONS = {
 # covers those is `DECLARED_CALLERS` above, checked by `gate_enclosure` instead of by the graph.
 # The 77 are counted and printed every run rather than left as an impression of completeness.
 CALLER_PINS = {
+    # 0.0.30 A — `python -m mokata.claims --apply`: its one caller is the module's own `main`.
+    ("claims.py", "apply"): (("claims.py", "main"),),
+    # 0.0.30 A r4 — the derived-cli_direct probe: `once` is the closure drive_cli defines and calls.
+    ("claims.py", "drive_cli.once"): (("claims.py", "drive_cli"),),
+    ("claims.py", "fresh_copy"): (("claims.py", "drive_cli.once"),),
+    ("claims.py", "rm_tree"): (("claims.py", "fresh_copy"),),
     # 0.0.27 P46 — the explainer store's prune has ONE resolvable caller: `SafeDir.write`, removing its
     # own temp file when the write fails (the count-based prunes reach it through a `with` receiver,
     # which rule (e) does not bind). Derived by `_writegraph.derive_callers`.
@@ -1691,7 +1799,10 @@ CALLER_PINS = {
     ("merge_lock.py", "remove_stale"): (("merge_gate.py", "_recover"),),
     # 0.0.26 L7b — the committed spec has ONE caller, the spec committer, which only ever runs inside
     # a spec-emit/amend WriteGate commit closure (derived by `_writegraph.derive_callers`).
-    ("committed_specs.py", "write_committed"): (("engine/emit.py", "spec_commit"),),
+    # 0.0.30 G5 — and the committed-spec amend's `commit` closure, handed to `WriteGate.submit` as
+    # `commit=` (an amend in a fresh clone, no run state): still only ever inside a gate.
+    ("committed_specs.py", "write_committed"): (("engine/amend.py", "_finish_committed_amend.commit"),
+                                                ("engine/emit.py", "spec_commit")),
     # 0.0.23 D8 — derived from `_writegraph.derive_callers`. The entry's justification is WHAT it
     # writes (append-only gate evidence under temp_local/evidence/), not who calls it.
     ("govern/evidence.py", "record_evidence"): (
@@ -1762,7 +1873,6 @@ CALLER_PINS = {
                                    ("cli_commands/core.py", "cmd_update"),
                                    ("ide/health.py", "_mokata_row")),
     # 0.0.26 P2 — the IDE workspace file (derived the same way).
-    ("ide/workspace.py", "load"): (("ide/features/tabs.py", "routes"),),
     ("ide/server.py", "_remove_record"): (("ide/server.py", "serve"),),
     # 0.0.27 P4 — the spill remover, derived from `_writegraph.derive_callers`. Its entry is about
     # WHAT it removes (this IDE's own spill files), not who calls it.
@@ -1773,6 +1883,14 @@ CALLER_PINS = {
                                    ("ide/usages.py", "_drop_files"), ("ide/usages.py", "sweep")),
     ("ide/server.py", "_write_record"): (("ide/firstrun.py", "_move_record"),
                                          ("ide/server.py", "serve"),),
+    # 0.0.30 F1 — the pairing page's dir is removed by the nonce's own lifecycle (redeemed, expired,
+    # evicted, re-pointed, server close) and the startup sweep of dead servers' pages. Derived.
+    ("ide/server.py", "_remove_page_dir"): (("ide/server.py", "Pairing._expire_nonces"),
+                                            ("ide/server.py", "Pairing.attach_page"),
+                                            ("ide/server.py", "Pairing.close"),
+                                            ("ide/server.py", "Pairing.mint"),
+                                            ("ide/server.py", "Pairing.redeem"),
+                                            ("ide/server.py", "sweep_pair_pages"),),
     # 0.0.26 P29 — the user-level state dir's `repo.txt` label (derived the same way).
     ("ide/statedir.py", "note_repo"): (("ide/server.py", "_write_record"),
                                        ("ide/trust.py", "_write"),),
@@ -1797,12 +1915,12 @@ CALLER_PINS = {
     ),
     ("agent_skills.py", "prune_orphan_skills"): (
         ("agent_skills.py", "_regenerate_plugin_skills"),
-        ("harness_setup.py", "apply_setup"),
-        ("harness_setup.py", "apply_unsetup"),
+        ("harness_setup.py", "_strip_skills"),
+        ("harness_setup.py", "_write_skills"),
     ),
     ("agent_skills.py", "write_skill_files"): (
         ("agent_skills.py", "_regenerate_plugin_skills"),
-        ("harness_setup.py", "apply_setup"),
+        ("harness_setup.py", "_write_skills"),
     ),
     # H-2 — one caller, and the entry's justification rests on WHAT it writes (a two-field
     # bookmark, re-derivable, under temp_local/), not on who calls it. The pin is what makes
@@ -1816,6 +1934,23 @@ CALLER_PINS = {
     ),
     ("atomicfile.py", "_replace"): (
         ("atomicfile.py", "atomic_write_text"),
+        ("state.py", "_door"),
+    ),
+    # 0.0.30 TR-1 — the passphrase record has exactly three writers, all in its own module: a set,
+    # a right answer that resets the count, and a wrong answer that raises it (and may lock).
+    ("human_acts.py", "_write"): (
+        ("human_acts.py", "_wrong"),
+        ("human_acts.py", "passphrase_check"),
+        ("human_acts.py", "set_passphrase"),
+    ),
+    # 0.0.30 round 3 (H-A) — the manifest door's callers: four WriteGate commit closures and init's
+    # ledgered scaffold. A new caller reds here AND in `test_tr1_manifest_door.WriterLedger`.
+    ("human_acts.py", "write_manifest"): (
+        ("config_cmd.py", "config_set._commit"),
+        ("init.py", "InitPlan.write_files"),
+        ("knowledge/graph_adopt.py", "adopt_graph._commit"),
+        ("share.py", "apply_manifest._commit"),
+        ("team.py", "_gated_write._commit"),
     ),
     ("winacl.py", "_staged_create"): (
         ("winacl.py", "create_private_file"),
@@ -1827,6 +1962,7 @@ CALLER_PINS = {
     ),
     ("winacl.py", "make_private_dir"): (
         ("explain/safedir.py", "_step"),
+        ("human_acts.py", "_ensure_dir"),
         ("ide/usages.py", "SpillWriter.__init__"),
     ),
     ("atomicfile.py", "atomic_write_text"): (
@@ -1834,25 +1970,26 @@ CALLER_PINS = {
         ("briefing_cache.py", "derived"),
         ("briefing_cache.py", "store"),
         ("briefing_cache.py", "store_resume"),
+        ("claims.py", "apply"),
         ("committed_specs.py", "write_committed"),
-        ("config_cmd.py", "config_set._commit"),
         ("flush_liveness.py", "store_state"),
-        ("flush_liveness.py", "update_state"),
         ("govern/calibration.py", "save_cursor"),
         ("govern/secret_ignore.py", "_gated_write._commit"),
+        ("human_acts.py", "_write"),
+        ("human_acts.py", "write_manifest"),
         ("ide/bus.py", "write_bridge"),
         ("ide/server.py", "_write_record"),
+        ("ide/server.py", "write_pair_page"),
         ("ide/trust.py", "_write"),
         ("init.py", "InitPlan.write_files"),
         ("knowledge/anchor_fingerprints.py", "_write_record"),
-        ("knowledge/graph_adopt.py", "adopt_graph._commit"),
         ("knowledge/structure_cache.py", "store"),
         ("memory/graph_anchors.py", "_write_cache"),
         ("plugin_runtime.py", "_write"),
         ("session_transport.py", "_FileTransport.write_bundle"),
-        ("share.py", "apply_manifest._commit"),
         ("state.py", "StateStore._atomic_write"),
-        ("team.py", "_gated_write._commit"),
+        ("state.py", "StateStore.update"),
+        ("state.py", "rmw_json"),
         ("team.py", "_join_vault._commit"),
         ("team_health.py", "store"),
         ("team_journal.py", "TeamJournal.compact"),
@@ -1872,20 +2009,14 @@ CALLER_PINS = {
     ("flush_liveness.py", "clear_state"): (
         ("flush_liveness.py", "flush_with_liveness"),
     ),
-    ("flush_liveness.py", "update_state"): (
-        ("flush_liveness.py", "flush_with_liveness"),
-    ),
     ("govern/ledger.py", "AuditLedger._write_counter"): (
         ("govern/ledger.py", "AuditLedger.record"),
     ),
     ("govern/lifecycle.py", "_remove"): (
         ("govern/lifecycle.py", "reset_state"),
     ),
-    ("govern/lifecycle.py", "_write_tombstone"): (
-        ("govern/lifecycle.py", "reset_state"),
-    ),
     ("harness_setup.py", "_write_command_file"): (
-        ("harness_setup.py", "apply_setup"),
+        ("harness_setup.py", "_write_commands"),
     ),
     ("harness_setup.py", "_write_json"): (
         ("harness_setup.py", "_merge_grant"),
@@ -1905,11 +2036,12 @@ CALLER_PINS = {
     ),
     # 0.0.29 C1 — unwire's two removal sites, each reached from ONE consented flow.
     ("worktree_setup.py", "strip_rows"): (
-        ("harness_setup.py", "apply_unsetup"),
+        ("harness_setup.py", "_strip_worktree"),
         ("harness_setup.py", "plan_unsetup"),
     ),
-    ("harness_setup.py", "apply_unsetup"): (
-        ("harness_setup.py", "unsetup_harness"),
+    # 0.0.30 D (FR-5) — run once by `_unwire`, after the WIRING rows' strips and the JSON flush.
+    ("harness_setup.py", "_Unwiring.remove_emptied_dirs"): (
+        ("harness_setup.py", "_unwire"),
     ),
     ("govern/cache.py", "_record_observation"): (
         ("govern/cache.py", "observe_prefix"),
@@ -2041,16 +2173,15 @@ CALLER_PINS = {
     ("memory/vector.py", "PgVectorBackend.read_stamp"): (
         ("memory/vector.py", "PgVectorBackend.verify_stamp"),
     ),
-    # 0.0.22 C1 — the publisher's own high-water mark. Its one caller is the publish's commit
-    # callable, so it runs only AFTER the egress gate approved the batch it records.
-    ("team_events.py", "save_mark"): (
-        ("team_events.py", "publish._commit"),
-    ),
     ("plans.py", "write_plan_file"): (
         ("brainstorm.py", "save_approach_plan"),
     ),
+    ("tour.py", "_recall"): (
+        ("tour.py", "run_tour"),
+    ),
     ("plugin_cache.py", "record_plugin_root"): (
         ("hook_cli.py", "_record_plugin_root"),
+        ("plugin_runtime.py", "record_runtime"),
     ),
     ("plugin_runtime.py", "_write"): (
         ("plugin_runtime.py", "record_hook_seen"),
@@ -2070,8 +2201,53 @@ CALLER_PINS = {
         ("stop_gate.py", "_reset"),
     ),
     ("state.py", "StateStore._atomic_write"): (
-        ("state.py", "StateStore.update"),
         ("state.py", "StateStore.write"),
+    ),
+    # 0.0.30 C (ST-8) — the state door's sites, derived from `_writegraph.derive_callers`. Each
+    # entry's reason is WHAT it writes (run-state, an aside, a sidecar), not who calls it.
+    ("atomicfile.py", "_exclusive_copy"): (
+        ("atomicfile.py", "copy_aside"),
+    ),
+    ("atomicfile.py", "copy_aside"): (
+        ("state.py", "_door"),
+        ("state.py", "set_aside"),
+    ),
+    ("state.py", "_note_sidecar"): (
+        ("state.py", "_door"),
+    ),
+    ("govern/resume.py", "PipelineCheckpoint._save"): (
+        ("govern/resume.py", "PipelineCheckpoint.ensure_registered"),
+        ("govern/resume.py", "PipelineCheckpoint.mark_completed"),
+        ("govern/resume.py", "PipelineCheckpoint.mark_passed"),
+        ("govern/resume.py", "PipelineCheckpoint.regress"),
+    ),
+    ("state.py", "StateStore.update"): (
+        ("govern/calibration.py", "observe"),
+        ("harvest.py", "decide"),
+        ("harvest.py", "harvest"),
+        ("run_intent.py", "carry_claim"),
+        ("run_intent.py", "mark_resumed"),
+        ("test_runs.py", "record_test_run"),
+    ),
+    ("state.py", "_clear_sidecar"): (
+        ("state.py", "StateStore.write"),
+        ("state.py", "_door"),
+        ("state.py", "set_aside"),
+        ("state.py", "unreadable_listing"),
+    ),
+    ("state.py", "_unlink_quiet"): (
+        ("state.py", "_door"),
+    ),
+    ("state.py", "rmw_json"): (
+        ("flush_liveness.py", "update_state"),
+        ("govern/lifecycle.py", "_write_tombstone"),
+        ("session_index.py", "_update"),
+        ("team_events.py", "save_mark"),
+    ),
+    ("state.py", "set_aside"): (
+        ("cli_commands/diagnostics.py", "apply_fix"),
+        ("govern/doctor.py", "apply_state_fix"),
+        ("ide/workspace.py", "load"),
     ),
     ("team_health.py", "store"): (
         ("team_health.py", "check"),
@@ -2123,9 +2299,70 @@ CALLER_PINS = {
         ("cli_commands/collab.py", "cmd_vault"),
         ("mcp/tools_share.py", "vault_push"),
     ),
+    # 0.0.30 B round 5 (D22) — THE caller-path writer's callers: every CALLER-PATH site in
+    # `tests/_writer_classes.py`, and nothing else. Derived by `_writegraph.derive_callers`.
+    ("human_acts.py", "write_caller_path"): (
+        ("cli_commands/knowledge.py", "cmd_ci_check"),
+        ("cli_commands/skills.py", "_skill_author.commit"),
+        ("docsync.py", "reconcile_doc.commit"),
+        ("harness_cert.py", "record_result"),
+        ("mcp/tools_explain.py", "_commit_fn.commit"),
+        ("memory/share.py", "export_memory"),
+        ("plans.py", "export_plan"),
+        ("plans.py", "write_plan_file"),
+        ("share.py", "export_manifest"),
+        ("vault.py", "vault_pull"),
+    ),
+    # 0.0.30 B round 5 — sites the wider labels surfaced (D22 M2). Derived.
+    ("agent_skills.py", "copy_skill_references"): (("harness_setup.py", "_write_skills"),),
+    ("agent_skills.py", "install_domain_skills"): (("harness_setup.py", "_write_skills"),),
+    ("ide/tableview.py", "spool_revision"): (("ide/tableview.py", "diff_files"),),
+    ("plans.py", "export_plan"): (("cli_commands/plan.py", "_cmd_plan_export"),),
+    # 0.0.30 B round 5 — raw `os.open` writers lane C's finding surfaced. Derived.
+    ('atomicfile.py', '_exclusive_temp.create'): (
+        ('atomicfile.py', '_exclusive_temp'),
+    ),
+    ('deprecation.py', 'warn_deprecated'): (
+        ('knowledge/layer.py', '_announce_deprecated_graph_chain'),
+        ('memory/selection.py', '_refuse_removed_memory_chain'),
+    ),
+    ('deprecation.py', 'warn_removed'): (
+        ('knowledge/layer.py', '_announce_removed_graph_chain'),
+        ('memory/selection.py', '_refuse_removed_memory_chain'),
+    ),
+    ('gate_hook.py', 'notice_once'): (
+        ('hook_cli.py', '_bash_lane_refusal'),
+        ('hook_cli.py', 'gate_guard_main'),
+    ),
+    ('govern/graph_required.py', 'fire_upgrade_notice_once'): (
+        ('cli_commands/knowledge.py', 'cmd_spec_check'),
+        ('govern/graph_required.py', 'brainstorm_impact_gate'),
+        ('mcp/tools_spec.py', '_graph_required_emit_refusal'),
+    ),
+    ('knowledge/crg_build.py', '_acquire'): (
+        ('knowledge/crg_build.py', 'build_now'),
+        ('knowledge/crg_build.py', 'ensure_building'),
+    ),
+    ('knowledge/graph_adopt.py', 'disclose_first_use'): (
+        ('knowledge/layer.py', 'select_backends'),
+    ),
+    ('merge_lock.py', 'IndexLock.acquire'): (
+        ('merge_gate.py', '_execute'),
+        ('merge_gate.py', '_recover'),
+    ),
+    ('notify.py', 'claim_first_notice'): (
+        ('notify.py', '_notify'),
+    ),
+    ('winacl.py', '_probe'): (
+        ('winacl.py', '_posix_verdict'),
+    ),
+    ('winacl.py', 'create_private_file'): (
+        ('explain/safedir.py', 'SafeDir.write'),
+        ('ide/usages.py', 'SpillWriter.__init__'),
+    ),
     ("vault.py", "vault_pull"): (
         ("cli_commands/collab.py", "cmd_vault"),
-        ("mcp/tools_read.py", "vault_pull"),
+        ("mcp/tools_share.py", "vault_pull"),
         ("team.py", "_join_vault"),
     ),
     ("visibility.py", "capture_session_snapshot"): (
@@ -2198,8 +2435,15 @@ def _durable_write_sites(root=None):
     sites = {}
 
     class V(ast.NodeVisitor):
-        def __init__(self, rel):
+        def __init__(self, rel, flag_vars=None):
             self.rel, self.stack = rel, []
+            self.flag_scopes = [flag_vars or {}]     # module, then each enclosing def (innermost last)
+
+        def _flags_of(self, name):
+            for scope in reversed(self.flag_scopes):
+                if name in scope:
+                    return scope[name]
+            return set()
 
         def visit_ClassDef(self, node):
             self.stack.append(node.name)
@@ -2208,7 +2452,9 @@ def _durable_write_sites(root=None):
 
         def visit_FunctionDef(self, node):
             self.stack.append(node.name)
+            self.flag_scopes.append(_flag_vars(node))
             self.generic_visit(node)
+            self.flag_scopes.pop()
             self.stack.pop()
 
         visit_AsyncFunctionDef = visit_FunctionDef
@@ -2227,6 +2473,12 @@ def _durable_write_sites(root=None):
                         mode = str(kw.value.value)
                 if any(c in mode for c in "wax"):
                     label = f"open({mode})"
+            elif name == "NamedTemporaryFile" or (
+                    getattr(fn, "attr", None) == "NamedTemporaryFile"
+                    and getattr(getattr(fn, "value", None), "id", None) == "tempfile"):
+                if any(kw.arg == "delete" and isinstance(kw.value, ast.Constant)
+                       and kw.value.value is False for kw in node.keywords):
+                    label = "tempfile.NamedTemporaryFile"
             attr = getattr(fn, "attr", None)
             val = getattr(fn, "value", None)
             base = getattr(val, "id", None) or getattr(getattr(val, "value", None), "id", None)
@@ -2236,6 +2488,15 @@ def _durable_write_sites(root=None):
                 label = f"shutil.{attr}"
             elif base == "os" and attr in _OS_MUT:
                 label = f"os.{attr}"
+            elif base == "os" and attr == "open":
+                fl = node.args[1] if len(node.args) > 1 else next(
+                    (kw.value for kw in node.keywords if kw.arg == "flags"), None)
+                if fl is not None:
+                    flags, names = _flag_names(fl)
+                    for nm in names:
+                        flags |= self._flags_of(nm)
+                    if flags & _OS_OPEN_WRITE_FLAGS:
+                        label = "os.open(w)"
             elif attr in _BACKEND_MUT and base in _BACKEND_BASES:
                 label = f"{base}.{attr}"
             elif attr in _SQL_EXEC:
@@ -2254,8 +2515,8 @@ def _durable_write_sites(root=None):
             p = os.path.join(base_dir, name)
             rel = _support.posix_rel(p, root).replace(os.sep, "/")
             with open(p, encoding="utf-8") as fh:
-                v = V(rel)
-                v.visit(ast.parse(fh.read(), filename=p))
+                tree = ast.parse(fh.read(), filename=p)
+            V(rel, _flag_vars(tree)).visit(tree)
     return sites
 
 
@@ -2875,25 +3136,47 @@ class TestZeroBypass(unittest.TestCase):
         # `build_call_graph`'s receiver-edge list diffed against 068b8a2 (not summed): exactly 1 new
         # edge, `harness_setup._json_style -> _JsonStyle.render` (a `json.dumps` compared with the
         # file's own text; it writes nothing), so `productive` is unchanged.
-        self.assertEqual(graph.receiver_calls, 244,
+        # 244 -> 242 AT 0.0.30 C (ST-8, the state door), re-derived from `build_call_graph`'s
+        # receiver-edge list diffed against f31c86a (not summed): −5 / +3. Gone: harvest.decide,
+        # harvest.harvest and run_intent.carry_claim -> StateStore.write, run_intent.bind_registered
+        # -> StateStore.read + StateStore.write. New: harvest.decide, harvest.harvest and
+        # run_intent.carry_claim -> StateStore.update (bind_registered now reaches it through its
+        # `_store(root)` return, which rule (e) does not type). Same writers, now behind the door.
+        # 242 -> 244 AT 0.0.30 D (FR-5, WIRING), re-derived from `build_call_graph`'s receiver-edge
+        # list filtered to harness_setup.py (not summed): +2, `_unwire -> _Unwiring.flush` (writes each
+        # JSON the WIRING strips edited, once, through `_write_or_remove_json`) and
+        # `_unwire -> _Unwiring.remove_emptied_dirs` (the empty-dir rmdir, its own registered site).
+        # 244 -> 246 AT 0.0.30 A round 2 (the claim probes seed a scratch repo's run state): +2, both in
+        # claims.py, `_seed_spec` and `_claim_red` -> StateStore.write, scratch-repo writes under the OS
+        # temp dir by a developer/test probe; nothing the user's repo or the gate writes.
+        self.assertEqual(graph.receiver_calls, 246,
                          "rule (e)'s resolution count moved; re-derive its yield before trusting "
                          "any number in the audit report that depends on it")
         productive = sorted({caller for caller, _ln, target in graph.receiver_edges
                              if target in reaching})
         self.assertEqual(
             productive,
-            [("explain/runner.py", "start"),       # 0.0.28 C: SpillWriter.__init__ -> winacl.make_private_dir
+            [("claims.py", "_seed_spec"),          # 0.0.30 A round 2: a scratch repo's run state (OS temp dir)
+             ("engine/amend.py", "close_amend"),   # 0.0.30 C: -> PipelineCheckpoint, whose `_save` is
+             ("engine/emit.py", "mark_emitted"),   # now a DIRECT site (`self.store.update`, the state
+             # door) where it used to delegate to `StateStore.write` through an untyped receiver
+             ("explain/runner.py", "start"),       # 0.0.28 C: SpillWriter.__init__ -> winacl.make_private_dir
              ("explain/spill.py", "write"),        # P46 r5: P4's SpillWriter -> P4's _unlink
-             ("govern/calibration.py", "observe"), ("harvest.py", "decide"),
+             ("govern/calibration.py", "observe"),
+             ("harness_setup.py", "_unwire"),   # 0.0.30 D: -> _Unwiring.flush / .remove_emptied_dirs
+             ("harvest.py", "decide"),
              ("harvest.py", "harvest"), ("hook_cli.py", "user_prompt_submit_main"),
              ("ide/features/usages.py", "routes.store.close"),
              ("ide/features/usages.py", "routes.usages.make.work"),
              ("ide/usages.py", "copy_context"),
              ("mcp/tools_read.py", "session_save"),
              ("merge_gate.py", "_execute"), ("merge_gate.py", "_recover"),
-             ("run_intent.py", "bind_registered"), ("run_intent.py", "carry_claim"),
+             # 0.0.30 C: `bind_registered` left — it reaches the door through `_store(root)`'s
+             # return, which rule (e) does not type
+             ("run_intent.py", "carry_claim"),
              ("run_intent.py", "mark_resumed"),
              ("run_record.py", "commit_run_record._commit"),   # G3-EVIDENCE r3: -> SafeDir.write
+             ("session_save.py", "save_session"),  # 0.0.30 C: -> PipelineCheckpoint (as above)
              ("stop_gate.py", "_reset"),
              ("team_journal.py", "_floor_rows"), ("test_runs.py", "record_test_run")],
             "of rule (e)'s 80 resolutions, exactly these reach a durable write — every other one "
