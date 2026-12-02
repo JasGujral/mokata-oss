@@ -12,19 +12,19 @@ These are the canonical `PIPELINE_PHASES`. You can run the whole thing
 
 **Front-ends.** Two phases sit *in front of* the pipeline and hand a gated direction into
 it: `brainstorm` (for a *new* problem) and `refine` (for *existing* code — review → approve
-a scoped set → hand off to `spec`). Both HARD-GATE the spec; the completeness gate reads
-whichever ran. See [refine existing code](../how-to/refine-existing-code.md).
+a scoped set → hand off to `spec`). Both skills stop at your approval before the spec (their HARD-GATE protocol); the completeness
+gate reads whichever ran. See [refine existing code](../how-to/refine-existing-code.md).
 
 **mokata engages brainstorm when you're exploring.** You don't have to remember to type
 `/brainstorm` — the skill is *model-invocable*, so Claude Code can auto-activate it
 when you're weighing options or describing a new problem before any code. You'll know it
 stepped in by the banner `mokata · brainstorm (engaged)`. It's proactive, **not** intrusive:
-it only *starts* the conversation — the HARD-GATE still holds (no spec/code until you approve
-an approach), and it won't hijack a direct command or mid-implementation work. Turn it off or
+it only *starts* the conversation — the skill's protocol still stops at your approval of an
+approach before a spec, and it won't hijack a direct command or mid-implementation work. Turn it off or
 make it ask first with `settings.brainstorm.auto` (`on` | `off` | `ask`, default `on`):
 
 ```bash
-mokata config set settings.brainstorm.auto off    # never auto-engage
+mokata config set settings.brainstorm.auto off    # do not auto-engage
 mokata config set settings.brainstorm.auto ask     # offer first, don't dive in
 ```
 
@@ -33,24 +33,24 @@ original ask can scroll out of view and replies start to wander. mokata holds th
 with two pieces of session state, re-surfaced every turn:
 
 - an **immutable anchor** — the user's original ask/goal, captured *once* at the start. It is
-  set-once and can never be rewritten by a later turn or by a resume, so the thing you came to
+  set-once and is not rewritten by a later turn or by a resume, so the thing you came to
   explore is always the reference point.
 - a **compact running synthesis** — the goal, the constraints decided so far, the approaches
   on the table, and the current open question. It is updated each turn and **bounded** (a few
-  short lines, hard-capped): a running state, never a transcript dump.
+  short lines, hard-capped): a running state, not a transcript dump.
 
 Each turn mokata restates the anchor + synthesis and runs a light **drift-check** — *"we're
 exploring &lt;the anchor&gt; — does this still serve that?"* — and re-grounds to the anchor
 when a turn strays. Resuming an in-progress brainstorm (`mokata brainstorm`) reprints this
 anchor brief first, so you pick up grounded to the original goal. It's frugal/JIT (bounded, no
 context dump), degrade-clean (no synthesis yet ⇒ just the anchor; no explicit anchor ⇒ the
-topic), and the **HARD-GATE is unaffected** — the anchor is grounding, not approval; no spec
-until an approach is explicitly approved, including after a restore.
+topic), and the anchor is grounding, not approval: the protocol still waits for an explicit approval of
+an approach before a spec, including after a restore.
 
 ## The phases
 
 1. **brainstorm** — Socratic, *one question at a time*; surfaces 2–3 real approaches with
-   tradeoffs; **HARD-GATE**: no spec until exactly one approach is explicitly approved.
+   tradeoffs; **HARD-GATE** (the skill's protocol): no spec until exactly one approach is explicitly approved.
    The approved approach is persisted to `.mokata/temp_local/state/approved_approach.json` and becomes
    a downstream constraint.
 2. **analysis** — grounds the approved approach in the codebase (structural facts from the
@@ -62,7 +62,8 @@ until an approach is explicitly approved, including after a restore.
 6. **completeness_gate** — the **provable-completeness blocker**: `emit` is refused until
    every acceptance criterion maps to a test (RED-before-GREEN traceability). It reads the
    brainstorm handoff so the approved approach is in view.
-7. **emit** — produces durable output; the write is **human-gated**.
+7. **emit** — produces durable output; `mokata spec emit` asks you to confirm (or takes `--yes`),
+   and the `spec_emit` MCP tool stages a proposal.
 
 ## Gates
 
@@ -74,8 +75,7 @@ Three phases carry a gate (the rest are advisory):
 | completeness_gate | `completeness` | check | any acceptance criterion with no mapped test, a UI criterion without its state matrix (or an empty spec) |
 | emit | `emit-approval` | human | un-approved durable output |
 
-The completeness gate **never silently passes**: an empty spec and any unmapped AC both
-block. See [AC traceability](knowledge.md) and the [governance model](governance.md).
+The completeness gate does not pass an empty spec or any unmapped AC. See [AC traceability](knowledge.md) and the [governance model](governance.md).
 
 **UI criteria carry a state matrix.** A criterion about what a user sees is written as a UI
 criterion — its `text` is the Given/When/Then behaviour, and `states` says what the user sees when
@@ -108,18 +108,17 @@ harness's native `Write`/`Edit` by the **`gate-guard`** hook:
 | `spec-scope` | the write falls **outside the spec's authorized surface**, spells a **deferred** marker, or a **spec amend is in progress** |
 
 They fire only inside an active run; test files are always writable; ambiguity fails open; and
-each is overridable with `mokata gate override <gate> --reason "<why>"` (session-scoped,
-re-confirmed, ledgered). The full model — including what the hook does *not* police — is in
+each is overridable with `mokata gate override <gate> --reason "<why>"` (session-scoped, needs
+your approval passphrase, ledgered). The full model — including what the hook does *not* police — is in
 [governance](governance.md#run-state-gates-on-native-writes-the-gate-guard-hook).
 
-**Spec before code, enforced.** The `spec-persisted` gate is enforced **twice over**: as a
+**Spec before code.** The `spec-persisted` gate is enforced **twice over**: as a
 precondition on the implementation entry points (`/develop`, `/test`, and
-`mokata run develop`/`test`), firing *ahead of* the test gate; and by the hook, on any native
-write. Both block unless a saved spec with ≥1 acceptance criterion exists (`emitted_spec__<run_id>.json` — one spec per run,
-written by the human-gated `emit` only after the completeness gate passes). Jump straight to
+`mokata run develop`/`test`), firing *ahead of* the test gate; and by the hook, in an active run, on a native implementation
+write. The entry points block unless a saved spec with ≥1 acceptance criterion exists, and the hook blocks unless a saved spec exists (`emitted_spec__<run_id>.json` — one spec per run,
+written by `emit` only after the completeness gate passes). Jump straight to
 `develop` with no saved spec and mokata stops with a clear next step — *"no saved spec — draft
-and emit it first (`/spec`)"* — and logs the decision. So "spec written **and** saved
-before implementation" is enforced, not merely implied.
+and emit it first (`/spec`)"* — and logs the decision. The hook half applies in Claude Code (see [what mokata enforces](../security.md#what-mokata-enforces-and-what-it-doesnt)).
 
 **Scope is declared, then enforced.** When the spec is emitted it carries a machine-checkable
 **scope**: the paths the work is **authorized** to touch, and the items explicitly **deferred** —
@@ -132,9 +131,8 @@ one that draws no map blocks nothing.
 
 **An amend forces a phase regression.** Scope isn't a cage — it's a decision you can revisit, but
 only *deliberately*. `mokata spec amend` reopens the spec, and while an amend is in flight the run
-has **regressed to the `spec` phase**: `spec-scope` blocks every development write until the new
-scope is approved. That's the point — while the spec is being rewritten there is no approved spec
-to be writing code against. A grown spec also **owes RED**: any new acceptance criterion must have
+has **regressed to the `spec` phase**: `spec-scope` blocks implementation writes (test files stay writable) until the new
+scope is approved. While the spec is being rewritten, code has no current plan to follow. A grown spec also **owes RED**: any new acceptance criterion must have
 a *failing* test before implementation of it is licensed, so an amendment can't be used to smuggle
 in unproven work. Un-wedge a run you don't want to finish amending with `mokata spec amend
 --abort` (*"the run returns to its existing spec, and development writes are unblocked. Nothing
@@ -144,22 +142,21 @@ was changed."*), or take responsibility explicitly with `mokata gate override sp
 **Don't break a saved spec by mistake.** As part of grounding, `spec`/`refine`/`develop` run a
 **spec-awareness** check (Stage 37): a change is cross-checked against your **saved specs** and
 **recorded decisions**, and if it would affect one, mokata surfaces it and routes it through the
-deviation gate — confirm (amend/supersede) or re-plan, never a silent break. It's frugal (only
+deviation gate — confirm (amend/supersede) or re-plan. It's frugal (only
 the touch-set, graph-expanded) and degrades cleanly (no corpus ⇒ no-op; no graph ⇒ a
 lexical/file check that says so). See [governance](governance.md) and `mokata spec-check`.
 
 **Start green, finish verified.** Before implementing, confirm a clean baseline —
 `mokata baseline` reports the test suite green/red so a *new* failure is attributable to your
-change (it degrades cleanly when no test command is configured — mokata never guesses one).
+change (it degrades cleanly when no test command is configured — mokata does not guess one).
 And the flow now **ends with `/ship`**: it verifies the work is *actually* done
-(evidence over claims — green tests + every AC met + review passed; otherwise it blocks with
+(evidence over claims — green tests + every AC met + review passed; otherwise it stops and reports
 what's missing), summarizes what shipped, and **lets you choose how to land it** — merge, open
-a PR, keep the branch, or discard. mokata may prepare a commit/branch or a PR description, but
-runs a git action **only on your explicit confirmation**; it never merges, PRs, or deletes on
-its own, and the finish decision is recorded in the audit ledger. A run bound to a session worktree
+a PR, keep the branch, or discard. The ship skill's protocol is to prepare a commit/branch or a PR description and to run a git
+action only on your explicit confirmation, and the finish decision is recorded in the audit ledger. A run bound to a session worktree
 lands through the **gated merge** (`mokata worktree test <worktree>`, then `mokata worktree merge
 <worktree>`): evidence at the branch's head (the suite, the acceptance criteria, the spec legs and
-the review), then your approval of exactly that merge.
+the review), then your approval of exactly that merge with `mokata approve`.
 
 ## Progress & visibility — one model, many channels
 
@@ -181,8 +178,8 @@ second progress system, no duplicated logic:
 | **govern "what changed"** | the read-only audit recap of what changed and why | `mokata govern` / `audit --why` |
 | **resume line** | the SessionStart one-liner for where to pick up | shown automatically on reopen |
 
-All of them are **local, read-only, and non-authoritative** — pure surfacing, no telemetry, they
-never write durable state or gate a run. This section is the single description of that model;
+All of them are **read-only, non-authoritative renderers** — they surface run state and do not
+write it or gate a run. This section is the single description of that model;
 other docs point here rather than re-describing it.
 
 ### The run-progress block
@@ -205,8 +202,8 @@ next: probes     ·     pending: 4/7
 Ask for it anytime with **`mokata progress`** (or the `progress` MCP tool — `--ascii` for
 plain glyphs). The pipeline skills also print it at the start and end of each phase, plus a
 one-line banner — `mokata · develop (running)` → `mokata · develop (done)` — so you always
-know **which** part of mokata is running. With no active run it says so cleanly (never an
-error). It's local and read-only — pure surfacing, no telemetry.
+know **which** part of mokata is running. With no active run it says so cleanly instead of erroring. It is a read-only view of the run
+state.
 
 ### The native to-do widget (Stage 70c)
 
@@ -254,7 +251,7 @@ within the briefing's token budget and never displaces the always-on rules.
 
 Every run reads like a guided flow: you always know what just happened, why a gate fired, the
 one thing to do next, and how far along you are. These are all **read-only/derived** — mokata
-formats values the gates and run-state already produce; it never re-derives a verdict or bumps
+formats values the gates and run-state already produce; it does not re-derive a verdict or bump
 a counter.
 
 - **Gate-verdict legibility.** Every gate decision gets the SAME one-liner —
@@ -273,7 +270,7 @@ a counter.
   mechanism:** Claude Code has no plugin API to pre-fill the prompt box or rebind Tab, so the
   nudge just *names* the next `/` command — it reaches you through the `/` command
   **autocomplete** (click-to-fill) and **model-invoked continuation** (Claude offers to run
-  the next step so you just confirm). mokata never claims to type for you or rebind a key.
+  the next step so you just confirm). mokata does not claim to type for you or rebind a key.
 - **In-stage progress counters.** The `[done/total]` count (e.g. `[3/7 ACs]`) is surfaced in
   the stage/gate output, derived from the run-progress view.
 
@@ -303,11 +300,11 @@ while the 7-phase engine builds the spec (with its phase counter), `develop` onc
 emitted. The session name (shown when present) comes straight from Claude Code's statusLine
 payload. It's **deterministic**, costs the model **no tokens** (it's a status command, not
 injected context), and **degrades clean**: no run → a minimal `mokata`; in a non-mokata repo
-→ nothing at all; it **always exits 0** and never blocks the harness.
+→ nothing at all; it always exits 0 and does not block the harness.
 
 The badge is **always on** — it shows the full five-stage arc every render, marking each stage
 done (`✓`) / current (`▶`, also `›bracketed‹`) / pending (`○`). It adds the extras **only when
-real state exists, never fabricated**: the `spec` phase counter while the 7-phase engine runs,
+real state exists, not invented**: the `spec` phase counter while the 7-phase engine runs,
 the `develop [<done>/<total>]` task counter once a real decomposition batch is on record, and
 the compact agents summary during a parallel fan-out. If none of that state exists yet, those
 pieces are simply absent.
@@ -315,7 +312,7 @@ pieces are simply absent.
 **Dial the badge down — `settings.ux.badge_verbosity`.** The badge is **opt-DOWN**, mirroring
 the `settings.ux.statusline` opt-out: `full` (the default) shows everything above; `minimal`
 collapses it to just the current stage. Any absent, broken, or unrecognised value reads as
-`full`, so the complete picture is never silently lost — you have to *deliberately* choose
+`full`, so the complete picture is the default — you have to *deliberately* choose
 `minimal`.
 
 ```bash
@@ -323,7 +320,7 @@ mokata config set settings.ux.badge_verbosity minimal   # collapse to just the c
 mokata config set settings.ux.badge_verbosity full      # everything on (the default)
 ```
 
-It's **opt-out**, never opt-in. Turn it off any time and the line goes quiet (your own
+It's **opt-out**. Turn it off any time and the line goes quiet (your own
 statusline, if any, keeps working):
 
 ```bash
@@ -353,14 +350,14 @@ repository, never a second one. Choose what plain `mokata watch` shows with
 (The self-contained HTML dashboard of earlier releases was folded into the IDE in 0.0.27.)
 
 Both are **read-only and non-authoritative** — they only *reflect* run-state + the ledger;
-they never write durable state, never gate, never mutate a run, and **degrade clean** (no run →
+they do not write durable state, gate, or mutate a run, and **degrade clean** (no run →
 a friendly empty view; ledger absent → a single lane). See [watch a run](../how-to/watch-a-run.md).
 
 **Inside Claude Code (Stage 54d).** The same read-only engines are reachable *without leaving
 the harness*: the **`lanes`** and **`govern`** MCP tools (both declared `read`), and the
 **`/progress`** (incl. the parallel lanes), **`/watch`** (opens the IDE on Sessions) and
 **`/govern`** slash commands. They reuse `build_run_lanes` / `build_governance_view` — no new
-engine, no gating, no durable writes. And during a fan-out the
+engine and no gate or project-state write of their own (`govern` writes only its HTML view under gitignored `temp_local/`). And during a fan-out the
 [stage badge](#the-always-on-stage-badge-stage-54b) appends a compact agents summary — e.g.
 `· 2 running · 1 blocked` — derived from the same lane view, omitted when the run is sequential
 or has no parallel batch.
@@ -368,7 +365,7 @@ or has no parallel batch.
 ## Mid-pipeline entry (L2)
 
 `mokata enter <phase> [--to <phase>]` runs a slice. The gates of the phases you run still
-apply; upstream phases are not forced, and the skip is reported explicitly (never silent).
+apply; upstream phases are not forced, and the skip is reported explicitly.
 
 ```bash
 mokata enter completeness_gate        # run just the gate on a hand-written spec
@@ -378,7 +375,7 @@ mokata enter strawman --to probes     # run a slice
 ## Dry-run preview (E7)
 
 `mokata preview` lists the planned actions, the gate at each phase, and the files each
-phase *would* touch — with **zero side effects** (no writes, no ledger entries).
+phase *would* touch — and does not write or record a ledger entry.
 
 ```bash
 mokata preview                 # whole pipeline
@@ -389,7 +386,7 @@ mokata preview --start pre_mortem --to completeness_gate
 
 ```bash
 mokata init --profile standard
-mokata brainstorm                 # approve one approach (HARD-GATE)
+mokata brainstorm                 # approve one approach
 mokata preview                    # see what will run + what it touches
 mokata playbook                   # brainstorm → … → completeness gate → emit
 mokata audit                      # every gate decision + tool call, in order

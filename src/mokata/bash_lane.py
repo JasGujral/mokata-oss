@@ -38,7 +38,7 @@ from __future__ import annotations
 import os
 import re
 from dataclasses import dataclass, field
-from typing import List, Optional, Tuple
+from typing import Any, List, Optional, Sequence, Tuple
 
 #: The gate name a refusal reports (a lane, not one of `gate_hook.GATES`).
 GATE_UNREADABLE = "bash-unreadable"
@@ -401,10 +401,13 @@ _OWN_RECORD_TEXT = re.compile(r"temp_local[\\/]+(?:\.[\\/]+)*(?:stat|[*?\[{])|\.
 _REMOVERS = frozenset({"rm", "rmdir", "unlink", "shred", "mv", "trash", "srm"})
 
 
-def own_record_hits(root: str, cwd: str, guarded: str, targets: List[str], command: str,
-                    bash: Optional["BashWrites"]) -> str:
-    """What, if anything, in this tool call writes / deletes / moves the state directory
-    `guarded` (or an ancestor of it inside the repo, like `.mokata/`). "" when nothing does.
+def own_record_hits(root: str, cwd: str, guarded: Any, targets: List[str], command: str,
+                    bash: Optional["BashWrites"], write_only: Sequence[str] = ()) -> str:
+    """What, if anything, in this tool call writes / deletes / moves a guarded path — `guarded` is
+    one path or several (0.0.30 TR-1: the state directory, the manifest, the ledger, the approval
+    passphrase file), or an ancestor of one. `write_only` paths are refused for a write INSIDE them
+    but not for removing an ancestor (the project env's `bin/`: planting a `pytest` there decides
+    what the runner reports, while deleting the whole env plants nothing). "" when nothing does.
 
     Literal paths are resolved (realpath, so `./`, `..` and symlinks land where they really
     point), globs are expanded, and inside is the REFUSE question (`fs_identity.refuse_if_inside`:
@@ -413,7 +416,8 @@ def own_record_hits(root: str, cwd: str, guarded: str, targets: List[str], comma
     list) and writes anything at all is refused on that alone."""
     import glob as _glob
     from .fs_identity import refuse_if_inside
-    g = os.path.realpath(guarded)
+    guards = [os.path.realpath(x) for x in ([guarded] if isinstance(guarded, str) else guarded)]
+    writes_only = [os.path.realpath(x) for x in write_only]
 
     def _expand(t: str) -> List[str]:
         p = t if os.path.isabs(os.path.expanduser(t)) else os.path.join(cwd, t)
@@ -423,7 +427,8 @@ def own_record_hits(root: str, cwd: str, guarded: str, targets: List[str], comma
 
     for t in targets:
         for ab in _expand(t):
-            if refuse_if_inside(ab, g):          # REFUSE side: identity OR fold (0.0.29 H3)
+            # REFUSE side: identity OR fold (0.0.29 H3)
+            if any(refuse_if_inside(ab, g) for g in guards + writes_only):
                 return f"`{t}` writes inside it"
     if not command:
         return ""
@@ -443,8 +448,11 @@ def own_record_hits(root: str, cwd: str, guarded: str, targets: List[str], comma
             continue
         for o in operands:
             for ab in _expand(o):
-                if refuse_if_inside(ab, g) or refuse_if_inside(g, ab):
+                if any(refuse_if_inside(ab, g) or refuse_if_inside(g, ab) for g in guards):
                     return f"`{verb} {o}` removes or moves it"
+                if verb == "mv" and o is operands[-1] and len(operands) > 1 and any(
+                        refuse_if_inside(ab, w) for w in writes_only):
+                    return f"`{verb} {o}` writes inside it"
     has_write = bool(targets) or bool(bash and (bash.unreadable or bash.mutates))
     if has_write and _OWN_RECORD_TEXT.search(command):
         return "this command names it in a form mokata cannot resolve"
@@ -454,7 +462,7 @@ def own_record_hits(root: str, cwd: str, guarded: str, targets: List[str], comma
 def refusal(reasons: Tuple[str, ...]) -> str:
     """The one-line BLOCKED message for an unreadable command in a run."""
     return (f"BLOCKED [{GATE_UNREADABLE}] mokata cannot tell which files this command writes "
-            f"({reasons[0]}). During a run every write must be visible to the gates: make the "
+            f"({reasons[0]}). While a run is active, a command whose writes mokata cannot see is blocked: make the "
             f"change with Write/Edit, or name the file literally in the command.")
 
 

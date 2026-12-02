@@ -80,7 +80,7 @@ PLANT_BULK = textwrap.dedent("""\
                             TestRef(name="t_slow", ac_ids=["AC-1"]),
                             TestRef(name="t_fail", ac_ids=["AC-2"])]
                 + [TestRef(name=t, ac_ids=["AC-3"]) for t in bulk])
-    record_test_run(root, run, passed=True, command="runner.py", source="cli",
+    record_test_run(root, run, passed=True, command="runner.py", origin="cli",
                     results={t: True for t in bulk[100:]},
                     not_run={t: "could not start: no runner" for t in bulk[:100]})
     """)
@@ -97,14 +97,8 @@ def build(base):
     tests_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     subprocess.run([sys.executable, "-c", PLANT, repo, tests_dir, H.SRC, RUN], check=True,
                    env=H._env(), stdin=subprocess.DEVNULL)
-    import json
-    man = os.path.join(repo, ".mokata", "manifest.json")
-    with open(man, encoding="utf-8") as fh:
-        data = json.load(fh)
-    data.setdefault("settings", {}).setdefault("baseline", {})["test_command"] = \
-        '"%s" runner.py' % sys.executable
-    with open(man, "w", encoding="utf-8") as fh:
-        json.dump(data, fh)
+    H.edit_manifest(repo, lambda data: data.setdefault("settings", {}).setdefault(
+        "baseline", {}).update(test_command='"%s" runner.py' % sys.executable))
     return repo
 
 
@@ -288,15 +282,13 @@ class NotRunIsSaid(H.IdeFlow):
     def test_2_a_run_where_nothing_ran_says_so(self):
         p = self.page
         self.open_proof()
-        man = os.path.join(self.repo, ".mokata", "manifest.json")
+        # a LIVE change is this step's subject, so it is written mid-flow — through the door
+        baseline = lambda data: data["settings"]["baseline"]  # noqa: E731
         import json
-        with open(man, encoding="utf-8") as fh:
-            data = json.load(fh)
-        keep = data["settings"]["baseline"]["test_command"]
-        data["settings"]["baseline"]["test_command"] = '"%s" runner.py' % os.path.join(
-            self.repo, "no-such-runner")
-        with open(man, "w", encoding="utf-8") as fh:
-            json.dump(data, fh)
+        with open(os.path.join(self.repo, ".mokata", "manifest.json"), encoding="utf-8") as fh:
+            keep = baseline(json.load(fh))["test_command"]
+        H.edit_manifest(self.repo, lambda data: baseline(data).update(
+            test_command='"%s" runner.py' % os.path.join(self.repo, "no-such-runner")))
         try:
             p.click("#rv-acs .rv-ac[data-ac='AC-2'] .rv-rerun-one")
             self.text_until("#rv-job .rv-job-sum", "nothing ran", "the not-started run to finish")
@@ -306,9 +298,7 @@ class NotRunIsSaid(H.IdeFlow):
             self.assertTrue(p.evaluate("document.querySelector('#rv-job details.rv-output').open"),
                             "the output of a run that did not start is shown")
         finally:
-            data["settings"]["baseline"]["test_command"] = keep
-            with open(man, "w", encoding="utf-8") as fh:
-                json.dump(data, fh)
+            H.edit_manifest(self.repo, lambda data: baseline(data).update(test_command=keep))
 
     def test_3_a_cancelled_all_green_run_is_cancelled_never_failed(self):
         p = self.page

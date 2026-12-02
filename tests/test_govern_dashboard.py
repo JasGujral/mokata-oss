@@ -72,14 +72,15 @@ class TestGovernanceDashboard(unittest.TestCase):
             self.assertIn("<style>", text)                 # inline CSS
             # self-contained / local-first: no external assets, scripts, or network
             self.assertNotIn("http://", text)
-            self.assertNotIn("https://", text)
+            # the one URL in the page is the trust page, named as text in the always-on rule (not a load)
+            self.assertNotIn("https://", text.replace("https://mokata.ai/security/#what-mokata-enforces-and-what-it-doesnt", ""))
             self.assertNotIn("<script", text.lower())
 
     def test_shows_rules_and_line_budget(self):
         with tempfile.TemporaryDirectory() as d:
             surface = _repo(d)
             text = _read(write_governance_dashboard(surface))
-            self.assertIn("Human-gate", text)              # an always-on inviolable rule
+            self.assertIn("staged for your approval", text)   # an always-on inviolable rule (GATE-3)
             self.assertIn("/ 60", text)                    # the always-on line budget (cap 60)
 
     def test_shows_memory_by_kind_with_provenance_and_manage_path(self):

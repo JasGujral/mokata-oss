@@ -15,6 +15,11 @@ A route entry:
                  "schema": {"$ref": "#/schemas/Error"}}},
    "probes": [{"query": {...}, "status": 200}, {"body": {...}, "status": 400, "demo": true}]}
 
+A probe whose answer turns on the PERSON's side rather than the repo's names that state in `person`
+(`passphrase-set` | `passphrase-locked`: the approval passphrase, set or locked out, in a temporary
+home — never the real one) and may say `"{proposal}"` for a pending proposal's id, which the test
+creates for that probe. Every other probe runs against the fixture repo as it stands.
+
 `media` is one of json, html, text, js, css, svg, image (any image/*), sse, redirect, empty. The schema dialect is
 the subset `validate` implements (type, properties, required, items, enum, nullable via a type
 list, `$ref` into the top-level `schemas`) — no dependency, so the IDE never needs one.

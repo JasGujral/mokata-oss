@@ -122,7 +122,13 @@ jobs:
     # 1687-2408 s) was then absorbed whole (windows-latest-absent 1..4 of ONE run). Its runners
     # were slower (leg 8400 s vs 7234 s): 2100 s per shard, worst on a Windows runner 2400 s,
     # x1.5 = 61.
-    timeout-minutes: 61
+    # 61 -> 75 (0.0.30 wave 5, merged head fa3be85). Windows shard 1 had HUNG on every 0.0.30 run
+    # until W5 round 2, so its real clock was never absorbed; once it completed (mirror run
+    # 45959818332) absent 1/4 took 3197 s against 3660 s, under the 1.2x floor, with every test
+    # green. `shard_tests.py absorb` of that run's complete windows-latest-present leg (1..4,
+    # 2526-2971 s) re-balanced it to 2693 s per shard; worst on a Windows runner 2993 s with
+    # overhead, x1.5 = 75 (`shard_tests.py plan --of 4 --os Windows`).
+    timeout-minutes: 75
     # Every `run:` step uses bash on both OSes — windows-latest defaults to pwsh, which would
     # break the `mktemp -d` / `|| true` POSIX steps. windows-latest ships Git Bash.
     defaults:

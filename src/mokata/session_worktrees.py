@@ -40,6 +40,7 @@ import subprocess
 import time
 from typing import Any, Dict, List, Optional, Tuple
 
+from .errors import StateUnreadable
 from .fs_identity import refuse_if_inside, same_entry
 from .repo_identity import canonical_repo_root, worktree_toplevel
 
@@ -400,9 +401,9 @@ def briefing_line(root: str, cwd: str, session_id: Optional[str]) -> Optional[st
             return None
         if not session_id:
             return None
-        return (f"mokata: BEFORE your first edit, {enter_instruction(root, session_id)}. Every "
+        return (f"mokata: BEFORE your first edit, {enter_instruction(root, session_id)}. This "
                 f"session works in its own git worktree (branched from the current HEAD), so "
-                f"parallel and resumed sessions never share files; edits in the main checkout are "
+                f"parallel and resumed sessions do not share files; edits in the main checkout are "
                 f"refused until you do.{prob}")
     except (OSError, ValueError, TypeError):
         return None
@@ -488,7 +489,7 @@ def bash_begin(root: str, session_id: Optional[str], call_id: str, cwd: str,
     try:
         _wkey_store(root).update(WINDOWS_KEY, add, default={})
         return True
-    except (OSError, ValueError, TypeError):
+    except (OSError, ValueError, TypeError, StateUnreadable):
         return False
 
 
@@ -583,33 +584,39 @@ def bash_end(root: str, session_id: Optional[str], call_id: str, cwd: str,
         if code != 0:
             return []
         now_status = _parse_porcelain_v2(raw)
-        prev = store.read(SCAN_KEY) or {}
-        prev_status = prev.get("status") if isinstance(prev.get("status"), dict) else {}
-        lo, hi = int(mine["start"]) - WINDOW_SLACK_NS, end + WINDOW_SLACK_NS
+        # 0.0.30 C (ST-8) — the previous scan is read and the new one written in ONE door (the
+        # hand-rolled read/write pair lost a concurrent scan, and replaced an unreadable one).
         hits: Dict[str, Dict[str, Any]] = {}
-        for rel, xy in now_status.items():
-            if rel.split("/", 1)[0] == ".mokata":
-                continue
-            ab = os.path.join(top, *rel.split("/"))
-            deleted = "D" in xy
-            if deleted:
-                if "D" in str(prev_status.get(rel, "")):
+
+        def _scan(prev: Any) -> Dict[str, Any]:
+            prev = prev if isinstance(prev, dict) else {}
+            prev_status = prev.get("status") if isinstance(prev.get("status"), dict) else {}
+            lo, hi = int(mine["start"]) - WINDOW_SLACK_NS, end + WINDOW_SLACK_NS
+            for rel, xy in now_status.items():
+                if rel.split("/", 1)[0] == ".mokata":
                     continue
-                t = None
-            else:
-                try:
-                    t = os.lstat(ab).st_mtime_ns
-                except OSError:
-                    continue
-                if not (lo <= t <= hi):
-                    continue
-            others = sorted({w["session"] for w in windows
-                             if w.get("session") != session_id and w.get("start") is not None
-                             and _covers(w, t if t is not None else None, lo, hi, end)})
-            hits[rel] = {"how": "bash", "status": "D" if deleted else ("A" if xy == "??" else "M"),
-                         "at": t, "sha256": "" if deleted else _hash(ab), "call": call_id,
-                         "shared": others}
-        store.write(SCAN_KEY, {"status": now_status, "at": end})
+                ab = os.path.join(top, *rel.split("/"))
+                deleted = "D" in xy
+                if deleted:
+                    if "D" in str(prev_status.get(rel, "")):
+                        continue
+                    t = None
+                else:
+                    try:
+                        t = os.lstat(ab).st_mtime_ns
+                    except OSError:
+                        continue
+                    if not (lo <= t <= hi):
+                        continue
+                others = sorted({w["session"] for w in windows
+                                 if w.get("session") != session_id and w.get("start") is not None
+                                 and _covers(w, t if t is not None else None, lo, hi, end)})
+                hits[rel] = {"how": "bash",
+                             "status": "D" if deleted else ("A" if xy == "??" else "M"),
+                             "at": t, "sha256": "" if deleted else _hash(ab), "call": call_id,
+                             "shared": others}
+            return {"status": now_status, "at": end}
+        store.update(SCAN_KEY, _scan, default={})
         if hits:
             key = ATTRIBUTION_PREFIX + re.sub(r"[^A-Za-z0-9_.-]", "_", session_id)
 
@@ -635,7 +642,9 @@ def bash_end(root: str, session_id: Optional[str], call_id: str, cwd: str,
                     return {"session": other, "files": files}
                 store.update(okey, mark, default={})
         return sorted(hits)
-    except (OSError, ValueError, TypeError, KeyError):
+    except (OSError, ValueError, TypeError, KeyError, StateUnreadable):
+        # an unreadable attribution record is refused by the door, which leaves its sidecar —
+        # doctor and the session start say it; the hook itself never fails the call it follows
         return []
 
 

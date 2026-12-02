@@ -74,9 +74,12 @@ plan and succeeding.
 2. **Clean-room.** mokata reimplements the best ideas in its own code and words. Do **not**
    import, depend on, or copy text from any other agent/methodology framework (e.g.
    superpowers). Study strong prompts as a quality bar; rewrite in mokata's own words.
-3. **Human-gate every durable write.** No new code path may write to code, memory, or
-   config silently or autonomously — route it through the WriteGate / an approval.
-4. **Local-first.** Nothing leaves the machine unless a human explicitly wires it.
+3. **Route durable writes through the gate.** A new code path that writes to code, memory or
+   config goes through the WriteGate / an approval, and `python3 -m mokata.claims --check` still
+   passes against the generated trust page
+   ([what mokata enforces, and what it doesn't](https://mokata.ai/security/#what-mokata-enforces-and-what-it-doesnt)).
+4. **Local-first.** A change that adds a network call lists it in
+   [what leaves the machine](https://mokata.ai/security/#what-leaves-the-machine) and in `claims.EGRESS_SITES`.
 5. **Apache-2.0 / MoStack; no vendor-prefixed names.**
 
 ## Commit & PR flow

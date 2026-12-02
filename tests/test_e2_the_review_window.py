@@ -19,6 +19,7 @@ from contextlib import redirect_stdout
 from unittest import mock
 
 import _support  # noqa: F401  (puts src/ on the path)
+from _ide_pair import pair as _pair  # 0.0.30 F1: a nonce -> a viewer session
 
 from mokata import hook_cli
 from mokata import run_intent as RI
@@ -240,9 +241,11 @@ class TheSecurityBaseline(unittest.TestCase):
     def test_unpaired_is_refused_and_pairing_sets_an_httponly_strict_cookie(self):
         c, _ = _client(demo=True)
         self.assertEqual(401, c.get("/api/state").status_code)
-        self.assertEqual(401, c.get("/pair?t=wrong", follow_redirects=False).status_code)
-        r = c.get("/pair?t=tok", follow_redirects=False)
-        self.assertEqual(303, r.status_code)
+        self.assertEqual(401, c.get("/pair?n=wrong", follow_redirects=False).status_code)
+        # 0.0.30 F1: the control token is no pairing credential anywhere
+        self.assertEqual(401, c.get("/pair?t=tok", follow_redirects=False).status_code)
+        r = _pair(c)
+        self.assertEqual(200, r.status_code)
         cookie = r.headers["set-cookie"].lower()
         self.assertIn("httponly", cookie)
         self.assertIn("samesite=strict", cookie)
@@ -250,12 +253,12 @@ class TheSecurityBaseline(unittest.TestCase):
 
     def test_a_foreign_host_is_refused_even_when_paired(self):
         c, _ = _client(demo=True)
-        c.get("/pair?t=tok")
+        _pair(c)
         self.assertEqual(403, c.get("/api/state", headers={"Host": "evil.example:9999"}).status_code)
 
     def test_a_cross_origin_post_is_refused(self):
         c, _ = _client(demo=True)
-        c.get("/pair?t=tok")
+        _pair(c)
         r = c.post("/api/focus", json={"session": "x"}, headers={"Origin": "https://evil.example"})
         self.assertEqual(403, r.status_code)
         ok = c.post("/api/focus", json={"session": "x"},
@@ -264,7 +267,7 @@ class TheSecurityBaseline(unittest.TestCase):
 
     def test_only_the_shipped_static_files_are_served_with_a_strict_csp(self):
         c, _ = _client(demo=True)
-        c.get("/pair?t=tok")
+        _pair(c)
         self.assertEqual(404, c.get("/static/..%2F..%2Fserver.py").status_code)
         self.assertEqual(404, c.get("/static/server.py").status_code)
         r = c.get("/static/app.js")
@@ -282,7 +285,7 @@ class SampleNeverPassesForReal(unittest.TestCase):
 
     def test_every_demo_answer_says_sample_and_every_real_one_says_not(self):
         c, _ = _client(demo=True)
-        c.get("/pair?t=tok")
+        _pair(c)
         for path in ("/api/state", "/api/live", "/api/timeline", "/api/session?id=x",
                      "/api/between?a=a&b=b", "/api/compare?base=main&head=x"):
             with self.subTest(path=path):
@@ -292,7 +295,7 @@ class SampleNeverPassesForReal(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             _repo(d)
             real, _ = _client(root=d)
-            real.get("/pair?t=tok")
+            _pair(real)
             for path in ("/api/state", "/api/live", "/api/timeline"):
                 self.assertIs(False, real.get(path).json()["sample"])
 
@@ -325,7 +328,7 @@ class OpenOrRefocus(unittest.TestCase):
             _repo(d)
             out = io.StringIO()
             with mock.patch("mokata.ide.launch.open_or_focus",
-                            return_value=Launched("http://127.0.0.1:1/pair?t=x", False, False)) as o, \
+                            return_value=Launched("http://127.0.0.1:1", False, False)) as o, \
                     mock.patch.object(hook_cli, "_read_stdin_bounded", return_value=json.dumps(
                         {"cwd": d, "session_id": "S7", "prompt": "/mokata:review-window"})), \
                     redirect_stdout(out):
@@ -420,7 +423,7 @@ class VerificationFindingsStayFixed(unittest.TestCase):
 
     def test_a_valid_launcher_header_is_required_and_the_page_cannot_be_framed(self):
         c, _ = _client(demo=True)
-        c.get("/pair?t=tok")
+        _pair(c)
         self.assertEqual(403, c.post("/api/focus", json={"session": "x"},
                                      headers={"X-Mokata-Token": "junk"}).status_code)
         self.assertEqual(200, c.post("/api/focus", json={"session": "x"},
@@ -446,7 +449,7 @@ class VerificationFindingsStayFixed(unittest.TestCase):
                 rec = L.running(d)
                 self.assertTrue(real.started)
                 self.assertNotEqual(old["pid"], rec["pid"])
-                self.assertIn(f":{rec['port']}/", real.url)
+                self.assertIn(f":{rec['port']}/", real.base_url)
                 self.assertFalse(L._call(int(rec["port"]), rec["token"], "/api/ping")["demo"])
                 # the OLD server is gone: its port no longer answers. (Not `os.kill(pid, 0)` — on
                 # Windows signal 0 is TerminateProcess, not a liveness probe.)

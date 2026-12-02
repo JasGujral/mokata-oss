@@ -64,10 +64,11 @@ def _pre(d: str, tool: str, tool_input: dict, sid: str = "S1") -> dict:
 
 def _command_hooks(d: str, payload: dict):
     """What the two COMMAND gates decide for `payload`, as Claude Code runs them: each in its own
-    process, only when its matcher covers the tool; blocked iff either exits 2."""
+    process, only when its matcher covers the tool; blocked iff either exits 2; an ask iff one
+    printed a PreToolUse `ask` decision (0.0.30 C: block > ask > allow)."""
     import re
     env = dict(os.environ, PYTHONPATH=SRC)
-    code, words = 0, []
+    code, words, asks, system = 0, [], [], []
     for sub, matcher in (("secret-guard", HS.HOOK_PRETOOL_MATCHER),
                          ("gate-guard", HS.HOOK_GATE_MATCHER)):
         if not re.fullmatch(matcher, payload["tool_name"]):
@@ -78,7 +79,19 @@ def _command_hooks(d: str, payload: dict):
         if p.returncode == 2:
             code = 2
             words.append(p.stderr.strip())
-    return code, "\n".join(w for w in words if w)
+            continue
+        for line in p.stdout.splitlines():
+            out = json.loads(line) if line.strip().startswith("{") else {}
+            hso = out.get("hookSpecificOutput") or {}
+            if hso.get("permissionDecision") == "ask":
+                asks.append(hso.get("permissionDecisionReason") or "")
+            if out.get("systemMessage"):
+                system.append(out["systemMessage"])
+    if code:
+        return code, "\n".join(w for w in words if w), "block"
+    if asks:
+        return 0, "\n".join(asks), "ask"
+    return 0, "\n".join(system), "allow"
 
 
 # ======================================================================================
@@ -135,8 +148,8 @@ class TheHttpVerdictIsTheCommandGatesVerdict(unittest.TestCase):
         payload = self._cases()["a secret in a write"]
         fake_in, fake_err = io.StringIO("UNTOUCHED"), io.StringIO()
         with mock.patch.object(sys, "stdin", fake_in), mock.patch.object(sys, "stderr", fake_err):
-            code, words = hook_cli.pretooluse_verdict(payload)
-        self.assertEqual(2, code)
+            code, words, decision = hook_cli.pretooluse_verdict(payload)
+        self.assertEqual((2, "block"), (code, decision))
         self.assertTrue(words)
         self.assertEqual("UNTOUCHED", fake_in.read())
         self.assertNotIn(SECRET[-6:], fake_err.getvalue())
@@ -170,8 +183,8 @@ class TheHttpVerdictIsTheCommandGatesVerdict(unittest.TestCase):
 class TheGateDoorAnswersLikeAClaudeCodeHttpHookExpects(unittest.TestCase):
 
     def test_allow_is_an_empty_2xx_and_block_is_a_deny_decision(self):
-        self.assertEqual((200, None), G.http_answer((0, "")))
-        status, body = G.http_answer((2, "BLOCKED [x] because"))
+        self.assertEqual((200, None), G.http_answer((0, "", "allow")))
+        status, body = G.http_answer((2, "BLOCKED [x] because", "block"))
         self.assertEqual(200, status)
         self.assertEqual({"hookEventName": "PreToolUse", "permissionDecision": "deny",
                           "permissionDecisionReason": "BLOCKED [x] because"},
@@ -210,6 +223,60 @@ class TheGateDoorAnswersLikeAClaudeCodeHttpHookExpects(unittest.TestCase):
                 self.assertEqual(403, evil.post(G.GATE_PATH, json={}, headers=hook).status_code)
 
 
+class ANoUnderscoreTmpdirIsNotASecret(unittest.TestCase):
+    """0.0.30 F2 row 22 — `HB-U8-GATE-DENY-ONCE-MACOS`'s root: a runner whose per-user TMPDIR name
+    has no `_` was denied a benign call (the entropy backstop judged the OS's random name). Planted
+    here on every OS: the name is BUILT from a seed (a literal one would be the false positive)."""
+
+    @staticmethod
+    def _darwin_name(seed: str) -> str:
+        import random
+        import string
+        from mokata.govern import secrets as S
+        rng = random.Random(seed)
+        while True:
+            n = "".join(rng.choice(string.ascii_lowercase + string.digits) for _ in range(24))
+            n += "0000gn"
+            if S._scan_entropy(n):          # one the backstop blocks when bare
+                return n
+
+    def test_a_benign_call_under_the_planted_tmpdir_is_allowed(self):
+        name = self._darwin_name("hb-u8-tmpdir")
+        with tempfile.TemporaryDirectory() as d:
+            d = os.path.realpath(d)
+            _repo(d)
+            tmp = f"/var/folders/xk/{name}/T"
+            for payload in (_pre(d, "Bash", {"command": f"ls {tmp}/pytest-of-runner"}),
+                            _pre(d, "Bash", {"command": f"TMPDIR={tmp}/ python -m x"}),
+                            _pre(d, "Write", {"file_path": os.path.join(d, "src", "a.py"),
+                                              "content": f"CACHE = '{tmp}/c.db'\n"})):
+                status, body = G.decide(json.dumps(payload).encode("utf-8"))
+                with self.subTest(payload=payload["tool_input"]):
+                    self.assertEqual((200, None), (status, body), body)
+
+    def test_the_ignore_round_trip_on_a_path_line_still_works(self):
+        """An unrelated high-entropy guess on a line that ALSO names the planted path is still
+        flagged, can be recorded with `secret ignore`, and is then suppressed in that file only."""
+        from mokata.govern import secret_ignore as SI
+        from mokata.govern import secrets as S
+        name = self._darwin_name("hb-u8-ignore")
+        guess = self._darwin_name("hb-u8-guess")          # a bare guess, outside any OS slot
+        with tempfile.TemporaryDirectory() as d:
+            d = os.path.realpath(d)
+            _repo(d)
+            line = f"/var/folders/xk/{name}/T/log {guess}\n"
+            target = os.path.join(d, "src", "p.txt")
+            with open(target, "w", encoding="utf-8") as fh:
+                fh.write(line)
+            found = [f for f in S.scan(text=line, path="src/p.txt") if f.token]
+            self.assertEqual([guess], [f.token for f in found])
+            self.assertIsNotNone(SI.add_ignore(d, guess, "src/p.txt", reason="fixture",
+                                               assume_yes=True, out=_silent))
+            store = SI.IgnoreStore.load(d)
+            self.assertEqual([], S.scan(text=line, path="src/p.txt", ignores=store))
+            self.assertTrue(S.scan(text=line, path="src/q.txt", ignores=store))
+
+
 # ======================================================================================
 # setup: off by default, opt-in, removed when not asked for, reversible
 # ======================================================================================
@@ -245,7 +312,9 @@ class SetupWiresTheHttpGatesOnlyWhenAsked(unittest.TestCase):
         self._setup(http_gates=True)
         rec = B.read_bridge(str(self.root.resolve()))
         (group,) = self._local()["hooks"]["PreToolUse"]
-        self.assertEqual("Write|Edit|MultiEdit|Bash|NotebookEdit|Skill|Agent|Task", group["matcher"])
+        from mokata.human_acts import MATCHER_FRAGMENT   # 0.0.30 TR-1: lane 0 sees the human acts
+        self.assertEqual("Write|Edit|MultiEdit|Bash|NotebookEdit|Skill|Agent|Task|" + MATCHER_FRAGMENT,
+                         group["matcher"])
         (h,) = group["hooks"]
         self.assertEqual({"type": "http", "url": f"http://127.0.0.1:{rec['port']}/api/gate",
                           "timeout": HS.HTTP_GATES_TIMEOUT_SECS,

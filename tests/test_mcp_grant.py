@@ -80,8 +80,11 @@ class TestMergeGrant(unittest.TestCase):
             self.assertEqual(sorted(data["enabledMcpjsonServers"]), ["mokata", "other"])
             self.assertIn("Read", data["permissions"]["allow"])
             self.assertIn(GRANT_PERM, data["permissions"]["allow"])
+            # the existing deny kept, the human-act deny rules added (0.0.30 TR-1); nothing else
+            from mokata.human_acts import deny_rules
+            self.assertEqual(sorted(data["permissions"]["deny"]),
+                             sorted(set(["Bash(rm*)"] + list(deny_rules()))))
             # unrelated keys untouched
-            self.assertEqual(data["permissions"]["deny"], ["Bash(rm*)"])
             self.assertEqual(data["statusLine"], {"command": "keepme"})
 
     def test_grant_is_idempotent(self):

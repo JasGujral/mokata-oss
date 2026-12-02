@@ -94,7 +94,11 @@ class EachHookFiresOnce(unittest.TestCase):
                          resolves=False, args=["gate-guard"])
         with mock.patch("mokata.hook_wiring._settings_hooks", return_value=[dead]):
             self.assertFalse(hook_cli._settings_route_owns("gate-guard"))
-        full = "Write|Edit|MultiEdit|NotebookEdit|Bash|Skill|Agent|Task"
+        # The matcher setup writes TODAY, derived — not a literal. 0.0.30 TR-1 widened it (PowerShell,
+        # Monitor, the terminal-typing MCP tools: `human_acts.MATCHER_FRAGMENT`), and the hand-typed
+        # 0.0.23 string then no longer covered the plugin's own matcher, so a LIVE settings hook was
+        # (correctly) judged narrower and this fixture stopped testing what it says.
+        from mokata.harness_setup import HOOK_GATE_MATCHER as full
 
         def live(matcher, event="PreToolUse"):
             return WiredHook(surface="settings.json (project scope)", where="x", event=event,

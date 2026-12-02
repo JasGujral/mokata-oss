@@ -1,12 +1,12 @@
 # docsync — keeping the docs true to the code
 
-Documentation drifts silently: a command gets renamed, a skill count changes, an install path dies,
+Documentation drifts without anyone noticing: a command gets renamed, a skill count changes, an install path dies,
 a signature moves under a doc's feet. **docsync** is mokata's skill for catching that — it audits
-the public docs against the live code, and reconciles the drift through the same human-gated
-WriteGate everything else rides. It's how this very doc set stays honest.
+the public docs against the live code, and reconciles the drift through the WriteGate, which asks before it writes.
+It's how this very doc set stays honest.
 
 docsync is both **user-invocable** (`mokata docsync` / `/docsync`) and **model-invocable**
-(it auto-fires on drift). It adds **no new runtime gate**: the audit is read-only and the reconcile
+(it auto-fires on drift). It adds **no new runtime gate**: the audit only reads and the reconcile
 rides the existing WriteGate.
 
 ## Two targeting modes
@@ -19,11 +19,11 @@ rides the existing WriteGate.
 
 ## Two output modes
 
-### Audit (read-only, the default)
+### Audit (the default; it only reads)
 
 The audit cross-references every claim in a doc against the code and reports each discrepancy with
 a severity and the stale section it sits in. It writes nothing. The checks are pulled from the
-single sources the rest of mokata reads — never a hand-kept copy:
+single sources the rest of mokata reads, not a hand-kept copy:
 
 | Check | Ground truth | Severity |
 |---|---|---|
@@ -49,20 +49,20 @@ docsync audit · docs/example.md: 2 discrepancy(ies)
   [Blocking] install-path (L20 · §Install): dead install path — a mokata-prefixed package other than the canonical `pip install mokata`
 ```
 
-### Reconcile (human-gated writes)
+### Reconcile (asks before it writes)
 
 `mokata docsync <path> --reconcile` proposes the edits that bring a doc back in line with the code,
-**previews the unified diff**, and writes only through the WriteGate (secret-scan → explicit human
-approval → audit). A decline writes nothing. Never silent — the same P2 guarantee as every durable
-write.
+**previews the unified diff**, and writes through the WriteGate (secret-scan → approval → audit): `mokata docsync` asks you at a
+terminal or takes `--yes`, which an agent with a shell can pass too. A decline writes nothing. For
+the full list of what asks, see [what mokata enforces](../security.md#what-mokata-enforces-and-what-it-doesnt).
 
 ## Auto-fire on drift
 
 docsync is wired to **attach to the flow**, not wait to be run:
 
 - **On drift.** When a change touches a symbol a doc references, docsync engages with the `⛭`
-  banner and states its boundary up front — the audit is read-only; any edit is previewed and
-  human-gated — so an auto-fire can never quietly become a silent write.
+  banner and states its boundary up front — the audit only reads; any edit is previewed and
+  asks before it is written.
 - **In the pre-release doc gate.** mokata's mandatory ground-up documentation review (docs must
   describe only what's shipping; the install path must be real; counts/commands must match) runs
   docsync's sweep, so that gate stops being a manual pass.
@@ -75,7 +75,7 @@ docsync is wired to **attach to the flow**, not wait to be run:
 
 Every mokata release must pass a ground-up doc gate before it ships. docsync turns that hand-run
 audit into a reusable, auto-firing capability — the same discipline mokata applies to code
-(evidence over claims, human-gated writes, an audit trail) applied to the docs about the code. It
+(evidence over claims, a previewed write, an audit trail) applied to the docs about the code. It
 pairs with the [docs/ADR domain skill](domain-skills.md) and feeds the release gate.
 
 ## See also

@@ -394,7 +394,13 @@ class TestTheRegisterRecordsTheClosure(unittest.TestCase):
         # enforce: a write that cannot execute except inside a gate.
         # (Keyed `apply_manifest._commit` since 0.0.17 stage 1a's review made the register key the
         # QUALIFIED name — one entry per definition. Same site, same claim, spelled unambiguously.)
-        self.assertIn(("share.py", "apply_manifest._commit"), GATED)
+        # 0.0.30 round 3 (H-A): the closure still runs only inside the gate, and now writes through
+        # the ONE manifest door (`human_acts.write_manifest`, GATED), so it is DERIVED — classified
+        # by the writer it reaches and pinned as that writer's caller.
+        from test_si_6_writegate_side_doors import CALLER_PINS
+        self.assertIn(("human_acts.py", "write_manifest"), GATED)
+        self.assertIn(("share.py", "apply_manifest._commit"),
+                      CALLER_PINS[("human_acts.py", "write_manifest")])
 
     def test_the_setup_cluster_that_si_6b_left_is_now_closed_by_kb_s1(self):
         """SI.6b left exactly 6 setup one-shots on the bypass register and claimed nothing more.
@@ -432,7 +438,11 @@ class TestTheRegisterRecordsTheClosure(unittest.TestCase):
                          # 0.0.29 C1 — unwire, the inverse of the two above: marked rows out,
                          # emptied `.claude/commands` + `.claude` removed (listed, confirmed, recorded)
                          ("worktree_setup.py", "strip_rows"),
-                         ("harness_setup.py", "apply_unsetup")]
+                         ("harness_setup.py", "_Unwiring.remove_emptied_dirs"),
+                         # 0.0.30 B round 5 (D22 M2) — `shutil.copyfile` is a write site now, which
+                         # surfaced setup's two other skill writers (references, domain skills)
+                         ("agent_skills.py", "copy_skill_references"),
+                         ("agent_skills.py", "install_domain_skills")]
         for site in setup_cluster:
             self.assertIn(site, LEDGERED,
                           f"{site} is one of KB.S1's 6 setup one-shots — recorded, not bypassing")
@@ -444,6 +454,11 @@ class TestTheRegisterRecordsTheClosure(unittest.TestCase):
                                                       # --trust` at a TTY) + a `workspace_trust`
                                                       # ledger row, no WriteGate.
                                                       ("ide/trust.py", "_write"),
+                                                      # 0.0.30 TR-1 — the approval passphrase
+                                                      # record: it IS the gate's secret, so it is
+                                                      # ledgered (`passphrase_set`/`_wrong`), not
+                                                      # proposed.
+                                                      ("human_acts.py", "_write"),
                                                       # 0.0.27 P21 — the gated merge's four writes.
                                                       # Each runs only under a human's approval of
                                                       # exactly this merge (`mokata approve`), or of

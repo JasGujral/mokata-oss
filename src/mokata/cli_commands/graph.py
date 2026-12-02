@@ -97,7 +97,7 @@ def register(sub, common):
 
     p_adopt = gsub.add_parser(
         "adopt", parents=[common],
-        help="pin a real code graph into the manifest (human-gated); AST floor stays the fallback",
+        help="pin a real code graph into the manifest (asks first); AST floor stays the fallback",
     )
     p_adopt.add_argument("tool", nargs="?", default="code-review-graph",
                          choices=list(ADOPTABLE_GRAPH_TOOLS),

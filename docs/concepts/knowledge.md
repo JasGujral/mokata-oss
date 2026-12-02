@@ -2,28 +2,27 @@
 
 mokata orchestrates a codebase graph — it **never builds a parser**. Structural queries
 return one typed shape regardless of which backend answers, the backend is chosen through
-the capability router, and stale results are surfaced rather than served silently.
+the capability router, and stale results are annotated.
 
 > **Wire one →** [Use a codebase graph](../how-to/use-a-codebase-graph.md) — detect, install,
 > and point the project at a graph tool, and the structural queries it unlocks (with grep as
 > the always-safe floor). `mokata status`/`doctor` tell you which you're on.
 
-## Grounding discipline — verify, never assume
+## Grounding discipline — verify, don't assume
 
 The graph (and memory) aren't just *available* — every critical skill is instructed to
 **decide from the code, not from assumption**. Before asserting anything about types,
 signatures, behaviour, conventions, or layout, a skill verifies it against the actual code
 (read the source, run the structural queries, check memory). The graph + memory are the
 source of truth; where they're absent it reads/greps and **says what it read**. If a fact
-can't be determined from the code, mokata **states the assumption and asks** — it never
-silently assumes, and it **cites what it verified**. `spec` makes this auditable: before any
+can't be determined from the code, the skill's protocol is to **state the assumption and ask**, and to **cite what it verified**. `spec` makes this auditable: before any
 acceptance criterion it inspects the real code and emits a **"Verified from code:"** list, so
 the spec rests on the codebase, not a guessed interface.
 
 And it's **continuous**: if a decision turns out to rest on an assumption, or the code
-contradicts something assumed mid-flight, mokata **stops, surfaces it, confirms with you, and
-re-plans** (through the [deviation gate](governance.md), amending the spec so ACs stay
-provable) — there is no "assumed and continued" path.
+contradicts something assumed mid-flight, the protocol is to **stop, surface it, confirm with you, and
+re-plan** (through the [deviation gate](governance.md), amending the spec so ACs stay
+provable). That is a skill instruction, not a hook.
 
 ## Typed query API (B2)
 
@@ -116,12 +115,10 @@ guessing.
 
 **External graph database (Neo4j) — REMOVED in 0.0.18.** `neo4j` was an optional `code_graph`
 provider, deprecated at 0.0.15 (a third database contradicts mokata's two-stores shape) and
-removed at 0.0.18. mokata only ever *queried* a graph your team populated, so nothing of yours was
-touched by the removal — and there was never a migration command, because a code graph is
+removed at 0.0.18. mokata queried a graph your team populated and did not build or store one, and there was never a migration command, because a code graph is
 **derived data**. The canonical one is the embedded AST floor or an adopted `code-review-graph` /
 `serena`, and it answers the same queries. A repo whose committed chain still names `neo4j` is told
-so once, on stderr, and then answered from the AST floor rather than silently served the lexical
-floor under the removed backend's name; `mokata reconfigure --remove neo4j` clears the entry. See
+so once, on stderr, and then answered from the AST floor; `mokata reconfigure --remove neo4j` clears the entry. See
 [use a codebase graph](../how-to/use-a-codebase-graph.md) for the full adopt → `index` →
 `lat-check` loop. An adopted graph also keys memory's live graph-proximity retrieval tier (see
 [memory](memory.md)).
@@ -130,8 +127,7 @@ floor under the removed backend's name; `mokata reconfigure --remove neo4j` clea
 
 `mokata index` builds a per-file fingerprint index (content hash + mtime + size) and
 re-indexes **only what changed**. When a query touches a file that changed since indexing,
-the result's `note` is annotated with a `STALE: …` warning — staleness is **surfaced,
-never served silently**.
+the result's `note` is annotated with a `STALE: …` warning — staleness is **surfaced**.
 
 **Known limitation (Windows).** On Linux and macOS the stat check also compares `st_ctime`,
 which userspace cannot set, so a same-size write that restores the mtime (`tar -xp`, `cp -p`,

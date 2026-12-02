@@ -283,36 +283,52 @@ def cmd_progress_fix_attempt(args: argparse.Namespace) -> int:
 
 
 def cmd_progress_test_run(args: argparse.Namespace) -> int:
-    """R1 (0.0.26) — record one test run: the run's last suite run, the named tests RED (failed) or
-    GREEN (passed), and AC→test pairs. The Stop evidence gate reads exactly this record. Run-state
-    (UNGATED, temp_local). Exit 0 recorded, 1 nothing recorded."""
+    """0.0.30 TR-3 — a PERSON runs tests through mokata and mokata records what the runner REPORTS
+    (`test_runs.observe`, origin `cli`). A human act (D1): it needs the approval passphrase, so an
+    agent's route is MCP `baseline(tests=[…])`. Nothing is ever recorded from anyone's say-so —
+    `--passed/--failed/--command/--runner-report` are gone. `--ac AC=<id>` maps a criterion to a test
+    once the run is recorded. Exit 0 recorded, 1 nothing recorded."""
+    from ..human_acts import actor, require_person
     from ..run_resolver import resolve_run_for_process, unresolved_reason
-    from ..test_runs import parse_ac_pairs, record_test_run
+    from ..test_runs import ObserveError, observe, parse_ac_pairs
     try:
         surface = _load_surface(args.path)
         res = resolve_run_for_process(surface.root, run_id=getattr(args, "run", None))
         if not res.run_id:
             print("mokata test-run: not recorded — " + unresolved_reason(res))
             return 1
-        reported: list = []
-        for rp in getattr(args, "runner_report", None) or ():
-            from ..test_ids import runner_ids
-            with open(rp, encoding="utf-8", errors="replace") as fh:
-                reported += runner_ids(fh.read())
-        suite = record_test_run(surface.root, res.run_id, passed=args.passed,
-                                command=args.command or "", tests=args.test or (),
-                                ac_map=parse_ac_pairs(args.ac or ()), reported=reported)
-    except OSError as exc:
-        print(f"mokata test-run: not recorded — cannot read the runner report: {exc}")
+        ac_map = parse_ac_pairs(args.ac or ())
+        ids = list(args.tests or []) + [t for v in ac_map.values() for t in v if t not in
+                                        (args.tests or [])]
+        if not ids:
+            print("mokata test-run: not recorded — name the test(s) to run: "
+                  "`mokata progress test-run <full test id>…`")
+            return 1
+        print(f"mokata · run {len(ids)} test(s) through the configured test command and record what "
+              f"the runner reports (run {res.run_id[:8]}):")
+        for t in ids:
+            print(f"  {t}")
+        refused = require_person("test-run", root=surface.root)
+        if refused:
+            print(refused)
+            return 1
+        out = observe(surface.root, res.run_id, ids=ids, origin="cli", actor=actor())
+        if ac_map and out.get("recorded"):
+            from ..test_runs import record_ac_map
+            record_ac_map(surface.root, res.run_id, ac_map)
+    except ObserveError as exc:
+        print(f"mokata test-run: not recorded — {exc}")
         return 1
     except ValueError as exc:
         print(f"mokata test-run: not recorded — {exc}")
         return 1
-    ok = suite["verdict"] == "passed"           # the run's one word (0.0.28 D, test_runs.VERDICTS)
-    verdict = suite["verdict"].upper()
-    named = f" · {len(suite['tests'])} test(s) recorded {'GREEN' if ok else 'RED'}" \
-        if suite["tests"] else ""
-    print(f"mokata test-run: {verdict} recorded (run {res.run_id[:8]}){named}.")
+    for r in out.get("tests", []):
+        note = f" — {r['note']}" if r.get("note") else ""
+        print(f"  {r['state'].upper():8} {r['id']}{note}")
+    if not out.get("recorded"):
+        print("mokata test-run: nothing ran, so nothing was recorded.")
+        return 1
+    print(f"mokata test-run: {out.get('verdict', '').upper()} recorded (run {res.run_id[:8]}).")
     return 0
 
 
@@ -724,9 +740,8 @@ def _watch_in_ide(root: str, run: Optional[str], browser: bool) -> int:
         return 1
     what = (f"run {rid}" + (f", session {session[:8]}" if session else " (no session has "
             "written for it yet)")) if rid else "every session (no run resolved)"
-    print(f"{launched.line()}  — Sessions, {what}")
-    if not launched.browser_opened:
-        print(f"mokata watch: no browser was opened — open this link: {launched.url}")
+    print(f"mokata watch: Sessions, {what}")
+    launched.say()           # 0.0.30 F1: the address; a one-time link only to a person's terminal
     return 0
 
 
@@ -742,8 +757,8 @@ def cmd_govern(args: argparse.Namespace) -> int:
     refresh = 2 if live else None
     path = write_governance_dashboard(surface, refresh_secs=refresh)
     print(f"mokata govern: wrote {path}")
-    print("  read-only view of the governed state — manage via the surfaced "
-          "`mokata memory edit` commands (human-gated).")
+    print("  a view of the governed state; it writes only its own page. Manage it via the surfaced "
+          "`mokata memory edit` commands.")
     if args.open:
         import webbrowser
         webbrowser.open("file://" + os.path.abspath(path))
@@ -784,7 +799,7 @@ def register(sub, common):
     p_mark = prog_sub.add_parser(
         "mark", parents=[common],
         help="record entering a user-stage (brainstorm/spec/develop/review/ship) in the "
-             "append-only progress log; observability, never gated",
+             "append-only progress log (writes directly, with no prompt)",
     )
     p_mark.add_argument("stage", choices=list(STAGE_BADGE_STAGES),
                         help="the user-stage being entered")
@@ -803,7 +818,7 @@ def register(sub, common):
     p_fin = prog_sub.add_parser(
         "finish", parents=[common],
         help="record that the run is over and how it was landed (merged/pr/kept/discarded) in "
-             "the append-only progress log; observability, never gated",
+             "the append-only progress log (writes directly, with no prompt)",
     )
     p_fin.add_argument("--landing", required=True, choices=list(LANDINGS),
                        help="how the human chose to land the run")
@@ -830,7 +845,7 @@ def register(sub, common):
     p_rec = prog_sub.add_parser(
         "record-review", parents=[common],
         help="persist the closing review's verdict (passed/failed, independent?) in the "
-             "append-only progress log; observability, never gated",
+             "append-only progress log (writes directly, with no prompt)",
     )
     outcome = p_rec.add_mutually_exclusive_group(required=True)
     outcome.add_argument("--passed", action="store_true", help="the review passed")
@@ -872,23 +887,15 @@ def register(sub, common):
     # R1 (0.0.26) — `mokata progress test-run`: the recorded test evidence the Stop gate reads.
     p_tr = prog_sub.add_parser(
         "test-run", parents=[common],
-        help="record a test run (passed/failed, the command, the tests and the ACs they prove) — "
-             "the evidence the Stop gate reads before a 'done'",
+        help="run tests through mokata and record what the test runner reports (needs your "
+             "approval passphrase) — the evidence the TDD and Stop gates read",
     )
-    tr_outcome = p_tr.add_mutually_exclusive_group(required=True)
-    tr_outcome.add_argument("--passed", action="store_true", help="the run passed")
-    tr_outcome.add_argument("--failed", action="store_true", help="the run failed")
-    p_tr.add_argument("--command", default="", help="the command that ran the tests")
-    p_tr.add_argument("--test", action="append", default=None,
-                      help="a test id this run covered (repeatable): RED if --failed, GREEN if "
-                           "--passed. Use the FULL id, path::Class::test (pytest's node id) — "
-                           "only a full id can prove an AC on the Proof screen")
+    p_tr.add_argument("tests", nargs="*", default=None,
+                      help="the FULL test id(s) to run, path::Class::test (pytest's node id); each "
+                           "runs as `<settings.baseline.test_command> <id>`")
     p_tr.add_argument("--ac", action="append", default=None,
-                      help="AC=TEST — map an acceptance criterion to a test id (repeatable)")
-    p_tr.add_argument("--runner-report", action="append", default=None, metavar="FILE",
-                      help="the test runner's own output for THIS run (pytest -rA / -v / "
-                           "--collect-only text, or a JUnit XML): a bare --test name is recorded "
-                           "under the full id the runner reported for it — and only then")
+                      help="AC=TEST — map an acceptance criterion to a test id (repeatable); the "
+                           "test is run too")
     p_tr.add_argument("--run", default=None,
                       help="the run (default: the run resolved for this session)")
     p_tr.set_defaults(func=cmd_progress_test_run)
@@ -925,13 +932,14 @@ def register(sub, common):
     p_windows = sub.add_parser(
         "windows", parents=[common],
         help="list the live Claude Code windows on this repo (id, started, alive/stale, phase); "
-             "read-only. Distinct from `sessions`, which lists pipeline runs.",
+             "changes nothing but mokata's own window record. Distinct from `sessions`, which lists "
+             "pipeline runs.",
     )
     p_windows.set_defaults(func=cmd_windows)
 
     p_worktree = sub.add_parser(
         "worktree", parents=[common],
-        help="isolate a session's working tree with a git worktree (human-gated; never automatic)",
+        help="isolate a session's working tree with a git worktree (create, list, clean, remove, merge)",
     )
     wt_sub = p_worktree.add_subparsers(dest="worktree_command", required=True)
     p_wt_create = wt_sub.add_parser(
@@ -954,14 +962,14 @@ def register(sub, common):
     p_wt_clean = wt_sub.add_parser(
         "clean", parents=[common],
         help="preview and remove stale worktrees (merged + clean + no live session) and prune "
-             "vanished ones (human-gated; branches are kept)",
+             "vanished ones (asks first; branches are kept)",
     )
     p_wt_clean.add_argument("--yes", action="store_true",
                             help="approve non-interactively (removes only what the preview marks)")
     p_wt_clean.set_defaults(func=cmd_worktree_clean)
     p_wt_remove = wt_sub.add_parser(
         "remove", parents=[common],
-        help="remove ONE worktree (human-gated; refuses a live session, and a dirty or unmerged "
+        help="remove ONE worktree (asks first; refuses a live session, and a dirty or unmerged "
              "one unless --force; the branch is kept)",
     )
     p_wt_remove.add_argument("target", help="the worktree path, its `list` label, or its branch")
@@ -1017,7 +1025,7 @@ def register(sub, common):
     p_watch = sub.add_parser(
         "watch", parents=[common],
         help="watch the run: its terminal lanes, or (--open / settings.ux.progress ide|both) the "
-             "IDE's Sessions screen, re-using the IDE already open for this repo (read-only)",
+             "IDE's Sessions screen, re-using the IDE already open for this repo",
     )
     p_watch.add_argument("--open", action="store_true",
                          help="open the IDE on its Sessions screen for this run (starts it, or "
@@ -1031,7 +1039,7 @@ def register(sub, common):
     p_govern = sub.add_parser(
         "govern", parents=[common],
         help="write a clickable local HTML view of the governed state "
-             "(rules + memory by kind + pending proposals; read-only)",
+             "(rules + memory by kind + pending proposals); changes no project file but the view",
     )
     p_govern.add_argument("--open", action="store_true",
                           help="open the dashboard in your browser after writing it")

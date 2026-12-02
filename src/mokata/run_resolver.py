@@ -232,14 +232,16 @@ def run_ids(directory: str) -> Set[str]:
 
 
 def _same_repo(entry_root: str, here: str) -> bool:
-    """True when a registry entry's `repo_root` names THIS repo — realpath-compared so a
-    symlinked/`/tmp` vs `/private/tmp` root still matches. Degrade-clean: unresolvable -> not-same
-    (so a broken path narrows nothing rather than mis-enforcing)."""
-    if not here:
+    """True when a registry entry's `repo_root` names THIS repo — one directory entry on disk
+    (`fs_identity.same_entry`), so a symlinked/`/tmp` vs `/private/tmp` root or a case-flipped
+    spelling still matches. Degrade-clean: unresolvable -> not-same (so a broken path narrows
+    nothing rather than mis-enforcing)."""
+    if not here or not entry_root:
         return False
+    from .fs_identity import same_entry
     try:
-        return os.path.realpath(entry_root) == here
-    except OSError:
+        return same_entry(entry_root, here)
+    except (OSError, ValueError):
         return False
 
 

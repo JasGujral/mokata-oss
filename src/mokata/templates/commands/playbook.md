@@ -10,8 +10,9 @@ allowed-tools: Bash, Read
 
 Drive mokata's full v1 pipeline end-to-end on this repo as an **integration check** — every
 phase and gate in sequence. `--parallel` runs it with subagents (degrading to sequential when
-the harness has none); `--dense` compresses sub-agent hand-backs (F4 output density). The
-gates and audit ledger apply throughout.
+the harness has none); `--dense` compresses sub-agent hand-backs (F4 output density).
+`mokata playbook` neither asks nor takes `--yes`: it writes directly, so run it only on the
+user's explicit request.
 
 ## How to run
 

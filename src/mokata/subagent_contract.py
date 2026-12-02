@@ -251,7 +251,7 @@ def contract_context(contract: Dict[str, Any]) -> str:
     lines = [f"mokata · subagent contract for {run}:"]
     if contract.get("read_only"):
         lines.append("- READ-ONLY: you may read, search and run commands that change nothing; "
-                     "any file write is blocked.")
+                     "do not write files; hand changes back in your HandbackReport.")
     if contract.get("depth", 1) >= contract.get("max_depth", DEFAULT_MAX_DEPTH):
         lines.append("- do not start further subagents; that is blocked.")
     lines.append("- " + HANDBACK_FORMAT.replace("\n", "\n  "))

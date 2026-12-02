@@ -95,7 +95,7 @@ def _redact(text: str, path: str, inside: Any = False) -> Tuple[str, int]:
     except U.RefRefused as exc:
         msg = str(exc)
         if "sensitive location" in msg:
-            raise ContextRefused(f"{path} is a sensitive location — it is never sent as context"
+            raise ContextRefused(f"{path} is a sensitive location — it was not sent as context"
                                  ) from None
         if "still carries" in msg:
             raise ContextRefused("the excerpt still carries a secret after redaction — not sent"

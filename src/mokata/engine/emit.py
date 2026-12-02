@@ -384,10 +384,20 @@ def reemit_verdict(store: Any, run_id: str = "") -> ReemitVerdict:
     which is exactly today's behaviour and cannot destroy anything."""
     from ..spec_scope import amend_from_state, amend_key, archive_key
 
-    try:
+    # 0.0.30 C (ST-8, §7h) — a spec we cannot READ is still a spec we must not DESTROY, so the read
+    # is the THREE-state one: an unreadable `emitted_spec` is a REFUSAL, never "first". (The old
+    # collapsing read answered "first" and the committer then replaced the spec it could not read.)
+    from ..state import UNREADABLE, _door_read
+    from ..errors import StateUnreadable
+    strict = getattr(store, "read_strict", None)
+    if strict is not None:
+        got = strict(SPEC_STATE_KEY)
+        if got.state == UNREADABLE:
+            return ReemitVerdict("amend-required", reason=StateUnreadable(
+                got.path, SPEC_STATE_KEY, _door_read(got.path).reason or "parse").line())
+        previous = got.value
+    else:                       # a store with no strict read (a test double): its plain read
         previous = store.read(SPEC_STATE_KEY)
-    except (OSError, AttributeError):
-        return ReemitVerdict("first")
     if not isinstance(previous, dict) or not previous:
         return ReemitVerdict("first")
 
@@ -526,10 +536,6 @@ def spec_commit(store: Any, spec: Spec, *, tree: str, version: int = 0,
         plan = reemit_verdict(store, run_id)
         version, archive_key = plan.version, plan.archive
     version = version or 1
-    if archive_key:
-        previous = store.read(SPEC_STATE_KEY)
-        if isinstance(previous, dict):
-            store.write(archive_key, previous)          # vN superseded — NEVER deleted
 
     # AP-SD ONE-truth — the deferred scope derives from the approved approach's decisions[] at emit,
     # so it is never hand-written twice. Every emit surface (CLI/pipeline/MCP) lands here, so one
@@ -555,9 +561,16 @@ def spec_commit(store: Any, spec: Spec, *, tree: str, version: int = 0,
     data = dict(spec.to_dict())
     data["version"] = version
     data = seal(data)
-    store.write(SPEC_STATE_KEY, data)
-    corpus = _corpus_after(store.read(SPEC_CORPUS_KEY), spec)
-    store.write(SPEC_CORPUS_KEY, corpus)
+
+    # 0.0.30 C (ST-8) — ONE door per key. The superseded spec is captured and ARCHIVED under the
+    # `emitted_spec` lock, before the replace (lock order: state → archive, always); an unreadable
+    # spec is refused by its policy, so no archive is written and nothing is replaced.
+    def _supersede(previous: Any) -> Dict[str, Any]:
+        if archive_key and isinstance(previous, dict):
+            store.write(archive_key, previous)          # vN superseded — NEVER deleted
+        return data
+    store.update(SPEC_STATE_KEY, _supersede, default=None)
+    corpus = store.update(SPEC_CORPUS_KEY, lambda cur: _corpus_after(cur, spec), default=None)
     # L7b (0.0.26, D1) — OPT-IN committed spec. With `settings.specs.commit: true` the approved spec
     # (the exact sealed dict above) is also written to the TRACKED `.mokata/specs/<run>.json`, here
     # inside the same human-gated commit, so emit, MCP emit and amend all keep it current. Off (the

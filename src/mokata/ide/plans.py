@@ -389,13 +389,21 @@ def saved_plan(root: str, slug: str, where: str) -> Dict[str, Any]:
     s = (slug or "").strip()
     if not SAVED_SLUG_RE.match(s):
         raise BadRequest("plan must be a saved plan name (no path)")
-    path = _saved_file(root, w, s)
-    if path is None:
+    base = _saved_dirs(root)[w]
+    path = os.path.join(base, s + ".md")
+    from ..repo_paths import hardlinked_private
+    from .diffs import open_contained
+    got = open_contained(base, s + ".md")      # 0.0.30 F7: the plans folder is the pinned root
+    if not got:
         raise BadRequest(f"no saved plan {s} in this repository")
-    with open(path, "rb") as fh:
+    fh, st = got
+    with fh:
+        import stat as _stat
+        if not _stat.S_ISREG(st.st_mode) or hardlinked_private(root, st):
+            raise BadRequest(f"no saved plan {s} in this repository")
         raw = fh.read(MAX_PLAN_BYTES + 1)
     return {"slug": s, "where": w, "path": str(name_of(path, root)),
-            "updated": os.path.getmtime(path), "truncated": len(raw) > MAX_PLAN_BYTES,
+            "updated": st.st_mtime, "truncated": len(raw) > MAX_PLAN_BYTES,
             "text": raw[:MAX_PLAN_BYTES].decode("utf-8", errors="replace")}
 
 

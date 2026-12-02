@@ -298,8 +298,8 @@ class MemoryHealth:
             parts.append(f"{self.cross_writer} cross-writer conflict"
                          f"{'s' if self.cross_writer != 1 else ''}")
         counts = dot.join(parts)
-        return (f"mokata · memory health: {counts} — review with `mokata memory` (gated) / "
-                f"`mokata govern`; nothing changes until you approve.")
+        return (f"mokata · memory health: {counts} — review with `mokata memory` / "
+                f"`mokata govern`.")
 
 
 def memory_health(proposals: List[Any], reads: int, writes: int) -> MemoryHealth:

@@ -43,6 +43,7 @@ import test_p0_ide_api_contract as P0
 import test_p29_ide_uninitialized_repo as P29
 from test_c2_ide_search import FakeEmbedder
 
+from mokata import fixes
 from mokata.govern import doctor
 from mokata.ide import firstrun as F
 from mokata.ide import health as H
@@ -100,8 +101,8 @@ class R36_OneFixLinePerCapability(_Stranger):
         with mock.patch.object(SR, "_extra_installed", return_value=False), \
                 mock.patch.object(SR, "EMBEDDER_FACTORY", None):
             card, row, wl = self._three("not-installed")
-        want = doctor.fix_line("meaning", "not-installed")
-        self.assertIn("model2vec", want)
+        want = fixes.fix_for("meaning", "not-installed")       # 0.0.30 D: the fix door
+        self.assertIn("model2vec" if fixes.route_of() == fixes.ROUTE_CLI else "/plugin", want)
         self.assertEqual((want, want, want), (card, row, wl))
 
     def test_R36_model_not_local_one_string_and_it_is_not_the_pip_line(self):
@@ -110,7 +111,7 @@ class R36_OneFixLinePerCapability(_Stranger):
                 mock.patch.object(SR, "EMBEDDER_FACTORY", None), \
                 mock.patch.object(SR, "_load_embedder", side_effect=ModelUnavailable("no model")):
             card, row, wl = self._three("model-not-local")
-        want = doctor.fix_line("meaning", "model-not-local")
+        want = fixes.fix_for("meaning", "model-not-local")
         self.assertEqual((want, want, want), (card, row, wl))
         self.assertNotIn("pip", want, "the extra IS installed: the fix is the model, not pip")
 
@@ -120,11 +121,14 @@ class R36_OneFixLinePerCapability(_Stranger):
         body = finished_health(self.c).json()
         top = body["rows"][0]
         rows, _ = self.welcome()
-        self.assertEqual(SETUP_COMMAND, doctor.fix_line("setup", "not-set-up"))
-        self.assertEqual({SETUP_COMMAND}, {top["fix"], rows["sessions"]["fix"], rows["gates"]["fix"]})
+        want = fixes.fix_for("setup", "not-set-up")             # 0.0.30 D: the fix door
+        if fixes.route_of() == fixes.ROUTE_CLI:
+            self.assertTrue(want.command.startswith(SETUP_COMMAND), "P29's command, with its mode")
+        self.assertEqual({want}, {top["fix"], rows["sessions"]["fix"], rows["gates"]["fix"]})
 
     def test_R36_doctors_own_ts_finding_uses_the_same_line(self):
-        self.assertEqual(doctor.fix_line("ts", "not-installed"), doctor._graph_ts_install_line())
+        self.assertEqual(fixes.fix_for("ts", "not-installed").command,
+                         doctor._graph_ts_install_line())
 
 
 # ===================================================================== R34 — welcome + gated jobs
@@ -335,7 +339,9 @@ class _Browser(unittest.TestCase):
         pg = ctx.new_page()
         self.errors = []
         pg.on("pageerror", lambda e: self.errors.append(str(e)))
-        pg.goto(self.url)
+        # 0.0.30 F1: a fresh one-time link per browser context, and its one button
+        pg.goto(self.link())
+        pg.click("button[type=submit]")
         pg.wait_for_function("() => window.MK && MK.ui && MK.ui.state && document.body.dataset.mode")
         # the saved view is restored after the first refresh (P32 finding 1): act after it
         pg.wait_for_function("() => MK.ui.restored === true", timeout=20000)
@@ -380,8 +386,23 @@ class InTheBrowser_RealIde(_Browser):
             return
         threading.Thread(target=lambda: [None for _ in cls.proc.stdout], daemon=True).start()
         cls.url = url
+        cls.env = env
         cls.pw = sync_playwright().start()
         cls.browser = cls.pw.chromium.launch()
+
+    @classmethod
+    def link(cls):
+        """The record's control token (read with the server's HOME) mints a one-time link."""
+        import json as _json
+        code = ("import json, sys, urllib.request\nfrom mokata.ide.server import read_record\n"
+                "rec = read_record(sys.argv[1])\n"
+                "req = urllib.request.Request('http://127.0.0.1:%d/api/pair-link' % rec['port'], "
+                "method='POST', data=b'{}', headers={'Content-Type': 'application/json', "
+                "'X-Mokata-Token': rec['token']})\n"
+                "print(json.loads(urllib.request.urlopen(req, timeout=30).read())['link'])")
+        r = subprocess.run([sys.executable, "-c", code, cls.repo], env=cls.env, cwd=cls.repo,
+                           stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120)
+        return r.stdout.strip()
 
     def setUp(self):
         if not self.started:
@@ -551,7 +572,11 @@ class InTheBrowser_InProcess(_Browser):
         t0 = time.time()
         while not cls.server.started and time.time() - t0 < 20:
             time.sleep(0.05)
-        cls.url = f"http://127.0.0.1:{port}/pair?t=tok39"
+        cls.url = f"http://127.0.0.1:{port}/"
+
+    @classmethod
+    def link(cls):
+        return f"{cls.url}pair?n={cls.state.pairing.mint({})}"
 
     def test_R35_a_failing_graph_view_shows_degraded_graph_views_failing_in_health_with_retry(self):
         from mokata.errors import MokataError

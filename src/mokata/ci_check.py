@@ -235,7 +235,7 @@ class CICheckResult:
                          "(no spec gate, no regression guard). This is an absent check, not a "
                          "pass; it does not fail the job.")
             lines.append("")
-            lines.append("_Opt-in, local-first, degrade-clean — mokata only flags what it can "
+            lines.append("_Opt-in, degrade-clean — mokata only flags what it can "
                          "actually check._")
             return "\n".join(lines)
         # G3-EVIDENCE — a leg's summary and detail carry COMMITTED-spec text (titles, AC text, test
@@ -272,7 +272,7 @@ class CICheckResult:
         else:
             lines.append("Nothing for mokata to flag on this change. 🎉")
         lines.append("")
-        lines.append("_Opt-in, local-first, degrade-clean — mokata reuses its own completeness "
+        lines.append("_Opt-in, degrade-clean — mokata reuses its own completeness "
                      "gate + spec-awareness guard and only flags what it can actually check._")
         return "\n".join(lines)
 
@@ -419,13 +419,14 @@ def _spec_awareness_leg(surface: Any, changed_files: List[str],
         store = MemoryStore.from_surface(surface, load_model=False)
         decisions = load_decisions(store)
     except (MemoryError, OSError, ImportError, ManifestError, SQLiteError) as exc:
+        from . import fixes
         from .degrade import FAILURE_UNREACHABLE, note_degraded
         decisions = []
         degraded.append("the DECISION CORPUS could not be read — this PR was NOT checked "
                         "against saved decisions")
         note_degraded("memory", FAILURE_UNREACHABLE,
                       fallback="this PR was NOT checked against saved decisions",
-                      fix="run `mokata doctor`", detail=str(exc))
+                      fix=fixes.fix_for("memory", "unreadable"), detail=str(exc))
     try:
         layer = KnowledgeLayer.from_surface(surface)
     except (ManifestError, AttributeError):
@@ -464,25 +465,26 @@ def _committed_specs_leg(root: str) -> CheckLeg:
     docsync` runs). No committed specs → a visible SKIP naming the opt-in, never a silent pass; an
     unreadable committed spec → BLOCK (a spec nobody can read is not a spec that holds)."""
     from .committed_specs import load_committed
-    from .docsync import audit_spec
+    from .docsync import audit_specs, spec_tests_ungraded
     committed = load_committed(root)
     if not committed.present:
         return CheckLeg("spec-drift", ABSENT, committed.note)
     detail: List[str] = [f"{name}: present but unreadable — NOT checked"
                          for name in committed.skipped]
-    from .docsync import spec_tests_ungraded
     ungraded = [sp.title for sp in committed.specs if spec_tests_ungraded(sp)]
-    from .knowledge.cancel import checkpoint
-    for spec in committed.specs:
-        checkpoint()
-        for f in audit_spec(spec, root):
-            detail.append(f"{spec.title} · {f.section}: {f.message}")
+    # 0.0.30 G5: ONE walk of the tree's tests for every committed spec (`docsync.audit_specs`, the
+    # door `mokata docsync` uses too). Its sections carry the title when there are several specs.
+    one = committed.specs[0].title if len(committed.specs) == 1 else ""
+    for f in audit_specs(committed.specs, root):
+        detail.append(f"{one + ' · ' if one else ''}{f.section}: {f.message}")
     if detail:
         return CheckLeg("spec-drift", "block",
                         f"the committed specs and the code disagree ({committed.note})",
                         detail=detail,
-                        unblock=("amend the spec (`mokata spec amend`, which updates the committed "
-                                 "copy) or restore the code/test it points at"))
+                        unblock=("amend the spec — `mokata spec amend --file <spec.json>` (the WHOLE "
+                                 "amended spec; it updates the committed copy, and needs no run "
+                                 "state, so it works in a fresh clone) — or restore the code/test "
+                                 "it points at"))
     if ungraded:
         return CheckLeg("spec-drift", ABSENT,
                         f"anchors match, but the tests of {len(ungraded)} spec(s) "

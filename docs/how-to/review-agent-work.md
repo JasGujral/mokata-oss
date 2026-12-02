@@ -1,7 +1,7 @@
 # Review what your agent wrote (`mokata ide`)
 
-`mokata ide` opens the **review window**: a read-only page on your own machine that shows exactly
-what changed, who changed it, and when. It is built for supervising agent work — checking a
+`mokata ide` opens the **review window**: a page on your own machine that shows, and edits nothing
+unless you confirm it, what changed in the working tree and, for a session's native edits, who made them and when. It is built for supervising agent work — checking a
 session's writes before you approve or ship them — not for editing.
 
 ![The review window on its sample dataset](../assets/review-window.png)
@@ -34,10 +34,10 @@ is missing, mokata prints the one line to install it: `pip install "mokata[ide]"
 
 - **Live changes** — the working tree against `HEAD`, uncommitted and untracked files included,
   updating as sessions write.
-- **What a session wrote** — for every file a session touched, its content before the session's
+- **What a session wrote** — for each file a session wrote with a native edit (not Bash, and not over 1 MiB), its content before the session's
   first write against its latest one. This is "what is coded by this session", even when several
   sessions share the repository.
-- **Timeline** — every write a session made, from mokata's own snapshot of the file before and
+- **Timeline** — every native write a session made (a Bash write is not snapshotted), from mokata's own snapshot of the file before and
   after it. Pick one write to see it, or two to diff any two moments.
 - **Compare branches** — `base...head`, the review a pull request shows.
 - **Pull requests** — paste a GitHub PR URL. It is fetched with *your* git login; mokata stores no
@@ -64,16 +64,18 @@ What waits on you (an approval, a blocked gate) is one bar under the top bar, on
 what each capability needs. `g r` / `g s` / `g c` switch tabs and `?` lists every key; the
 one-character shortcuts can be turned off from that list.
 
-## What it never does
+## What it does and does not do
 
-- **It never writes to your repository.** The only network call is a PR fetch you ask for.
-- **It listens on `127.0.0.1` only.** A one-time pairing link becomes a cookie; requests with the
-  wrong host or origin are refused, and nothing outside the repository is read — not through a
-  symlink, a device file or a pipe.
+- **It edits nothing by itself.** Apart from its own state and derived indexes under `.mokata/` (a search can build one), it acts only on a click you confirm: merge, sync, delete or clean a worktree, set up or update mokata, rebuild an index, run a terminal or the tests, decide a proposal with your approval passphrase. The list is under *About this window*.
+- **Its network calls each need a click:** the update check, a PR fetch (your own git login) and the one-time model download.
+- **It listens on `127.0.0.1` only.** A one-time pairing link (never on a command line) becomes
+  a session; requests with the wrong host or origin are refused, and nothing outside the repository
+  is read — not through a symlink, a device file or a pipe. The embedded terminal also asks for
+  your approval passphrase.
 - **It does not outlive its use.** Started from a session, it exits after 30 idle minutes;
   `mokata ide --foreground` serves until you press Ctrl-C.
 
-The per-session features need Claude Code 2.1.198 or newer; `mokata doctor` tells you if yours is
+The per-session features need Claude Code 2.1.295 or newer; `mokata doctor` tells you if yours is
 older.
 
 ## Related

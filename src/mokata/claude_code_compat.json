@@ -89,8 +89,11 @@
     {"id": "hook.command.args", "kind": "hook-field", "since": "2.1.139", "scope": "opt-in", "opt_in": "--ide-bridge",
      "used_by": "the Windows IDE bridge hook (exec form)", "loss": "the bridge hook runs the interpreter with no arguments",
      "source": "changelog 2.1.139 'Added hook args: string[] field (exec form)'"},
-    {"id": "hook.onFailure", "kind": "hook-field", "since": "2.1.295", "scope": "opt-in", "opt_in": "--http-gates",
-     "used_by": "fail-closed http gate hooks", "loss": "an unreachable http gate is non-blocking: the http lane fails open (the command gates still run)",
-     "source": "changelog 2.1.295; hooks reference 'Requires Claude Code v2.1.295 or later'"}
+    {"id": "hook.onFailure", "kind": "hook-field", "since": "2.1.295", "scope": "core",
+     "used_by": "the secret guard's `onFailure: \"block\"` (hooks.json and the settings route, 0.0.30 C, J16); fail-closed http gate hooks (`--http-gates`)", "loss": "a secret-guard hook that stalls past its timeout is non-blocking: the write proceeds unscanned unless mokata's own watchdog answered first; an unreachable http gate fails open",
+     "source": "changelog 2.1.295; hooks reference 'Requires Claude Code v2.1.295 or later'"},
+    {"id": "hook.input.permission_mode", "kind": "hook-field", "since": null, "scope": "core",
+     "used_by": "the secret guard's cannot-scan verdict (ask in default/auto/plan, block elsewhere, 0.0.30 C)", "loss": "none: a payload without it is an unknown mode, and an unknown mode BLOCKS",
+     "source": "hooks reference (PreToolUse input); not dated by the changelog"}
   ]
 }

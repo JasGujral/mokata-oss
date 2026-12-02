@@ -1,12 +1,12 @@
 // mokata ide — the approval card (0.0.26 P38, APPROVE-IN-IDE; PRD G6 / R29).
 //
 // A durable write an agent proposed is waiting on you. The card shows it IN FULL (the same render
-// `mokata approve <id>` prints), the exact command that decides it in a terminal (Copy), and —
-// only when `mokata ide --foreground` runs in your own terminal — Approve / Reject here: the
-// window asks the server to print a ONE-TIME CODE to that terminal, and you type it back. The
-// pairing token alone can never approve (an agent can read it from disk); the code never leaves
-// the terminal (ide/approve_codes.py). It updates live when the decision lands from anywhere (a
-// terminal, another window) and then shows the audit-ledger row.
+// `mokata approve <id>` prints), the exact command that decides it in a terminal (Copy), and
+// Approve / Reject here: 0.0.30 TR-1 (J15) — you type your APPROVAL PASSPHRASE into a masked field
+// (`MK.passphraseField`, reusable: the IDE terminal tier uses the same component). The pairing token
+// alone can never approve, and nothing the window or a terminal shows can stand in for the secret.
+// The field is cleared on every answer; the passphrase is never echoed back. It updates live when the
+// decision lands from anywhere (a terminal, another window) and then shows the audit-ledger row.
 //
 // REUSABLE: `MK.approvalCard(card, opts)` builds one card from a /api/approvals card (or from any
 // {proposal_id, command} a gated action answered with — P31's worktree merge, P21's gated merge:
@@ -31,6 +31,58 @@
     };
     return b;
   }
+
+  // ---------------------------------------------------------------------------- the masked field
+  // REUSABLE (lane F, the IDE terminal tier): `MK.passphraseField({ label, confirm, submit, cancel })`
+  // returns a row with a labelled `type=password` input (autocomplete off), a Confirm and a Cancel.
+  // `submit(text)` returns a Promise of `{ ok, note }`; the input is CLEARED on every answer, a refusal
+  // is shown in a status line tied to the input by `aria-describedby`, and focus stays in the field.
+  let pfSeq = 0;
+  function passphraseField(opts) {
+    const o = opts || {};
+    const id = "pf-" + (++pfSeq);
+    const row = el("div", "row pf-row");
+    const lab = el("label", "pf-label small", o.label || "Approval passphrase");
+    lab.htmlFor = id;
+    const inp = el("input", "pf-input mono");
+    inp.type = "password";
+    inp.id = id;
+    inp.autocomplete = "off";
+    inp.spellcheck = false;
+    inp.setAttribute("autocapitalize", "off");
+    const err = el("p", "small pf-error bad");
+    err.id = id + "-err";
+    err.setAttribute("role", "alert");
+    err.hidden = true;
+    inp.setAttribute("aria-describedby", err.id);
+    const busy = { on: false };
+    async function go() {
+      if (busy.on) return;
+      const text = inp.value;
+      inp.value = "";                                  // cleared on every answer, right or wrong
+      if (!text) { err.textContent = "type your approval passphrase"; err.hidden = false; inp.setAttribute("aria-invalid", "true"); inp.focus(); return; }
+      busy.on = true;
+      const r = await Promise.resolve(o.submit ? o.submit(text) : { ok: false, note: "" })
+        .catch((e) => ({ ok: false, note: String(e) }));
+      busy.on = false;
+      if (r && r.ok) { err.hidden = true; inp.removeAttribute("aria-invalid"); return; }
+      err.textContent = (r && r.note) || "refused";
+      err.hidden = false;
+      inp.setAttribute("aria-invalid", "true");
+      inp.focus();                                      // focus is kept in the field after a refusal
+    }
+    const confirmBtn = el("button", "btn small", o.confirm || "Confirm");
+    confirmBtn.type = "button";
+    confirmBtn.onclick = go;
+    const cancelBtn = el("button", "btn ghost small pf-cancel", "Cancel");
+    cancelBtn.type = "button";
+    cancelBtn.onclick = () => { inp.value = ""; if (o.cancel) o.cancel(); };
+    inp.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); go(); } });
+    row.append(lab, inp, confirmBtn, cancelBtn, err);
+    row.input = inp;
+    return row;
+  }
+  MK.passphraseField = passphraseField;
 
   function ago(secs) { return secs < 90 ? `${Math.round(secs)} s` : `${Math.round(secs / 60)} min`; }
 
@@ -59,6 +111,7 @@
       box.replaceChildren();
       box.className = "ap-card st-" + (cc.status || "proposed");
       const head = el("div", "ap-head");
+      head.tabIndex = -1;                               // focus returns here after a decision
       head.append(el("b", "", cc.tool || "write"), el("span", "mono small", " " + cc.proposal_id));
       const badge = el("span", "ap-badge", cc.status === "proposed" ? "waiting on you" : cc.status || "");
       head.append(badge);
@@ -91,99 +144,64 @@
       box.append(acts);
       if (!A.tty.available) box.append(el("p", "small dim ap-why", A.tty.reason || "Approve in your terminal:"),
         el("code", "ap-cmd", cc.command));
-      // 0.0.27 SMALL-FIX (DEFLAKE L4): while the one-time code is being asked for, Approve/Reject are
-      // hidden (no double ask). The way out is a visible Cancel that the USER presses - it does not
-      // wait for a timer, so a request that never answers still leaves a card you can leave and retry.
-      if (st.phase === "asking") box.append(askingRow());
-      if (st.phase === "code") box.append(codeRow());
+      // While the passphrase is being typed, Approve/Reject are hidden (no double ask); Cancel is
+      // the user's way out and never waits on a timer.
+      if (st.phase === "secret") {
+        st.field = passphraseField({
+          label: `Approval passphrase to ${st.decision} ${cc.proposal_id}`,
+          confirm: st.decision === "approve" ? "Confirm approve" : "Confirm reject",
+          submit: send, cancel: () => backToIdle("Cancelled - nothing was decided here."),
+        });
+        box.append(st.field);
+      }
       if (st.note) box.append(el("p", "small ap-note" + (st.bad ? " bad" : ""), st.note));
     }
 
     function btn(label, cls, fn) { const b = el("button", cls + " small", label); b.type = "button"; b.onclick = fn; return b; }
 
-    function askingRow() {
-      const row = el("div", "row ap-askrow");
-      row.append(btn("Cancel", "btn ghost ap-cancel-ask", cancelAsk));
-      return row;
-    }
-
-    function cancelAsk() {
-      const ctl = st.ctl;
-      st.ctl = null;                                     // the late answer, if any, is now ignored
-      if (ctl) ctl.abort();
-      st.phase = "idle"; st.bad = false;
-      st.note = "Cancelled - nothing was decided. Approve or Reject again to ask for a new code.";
-      render();
-      const again = box.querySelector(".ap-acts button");
-      if (again) again.focus();                           // focus never falls to <body>
-      reload();                                           // a decision made elsewhere meanwhile shows
-    }
-
-    // 0.0.27 PINS-UI (DEFLAKE L1): while a code was asked for or typed, live reloads kept this card
-    // as it was (paint() skips a busy card), so leaving that state must catch up: a decision made in
-    // a terminal meanwhile is shown at once, not at the next unrelated event.
-    // Keyboard focus was on a control this render removes (Cancel, the code input, Confirm):
-    // it goes to the card's first action, never to <body> (round 2: a void code or a failed ask
-    // dropped it there).
+    // 0.0.27 PINS-UI (DEFLAKE L1): while the passphrase is being typed, live reloads keep this card
+    // as it is (paint() skips a busy card), so leaving that state must catch up: a decision made in a
+    // terminal meanwhile is shown at once. Focus goes to the card's first action, never to <body>.
     function backToIdle(note, bad) {
       const had = box.contains(document.activeElement);
-      st.phase = "idle"; st.note = note; st.bad = !!bad;
+      st.phase = "idle"; st.note = note; st.bad = !!bad; st.field = null;
       render();
       const again = had ? box.querySelector(".ap-acts button") : null;
       if (again) again.focus();
       reload();
     }
 
-    async function ask(decision) {
-      // "asking" is NOT idle: a live reload that lands while the code is in flight must keep this
-      // card (paint() asks `box.busy()`), or the code row renders into a detached node.
-      st.decision = decision; st.phase = "asking"; st.note = "asking for a code…"; st.bad = false;
-      const ctl = typeof AbortController === "function" ? new AbortController() : null;
-      st.ctl = ctl;
-      render();                                          // Cancel is on screen before the request can hang
-      const cancel = box.querySelector(".ap-cancel-ask");
-      if (cancel) cancel.focus();
-      const r = await MK.api("/api/approvals/code", { id: st.c.proposal_id, decision }, ctl ? { signal: ctl.signal } : undefined)
-        .catch((e) => ({ error: "unreachable", note: String(e) }));
-      if (st.ctl !== ctl) return;                        // cancelled while it was in flight
-      st.ctl = null;
-      if (!r || r.error) { if (r && r.error === "NoTerminal") A.tty = { available: false, reason: r.note }; backToIdle((r && r.note) || "could not ask for a code", true); return; }
-      st.phase = "code";
-      st.note = `${r.note} (${r.tries} tries, ${r.expires_in} s).`;
+    function ask(decision) {
+      st.decision = decision; st.phase = "secret"; st.note = ""; st.bad = false;
       render();
-      const inp = box.querySelector("input.ap-code");
-      if (inp) inp.focus();
+      if (st.field && st.field.input) st.field.input.focus();
     }
 
-    function codeRow() {
-      const row = el("div", "row ap-coderow");
-      const inp = el("input", "ap-code mono");
-      inp.setAttribute("aria-label", `one-time code to ${st.decision} ${st.c.proposal_id}`);
-      inp.placeholder = "ABCD-EFGH";
-      inp.autocomplete = "off";
-      inp.spellcheck = false;
-      const go = btn(st.decision === "approve" ? "Confirm approve" : "Confirm reject", "btn", () => send(inp.value));
-      const cancel = btn("Cancel", "btn ghost ap-cancel-code", () => backToIdle("Cancelled - nothing was decided here."));
-      inp.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); send(inp.value); } });
-      row.append(inp, go, cancel);
-      return row;
-    }
-
-    async function send(code) {
-      const r = await MK.api("/api/approvals/decide", { id: st.c.proposal_id, decision: st.decision, code })
+    // the passphrase goes to the server once and is dropped; the answer never carries it
+    async function send(passphrase) {
+      const r = await MK.api("/api/approvals/decide", { id: st.c.proposal_id, decision: st.decision, passphrase })
         .catch((e) => ({ error: "unreachable", note: String(e) }));
       if (!r || r.error) {
-        st.note = (r && r.note) || "refused"; st.bad = true;
-        if (/void|expired|no code/.test(st.note)) { backToIdle(st.note, true); return; }
-        render();
-        return;
+        if (r && (r.error === "Locked" || r.error === "NoPassphrase")) {
+          A.tty = { available: false, reason: r.note };
+          backToIdle(r.note, true);
+          return { ok: true };                           // the field is gone; the card says why
+        }
+        if (r && (r.error === "NotDecidable" || r.error === "UnknownProposal")) {
+          backToIdle(r.note, true);                      // decided elsewhere: the card catches up
+          return { ok: true };
+        }
+        return { ok: false, note: (r && r.note) || "refused" };
       }
-      st.phase = "idle"; st.bad = false; st.note = r.message;
+      st.phase = "idle"; st.bad = false; st.note = r.message; st.field = null;
       if (r.proposal) st.c = Object.assign({}, r.proposal, { ledger: r.ledger });
       A.decided.set(st.c.proposal_id, st.c);          // stays on screen with its ledger row
       render();
+      const head = box.querySelector(".ap-head");
+      if (head) head.focus();                          // WCAG: focus returns to the card's heading
       if (o.onDecided) o.onDecided(r);
       reload();
+      return { ok: true };
     }
 
     box.busy = () => st.phase !== "idle";

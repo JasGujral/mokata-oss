@@ -95,7 +95,10 @@ if sub in NO_STDIN:
         got = -1
 env = {{k: os.environ.get(k) for k in ("GIT_TERMINAL_PROMPT", "GIT_ASKPASS",
                                       "SSH_ASKPASS_REQUIRE", "GIT_SSH_COMMAND")}}
-with open({log!r}, "a", encoding="utf-8") as fh:
+# One file per shim process: concurrent appends to ONE file are not atomic on Windows and tore a
+# line (mirror run 45981404756, JSONDecodeError at column 0). `_read_log` reads them all.
+with open({log!r} + ".%d.%d" % (os.getpid(), __import__("time").time_ns()), "x",
+          encoding="utf-8") as fh:
     fh.write(json.dumps({{"sub": sub, "stdin_bytes": got, "env": env}}) + "\\n")
 sys.exit(subprocess.run([{real_git!r}, *argv]).returncode)
 '''
@@ -140,10 +143,14 @@ def _shim_env(shim_dir, **extra):
 
 
 def _read_log(log):
-    if not os.path.exists(log):
-        return []
-    with open(log, encoding="utf-8") as fh:
-        return [json.loads(ln) for ln in fh if ln.strip()]
+    """Every shim process's own record (`<log>.<pid>.<ns>`, one line each — see `_shim_body`)."""
+    d, base = os.path.split(log)
+    out = []
+    for name in sorted(os.listdir(d)) if os.path.isdir(d) else []:
+        if name.startswith(base + "."):
+            with open(os.path.join(d, name), encoding="utf-8") as fh:
+                out.extend(json.loads(ln) for ln in fh if ln.strip())
+    return out
 
 
 @_mcp_sdk.requires_mcp_sdk

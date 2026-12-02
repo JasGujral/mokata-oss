@@ -76,6 +76,7 @@ import unittest
 from contextlib import contextmanager
 
 import _support  # noqa: F401  (puts src/ on the path)
+import _tr_support as OBS  # noqa: E402  (0.0.30 TR-3: an OBSERVED red opens the TDD gate)
 from _plan import (call_planned, commit_planned, emit_planned,  # noqa: F401,E402  (R2)
                    planned, sealed, with_tasks)
 
@@ -557,7 +558,7 @@ class TheVerdictsAreIdentical(unittest.TestCase):
             _raw_store(d).write(G.SPEC_PREFIX + RUN,
                                 sealed({"criteria": [{"id": "AC1", "text": "it works"}]}))
             self.assertEqual(self._matrix(d)["impl"], (False, G.GATE_TDD))
-            _raw_store(d).write(T.state_key(RUN), T.to_state(RUN, red=["test_login"], green=[]))
+            _raw_store(d).write(T.state_key(RUN), T.to_state(RUN, red=["test_login"], green=[], observed=OBS.observed("test_login")))
             self.assertEqual(self._matrix(d)["impl"], (True, None))
 
     def test_a2a_the_only_thing_that_moved_is_a_notice(self):

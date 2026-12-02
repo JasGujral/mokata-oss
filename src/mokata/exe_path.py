@@ -98,7 +98,7 @@ def win_refusal(name: str) -> "Optional[Tuple[str, str]]":
         return "verbatim", (f"`{name}` is a `\\\\?\\` / `\\\\.\\` path — Windows does not "
                             f"normalise it the way mokata checks names, so it is not started")
     if raw.startswith("\\\\"):
-        return "unc", f"`{name}` is on a network share (UNC path) — mokata never starts a runner from one"
+        return "unc", f"`{name}` is on a network share (UNC path) — the Windows runner check refuses it"
     drive = len(raw) > 1 and raw[1] == ":" and raw[0].isalpha()
     rest = raw[2:] if drive else raw
     if drive and not rest.startswith("\\"):

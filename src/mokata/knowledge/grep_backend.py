@@ -57,6 +57,49 @@ def _clip(text: str, a: int, b: int, cut: bool = False) -> str:
     return ("…" if lo > 0 or cut else "") + out + ("…" if hi < len(text) or cut else "")
 
 
+#: Line starts that make a line a comment in the languages the floor reads (`callers_stream(tight)`).
+_COMMENT_HEADS = ("#", "//", "/*", "*", "--", ";", '"""', "'''")
+
+
+@dataclass
+class CallerTally:
+    """0.0.30 D — what `callers_stream` kept for one name: the EXACT number of call lines and of
+    distinct caller files, the definition lines seen (multiplicity), and the first rows only."""
+    count: int = 0
+    files: int = 0
+    defs: int = 0
+    rows: List["Reference"] = field(default_factory=list)
+
+
+def _stream_lines(fh: Any, carry: int) -> Iterator[Tuple[int, str, bool]]:
+    """`(lineno, text, whole)` for each line of the binary file `fh`, never holding more than one
+    `REFS_BLOCK` (plus `carry` characters of overlap): a line longer than a block comes out as
+    overlapping pieces with `whole=False`, so a match that straddles a block edge is still seen."""
+    lineno = 0
+    while True:
+        chunk = fh.readline(REFS_BLOCK)
+        if not chunk:
+            return
+        lineno += 1
+        if lineno % 1024 == 0:
+            checkpoint()
+        dec = codecs.getincrementaldecoder("utf-8")("replace")
+        final = chunk.endswith(b"\n") or len(chunk) < REFS_BLOCK
+        text = dec.decode(chunk, final=final)
+        if final:
+            yield lineno, text.rstrip("\r\n"), True
+            continue
+        buf = text
+        while True:
+            checkpoint()
+            yield lineno, buf, False
+            if final:
+                break
+            more = fh.readline(REFS_BLOCK)
+            final = not more or more.endswith(b"\n") or len(more) < REFS_BLOCK
+            buf = buf[-carry:] + dec.decode(more, final=final).rstrip("\r\n")
+
+
 @dataclass
 class RefsScope:
     """What one lexical `refs` scan covered — so its label states both error sides and its reach,
@@ -293,6 +336,102 @@ class GrepBackend(GraphBackend):
                         out[sym].append(Reference(self._rel(path), i + 1, line.strip(),
                                                   self._enclosing(lang, lines, i)))
         return out
+
+    def callers_stream(self, names: List[str], *, keep: int = 10,
+                       home: Optional[Dict[str, str]] = None,
+                       skip: Optional[Any] = None,
+                       progress: Optional[Any] = None,
+                       tight: bool = False) -> Dict[str, "CallerTally"]:
+        """0.0.30 D (FR-2) — callers of MANY names in ONE streamed pass, holding no corpus.
+
+        Every source file the floor's walk lists is read line by line (a line longer than
+        `REFS_BLOCK` in pieces with an overlap, never whole), judged by the floor's own `_calls`
+        and `defines`, and dropped. Memory: one block plus the kept rows — `keep` rows per name,
+        with the EXACT count of call lines and of distinct files beside them. `home[name]` (a repo
+        name) is the file that defines it: hits there are not callers "elsewhere". `skip(rel)`
+        drops a caller file (tests, vendored, generated). `progress(done, total)` is called per
+        file. With mokata's own ripgrep present, `rg -l` PREFILTERS which files can hold a hit
+        (`--no-config --no-ignore`: the repo cannot choose the scope); each surviving file is
+        still judged here, so the rg and pure-Python paths give the same answer. `tight` (the
+        tour's demo): a call is `name(` with nothing between, on a line that is not a comment —
+        a lexical floor that says "your real callers" must not count prose that names the word."""
+        names = [n for n in dict.fromkeys(names) if n and not any(c.isspace() for c in n)]
+        out: Dict[str, CallerTally] = {n: CallerTally() for n in names}
+        if not names:
+            return out
+        home = home or {}
+        alts = "|".join(re.escape(t) for t in sorted(names, key=len, reverse=True))
+        pre = re.compile(_QUALIFIED + r"(" + alts + (r")\(" if tight else r")\s*\("))
+        files = sorted(self._walk_files(), key=lambda p: str(self._rel(p)))
+        allowed = self._rg_prefilter(alts)
+        if allowed is not None:
+            files = [p for p in files if os.path.normcase(os.path.abspath(p)) in allowed]
+        carry = max(len(n) for n in names) + 256
+        total = len(files)
+        for n_done, path in enumerate(files):
+            checkpoint()
+            if progress is not None:
+                progress(n_done, total)
+            rel = str(self._rel(path))
+            if skip is not None and skip(rel):
+                continue
+            lang = self._lang(path)
+            seen_here = set()
+            files_hit = set()
+            try:
+                fh = open(path, "rb")
+            except OSError:
+                continue
+            with fh:
+                for lineno, text, whole in _stream_lines(fh, carry):
+                    hit = {m.group(1) for m in pre.finditer(text)}
+                    if not hit:
+                        continue
+                    if tight and whole and text.lstrip().startswith(_COMMENT_HEADS):
+                        continue
+                    for sym in names:
+                        if sym not in hit and not any(sym in h for h in hit):
+                            continue
+                        if not _calls(text, sym, lang) or (tight and sym not in hit):
+                            continue
+                        tally = out[sym]
+                        if whole and lang.defines(text, sym):
+                            tally.defs += 1
+                            continue
+                        if home.get(sym) == rel:
+                            continue
+                        if (sym, lineno) in seen_here:
+                            continue        # one row per line, even across a long line's pieces
+                        seen_here.add((sym, lineno))
+                        tally.count += 1
+                        if sym not in files_hit:
+                            files_hit.add(sym)
+                            tally.files += 1
+                        if len(tally.rows) < keep:
+                            tally.rows.append(Reference(rel, lineno,
+                                                        _clip(text, 0, 0, not whole), None))
+        if progress is not None:
+            progress(total, total)
+        return out
+
+    def _rg_prefilter(self, alts: str) -> Optional[set]:
+        """The files ripgrep says can hold a call to one of `alts`, or None (no rg → read all).
+        Fixed argv through the process door; `--no-config --no-ignore --hidden` so neither the
+        user's rg config nor the repo's ignore files choose what is read."""
+        from ..detect import find_command
+        rg = find_command("rg")
+        if not rg:
+            return None
+        from ..quiet_spawn import run_jobbed
+        try:
+            rc, so, _se = run_jobbed([rg, "-l", "--no-config", "--no-ignore", "--hidden",
+                                      "--no-messages", "-e", r"(" + alts + r")\s*\(",
+                                      os.path.abspath(self.root)], timeout=None)
+        except OSError:
+            return None
+        if rc not in (0, 1):
+            return None
+        return {os.path.normcase(os.path.abspath(line)) for line in so.splitlines() if line}
 
     def _callees(self, target: str) -> List[Reference]:
         calls = {b: re.compile(b + r"(\w+)\s*\(") for b in (_BARE, _QUALIFIED)}

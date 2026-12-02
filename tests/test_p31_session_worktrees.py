@@ -33,6 +33,7 @@ from pathlib import Path
 from unittest import mock
 
 import _support  # noqa: F401  (puts src/ on the path)
+from _ide_pair import pair as _pair  # 0.0.30 F1: a nonce -> a viewer session
 
 from mokata import approval
 from mokata import session_worktrees as SW
@@ -132,7 +133,7 @@ class _Repo(unittest.TestCase):
         from mokata.ide.server import AppState, build_app
         state = AppState(self.main, "tok", 47999, None, False)
         c = TestClient(build_app(state), base_url="http://127.0.0.1:47999", follow_redirects=False)
-        c.get("/pair?t=tok")
+        _pair(c)
         return c
 
     def post(self, c, path, body):

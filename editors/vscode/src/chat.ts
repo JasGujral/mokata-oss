@@ -29,8 +29,7 @@ export const CHAT_READ_VIEWS: Record<string, string> = {
 };
 
 // Verbs that would change state. `@mokata` NEVER runs these — it proposes the command and
-// defers to the human-gated CLI (mokata's own gates then apply). Kept as data so the read-only
-// guarantee is auditable.
+// defers to the CLI, which the human runs. Kept as data so the read-only behaviour is auditable.
 export const WRITE_VERBS = [
   "init", "setup", "unsetup", "reset", "spec", "develop", "review", "ship", "onboard",
   "brainstorm", "refine", "test", "remember", "push", "pull", "import", "export",
@@ -73,15 +72,15 @@ export function proposalForVerb(verb: string, cliPath = "mokata"): { slash: stri
 
 export function chatHelp(): string {
   return [
-    "**@mokata** is read-only in chat. Ask it to *show* you mokata's state:",
+    "In chat, **@mokata** shows read-only views of mokata's state. Ask it to *show* you:",
     "",
     "- `@mokata /status` — the stack status badge",
     "- `@mokata /progress` — run progress & parallel lanes",
     "- `@mokata /memory` — memory + the health nudge",
     "- `@mokata /why` — governance & gate verdicts (why a gate blocked)",
     "",
-    "For anything that **changes** your project (spec, develop, ship, remember…), I'll propose " +
-    "the exact `/mokata:` command and you run it — mokata's human gates still apply. I never " +
+    "When a request **changes** your project (spec, develop, ship, remember…), I'll propose " +
+    "the exact `/mokata:` command and you run it. I never " +
     "write on your behalf."
   ].join("\n");
 }
@@ -93,8 +92,8 @@ export const CHAT_API_UNAVAILABLE_MESSAGE =
 
 // ----------------------------------------------------------------- mokata-mcp wiring (Copilot)
 // The bundled `mokata-mcp` console entry, as a VS Code / Copilot Chat MCP server definition.
-// This MUST match mcp/mokata.mcp.json. Reads are safe; mokata's MCP write tools stay human-gated
-// via the WriteGate inside the server — Copilot calling a write tool still hits mokata's gate.
+// This MUST match mcp/mokata.mcp.json. A write tool that Copilot calls goes through the server's
+// own write path, not through this extension.
 export const MOKATA_MCP_SERVER = {
   command: "mokata-mcp",
   args: [] as string[],

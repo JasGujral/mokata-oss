@@ -1,6 +1,6 @@
 # mokata — The Complete Guide
 
-**A deep, feature-by-feature tutorial for developers. Every command, gate, layer, and toggle — from `init` to a full governed story, with nothing left out.**
+**A deep, feature-by-feature tutorial for developers. Every command, gate, layer, and toggle — from `init` to a full governed story.**
 
 [**⬇ Download this guide as a PDF**](https://mokata.ai/assets/mokata-complete-guide.pdf) — generated from this page in CI, so it always matches what you're reading.
 
@@ -46,16 +46,16 @@ Before the mechanics, the question that matters for a developer evaluating tools
 The AI-coding ecosystem (as of 2026) splits into three camps that **no one has combined**:
 
 1. **Methodology tools** — obra/superpowers, GitHub spec-kit, TDD-Guard — enforce a spec/TDD/review *process*, but have **no codebase graph, no persistent memory, no token governance**.
-2. **Context tools** — Cursor, Augment, Sourcegraph, Aider — have graphs/indexes and some memory, but **no opinionated spec-TDD methodology, no deep review**, and the deepest ones are **cloud-only, not local-first**.
+2. **Context tools** — Cursor, Augment, Sourcegraph, Aider — have graphs/indexes and some memory, but **no opinionated spec-TDD methodology, no deep review**, and the deepest ones are **cloud-only**.
 3. **Review tools** — Qodo, CodeRabbit, Greptile, plus SAST incumbents SonarQube/Snyk/Semgrep — nail one stage, but **don't verify spec-completeness, aren't TDD-gated, and carry no memory or budget**.
 
 And three whole categories are essentially **unserved by anyone**:
 
 - **Enforced token governance.** Every serious tool *consumes* tokens heavily; the ecosystem only offers passive trackers (ccusage-style). There is **no widely-adopted tool that sets per-task budgets and *gates* execution**. mokata does (Part F + `mokata budget`).
-- **Human-gated self-healing memory.** Zep auto-detects contradictions but has *no human gate*; ByteRover has a human gate but *no automatic detection*. **Nobody else ships "contradiction detected → here's the old→new diff → approve / edit / reject."** mokata does (C5).
+- **Self-healing memory with a review step.** Zep auto-detects contradictions but has *no human gate*; ByteRover has a human gate but *no automatic detection*. **Nobody else ships "contradiction detected → here's the old→new diff → approve / edit / reject."** mokata does (C5).
 - **Shared, structured project memory tied to a codebase graph.** Memory today is per-developer and shallow; team-shared, graph-linked, provenance-carrying memory is open space. mokata targets it (C + B).
 
-**mokata's thesis:** spec-driven TDD **+** codebase graph **+** shared self-healing memory **+** enforced token governance **+** deep multi-level review — all **human-gated** and **local-first**, on one auditable surface.
+**mokata's thesis:** spec-driven TDD **+** codebase graph **+** shared self-healing memory **+** enforced token governance **+** deep multi-level review — on one auditable surface.
 
 ### How mokata compares, at a glance
 
@@ -67,27 +67,25 @@ Legend: ✅ strong · ◑ partial/shallow · ❌ absent.
 | Brainstorm-first (Socratic) | ✅ | ◑ | ❌ | ❌ | ❌ | ❌ | **✅** |
 | RED-before-GREEN TDD | ✅ | ◑ | ❌ | ❌ | ◑ | ❌ | **✅** |
 | Codebase graph | ❌ | ❌ | ◑ | ✅ | ◑ | ✅ | **✅ (adopt + grep floor)** |
-| Self-healing memory | ❌ | ❌ | ◑ | ◑ | ❌ | ❌ | **✅ (human-gated)** |
+| Self-healing memory | ❌ | ❌ | ◑ | ◑ | ❌ | ❌ | **✅** |
 | Shared project memory | ❌ | ◑ | ◑ | ◑ | ❌ | ❌ | **✅** |
 | Token governance (*enforced*) | ❌ | ❌ | ◑ | ◑ | ❌ | ❌ | **✅** |
 | Deep multi-level review (sec/arch/patterns) | ◑ | ◑ | ❌ | ❌ | ✅ | ◑ | **✅** |
-| Human-gated writes (universal) | ✅ | ✅ | ◑ | ◑ | ✅ | ◑ | **✅** |
-| Local-first / no telemetry | ✅ | ✅ | ◑ | ❌ | ◑ | ❌ | **✅** |
 | Configurable / composable | ◑ | ◑ | ◑ | ◑ | ◑ | ❌ | **✅** |
 
-No column except mokata's is mostly-✅ across all rows. The methodology tools cluster at the top; the context/review tools cluster in the middle. The bottom rows — enforced token governance, shared self-healing memory, deep review integrated into the loop, fully local-first — are where the whole field is weakest, and where mokata concentrates its differentiation.
+No column except mokata's is mostly-✅ across all rows. The methodology tools cluster at the top; the context/review tools cluster in the middle. The bottom rows — enforced token governance, shared self-healing memory, deep review integrated into the loop — are where the whole field is weakest, and where mokata concentrates its differentiation.
 
 ### The closest neighbor: mokata vs. superpowers
 
-obra/superpowers is the best **methodology** plugin in the ecosystem and mokata's explicit quality bar — a Socratic brainstorm → spec → RED-GREEN TDD → subagent execution → review lifecycle, delivered as auto-triggered skills. mokata **inherits that entire methodology clean-room** (nothing imported or copied) and wraps it in the layers superpowers deliberately leaves out:
+obra/superpowers is the best **methodology** plugin in the ecosystem and mokata's explicit quality bar — a Socratic brainstorm → spec → RED-GREEN TDD → subagent execution → review lifecycle, delivered as auto-triggered skills. mokata **rebuilds that entire methodology clean-room**, written from scratch rather than imported, and wraps it in the layers superpowers deliberately omits:
 
 1. **Navigate by a persistent codebase graph, not by re-grepping every session** — the agent asks *who calls this, what's the blast radius, what implements this* and gets exact identifiers back, instead of dumping files into context. superpowers has no graph or index at all.
-2. **Persistent, self-healing, human-gated memory instead of disk files that rot** — decisions and conventions survive across sessions, are shareable across a team, and surface their own contradictions as an old→new diff you approve. superpowers' only durable state is design-doc and plan files on disk.
+2. **Persistent, self-healing memory instead of disk files that rot** — decisions and conventions survive across sessions, are shareable across a team, and surface their own contradictions as an old→new diff you approve. superpowers' only durable state is design-doc and plan files on disk.
 3. **Token & cost governance that *enforces*, not just observes** — per-task budgets that gate execution, graph/JIT retrieval over file-dumping, sub-agent summaries not transcripts, cache-stable prefixes. superpowers is, by its own architecture, token-heavy with no governance.
 4. **Deep, multi-dimensional review tied to the spec** — spec-compliance with static AC→test traceability, security, architecture-fit, CS best practices — under the same gates and audit trail; pluggable review backends. superpowers' review is a fast inline self-review, not a deep spec-tied audit.
-5. **One governed surface** — human-gate every durable write (code, memory, *and* config), a full audit ledger ("review every decision"), reversible + resumable, local-first. superpowers gives you a methodology; mokata gives you a methodology you can **govern and audit end to end**.
+5. **One governed surface** — run-state gates on code edits during a run, an audit ledger, reversible + resumable. What waits for your approval is on [the trust page](../security.md#what-mokata-enforces-and-what-it-doesnt). superpowers gives you a methodology; mokata gives you a methodology you can **govern and audit end to end**.
 
-The one-line version: **superpowers makes the agent follow a good process. mokata makes the agent follow a good process *and* remember, navigate, govern, and prove it — on one governed, auditable surface.**
+The one-line version: **superpowers makes the agent follow a good process. mokata makes the agent follow a good process *and* remember, navigate, govern, and prove it — on one auditable surface.**
 
 ### When *not* to reach for mokata (the honest part)
 
@@ -97,15 +95,15 @@ mokata doesn't claim to beat every tool at every tool's own game. Reach for some
 - **You want zero-overhead, methodology-only.** If you have no need for a graph, memory, or budget governance, superpowers' lean "skills + disk files" model is lighter to adopt — much of mokata's value won't apply to you.
 - **You need the deepest security SAST or a cloud context engine on a huge monorepo.** Semgrep/SonarQube (security depth) and Augment (cloud context scale) win on those specific axes; mokata can *adopt* a best-in-class reviewer as a backend under its gates, but it isn't trying to out-SAST the SAST incumbents.
 
-mokata's defensible position is **integration + governance + local-first**, not any single feature. If what you want is that methodology *fused* with codebase structure, durable team memory, enforced cost control, and end-to-end auditability — where you can review and walk back every decision the system made — that integration is what mokata is built to be, and nothing else delivers it.
+mokata's defensible position is **integration + governance**, not any single feature. If what you want is that methodology *fused* with codebase structure, durable team memory, enforced cost control, and end-to-end auditability — that integration is what mokata is built to be, and nothing else delivers it.
 
 ---
 
 ## 1. What mokata actually is
 
-mokata is a **spec-driven, test-driven development engine for Claude Code** with four things bolted in that most tools leave as add-ons: a **codebase knowledge graph**, **persistent self-healing memory**, **active token/cost governance**, and a **human-gated governance + audit layer**. The whole thing is local-first (zero telemetry), pure Python (≥ 3.12; the MCP SDK is its only required dependency, and every other integration is optional and degraded over), Apache-2.0, and built clean-room.
+mokata is a **spec-driven, test-driven development engine for Claude Code** with four things bolted in that most tools leave as add-ons: a **codebase knowledge graph**, **persistent self-healing memory**, **active token/cost governance**, and a **governance + audit layer**. It is pure Python (≥ 3.12; the MCP SDK is its only required dependency, and every other integration is optional and degraded over), Apache-2.0, and built clean-room.
 
-The defining behavior: **no code ships until every acceptance criterion maps to a test (RED before GREEN), and every durable write — to code, memory, or config — is human-gated.** The completeness gate *blocks* emit; it never silently passes.
+The defining behavior: **no code ships until every acceptance criterion maps to a test (RED before GREEN), and code edits are blocked by the run-state gates during a run.** The completeness gate *blocks* emit. What waits for your approval is on [the trust page](../security.md#what-mokata-enforces-and-what-it-doesnt).
 
 It helps to hold the architecture as twelve lettered Parts — you'll see these referenced throughout, and they map to the source tree under `src/mokata/`:
 
@@ -119,9 +117,9 @@ It helps to hold the architecture as twelve lettered Parts — you'll see these 
 | **F** | Token governance | tracker, JIT retrieval, handback caps, output density, savings budget, cache-stable prefixes |
 | **G** | Rules & governance | 4-tier rules, taxonomy, sync/async hooks, Karpathy gates, rule-learning, skill authoring |
 | **H** | Adapters/harness | capability coverage, MCP discovery, the cross-harness boundary |
-| **I** | Safety & audit | 4-layer secret protection, human-gated writes, audit ledger, lethal-trifecta gate, revert, resume |
+| **I** | Safety & audit | 4-layer secret protection, write approvals, audit ledger, lethal-trifecta gate, revert, resume |
 | **J** | Distribution | plugin/marketplace packaging, shareable stack manifests |
-| **K** | Config | per-layer/tool toggles, profiles, local-first, committed config, trust dial, doctor, reset |
+| **K** | Config | per-layer/tool toggles, profiles, committed config, trust dial, doctor, reset |
 | **L** | Composability | standalone commands, mid-pipeline entry, direct skills, catalog, chaining, suggestions |
 
 Two names to keep straight: **mokata** is the framework; **MoStack** is the brand/marketplace it ships under (`mokata@mostack`).
@@ -232,7 +230,7 @@ command -v serena               # optional; sits between code-review-graph and r
 
 > **Checkpoint B.** `command -v rg code-review-graph` resolve. The top of the `code_graph` chain is now present on this machine, and `memory_store` needs nothing.
 
-### 2.6 Step 6 — initialize the `full` profile (human-gated)
+### 2.6 Step 6 — initialize the `full` profile
 
 Now point mokata at a project (your own repo, or a fresh `mkdir demo && cd demo` to follow along safely):
 
@@ -240,7 +238,7 @@ Now point mokata at a project (your own repo, or a fresh `mkdir demo && cd demo`
 mokata init --profile full
 ```
 
-`init` **detects** your installed tools, picks the `full` chains, and writes `.mokata/manifest.json` + `.mokata/constitution.md`. It's a **human-gated write** — it shows a preview of exactly what it will create and which tools it detected, then waits for your confirmation. (Add `--yes` to skip the prompt, `--force` to overwrite an existing manifest.)
+`init` **detects** your installed tools, picks the `full` chains, and writes `.mokata/manifest.json` + `.mokata/constitution.md`. It shows a preview of exactly what it will create and which tools it detected, then asks before it writes. (Add `--yes` to answer the prompt, `--force` to overwrite an existing manifest.)
 
 ### 2.7 Step 7 — verify the stack resolves to real providers
 
@@ -279,9 +277,9 @@ mokata mcp status            # expect: mokata-mcp: REGISTERED ✓ … connected 
 
 Restart Claude Code. You now have the workflow slash commands (`/brainstorm`, `/refine`, `/spec`, `/test`, `/develop`, `/review`, `/debug`, `/optimize`, `/bug`, and `/init`), the SessionStart briefing hook, and the two `PreToolUse` guards — all automatic. **40 slash commands ship in total**; run `/menu` for the full palette on one screen (or `mokata menu` from the terminal).
 
-> **The hooks are what make the gates real.** Only Claude Code declares the `hooks` capability, so this is the one harness where the run-state gates enforce on the agent's *native* `Write`/`Edit` (§12.4, §13.2). On the CLI or any other harness, mokata's gates still fire inside its own tools — but nothing stops a plain editor write. `--no-hooks` opts out of that enforcement.
+> **The hooks are what make the gates real.** Only Claude Code declares the `hooks` capability, so this is the one harness where the hooks run (§12.4, §13.2). On the CLI or any other harness, the gates apply inside mokata's own tools — but nothing stops a plain editor write. `--no-hooks` opts out of that enforcement.
 
-> You don't even have to set up first: on a fresh repo mokata's SessionStart briefing **offers to initialize it for you** (once), and you can run **`/init full`** from inside Claude Code — human-gated, no terminal trip.
+> You don't even have to set up first: on a fresh repo mokata's SessionStart briefing **offers to initialize it for you** (once), and you can run **`/init full`** from inside Claude Code — no terminal trip.
 
 <!-- mokata:directory-listing:start -->
 > **Installs today as a Claude Code plugin** from mokata's own marketplace — inside Claude
@@ -311,7 +309,7 @@ brew install ripgrep                           # (or apt/dnf/pacman) — the rg 
 #  …install code-review-graph + serena per their READMEs so both commands are on PATH
 command -v rg code-review-graph serena          # confirm providers are present
 cd /path/to/your/project
-mokata init --profile full                     # human-gated scaffold
+mokata init --profile full                     # scaffold (asks first)
 mokata status && mokata doctor                 # verify real providers, no errors
 mokata setup claude                            # drive it from Claude Code (commands + MCP + the 3 hooks)
 ```
@@ -339,7 +337,7 @@ Everything mokata creates as its own data lives under `.mokata/`, with a clear *
 | Path | What it is |
 |---|---|
 | `temp_local/state/` | pipeline state (JSON) — handoffs and resume checkpoints |
-| `temp_local/audit/ledger.jsonl` | the append-only audit ledger (every gate decision, tool call, write) |
+| `temp_local/audit/ledger.jsonl` | the append-only audit ledger (gate decisions and tool calls) |
 | `temp_local/memory/memory.db` | the SQLite memory backend |
 
 Inside `temp_local/state/` you'll find files that make the pipeline durable and inspectable. The pipeline ones are **run-scoped** — the `__<run_id>` suffix is what lets two Claude Code windows drive two runs in one repo without clobbering each other:
@@ -349,7 +347,7 @@ Inside `temp_local/state/` you'll find files that make the pipeline durable and 
 - `emitted_spec__<run>.json` — the spec that passed the completeness gate (and its `scope`)
 - `tdd_phase__<run>.json` — the RED/GREEN test record the `no-code-without-failing-test` gate reads
 - `gate_override__<run>.json` — this session's ledgered gate overrides (§13.6)
-- `write_proposal__<id>.json` — a durable write awaiting a human-minted approval (§13.2)
+- `write_proposal__<id>.json` — a durable write awaiting your approval (§13.2)
 - `pipeline_run__<run>.json` — resume checkpoints (one per passed gate; the run-progress tracker reads these)
 - `spec_corpus.json` — the saved-spec corpus the regression guard checks a change against
 - `memory_stats.json` — the read/write ratio instrumentation
@@ -365,7 +363,7 @@ So the **committed config** is diffable in code review (you see exactly what the
 
 The spine is the machinery that detects what tools you have, decides which one answers each need, and produces the config and the session briefing.
 
-### 4.1 `mokata init` — scaffold a stack (human-gated)
+### 4.1 `mokata init` — scaffold a stack
 
 ```bash
 mokata init                          # default profile: standard
@@ -374,7 +372,7 @@ mokata init --profile minimal --yes  # engine only, non-interactive
 mokata init --profile full --preview # dry-run: print the plan, write NOTHING (exit 0)
 ```
 
-`init` detects your installed tools, picks a profile, and writes `.mokata/manifest.json` + `.mokata/constitution.md` (+ a committed `.mokata/.gitignore`). It's a **human-gated write**: it shows a preview of exactly what it will create and which tools it detected, then waits for confirmation.
+`init` detects your installed tools, picks a profile, and writes `.mokata/manifest.json` + `.mokata/constitution.md` (+ a committed `.mokata/.gitignore`). It shows a preview of exactly what it will create and which tools it detected, then asks before it writes.
 
 > 🔴 **`--yes` also wires the harness (changed in 0.0.19).** A non-interactive `init` runs `setup claude` at **project** scope as part of the init — `--yes` is consent to the whole init plan, and wiring the run-state gate is part of it. It writes `.claude/commands/`, `.claude/skills/`, `.claude/settings.json` (hooks, MCP permission grant, status line) and `.mcp.json`, and spawns a short-lived `mokata-mcp` subprocess to check the server answers. Reverse with `mokata unsetup claude --scope project`. An init that wires nothing prints whether the run-state gate is enforcing, in three states (enforcing / not wired / could not be verified).
 >
@@ -387,7 +385,7 @@ mokata init --profile full --preview # dry-run: print the plan, write NOTHING (e
 | `--yes` | non-interactive; skip the write prompt |
 | `--force` | overwrite an existing manifest |
 | `--preview` | print the plan and exit **without writing** (the dry-run the `/init` command uses) |
-| `--wizard` | force the guided interactive first-run wizard (detect → ask → wire, gated) |
+| `--wizard` | force the guided interactive first-run wizard (detect → ask → wire) |
 | `--setup-harness` | in the wizard, also wire mokata into the harness (commands + MCP + hooks) |
 
 **Adoption modes — a gentler on-ramp than picking a profile.** `--mode` is an alias for a profile
@@ -403,7 +401,7 @@ mokata init --mode full       # everything
 when the terminal is interactive — an offer you decline or accept, never an automatic install.
 `seatbelt` structurally never asks. `--mode` and `--profile` are mutually exclusive: pick one.
 
-> **No terminal needed.** Inside Claude Code you can run **`/init full`** (or `standard`/`minimal`) — pip-free, on the bundled engine: it previews, asks you to approve, then sets the profile. And on a brand-new repo, mokata's SessionStart briefing **proactively offers to initialize it** for you (once — never a nag once `.mokata/manifest.json` exists). Approval is always required; auto-engaging only *starts* the conversation.
+> **No terminal needed.** Inside Claude Code you can run **`/init full`** (or `standard`/`minimal`) — pip-free, on the bundled engine: it previews, asks you to approve, then sets the profile. And on a brand-new repo, mokata's SessionStart briefing **proactively offers to initialize it** for you (once — never a nag once `.mokata/manifest.json` exists). The offer only *starts* the conversation; `init` asks before it writes.
 
 ### 4.2 `mokata detect` — what's on this machine
 
@@ -445,7 +443,7 @@ mokata bootstrap                 # print the briefing
 mokata bootstrap --show-tokens   # also print the token estimate + budget check to stderr
 ```
 
-`bootstrap` prints the compact briefing the SessionStart hook injects: **which stack you're in, which capabilities are live, and the inviolable gates** — capped at a **2,000-token budget**. With `--show-tokens` it reports the estimate and exits non-zero if over budget. Once `mokata setup claude` has wired the SessionStart hook this runs automatically at the start of each Claude Code session; on the CLI it's the same content on demand.
+`bootstrap` prints the compact briefing the SessionStart hook injects: **which stack you're in, which capabilities are live, and the run-state gates** — capped at a **2,000-token budget**. With `--show-tokens` it reports the estimate and exits non-zero if over budget. Once `mokata setup claude` has wired the SessionStart hook this runs automatically at the start of each Claude Code session; on the CLI it's the same content on demand.
 
 > **Slash-command mapping:** there's no slash command for `init`/`detect`/`route` — in Claude Code `mokata setup claude` does the scaffolding, and the SessionStart hook surfaces the bootstrap briefing for you. Run these CLI commands any time to inspect the spine.
 
@@ -459,17 +457,17 @@ mokata is **fully configurable and composable**: switch any layer or tool on or 
 
 Profiles are deterministic "enabled sets" — they decide which layers are on and what each capability's fallback chain looks like.
 
-| Profile | Layers | `code_graph` chain | `memory_store` chain | Network |
+| Profile | Layers | `code_graph` chain | `memory_store` chain |
 |---|---|---|---|---|
-| `minimal` | engine, governance | — | — | **zero egress** |
-| `standard` *(default)* | all four | ast → ripgrep → grep | sqlite | local-only |
-| `full` | all four | code-review-graph → serena → ast → ripgrep → grep | sqlite | only present tools, all gated |
+| `minimal` | engine, governance | — | — |
+| `standard` *(default)* | all four | ast → ripgrep → grep | sqlite |
+| `full` | all four | code-review-graph → serena → ast → ripgrep → grep | sqlite |
 | `custom` | all four | full chains (hand-tune) | full chains (hand-tune) | — |
 
 The embedded stdlib-**AST floor** answers structural `code_graph` queries when no graph is adopted (grep is the universal lexical floor beneath it); `sqlite` (stdlib) is the guaranteed floor for `memory_store`. **Every richer provider degrades to its floor when absent — never a hard failure.** Pick a profile at init:
 
 ```bash
-mokata init --profile minimal    # just the governed TDD engine, zero network egress
+mokata init --profile minimal    # just the TDD engine and governance, no external tools
 mokata init                      # standard — knowledge + memory on lean local defaults
 mokata init --profile full       # every known graph/memory provider wired
 mokata init --profile custom     # full chains wired as a starting point to hand-tune
@@ -517,7 +515,7 @@ mokata init --profile custom     # full chains wired as a starting point to hand
 
 - **`layers.<name>.enabled`** — toggle a whole layer (`engine`, `knowledge`, `memory`, `governance`). Disable a layer and its capabilities drop out of the router entirely.
 - **`capabilities.<need>.fallback`** — the ordered provider precedence the router honors. `layer` ties the capability to a layer; it's routable only while that layer is enabled.
-- **`tools.<id>`** — `provides` (which capability it serves), `kind` (`mcp` / `cli` / `library` / `builtin` / `external` — `mcp` and `external` are the network-capable kinds for local-first accounting), `enabled` (per-tool toggle — a disabled tool is treated as absent), and `detect`.
+- **`tools.<id>`** — `provides` (which capability it serves), `kind` (`mcp` / `cli` / `library` / `builtin` / `external`), `enabled` (per-tool toggle — a disabled tool is treated as absent), and `detect`.
 
 ### 5.3 The `settings` block — the generic toggle store
 
@@ -538,22 +536,22 @@ It's intentionally open-ended so future settings read from it the same way.
 
 `settings.trust` is a flat map keyed by **surface** (`mcp`, `cli`) or by **tool** (`remember`, …) — a tool-level setting beats the surface default. Three values:
 
-- **`read-only`** — the surface/tool can never write.
-- **`propose-only`** — every action is surfaced for approval; nothing is ever auto-approved.
-- **`gated-write`** *(default)* — writes go through the standard human gate.
+- **`read-only`** — the surface/tool cannot write through the gate.
+- **`propose-only`** — the action is surfaced as a proposal for approval.
+- **`gated-write`** *(default)* — writes go through the WriteGate.
 
-**What it actually enforces today** (mokata states this rather than implying more): the dial is enforced on the **MCP write surface**. There, the real ladder is **`read-only` ▸ write-allowed** — `propose-only` and `gated-write` are the same thing, because every MCP write already requires a human-minted `mokata approve <id>` (§13.2). So `read-only` is the setting with teeth, and it is a **configuration bound, not a missing approval**: no proposal and no human approval can lift it. `settings.trust.cli` is accepted and validated but **enforces nothing yet**, and native `Write`/`Edit` are outside the dial entirely (those are the gate-guard's business — §13.6). `mokata doctor` prints this same surface-truth line whenever `settings.trust` is set.
+**What it actually enforces today** (mokata states this rather than implying more): the dial is enforced on the **MCP write surface**. What the levels do there is on [the trust page](../security.md#the-trust-dial). `read-only` is the setting with teeth, and it is a **configuration bound, not a missing approval**: no proposal and no human approval can lift it. `settings.trust.cli` is accepted and validated but **enforces nothing yet**, and native `Write`/`Edit` are outside the dial entirely (those are the gate-guard's business — §13.6). `mokata doctor` prints this same surface-truth line whenever `settings.trust` is set.
 
 ### 5.5 Backend paths & the `config` command
 
-Each tool can carry a `config` block so you point a backend wherever you want, and `mokata config get/set` edits the manifest for you (human-gated — preview → confirm; secrets are a hard block):
+Each tool can carry a `config` block so you point a backend wherever you want, and `mokata config get/set` edits the manifest for you (preview → confirm; a secret is refused):
 
 ```bash
 mokata config set tools.sqlite.config.path ~/data/mokata-memory.db   # custom SQLite path
 mokata config get tools.sqlite.config.path                            # read it back
 ```
 
-A **hosted Postgres** backend is opt-in and local-first-safe: the DSN is referenced by an **env var name**, never inline (the manifest is committed; an inline credential is hard-blocked by the secret-guard). Install the optional driver with `pip install "mokata[postgres]"`:
+A **hosted Postgres** backend is opt-in: the DSN is referenced by an **env var name**, never inline (the manifest is committed; an inline credential is refused by `config set`). Install the optional driver with `pip install "mokata[postgres]"`:
 
 ```bash
 export MOKATA_PG_DSN="postgresql://user:pass@db.example.com:5432/mokata"
@@ -593,7 +591,7 @@ These are the canonical `PIPELINE_PHASES`. You can run the whole thing (`mokata 
 4. **pre_mortem** — derives adversarial *risk probes* from the approved approach: each declared downside becomes a probe, plus standard failure/scale/rollback angles.
 5. **probes** — checks the spec addresses each derived probe.
 6. **completeness_gate** — the **provable-completeness blocker**: `emit` is refused until every acceptance criterion maps to a test (RED-before-GREEN traceability). It reads the brainstorm handoff so the approved approach stays in view.
-7. **emit** — produces durable output; the write is **human-gated**.
+7. **emit** — produces durable output; it asks before it writes.
 
 ### 6.2 The three pipeline gates
 
@@ -603,9 +601,13 @@ These are the canonical `PIPELINE_PHASES`. You can run the whole thing (`mokata 
 | completeness_gate | `completeness` | check | any acceptance criterion with no mapped test (or an empty spec) |
 | emit | `emit-approval` | human | un-approved durable output |
 
-The remaining phases are advisory. The completeness gate **never silently passes**: an empty spec blocks, and *any* unmapped AC blocks.
+The remaining phases are advisory. The completeness gate blocks an empty spec, and *any* unmapped AC.
 
-These three are the *pipeline's* gates. A separate set — the **four run-state gates** (`approach-approval`, `spec-persisted`, `no-code-without-failing-test`, `spec-scope`) — enforces the same discipline on the agent's **native** file writes inside Claude Code, so it cannot simply reach past mokata's tools and edit the file. See §13.6.
+These three are the *pipeline's* gates. A separate set, the run-state gates, covers the agent's **native** file writes:
+
+<!-- mokata:claim:RUN-GATES:start -->The four run-state gates (`approach-approval`, `no-code-without-failing-test`, `spec-persisted` and `spec-scope`) block the agent's own code edits in Claude Code, while a run is active and the hooks are wired, and enforce nothing in any other harness. What Claude Code hooks enforce, and when: [mokata.ai/security](https://mokata.ai/security/#what-claude-code-hooks-enforce-and-when).<!-- mokata:claim:RUN-GATES:end -->
+
+See §13.6.
 
 ### 6.3 Brainstorm — the HARD-GATE (slash: `/brainstorm`)
 
@@ -614,7 +616,7 @@ mokata brainstorm            # launch the Socratic pre-spec exploration
 mokata brainstorm --status   # report whether an approved approach is persisted
 ```
 
-The brainstorm protocol drives a one-question-at-a-time exploration, proposes 2–3 real approaches grounded in your actual codebase, and **refuses to let a spec proceed until you explicitly approve one**. This is the single most distinctive gate in the tool — it forces design thinking before any spec exists.
+The brainstorm protocol drives a one-question-at-a-time exploration, proposes 2–3 real approaches grounded in your actual codebase, and the spec does not proceed until you explicitly approve one. This is the single most distinctive gate in the tool — it forces design thinking before any spec exists.
 
 > **mokata engages this on its own when you're exploring.** Beyond `/brainstorm`, the skill is *model-invocable*: inside Claude Code it auto-activates when you're weighing options or describing a new problem before code (you'll see the banner `mokata · brainstorm (engaged)`). It's proactive, not intrusive — it only *starts* the conversation; the HARD-GATE still holds, and it won't hijack a direct command. Turn it off or make it ask first: `mokata config set settings.brainstorm.auto off` (`on` | `off` | `ask`, default `on`).
 
@@ -634,7 +636,7 @@ mokata enter completeness_gate          # run just the gate on a hand-written sp
 mokata enter strawman --to probes       # run a slice of phases
 ```
 
-`enter <phase> [--to <phase>]` runs a slice. The gates of the phases you run **still apply**; upstream phases aren't forced, and the skip is **reported explicitly** — never silent. This is what lets you reach for one part of the engine (e.g. just the completeness gate on an existing spec) without running the whole story.
+`enter <phase> [--to <phase>]` runs a slice. The gates of the phases you run **still apply**; upstream phases aren't forced, and the skip is **reported explicitly**. This is what lets you reach for one part of the engine (e.g. just the completeness gate on an existing spec) without running the whole story.
 
 ### 6.6 Drive the whole story (slash workflow: `/brainstorm → /spec → /test → /develop → /review`)
 
@@ -656,7 +658,7 @@ Under the hood: the completeness gate first **blocks** emit (no tests mapped), t
 
 ### 6.7 Run-progress tracker — always know where you are
 
-A multi-phase run is legible, not opaque. `mokata progress` (and the `progress` MCP tool inside Claude Code) prints a **read-only** tracker derived from the persisted run-state (`temp_local/state/pipeline_run__*` checkpoints), so it can't drift from what the engine actually did:
+A multi-phase run is legible, not opaque. `mokata progress` (and the `progress` MCP tool inside Claude Code) prints a tracker derived from the persisted run-state (`temp_local/state/pipeline_run__*` checkpoints), so it follows what the engine actually did:
 
 ```bash
 mokata progress            # the active/most-recent run
@@ -707,10 +709,10 @@ The shipped `/<name>` slash commands under `templates/commands/` are **generated
 | `debug` | `/debug` | `repro-first` | check | reproduce first, root-cause (N-strikes escalation), then fix |
 | `optimize` | `/optimize` | `measure-first` | check | measure before/after; keep only proven, behavior-preserving wins |
 | `bug` | `/bug` | `reproducer-required` | check | start from a reproducer + failing test, then fix; label progression |
-| `ship` | `/ship` | `finish-is-human-landed` | human | verify it's *actually* done (green tests + every AC met + review passed), then **you** choose how to land it — mokata never merges, PRs, or deletes on its own |
-| `onboard` | `/onboard` | `typed-capture-human-gated` | human | guided capture of the project's rules, guardrails, conventions and domain facts into typed, human-gated memory the other skills then reference |
+| `ship` | `/ship` | `finish-is-human-landed` | human | verify it's *actually* done (green tests + every AC met + review passed), then **you** choose how to land it |
+| `onboard` | `/onboard` | `typed-capture-human-gated` | human | guided capture of the project's rules, guardrails, conventions and domain facts into typed memory the other skills then reference |
 
-Two gate **kinds**: **human** (requires explicit approval — it surfaces, you decide) and **check** (a verifiable condition, e.g. a failing test must exist before implementation).
+Two gate **kinds**: **human** (requires your explicit approval — it surfaces, you decide) and **check** (a verifiable condition, e.g. a failing test must exist before implementation).
 
 > **`refine` vs `review`** — opposite ends of the pipeline. `refine` is a **front-end** (like `brainstorm`, but for code you already have): review → propose → approve a scoped set → hand off to `spec` → `test` → `develop` → `review`. `review` is the **back-end** check that verifies a diff against its spec. Behavior-preserving by default: refactors are pinned by characterization tests written RED before the change. See [Refine existing code](../how-to/refine-existing-code.md).
 
@@ -723,7 +725,7 @@ mokata run test        # works even with no init
 
 `run <name>` executes one skill and applies **only its own gate**. `name` is one of the runnable pipeline skills: `brainstorm`, `refine`, `onboard`, `spec`, `test`, `develop`, `review`, `debug`, `optimize`, `bug`, `ship` (plus `version`). The rest of the curated catalog (`govern`, `session`, `playbook`, `docsync`, `mcp-repair`) has its own command or fires on its own, and isn't driven through `mokata run`.
 
-### 7.4 Chain skills (gates never bypassed)
+### 7.4 Chain skills (each step keeps its gate)
 
 ```bash
 mokata chain spec test            # plan a manual chain — each step keeps its own gate
@@ -773,7 +775,7 @@ open("templates/commands/clarify.md", "w").write(command_markdown(get_skill("cla
 
 ## 8. Part B — The knowledge layer
 
-mokata **orchestrates** a codebase graph — it never builds a parser. Structural queries return one typed shape regardless of which backend answers, the backend is chosen through the router, and stale results are surfaced rather than served silently.
+mokata **orchestrates** a codebase graph — it never builds a parser. Structural queries return one typed shape regardless of which backend answers, the backend is chosen through the router, and a stale result carries a stale warning.
 
 ### 8.1 The five typed queries (B2)
 
@@ -819,7 +821,7 @@ If the graph backend errors mid-query, the layer **degrades to the AST floor (th
 mokata index    # build/refresh the per-file freshness index; report added/changed/removed + stale files
 ```
 
-`index` builds a per-file fingerprint index (content hash + mtime + size) and re-indexes **only what changed**. When a query touches a file that changed since indexing, the result's `note` is annotated with a `STALE: …` warning — **staleness is surfaced, never served silently**.
+`index` builds a per-file fingerprint index (content hash + mtime + size) and re-indexes **only what changed**. When a query touches a file that changed since indexing, the result's `note` is annotated with a `STALE: …` warning — **staleness is surfaced in the result**.
 
 ### 8.4 Drift anchors / `lat-check` (B5)
 
@@ -837,7 +839,7 @@ A story's queries are recorded and can be persisted via the state surface (`stor
 
 ## 9. Part C — Memory (default-on, self-healing)
 
-Memory is a **native part of the framework — on by default on `standard`/`full`, not an add-on you wire up.** There are three individually-toggleable types, every durable write is human-gated, and it heals itself by *surfacing* contradictions, never by silent rewrite.
+Memory is a **native part of the framework — on by default on `standard`/`full`, not an add-on you wire up.** There are three individually-toggleable types, and it heals itself by *surfacing* contradictions as a proposed old → new diff.
 
 ### 9.1 The memory triad (C1/C2/C3)
 
@@ -849,23 +851,23 @@ Memory is a **native part of the framework — on by default on `standard`/`full
 
 Each item carries provenance, a TTL (`expires_at` / `valid_for`), and `supersedes` / `depends_on` edges; status is `active` / `superseded` / `stale`.
 
-### 9.2 Inspect (read-only)
+### 9.2 Inspect
 
 ```bash
 mokata memory    # active items, the read/write ratio, and any pending self-healing proposals
 ```
 
-This commits nothing. The read/write ratio is the **instrumentation (C8)**: if writes ≫ reads, the feature is failing (you're storing more than you use), and mokata tells you.
+`mokata memory` only prints. The read/write ratio is the **instrumentation (C8)**: if writes ≫ reads, the feature is failing (you're storing more than you use), and mokata tells you.
 
 ### 9.3 Pluggable backends — storage only (C4)
 
 Chosen through the router (`memory_store`). Two backends are canonical: **SQLite** (default, stdlib, the guaranteed floor) and **Postgres** (team mode — your own DSN, referenced by env-var name; §5.5). These are *storage only* — the memory *logic* is mokata's own.
 
-**Obsidian** (a markdown vault under `memory/vault/`) and **native-memory** (an adapter delegating to an injected client) were **REMOVED in 0.0.18**. Nothing on your disk was touched — an Obsidian vault is still the directory of markdown files mokata left. A repo whose manifest still names one is told so rather than served an empty store: it refuses loudly where there is data behind it, naming the vault and the remedy, and says so once per repo where there is not. See [configure storage backends](../how-to/configure-storage-backends.md#obsidian-and-native-memory-removed-in-0018).
+**Obsidian** (a markdown vault under `memory/vault/`) and **native-memory** (an adapter delegating to an injected client) were **REMOVED in 0.0.18**. mokata does not read, change or delete your vault notes — an Obsidian vault is still the directory of markdown files mokata left. A repo whose manifest still names one is told so rather than served an empty store: it refuses loudly where there is data behind it, naming the vault and the remedy, and says so once per repo where there is not. See [configure storage backends](../how-to/configure-storage-backends.md#obsidian-and-native-memory-removed-in-0018).
 
-### 9.4 Recording facts and decisions (human-gated — C6)
+### 9.4 Recording facts and decisions (C6)
 
-Nothing reaches a backend without approval. The Python write API below is the **human's own surface** (it's what the CLI uses): it takes a `confirm` callback or an `assume_yes` flag, and a declined write commits nothing. When the *model* records a memory it goes through the `remember` MCP tool instead, where `assume_yes` has no equivalent — it must propose, and wait for an approval you mint with `mokata approve <id>` (§13.2).
+The Python write API below is the **human's own surface** (it's what the CLI uses): it takes a `confirm` callback or an `assume_yes` flag, and a declined write commits nothing. When the *model* records a memory it goes through the `remember` MCP tool instead, where `assume_yes` has no equivalent — it must propose, and wait for an approval you mint with `mokata approve <id>` (§13.2).
 
 ```python
 from mokata.config import Surface
@@ -878,17 +880,17 @@ store.remember_decision("api.style", "REST", assume_yes=True)
 
 ### 9.5 Self-healing by surfacing (C5)
 
-mokata **detects** contradictions (two active items, same subject, different value) and staleness (elapsed TTL), and **surfaces each as an old → new diff** for you to **approve / edit / reject**. It **never silently rewrites**; the default is no change. Detection writes nothing — only an explicit, gated `apply` changes anything.
+mokata **detects** contradictions (two active items, same subject, different value) and staleness (elapsed TTL), and **surfaces each as an old → new diff** for you to **approve / edit / reject**. The default is no change. Detection writes nothing — only an explicit `apply` changes anything.
 
 ```python
-for p in store.detect_issues():          # read-only: detects, writes nothing
+for p in store.detect_issues():          # detects, writes nothing
     print(store.render_proposal(p))      # old → new diff
     store.apply_proposal(p, "approve", assume_yes=True)   # or "edit" / "reject"
 ```
 
 ### 9.6 Consolidation — proposal-only (C7)
 
-A pass that **proposes** merges (duplicates), summaries (episodic clusters), and prunes (already-stale items) — and **never auto-applies**. Each proposal is an old → new diff, human-gated like C5, and logged to the audit ledger.
+A pass that **proposes** merges (duplicates), summaries (episodic clusters), and prunes (already-stale items) — and applies none of them itself. Each proposal is an old → new diff, applied through the same `apply` step as C5, and logged to the audit ledger.
 
 ```python
 for p in store.propose_consolidations():
@@ -912,12 +914,12 @@ Recall fuses up to three tiers into one ranked result (`recall_relevant`), each 
 | **graph-proximity** | a code-graph-keyed boost | only when a code graph is wired |
 | **semantic** | embedding cosine over vectors stamped at write time | only when an embedder is configured |
 
-The semantic tier is **real and shipping, but consented and opt-in — never default-on**. `pip install "mokata[embeddings]"` wires a local static-embedding model (model2vec — numpy-only, no torch, no network at query time) which mokata auto-detects; `mokata init --mode memory|full` *offers* it once when interactive, and `--mode seatbelt` never does. With no embedder the semantic tier is simply **off** and lexical still answers.
+The semantic tier is **real and shipping, but opt-in — not on by default**. `pip install "mokata[embeddings]"` wires a local static-embedding model (model2vec — numpy-only, no torch, no network at query time) which mokata auto-detects; `mokata init --mode memory|full` *offers* it once when interactive, and `--mode seatbelt` never does. With no embedder the semantic tier is simply **off** and lexical still answers.
 
 Every vector is stamped with its embedder's id, because cosine between two different embedders' vectors is arithmetic over unrelated coordinate systems — confident nonsense. Switching embedders therefore requires a re-index:
 
 ```bash
-mokata memory reembed        # rebuild the vector index for the current embedder (human-gated)
+mokata memory reembed        # rebuild the vector index for the current embedder (asks first)
 ```
 
 ### 9.8 Per-type toggles (C9)
@@ -929,7 +931,7 @@ mokata memory reembed        # rebuild the vector index for the current embedder
 ```bash
 mokata memory export                       # → .mokata/backups/memory-<UTC>.json (committable)
 mokata memory export my-backup.json        # custom destination
-mokata memory import <file> --yes          # restore (human-gated, secret-scanned, dedups)
+mokata memory import <file> --yes          # restore (secret-scanned, dedups)
 ```
 
 `export`/`import` are the **backup** surface — a timestamped file that never clobbers a previous backup, and an import that routes conflicts through the same old→new heal as C5. (The `memory-share.json` **channel** was removed in 0.0.18; an existing one is a backup like any other and `memory import` reads it. See §9.3.)
@@ -938,7 +940,7 @@ mokata memory import <file> --yes          # restore (human-gated, secret-scanne
 
 ## 10. Part E — Execution modes & the depth engines
 
-At the start of **every implementation** — the `develop` skill, `playbook`, `exec` — mokata asks which execution mode to use: **parallel subagents vs. the sequential gated flow**. It never fans out without your pick. The default is the sequential gated flow; parallel is the governed opt-in.
+At the start of **every implementation** — the `develop` skill, `playbook`, `exec` — mokata asks which execution mode to use: **parallel subagents vs. the sequential flow**. It does not fan out without your pick. The default is the sequential flow; parallel is the opt-in.
 
 ### 10.1 The selector (E8)
 
@@ -951,7 +953,7 @@ mokata exec --parallel --fanout    # concurrent fan-out (tasks at once)
 
 It's asked **once per run** (not per sub-task), with a sensible default (sequential = lowest cost), and a saved preference so power users aren't re-prompted — `mokata config set settings.execution.default sequential` (or `parallel`, or `ask`, the default). When parallel is offered, mokata shows a **token/cost estimate** first; a harness without subagents degrades to sequential with a clear message. With no choice (non-interactive), the default is **sequential**.
 
-### 10.2 Sequential gated flow
+### 10.2 Sequential flow
 
 The default and lowest-cost path: mokata processes tasks in-loop, no subagent runner required. This is the floor that always works.
 
@@ -1058,15 +1060,15 @@ Three hooks ship, declared in `hooks/hooks.json` and wired by `mokata setup clau
 | `gate-guard` | `PreToolUse` | `Write`, `Edit`, `MultiEdit`, `NotebookEdit` | **methodology** (run-state) — **overridable** |
 | `session-start` | `SessionStart` | — | async: injects the ≤ 2k-token briefing; never blocks |
 
-**Two sync blocks ship, and they differ in *kind*, not in severity.** The **secret-guard** is a security block: a secret in content that is about to be written, committed or sent is fatal, and nothing lifts it — not a human approval, not a config setting. The **gate-guard** is a *methodology* block: it enforces the run-state gates (§13.2) on the agent's native file writes, and because a methodology gate that cannot be lifted becomes a gate people uninstall, a human **can** lift one — explicitly, with a reason, re-confirmed, session-scoped, and on the audit ledger.
+**Two sync blocks ship, and they differ in *kind*, not in severity.** The **secret-guard** is a security block: a secret in content that is about to be written, committed or sent is fatal, and neither a human approval nor a config setting lifts it; the one road out is `mokata secret ignore`, which a human uses to record one entropy-guess false positive for one string in one file (a recognised credential shape can never be ignored). The **gate-guard** is a *methodology* block: it enforces the run-state gates (§13.2) on the agent's native file writes, and because a methodology gate that cannot be lifted becomes a gate people uninstall, a human **can** lift one — explicitly, with a reason, session-scoped, and on the audit ledger.
 
-Note the matchers differ: the secret-guard also watches `Bash` (a secret can leak through a shell command); the gate-guard does not, so a `sed -i` through the shell is **not** policed by the run-state gates. That hole is deliberate and stated, not hidden.
+Note the matchers differ: the secret-guard also watches `Bash` (a secret can leak through a shell command); the gate-guard does not, so a `sed -i` through the shell is **not** policed by the run-state gates. That hole is deliberate and stated.
 
 ---
 
 ## 13. Part I — Safety & audit
 
-Everything mokata does is reviewable and gated. It is **local-first**: nothing leaves the machine unless you wire it; there is no telemetry.
+What mokata enforces, what waits for your approval, and what leaves the machine is on [the trust page](../security.md#what-mokata-enforces-and-what-it-doesnt).
 
 ### 13.1 Secret protection — 4 layers (I1)
 
@@ -1077,11 +1079,11 @@ Everything mokata does is reviewable and gated. It is **local-first**: nothing l
 3. **path** — `.env`, `id_rsa`, `*.pem`, …
 4. **egress** — any secret in outbound content is **fatal**
 
-### 13.2 Human-gated writes: an approval the model cannot mint (I2/K3)
+### 13.2 Write approvals: an approval the model cannot mint (I2/K3)
 
-Every durable write goes through the `WriteGate`: **secret scan (an un-overridable security block) → human approval → commit → logged**.
+A write proposed through the `WriteGate` (the MCP write tools that stage a proposal, and a CLI write you answer) goes: **secret scan (a security block approval cannot lift) → approval → commit → logged**.
 
-The part that matters most: **the model cannot approve its own write.** Passing `approve=true` on a tool call was never consent — it was the model typing "yes" to itself. So it no longer commits anything. An approval is **minted by a human, out-of-band**, in a process the model is not driving:
+The part that matters most: **the model does not hold the approval.** Passing `approve=true` on a tool call was never consent — it was the model typing "yes" to itself. So it no longer commits anything. An approval is **minted by a human, out-of-band**, in a process the model is not driving:
 
 ```bash
 mokata approve                     # list every write waiting for you
@@ -1095,21 +1097,19 @@ The full loop, as it runs inside Claude Code:
 3. you run **`mokata approve <id>`** in your own terminal — you see the preview, you confirm;
 4. the model re-calls the **same** tool with `proposal_id=<id>` → the write commits **once**, and the approval is burned.
 
-An approval is **single-use** (it licenses exactly one commit), **content-hashed** (change any argument and the id no longer matches — "approve X, commit Y" is arithmetically impossible), **session-scoped**, **expires after 15 minutes**, and is **ledgered**. Off a TTY it fails closed; a genuine human non-interactive flow (CI, a script) passes `--yes` — never a tool parameter.
+An approval is **single-use** (it licenses exactly one commit), **content-hashed** (change any argument and the id no longer matches — "approve X, commit Y" is arithmetically impossible), **session-scoped**, **expires after 15 minutes**, and is **ledgered**. Off a terminal it fails; nothing — no flag, no environment variable, no tool parameter — stands in for the passphrase.
 
-`approve` / `confirm` are still *accepted* on all **19** MCP write tools so no caller breaks, but they are inert, and the tool says so:
+A write tool takes no `approve` or `confirm` parameter: over MCP a call that carries one is refused as an invalid argument, and from Python it raises a `TypeError`.
 
-> `approve`/`confirm` no longer commit: an approval is MINTED BY A HUMAN out-of-band (`mokata approve <id>`) and can only be REFERENCED here by id. Typing approve=true is not consent — it never was.
-
-Approve is a **terminal command by default**. An in-chat MCP approve tool (`mcp__mokata__approve`) is opt-in and **default-OFF** (`settings.approvals.in_chat`); even opted-in it re-prompts the human on every call (setup writes a `permissions.ask` entry), so the model still cannot mint its own consent — and there is no approve slash command. And the secret-guard still **hard-blocks an approved write** — approval is a methodology gate, never a security override.
+Approve takes **your approval passphrase** (set once with `mokata approve --set-passphrase`; typed with echo off at a terminal or into the review window's masked field), which the model never sees — so it cannot mint its own consent. There is no in-chat approve tool and no approve slash command. And a secret in an approved write still blocks it.
 
 **The trust dial** (`settings.trust`) layers on top, keyed by **surface** (`mcp`, `cli`) or by **tool** (tool beats surface): `read-only`, `propose-only`, or `gated-write` (default). Be precise about what it does today:
 
 - It is enforced on the **MCP write surface** only. Native `Write`/`Edit` are outside it entirely, and `settings.trust.cli` is accepted and validated but currently **enforces nothing**.
-- On `mcp` the honest ladder is **`read-only` ▸ write-allowed**: `propose-only` and `gated-write` are the *same* thing there, because every MCP write already needs a human-minted approval.
+- What the levels do on `mcp` is on [the trust page](../security.md#the-trust-dial).
 - `read-only` is therefore the one that bites — and it is a **configuration bound, not a missing approval**: no proposal, and no human approval, can lift it.
 
-`mokata doctor` prints exactly that surface-truth line whenever `settings.trust` is set, so the dial can never over-promise.
+`mokata doctor` prints exactly that surface-truth line whenever `settings.trust` is set.
 
 ### 13.3 The audit ledger (I3)
 
@@ -1117,7 +1117,7 @@ Approve is a **terminal command by default**. An in-chat MCP approve tool (`mcp_
 mokata audit    # print the append-only ledger
 ```
 
-`.mokata/temp_local/audit/ledger.jsonl` records **every gate decision, tool call, hook, write, savings event, subagent decision, healing/consolidation decision, and more** — each with a monotonic `seq`. This is the single source of truth for "what did the agent do and why."
+`.mokata/temp_local/audit/ledger.jsonl` records gate decisions, tool calls, hooks, writes that go through the WriteGate, savings events, subagent decisions and healing/consolidation decisions — each with a monotonic `seq`. It is the place to look for "what did the agent do and why."
 
 ### 13.4 Reversibility & resume (I5/I6)
 
@@ -1126,7 +1126,7 @@ mokata audit    # print the append-only ledger
 
 ### 13.5 The lethal-trifecta gate (I4)
 
-When **system access + private data + an outbound action** coexist, the outbound action is **gated behind explicit human approval** (and logged). When the trifecta isn't active, no gate is imposed. This is the specific defense against the classic prompt-injection exfiltration pattern.
+When **system access + private data + an outbound action** coexist, the outbound/publish step (`govern.outbound`, through `TrifectaGuard`) asks you before it goes ahead, and logs the decision. When the trifecta isn't active, that step imposes no gate.
 
 ### 13.6 The run-state gates on *native* writes — `mokata gate`
 
@@ -1155,17 +1155,17 @@ mokata gate override no-code-without-failing-test --reason "<why>"
 - Gates fire **only inside an active mokata run** (an approach approved, or a spec emitted). Hand-editing your repo outside a run is **never policed** — guardrails on the pipeline, not house arrest.
 - Ambiguity **fails open**: if two runs have state in one repo and none is pinned, mokata will not guess which window your edit belongs to, so **the gates turn off** for that window and it says so once. Pin a run with `MOKATA_SESSION_ID` to restore enforcement (or give each window its own tree — `mokata worktree create "<topic>"`; `mokata windows` shows you when you're in that situation).
 - The gate-guard does **not** match `Bash`, so a `sed -i` through the shell is not policed. (The *secret*-guard does match `Bash`.)
-- Only **Claude Code** declares the `hooks` capability. On any other harness the gate-guard is never wired and **the run-state gates enforce nothing** on native writes.
+- Only **Claude Code** declares the `hooks` capability. On any other harness the gate-guard is never wired.
 
 **Overriding — explicit, or not at all:**
 
 ```bash
-mokata gate status                                              # read-only: what is enforced here
+mokata gate status                                              # what is enforced here
 mokata gate override spec-scope --reason "hotfix: prod is down" # stop ONE gate, THIS session
 mokata gate clear                                               # enforce again
 ```
 
-An override needs a `--reason`, is re-confirmed interactively, is **session-scoped** (a new session enforces again — nothing to remember to turn back on), and is **recorded to the audit ledger**. Overrides stack. There is deliberately **no env-var kill switch** (a side door any process could open silently), **no MCP tool** and **no slash command** — a model-invocable override is not an override.
+An override needs a `--reason`, is session-scoped (a new session enforces again — nothing to remember to turn back on), and is **recorded to the audit ledger**. Overrides stack. There is deliberately **no env-var kill switch** (a side door any process could open), **no MCP tool** and **no slash command** — a model-invocable override is not an override.
 
 **Scope, and the levers you actually have.** A spec's scope — the paths it authorizes, and the items it **defers** (each with the literal marker it would spell in code, e.g. `batch_update`) — is written by the *model* when it emits the spec through `/spec`. You never hand-author that JSON. What you steer is:
 
@@ -1199,11 +1199,11 @@ A mokata stack — which tools are wired, the profile, toggles, trust dials — 
 ```bash
 mokata export                       # writes <path>/mokata-stack.json
 mokata export team-stack.json       # custom destination
-mokata import team-stack.json --yes        # validate + apply (human-gated)
+mokata import team-stack.json --yes        # validate + apply (asks first)
 mokata import team-stack.json --yes --force  # overwrite an existing config
 ```
 
-Imports are **validated before they apply** — an invalid manifest is rejected (exit 1, nothing written) — and applying is **human-gated**, so sharing a stack never silently reconfigures someone's repo. `--force` is required to overwrite an existing `.mokata/manifest.json`.
+Imports are **validated before they apply** — an invalid manifest is rejected (exit 1, nothing written) — and `import` asks before it applies (or takes `--yes`). `--force` is required to overwrite an existing `.mokata/manifest.json`.
 
 Programmatic equivalents: `export_manifest(surface, dest=...)`, `validate_shared(data)`, `apply_manifest(root, data, assume_yes=..., force=...)`.
 
@@ -1227,9 +1227,9 @@ mokata mcp    # discover MCP servers from .mokata/mcp.json and map them to roles
 
 Drop a `.mokata/mcp.json` listing the servers you use (`{name, provides, command}`), and `mokata mcp` enumerates them and maps them to stack roles/capabilities — then mokata orchestrates them through its own gates and audit trail. Discovery is pluggable and **degrades cleanly**: with no config present, the registry is empty and nothing errors.
 
-> mokata both **ships its own MCP server and consumes external ones.** The bundled **`mokata-mcp`** server (registered by `mokata setup claude`) exposes mokata's operations to Claude Code as native tools: **47 read tools** (`query`, `recall`, `doctor`, `coverage`, `budget`, `audit`, `status`, `preview`, `progress`, `rules`, `govern`, `skills`, `session_save`, `ide_status`, `ide_open`, `ide_sessions`, … — read-only, ungated) and **26 write tools** (`remember`, `apply_proposal`, `init`, `reset`, `config_set`, `import_stack`, `export_stack`, `memory_export`, `memory_import`, `vault_push`, `spec_check`, `spec_emit`, `spec_amend`, `session_push`, `session_pull`, `audit_share`, `evidence_commit`, …), plus the single opt-in `approve` tool — **74 tools in all**. Separately, `mokata mcp` **discovers and routes to** the external MCP servers you list in `.mokata/mcp.json`.
+> mokata both **ships its own MCP server and consumes external ones.** The bundled **`mokata-mcp`** server (registered by `mokata setup claude`) exposes mokata's operations to Claude Code as native tools: **46 read tools** (`query`, `recall`, `doctor`, `coverage`, `budget`, `audit`, `status`, `preview`, `progress`, `rules`, `govern`, `skills`, `session_save`, `ide_status`, `ide_open`, `ide_sessions`, … — the read tools) and **27 write tools** (`remember`, `apply_proposal`, `init`, `reset`, `config_set`, `import_stack`, `export_stack`, `memory_export`, `memory_import`, `vault_push`, `spec_check`, `spec_emit`, `spec_amend`, `session_push`, `session_pull`, `audit_share`, `evidence_commit`, …) — **73 tools in all** (no MCP tool approves: that takes your approval passphrase). Separately, `mokata mcp` **discovers and routes to** the external MCP servers you list in `.mokata/mcp.json`.
 >
-> **Every one of the 20 write tools is propose-only.** It hands back a `proposal_id` and writes nothing until *you* mint the approval out-of-band with `mokata approve <id>` — single-use, content-hashed, session-scoped, expiring, ledgered; the model can only ever *reference* it, never create it (§13.2). `approve=true` / `confirm=true` are still accepted but **commit nothing**. Secrets are a hard block even once approved. An in-chat `approve` tool (`mcp__mokata__approve`) exists but is **opt-in, default-OFF**, single-use and content-hash-bound; even opted-in it forces a per-call human prompt via a `permissions.ask` entry — so it never lets the model approve its own write.
+> **The 27 write tools stage a proposal.** Each hands back a `proposal_id` and commits nothing until *you* mint the approval (`session_push` with `save_first` first saves your own session state locally) out-of-band with `mokata approve <id>` — single-use and content-hashed; the model can only *reference* it (§13.2). `approve=true` / `confirm=true` are not parameters of a write tool: a call that carries one is refused as an invalid argument. A secret in the content still blocks an approved write. There is no in-chat `approve` tool (deleted in 0.0.30): an approval takes your approval passphrase, which the model never sees.
 
 ### 15.3 Capability coverage (H/A6)
 
@@ -1241,7 +1241,7 @@ mokata coverage    # capability coverage + unmet gaps + role overlaps (resolved 
 
 The plugin is just three portable artifacts: prompt templates (`templates/commands/*.md`), the `mokata-mcp` server, and hook scripts. To integrate another harness, point it at those three using its own command/MCP/hook conventions — that's exactly what `mokata setup claude` automates for Claude Code. When a full harness integration isn't available, the CLI works anywhere a shell does: have your assistant run `mokata query callers foo`, `mokata preview`, or `mokata doctor` and read the output.
 
-**What stays true on every path:** local-first (nothing leaves the machine unless you wire an external tool), every durable write human-gated, and a full audit trail. Adopted external tools are treated as untrusted input — gated and permission-scoped via the trust dial.
+**What stays true on every path:** the trust page lists what waits for your approval and what leaves the machine: [the trust page](../security.md#what-mokata-enforces-and-what-it-doesnt). Adopted external tools are treated as untrusted input and permission-scoped via the trust dial.
 
 ---
 
@@ -1289,7 +1289,7 @@ mokata brainstorm --status
 #   approved_approach: A  (persisted → state/approved_approach.json)
 ```
 
-> **What just happened:** this is mokata's signature gate. It asked **one question at a time**, proposed 2–3 *real* approaches grounded in your codebase (the graph from §2 makes this grounding exact, not a guess), and **refused to let any spec proceed until you explicitly approved one**. The approved approach is now a durable constraint the completeness gate will check downstream. Try running a spec without approving — it blocks. That's `approach-approval`, the HARD-GATE.
+> **What just happened:** this is mokata's signature gate. It asked **one question at a time**, proposed 2–3 *real* approaches grounded in your codebase (the graph from §2 makes this grounding exact, not a guess), and the spec did not proceed until you explicitly approved one. The approved approach is now a durable constraint the completeness gate will check downstream. Try running a spec without approving — it blocks. That's `approach-approval`, the HARD-GATE.
 
 ### Step 3 — drive the whole pipeline and watch the gates fire
 
@@ -1300,13 +1300,13 @@ mokata playbook
 #   gate_passed_after_tests ....... PASS   ← every AC now maps to a test → emit allowed
 #   red_before_green .............. PASS   ← implementing before a failing test was blocked
 #   review_passed ................. simulated  ← no LLM on the bare CLI; NOT counted as a pass
-#   memory_written ................ PASS   ← the decision was captured (human-gated)
+#   memory_written ................ PASS   ← the decision was captured
 #   RESULT: PASS
 ```
 
 > **What just happened — the core guarantee, made concrete:** the **completeness gate first BLOCKED** emit because acceptance criteria had no mapped tests, then **PASSED** only once every AC mapped to a test (RED-before-GREEN traceability). In between, **RED-before-GREEN** refused to let implementation run against a test that hadn't first failed. This is "no code ships until every acceptance criterion maps to a test" — not a slogan, an enforced sequence. **The same flow in Claude Code is:** `/brainstorm` → approve → `/spec` (blocked until ACs map to tests) → `/test` → `/develop` (RED-before-GREEN) → `/review`.
 >
-> **Read `review_passed = simulated` carefully** — it is the one step the bare CLI cannot really do. The CLI is the engine with no LLM, so there is nothing to run the two-stage review; mokata labels the step `simulated` and **never counts it as a pass**, rather than fabricating a green checkmark for work nothing performed. Run the same flow inside Claude Code (`/review`) and the spec-compliance and quality passes genuinely execute.
+> **Read `review_passed = simulated` carefully** — it is the one step the bare CLI cannot really do. The CLI is the engine with no LLM, so there is nothing to run the two-stage review; mokata labels the step `simulated` and does not count it as a pass. Run the same flow inside Claude Code (`/review`) and the spec-compliance and quality passes genuinely execute.
 
 ### Step 4 — prove the knowledge layer is doing real work
 
@@ -1331,7 +1331,7 @@ mokata memory
 #   [heal] CONTRADICTION  db.engine: postgres → mysql   (approve / edit / reject)
 ```
 
-> **What just happened:** the `memory_written` checkpoint from Step 3 landed here — a durable **decision** the next session (or a teammate, if shared) inherits instead of relearning. If two active items disagree, mokata **surfaces the contradiction as an old→new diff** for you to approve, edit, or reject — it **never silently rewrites** (default is no change). That surface-and-approve loop is the thing no other tool ships. The **read/write ratio** is the honesty check: if writes ≫ reads, memory is a write-only graveyard and mokata tells you.
+> **What just happened:** the `memory_written` checkpoint from Step 3 landed here — a durable **decision** the next session (or a teammate, if shared) inherits instead of relearning. If two active items disagree, mokata **surfaces the contradiction as an old→new diff** for you to approve, edit, or reject — the default is no change. That surface-and-approve loop is the thing no other tool ships. The **read/write ratio** is the honesty check: if writes ≫ reads, memory is a write-only graveyard and mokata tells you.
 
 ### Step 6 — see token governance pay off
 
@@ -1357,16 +1357,16 @@ mokata playbook --parallel
 ### Step 8 — inspect everything (the governance payoff)
 
 ```bash
-mokata audit       # every gate decision, tool call, hook, write, healing/subagent decision — with seq
+mokata audit       # the ledger: gate decisions, tool calls, hooks, writes, healing and subagent decisions — with seq
 mokata rules       # the 4-tier rules + their line budgets (over-cap tiers flagged)
 mokata budget      # the savings readout again
 mokata memory      # decisions + pending heal proposals
-mokata approve     # any durable write still waiting for YOUR approval (nothing commits without one)
+mokata approve     # the pending MCP write proposals
 mokata gate status # which run-state gates are enforcing on native writes here
 mokata doctor      # + anything that degraded to a floor this session, said out loud
 ```
 
-> **What just happened:** `mokata audit` is the hero promise made literal — an append-only, hash-chained `.mokata/temp_local/audit/ledger.jsonl` where **every** decision the run made is recorded with a monotonic `seq`, in order: gate blocks, each approval you minted (and each one the model *redeemed*), every gate override with its reason. You can review and (via the undo log) walk back every action. Nothing the agent did is opaque — and nothing durable happened that you didn't personally approve.
+> **What just happened:** `mokata audit` is the hero promise made literal — an append-only, hash-chained `.mokata/temp_local/audit/ledger.jsonl` where the run's gate blocks, each approval you minted (and each one the model *redeemed*) and every gate override with its reason are recorded with a monotonic `seq`, in order.
 
 ### Step 9 — enter mid-pipeline (the composability escape hatch)
 
@@ -1381,7 +1381,7 @@ mokata chain spec test                # a manual chain — each step keeps its g
 
 ### What you just proved
 
-In one story you exercised all twelve Parts: the **spine** (status/route), **knowledge** (query/index/staleness), **memory** (capture + self-healing), the **engine** (7 phases + 3 gates), **execution modes** (sequential + degrade-safe parallel), **token governance** (measured savings), **governance** (rules + Karpathy gates), **safety & audit** (secret-guarded writes + the ledger), and **composability** (enter/run/chain). And every durable write along the way was **human-gated** and **local-first** — nothing left your machine, and you can review every decision it made.
+In one story you exercised all twelve Parts: the **spine** (status/route), **knowledge** (query/index/staleness), **memory** (capture + self-healing), the **engine** (7 phases + 3 gates), **execution modes** (sequential + degrade-safe parallel), **token governance** (measured savings), **governance** (rules + Karpathy gates), **safety & audit** (secret-guarded writes + the ledger), and **composability** (enter/run/chain). And along the way you approved the proposals the MCP write tools staged; [the trust page](../security.md#what-mokata-enforces-and-what-it-doesnt) says which writes stage and which go directly.
 
 **If a criterion ever has no test**, the completeness gate blocks `emit`, the audit ledger records the block, and you fix the mapping (write the test) and re-run. That refusal *is* the product working as designed.
 
@@ -1399,7 +1399,7 @@ sessions (`mokata session`, `sessions`, `resume`), and the graph/docs tooling (`
 
 | Command | Purpose | Key flags |
 |---|---|---|
-| `mokata init` | scaffold `.mokata/` (human-gated); **`--yes` also wires the harness** | `--profile`, `--mode`, `--yes`, `--force`, `--preview`, `--wizard`, `--setup-harness` |
+| `mokata init` | scaffold `.mokata/` (asks first); **`--yes` also wires the harness** | `--profile`, `--mode`, `--yes`, `--force`, `--preview`, `--wizard`, `--setup-harness` |
 | `mokata setup <harness>` | wire mokata into a harness without the plugin | `--scope {project,user}`, `--profile`, `--no-hooks`, `--yes`, `--force` |
 | `mokata unsetup <harness>` | reverse `setup` (leaves `.mokata/` intact) | `--scope`, `--yes` |
 | `mokata detect` | tool-presence for the catalog (no manifest needed) | — |
@@ -1409,8 +1409,8 @@ sessions (`mokata session`, `sessions`, `resume`), and the graph/docs tooling (`
 | `mokata bootstrap` | print the SessionStart briefing (≤ 2k tokens) | `--show-tokens` |
 | `mokata coverage` | capability coverage + gaps + role overlaps | — |
 | `mokata doctor` | diagnose manifest/config errors | — |
-| `mokata config get/set <key> [value]` | read/update a manifest key (human-gated; secrets hard-blocked) | `--yes` |
-| `mokata reset` | remove `.mokata/` state (human-gated) | `--keep-config`, `--backup DIR`, `--yes` |
+| `mokata config get/set <key> [value]` | read/update a manifest key (asks first; a secret is refused) | `--yes` |
+| `mokata reset` | remove `.mokata/` state (asks first) | `--keep-config`, `--backup DIR`, `--yes` |
 
 ### Engine & pipeline (Part D) + execution (Part E)
 
@@ -1418,27 +1418,27 @@ sessions (`mokata session`, `sessions`, `resume`), and the graph/docs tooling (`
 |---|---|---|
 | `mokata brainstorm` | Socratic pre-spec exploration (HARD-GATE) | `--status` |
 | `mokata enter <phase>` | enter the pipeline at a phase | `--to <phase>` |
-| `mokata preview` | dry-run; zero side effects | `--start <phase>`, `--to <phase>` |
-| `mokata progress` | run-progress tracker (done/current/pending); read-only | `--run <id>`, `--ascii`, `--lanes` |
+| `mokata preview` | dry-run; no side effects | `--start <phase>`, `--to <phase>` |
+| `mokata progress` | run-progress tracker (done/current/pending) | `--run <id>`, `--ascii`, `--lanes` |
 | `mokata playbook` | run the full story end-to-end | `--parallel`, `--fanout` |
 | `mokata exec` | show/select the execution mode | `--parallel`, `--isolation`, `--fanout` |
-| `mokata spec show` | this run's persisted spec (read-only) | — |
+| `mokata spec show` | this run's persisted spec | — |
 | `mokata spec emit --file <f>` | emit a spec: completeness gate, then the human write gate (the CI/scripted path — the front door is `/spec`) | `--yes` |
 | `mokata spec amend` | amend the spec — a forced regression to SPEC; re-earns completeness + approval, lands as v*N+1*, owes RED | `--reason`, `--item`, `--file`, `--abort`, `--yes` |
 | `mokata windows` | which Claude Code windows have a run in this repo (visibility, not enforcement) | — |
-| `mokata worktree create "<topic>"` | give a window its own working tree + branch (human-gated) | `--yes` |
+| `mokata worktree create "<topic>"` | give a window its own working tree + branch (asks first) | `--yes` |
 
 ### Approvals & gates (Part I) — the human's surface
 
 | Command | Purpose | Key flags |
 |---|---|---|
-| `mokata approve` | list every durable write waiting for your approval | — |
-| `mokata approve <id>` | **mint** the approval for ONE write — single-use, content-hashed, session-scoped, ledgered | `--yes`, `--actor` |
-| `mokata gate status` | what the run-state gates would enforce here (read-only) | — |
-| `mokata gate override <gate>` | stop enforcing ONE gate for THIS session — explicit, re-confirmed, ledgered | `--reason` *(required)*, `--run`, `--actor`, `--yes` |
+| `mokata approve` | list the write proposals waiting for your approval | — |
+| `mokata approve <id>` | **mint** the approval for ONE write — single-use, content-hashed, session-scoped, ledgered; asks for your approval passphrase | `--reject`, `--set-passphrase` |
+| `mokata gate status` | what the run-state gates would enforce here | — |
+| `mokata gate override <gate>` | stop enforcing ONE gate for THIS session — explicit, re-confirmed, ledgered | `--reason` *(required)*, `--run` (asks for your approval passphrase) |
 | `mokata gate clear` | drop this session's overrides and enforce again | — |
 
-`gate` override/clear are **CLI-only by design** — no MCP tool, no slash command, because a model-invocable override is none. `approve` is **CLI-first**: its in-chat MCP tool (`mcp__mokata__approve`) is opt-in/default-OFF and still forces a human prompt on every call, so the model never mints its own consent.
+`gate` override/clear are **CLI-only by design** — no MCP tool, no slash command, because a model-invocable override is none. `approve` is the person's: it takes the approval passphrase (in a terminal or the review window's masked field), and there is no in-chat approve tool, so the model never mints its own consent.
 
 ### Composability (Part L)
 
@@ -1463,12 +1463,12 @@ sessions (`mokata session`, `sessions`, `resume`), and the graph/docs tooling (`
 
 | Command | Purpose |
 |---|---|
-| `mokata memory` | read-only: active items, read/write ratio, pending heal proposals |
+| `mokata memory` | active items, read/write ratio, pending heal proposals |
 | `mokata memory export [file]` | back memory up to `.mokata/backups/memory-<UTC>.json` (or a path you name) |
-| `mokata memory import <file> --yes` | restore a backup — human-gated, secret-scanned, dedups |
+| `mokata memory import <file> --yes` | restore a backup — secret-scanned, dedups |
 | `mokata memory migrate --to <backend>` | move the live store between backends (`--from`, `--drop-source`, `--yes`) |
-| `mokata memory reembed` | rebuild the vector index after an embedder change (human-gated) |
-| `mokata migrate <channel>` | one-time gated migration of a **deprecated** channel (`vault`) into the canonical store — `--force`; an already-removed channel is answered by name |
+| `mokata memory reembed` | rebuild the vector index after an embedder change (asks first) |
+| `mokata migrate <channel>` | one-time migration of a **deprecated** channel (`vault`) into the canonical store — `--force`; an already-removed channel is answered by name |
 | `mokata rules` | 4-tier rules + line budgets (exit non-zero if over cap) |
 | `mokata budget` | token savings readout + statusline |
 | `mokata audit` | the append-only audit ledger |
@@ -1480,7 +1480,7 @@ sessions (`mokata session`, `sessions`, `resume`), and the graph/docs tooling (`
 | `mokata mcp` | discover MCP servers from `.mokata/mcp.json`, map to roles | — |
 | `mokata harness` | show the harness boundary's capabilities | — |
 | `mokata export [file]` | export the manifest as a shareable stack | — |
-| `mokata import <file>` | validate + apply a shared stack (human-gated) | `--yes`, `--force` |
+| `mokata import <file>` | validate + apply a shared stack (asks first) | `--yes`, `--force` |
 
 ---
 
@@ -1509,7 +1509,7 @@ sessions (`mokata session`, `sessions`, `resume`), and the graph/docs tooling (`
 | `surgical-scope` | emit (Karpathy) | check | touched files over a cap |
 | `verify` | completeness_gate (Karpathy) | check | success criteria undefined/unverified |
 
-The four gates marked **native `Write`/`Edit`** are the **run-state gates** — `approach-approval`, `spec-persisted`, `no-code-without-failing-test`, and `spec-scope`, enforced by the `gate-guard` `PreToolUse` hook on the agent's own file-mutation tools, and the only gates a human can explicitly override (`mokata gate override <gate> --reason "<why>"` — session-scoped, ledgered). Everything the secret-guard blocks is **never** overridable. See §13.6.
+The gates marked **native `Write`/`Edit`** are the **run-state gates**, <!-- mokata:claim:RUN-GATES:start -->The four run-state gates (`approach-approval`, `no-code-without-failing-test`, `spec-persisted` and `spec-scope`) block the agent's own code edits in Claude Code, while a run is active and the hooks are wired, and enforce nothing in any other harness. What Claude Code hooks enforce, and when: [mokata.ai/security](https://mokata.ai/security/#what-claude-code-hooks-enforce-and-when).<!-- mokata:claim:RUN-GATES:end --> They are the gates a human can explicitly override (`mokata gate override <gate> --reason "<why>"` — session-scoped, ledgered). The secret-guard has no override. See §13.6.
 
 ### The `settings` keys
 
@@ -1527,7 +1527,6 @@ The four gates marked **native `Write`/`Edit`** are the **run-state gates** — 
 | `execution.worktrees` | bool (opt-in worktree isolation) | off |
 | `brainstorm.auto` | `on` / `off` / `ask` | `on` |
 | `graph.required` | bool — refuse a *grep-floor* blast radius as a decision input | **on** |
-| `approvals.in_chat` | bool — the opt-in in-chat `mcp__mokata__approve` tool (§13.2) | **off** |
 | `ux.progress` | `terminal` / `ide` / `both` (what `mokata watch` shows) | terminal |
 | `ux.statusline` / `ux.badge_verbosity` | statusline + stage-badge presentation | on / normal |
 | `review.independent` | bool — independent second review pass | off |
@@ -1554,7 +1553,7 @@ All transient/runtime — under `.mokata/temp_local/` (gitignored); committed co
 
 **A graph/memory query says `degraded`.** You're on the grep floor (no `code-review-graph`/`serena`) or the SQLite floor (no richer memory backend) — results are approximate but always available. Install a richer provider and re-run `mokata status` to confirm the router picked it up. Nothing ever hard-fails for a missing provider.
 
-**`mokata index` then a query still warns `STALE`.** A file changed since the last index. That warning is intentional — staleness is surfaced, never served silently. Re-run `mokata index` to refresh.
+**`mokata index` then a query still warns `STALE`.** A file changed since the last index. That warning is intentional — a stale result says so. Re-run `mokata index` to refresh.
 
 **Parallel didn't actually parallelize.** Without a subagent-capable harness, `--parallel` degrades to the sequential flow and says so. That's expected on the bare CLI.
 
@@ -1574,15 +1573,15 @@ mokata gate clear                                        # enforce again
 
 And if the gates seem to have stopped firing: you probably have **two runs with state in one repo and none pinned**, so mokata refused to guess which window your edit belongs to and turned them off (it says so, once). `mokata windows` shows you; `MOKATA_SESSION_ID` pins a run; `mokata worktree create "<topic>"` gives the window its own tree.
 
-**A write was blocked and I *can't* override it.** Then it tripped the **secret-guard** (the 4-layer secret scan), and that block is **un-overridable** by design — a secret in outbound content is fatal. Note it fires **even on a write you approved**: a human-minted `mokata approve <id>` is a methodology gate, never a security override. Remove the secret (e.g. move it to `.env`, which the path layer already protects) and retry.
+**A write was blocked and I *can't* override it.** Then it tripped the **secret-guard** (the 4-layer secret scan), and that block is **un-overridable** by design — a secret in outbound content is fatal. Note it fires **even on a write you approved**: `mokata approve <id>` does not override a security block. Remove the secret (e.g. move it to `.env`, which the path layer already protects) and retry.
 
-**The model says it's waiting for me to approve something.** Durable writes don't commit on the model's say-so — `approve=true` on a tool call does nothing at all (§13.2). Run `mokata approve` to see everything waiting, then `mokata approve <id>` to mint the approval for the one you want. It licenses exactly one write, expires in 15 minutes, and can't be reused or re-pointed at different content.
+**The model says it's waiting for me to approve something.** A staged MCP write doesn't commit on the model's say-so — `approve=true` on a tool call does nothing at all (§13.2). Run `mokata approve` to see everything waiting, then `mokata approve <id>` to mint the approval for the one you want. It licenses exactly one write, expires in 15 minutes, and can't be reused or re-pointed at different content.
 
-**I want to undo something mokata wrote.** Durable writes record their prior value to the undo log; use the revert path (`ReversibleStateStore`). To wipe state entirely, `mokata reset` (use `--keep-config` to keep the manifest, `--backup DIR` to make it reversible).
+**I want to undo something mokata wrote.** Writes through the reversible state store record their prior value to the undo log; use the revert path (`ReversibleStateStore`). To wipe state entirely, `mokata reset` (use `--keep-config` to keep the manifest, `--backup DIR` to make it reversible).
 
-**Is anything leaving my machine?** No — local-first, zero telemetry. The `minimal` profile performs **zero network egress**; on `standard`/`full`, only tools you explicitly wire (kinds `mcp`/`external`) can touch the network, and every such action is gated and audited.
+**Is anything leaving my machine?** What does, and when, is listed on [the trust page](../security.md#what-mokata-enforces-and-what-it-doesnt).
 
-**How do I confirm exactly what the agent did?** `mokata audit` — every gate decision, tool call, hook, write, savings event, and subagent decision, each with a monotonic `seq`, in `.mokata/temp_local/audit/ledger.jsonl`.
+**How do I confirm exactly what the agent did?** `mokata audit` — the gate decisions, tool calls, hooks, writes, savings events and subagent decisions mokata recorded, each with a monotonic `seq`, in `.mokata/temp_local/audit/ledger.jsonl`.
 
 ---
 

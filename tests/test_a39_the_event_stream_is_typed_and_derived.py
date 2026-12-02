@@ -971,9 +971,14 @@ _PRINT_REGISTER = {
     "degrade.py": "the ONE stderr sink for every classed degrade notice (D5)",
     "deprecation.py": "the ONE stderr sink for deprecation/removal notices",
     "notify.py": "the ONE stderr sink for attention notifications",
+    "human_acts.py": "0.0.30 TR-1 — `require_person`'s default `emit`: the lines a person reads at "
+                     "their own terminal while typing the approval passphrase (when it was set, an "
+                     "agent-shell note). A prompt's own text, not a diagnostic",
     "ide/bus.py": "0.0.29 H4 — `preferred_port`'s one stderr line naming a REFUSED bridge record "
                   "and `mokata doctor --fix` as the window opens (absent is not refused)",
     "ide/server.py": "`python -m mokata.ide.server`'s install line on stderr — a process entry point (0.0.22 E2)",
+    "ide/launch.py": "0.0.30 F1 — `Launched.say`: the window line, and the one-time fallback link only "
+                     "when the stream is a person's terminal (never into a hook or the model)",
     "memory/_sqlite.py": "the WAL-declined notice — once per process, loud by design",
     "session_flow.py": "note_persist_failure's loud, secret-safe warning (D5 added it)",
     "prompt.py": "the fail-closed refusals: stdin is not a TTY / unreadable, defaulting to No. "
@@ -986,9 +991,16 @@ _PRINT_REGISTER = {
                               "(`python -m mokata.knowledge.crg_build`) whose stdout IS the "
                               "build log file `_spawn_worker` opens; progress lines + one verdict "
                               "line (0.0.26 O13)",
+    "harness_setup.py": "`_stderr_progress`: `mokata unsetup`'s left-behind sizing walk says its "
+                        "progress on stderr (files + size so far) — visible long work at scale, "
+                        "CLI command output, never a diagnostic (0.0.30 D, FR-5 §3e)",
+    "tour.py": "`build_tour`'s progress line (`tour: files n/N`) on stderr while the one streamed "
+               "caller pass runs, so the tour text on stdout stays clean — CLI command output "
+               "(0.0.30 D, FR-2 §3c.2)",
     "knowledge/graph_adopt.py": "`disclose_first_use`'s default emitter: the ONE once-per-repo "
                                 "first-use notice for a PATH-detected graph, on stderr so it "
                                 "never precedes `--json` output (0.0.26 O11)",
+    "claims.py": "0.0.30 A — `python -m mokata.claims --check|--apply`: a developer door whose stdout IS its answer (a drifted block per line, the files rewritten)",
     "update.py": "`mokata update`'s foreground installer spawn: the could-not-start line on "
                  "stderr beside the installer's own inherited stdio — CLI command output "
                  "(0.0.26 L2)",

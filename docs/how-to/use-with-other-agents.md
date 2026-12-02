@@ -2,26 +2,30 @@
 
 mokata is not Claude-Code-only. It runs behind a thin **harness boundary**, so the same
 engine — the spec-driven pipeline, the completeness gate, the knowledge graph, self-healing
-memory, governance — works under the AI coding agent you already use. mokata wires its command
+memory, governance — gives each agent its commands and context; only Claude Code also enforces
+the gates (hooks). mokata wires its command
 set into each agent's **native** command surface (as `/<name>` — e.g. `/brainstorm`, `/spec`) and
 degrades **clearly** where an agent lacks a capability (it never pretends).
 
-> One command per agent: `mokata setup <agent>` (human-gated, idempotent, reversible with
+> One command per agent: `mokata setup <agent>` (asks, or takes `--yes`; idempotent; reversible with
 > `mokata unsetup <agent>`). See the live matrix any time with `mokata harness`.
 
 ## What's wired, what degrades (per agent)
 
-| Agent | Commands → native surface | Context | PreToolUse hooks | Subagents | MCP server |
-|---|---|---|---|---|---|
-| **Claude Code** (`claude`) | ✅ `.claude/commands/*.md` | ✅ | ✅ secret-guard **+ run-state gate-guard** + SessionStart briefing | ✅ native fan-out | ✅ auto (`.mcp.json`) |
-| **Codex** (`codex`) | ✅ `.codex/prompts/*.md` | ✅ | ❌ *degrades* | ❌ *degrades* | manual (TOML config) |
-| **Cursor** (`cursor`) | ✅ `.cursor/commands/*.md` | ✅ `.cursor/rules` | ❌ *degrades* | ❌ *degrades* | ✅ auto (`.cursor/mcp.json`) |
-| **GitHub Copilot** (`copilot`) | ✅ `.github/prompts/*.prompt.md` | ✅ `copilot-instructions.md` | ❌ *degrades* | ❌ *degrades* | manual (VS Code `mcp.json`) |
-| **Windsurf** (`windsurf`) | ✅ `.windsurf/workflows/*.md` | ✅ `.windsurf/rules` | ❌ *degrades* | ❌ *degrades* | manual (`~/.codeium/windsurf/`) |
-| **Gemini CLI** (`gemini`) | ✅ `.gemini/commands/*.toml` | ✅ `GEMINI.md` | ❌ *degrades* | ❌ *degrades* | ✅ auto (`.gemini/settings.json`) |
-| **Aider** (`aider`) | ❌ reference prompts only¹ | ✅ conventions / `--read` | ❌ *degrades* | ❌ *degrades* | manual / none |
+<!-- mokata:claim:HAR-2:start -->
+| Agent | Label | Commands | Context | PreToolUse hooks | Subagents | MCP server | Where mokata writes |
+|---|---|---|---|---|---|---|---|
+| **Claude Code** (`claude`) | enforced | ✅ | ✅ | ✅ secret-guard + run-state gate-guard | ✅ | auto | Claude Code slash commands (.claude/commands/*.md) |
+| **Codex** (`codex`) | advisory | ✅ | ✅ | ❌ *degrades* | ❌ *degrades* | manual | Codex prompts (.codex/prompts/*.md) |
+| **Cowork** (`cowork`) | advisory | ✅ | ✅ | ❌ *degrades* | ✅ | — | its plugin host |
+| **Cursor** (`cursor`) | advisory | ✅ | ✅ | ❌ *degrades* | ❌ *degrades* | auto | Cursor commands (.cursor/commands/*.md) + rules context; MCP via .cursor/mcp.json |
+| **GitHub Copilot** (`copilot`) | advisory | ✅ | ✅ | ❌ *degrades* | ❌ *degrades* | manual | Copilot prompt files (.github/prompts/*.prompt.md) + instructions context |
+| **Windsurf** (`windsurf`) | advisory | ✅ | ✅ | ❌ *degrades* | ❌ *degrades* | manual | Windsurf workflows (.windsurf/workflows/*.md) + rules context |
+| **Gemini CLI** (`gemini`) | advisory | ✅ | ✅ | ❌ *degrades* | ❌ *degrades* | auto | Gemini CLI commands (.gemini/commands/*.toml) + MCP via .gemini/settings.json |
+| **Aider** (`aider`) | advisory | ❌ | ✅ | ❌ *degrades* | ❌ *degrades* | manual | Aider reference prompts (.aider/mokata-commands/) + conventions context — Aider has NO native slash-command files |
+<!-- mokata:claim:HAR-2:end -->
 
-¹ Aider has **no user-authored slash-command file system** (its `/commands` are built-in), so
+Aider has **no user-authored slash-command file system** (its `/commands` are built-in), so
 mokata declares `commands` **absent** for it and ships the mokata prompts as **reference**
 files (`.aider/mokata-commands/`) you `/read` or paste — never pretended to be native commands.
 
@@ -30,18 +34,17 @@ files (`.aider/mokata-commands/`) you `/read` or paste — never pretended to be
 mokata declares a capability **absent** unless it can verify the agent really supports it
 (the Stage-52 inviolable: *when unsure, declare absent*). When the engine needs an absent
 capability the harness boundary returns a **clear** result that **names** the missing
-capability — never a silent no-op of a gate:
+capability:
 
 - **No PreToolUse hooks** (every agent except Claude Code): **only Claude Code declares the
-  `hooks` capability**, so on Codex, Cursor, Copilot, Windsurf, Gemini CLI, and Aider *neither*
+  `hooks` capability**, so on Codex, Cursor, Copilot, Windsurf, Gemini CLI, Aider and Cowork *neither*
   PreToolUse hook is wired. Two distinct consequences, and they are not equally recoverable:
 
-    - **The secret-guard doesn't run on native writes** — but durable-write protection still
-      holds where it counts: mokata's **own** gated CLI/MCP `WriteGate` scans for secrets,
-      human-gates, and audits **every** durable write regardless of the hook. Route writes
-      through `mokata` (or its MCP tools), not raw, and you keep this.
-    - **The run-state gates enforce NOTHING.** All four — `approach-approval`, `spec-persisted`,
-      `no-code-without-failing-test`, and `spec-scope` — live *only* in the gate-guard hook. With
+    - **The secret-guard doesn't run on native writes**, so a native edit is not scanned for
+      secrets. Writes that go through mokata's own commands and MCP tools are a different path;
+      what asks, what writes directly and what is staged is listed in
+      [what mokata enforces](../security.md#what-mokata-enforces-and-what-it-doesnt).
+    - **The run-state gates.** <!-- mokata:claim:RUN-GATES:start -->The four run-state gates (`approach-approval`, `no-code-without-failing-test`, `spec-persisted` and `spec-scope`) block the agent's own code edits in Claude Code, while a run is active and the hooks are wired, and enforce nothing in any other harness. What Claude Code hooks enforce, and when: [mokata.ai/security](https://mokata.ai/security/#what-claude-code-hooks-enforce-and-when).<!-- mokata:claim:RUN-GATES:end --> With
       no hook there is no interception of a native `Write`/`Edit`, so on these agents the agent
       **can** write implementation code before an approach is approved, before the spec is emitted,
       before a failing test is on record, or outside the spec's authorized surface — and nothing
@@ -51,24 +54,24 @@ capability — never a silent no-op of a gate:
       Claude Code.
 
 - **No native subagents**: parallel fan-out falls back to mokata's sequential gated flow
-  (the cost estimate + two-stage review still apply); nothing is skipped.
+  (the cost estimate + two-stage review still apply).
 - **MCP is a manual step**: register the `mokata-mcp` server with the agent per its docs
   (mokata states this in the setup plan rather than half-wiring a schema it can't be sure of).
 
 ## Quickstart
 
 ```bash
-# wire mokata into your agent (shows exactly what it will write, then asks)
+# wire mokata into your agent (shows the files it will write, then asks)
 mokata setup cursor          # or: copilot · windsurf · gemini · aider · codex · claude
 # … point the agent at the generated commands; register mokata-mcp if the table says "manual"
 mokata harness               # see the full capability matrix any time
 mokata unsetup cursor        # reverse it cleanly — no residue
 ```
 
-Setup is **human-gated** (it previews every file it will write/merge, then waits for your
-`yes`), **idempotent** (re-running converges), and **merge-safe** (an existing `mcp.json` /
-`settings.json` keeps its other entries). `unsetup` removes exactly what setup wrote and
-leaves your `.mokata/` config untouched.
+Setup previews the files it will write or merge and waits for your `yes` (`--yes` answers it),
+and is **idempotent** (re-running converges), and **merge-safe** (an existing `mcp.json` /
+`settings.json` keeps its other entries). `unsetup` removes what setup wrote and
+leaves your `.mokata/` config in place.
 
 ## See also
 - [Use mokata without the plugin](use-without-plugin.md)

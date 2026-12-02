@@ -752,46 +752,8 @@ def _graph_ts_install_line() -> str:
     """0.0.26 L1 (`FULL-MODE-OMITS-GRAPH-TS`): the fix line for THIS installer, quoted for THIS
     platform's shells — `pip install 'mokata[graph-ts]'` is wrong in a uv tool env and fails as
     printed in cmd.exe."""
-    return fix_line("ts", "not-installed")
-
-
-# 0.0.26 P39 (G24/R36) — ONE fix line per capability and state. The IDE's search card, its Health
-# row and its Welcome row printed different commands for the same missing thing (`pip install
-# 'mokata[embeddings]'` vs `mokata setup claude --mode memory`, Audit B) because two code paths
-# each spelled their own. Every surface now asks HERE, and doctor's own findings do too.
-#: The capabilities a first run reports on, and the states that have a fix.
-FIX_CAPABILITIES = ("lexical", "meaning", "graph", "ts", "setup")
-FIX_STATES = ("not-installed", "model-not-local", "unbuilt", "failed", "not-wired", "not-set-up")
-_EXTRA_OF = {"lexical": "ide", "meaning": "embeddings", "graph": "full", "ts": "graph-ts"}
-# The package(s) each capability actually needs from its extra (0.0.27 UX-SIMPLIFY §6): the fix
-# line installs these, never the whole extra (the graph row used to print every `[full]` package).
-_NEEDS_OF = {"graph": ("code-review-graph",)}
-
-
-def fix_line(capability: str, state: str) -> str:
-    """The ONE command that moves `capability` out of `state` — or "" when there is nothing for
-    the user to run (it is ready, or building). Display only: it never installs or spawns.
-
-      not-installed    the extra, by THIS installer, quoted for THIS shell (`install_route`)
-      model-not-local  `mokata setup claude --mode memory` — setup fetches the model, a terminal
-                       act the user chooses (the IDE never goes online by itself)
-      unbuilt/failed   the build command (`mokata graph build`; the meaning index: setup --mode
-                       full, which builds it with progress and resumes a partial one)
-      not-wired        the setup mode that wires it (the tool is installed, the chain lacks it)
-      not-set-up       `mokata setup claude` (sessions, gates, runs)"""
-    from ..adoption_modes import setup_command_for
-    if state == "not-installed" and capability in _EXTRA_OF:
-        from ..install_route import plan_extra_install
-        return plan_extra_install(_EXTRA_OF[capability], only=_NEEDS_OF.get(capability)).display
-    if state == "model-not-local":
-        return setup_command_for("memory")
-    if state in ("unbuilt", "failed"):
-        return "mokata graph build" if capability == "graph" else setup_command_for("full")
-    if state == "not-wired":
-        return setup_command_for("full")
-    if state == "not-set-up":
-        return "mokata setup claude"          # == ide.statedir.SETUP_COMMAND (P29; tested)
-    return ""
+    from .. import fixes
+    return fixes.fix_for("ts", "not-installed").command
 
 
 _PYTHON_PROJECT_FILES = ("pyproject.toml", "setup.py", "setup.cfg", "requirements.txt", "Pipfile")
@@ -1165,7 +1127,7 @@ def unsealed_spec_findings(surface: Any) -> List[DoctorFinding]:
             out.append(DoctorFinding(
                 "warning", "spec-needs-reapproval",
                 f"run {run}: its spec was approved before 0.0.26 (no tasks[], no plan hash), so "
-                f"implementation writes for it are BLOCKED. Re-approve it with one command — it "
+                f"implementation writes for it are BLOCKED where the run-state gates are enforced (a live run in Claude Code with the hooks wired). Re-approve it with one command — it "
                 f"proposes a one-task plan over the spec's criteria and scope, you approve it: "
                 f"mokata spec migrate {run}"))
             continue
@@ -1181,6 +1143,84 @@ def unsealed_spec_findings(surface: Any) -> List[DoctorFinding]:
                                  f"only the first {UNSEALED_SCAN_CAP} of {len(names)} run specs "
                                  f"were checked"))
     return out
+
+
+def state_door_dirs(root: str, user_home: Optional[str] = None) -> List[str]:
+    """0.0.30 C (ST-8) — every directory a state-door file lives in for `root`: the run-state store,
+    the flush-liveness file's directory, the session index, the publish marks, and the user's
+    `~/.mokata` (the reset tombstone). One `listdir` each; a directory that does not exist costs a
+    failed `listdir` and is skipped."""
+    import os
+    dirs: List[str] = []
+    try:
+        from ..tdd_state import state_dir
+        sd = state_dir(root)
+        dirs += [sd, os.path.dirname(sd)]        # the store, and temp_local/ (flush liveness)
+    except Exception:  # noqa: BLE001 — a root the resolver cannot place has no store to list
+        pass
+    for probe in ("session_index", "team_events"):
+        try:
+            if probe == "session_index":
+                from ..session_index import index_dir
+                dirs.append(index_dir(root))
+            else:
+                from ..team_events import publish_marks_path
+                dirs.append(os.path.dirname(publish_marks_path(root)))
+        except Exception:  # noqa: BLE001 — an optional surface; nothing to list for it
+            pass
+    dirs.append(os.path.join(user_home or os.path.expanduser("~"), ".mokata"))
+    seen, out = set(), []
+    for d in dirs:
+        key = os.path.normcase(os.path.abspath(d))
+        if key not in seen:
+            seen.add(key)
+            out.append(d)
+    return out
+
+
+def state_unreadable_rows(dirs: List[str]) -> List[dict]:
+    """Every refused key (re-checked: a hand-restored file is no longer reported) and every aside,
+    across `dirs` — one `listdir` per directory (`state.unreadable_listing`)."""
+    from ..state import unreadable_listing
+    rows: List[dict] = []
+    for d in dirs:
+        rows.extend(unreadable_listing(d))
+    return rows
+
+
+def state_door_findings(dirs: List[str]) -> List[DoctorFinding]:
+    """Doctor's lines for the state door: a REFUSED key is an error (an operation on it stops until
+    it is restored or moved aside — `mokata doctor --fix`); an ASIDE is info (the bytes mokata kept
+    when it started that file fresh; delete it yourself once you no longer want it). Path + fixed
+    code only — never the file's content."""
+    out: List[DoctorFinding] = []
+    for r in state_unreadable_rows(dirs):
+        if r["kind"] == "refused":
+            out.append(DoctorFinding(
+                "error", "state-refused",
+                f"{r['path']} cannot be read ({r['code']}); mokata did not change it and refuses "
+                f"every update of it. Restore it, or run `mokata doctor --fix` to move it aside "
+                f"(nothing is deleted)."))
+        else:
+            out.append(DoctorFinding(
+                "info", "state-moved-aside",
+                f"{r['path']} holds the bytes of a state file mokata could not read and started "
+                f"fresh; nothing was deleted (remove it yourself when you no longer need it)."))
+    return out
+
+
+def state_fix_steps(dirs: List[str]) -> List[dict]:
+    """What `mokata doctor --fix` would do for the state door: move each REFUSED file aside. Read-only."""
+    return [{"path": r["path"], "code": r["code"], "key": r["key"]}
+            for r in state_unreadable_rows(dirs) if r["kind"] == "refused"]
+
+
+def apply_state_fix(steps: List[dict]) -> List[str]:
+    """Apply approved state-door steps (the human gate is the caller's — `cmd_fix`'s terminal yes):
+    each refused file is moved aside through `state.set_aside` (its lock, link/no-replace; nothing is
+    deleted). Returns the asides made; a file that could not be moved raises `OSError` unchanged."""
+    from ..state import set_aside
+    return [set_aside(s["path"]) for s in steps]
 
 
 def diagnose(surface: Any) -> DoctorReport:
@@ -1251,9 +1291,8 @@ def diagnose(surface: Any) -> DoctorReport:
         findings.append(DoctorFinding(
             "info", "trust-surfaces",
             "trust is enforced on the mcp write surface (per-tool level, else the `mcp` surface "
-            "default, else gated-write). There, the real ladder is read-only ▸ write-allowed: "
-            "propose-only == gated-write, because every MCP write already needs a human-minted "
-            "`mokata approve <id>`. CLI writes carry their tool identity but are not yet governed "
+            "default, else gated-write). What the levels do there is on the trust page "
+            "(docs/security.md). CLI writes carry their tool identity but are not yet governed "
             "by the dial."))
 
     # 6b) R11 — token-estimate calibration drift (a logged actual that blew the chars/4 margin).
@@ -1264,6 +1303,9 @@ def diagnose(surface: Any) -> DoctorReport:
 
     # 6b-ii) MS.S3 — audit ledger hash-chain integrity (a broken/tampered/truncated trust record).
     findings.extend(ledger_integrity_findings(surface))
+
+    # 6b-ii-b) 0.0.30 C (ST-8) — state files the state door REFUSED (until resolved) or MOVED ASIDE.
+    findings.extend(state_door_findings(state_door_dirs(getattr(surface, "root", "."))))
 
     # 6b-iii) HOOK-RESOLVE — are the WIRED gate hooks actually launchable? A hook whose command
     # does not resolve is dropped SILENTLY by Claude Code, so "wired" has never implied "firing".

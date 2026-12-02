@@ -9,8 +9,8 @@ allowed-tools: Bash, Read
 
 Start the governed pipeline at a chosen phase instead of from the top — run just the
 completeness gate on a hand-written spec, or jump straight to `test`/`develop` for existing
-code. Upstream phases aren't forced, but **every phase you run applies its own gate** (a gate
-of a phase you did run is never silently skipped).
+code. Upstream phases aren't forced, but **every phase you run applies its own gate** (do not
+skip the gate of a phase you did run).
 
 ## How to run
 
@@ -26,5 +26,5 @@ mokata enter '<phase>' --to '<phase>' --path .  # run a span of phases
 
 `<phase>` is one of the pipeline phases (e.g. `spec`, `test`, `develop`, `review`, `ship`).
 The output names which gates apply at the entry point. Then drive the phase itself with the
-matching `/mokata:<phase>` slash command — the gate holds. Read-only planning; it writes
-nothing on its own.
+matching `/mokata:<phase>` slash command, which applies that phase's own gate. `mokata enter`
+itself only prints the entry point.

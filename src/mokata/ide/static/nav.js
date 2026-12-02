@@ -492,6 +492,7 @@
   let renderSoon = 0;
   // a render costs what the tree has open, so a run that opens thousands of folders repaints less often
   function scheduleRender() { if (!renderSoon) renderSoon = setTimeout(() => { renderSoon = 0; renderTree(); }, Math.max(80, lastRenderMs * 4)); }
+  nav.renderPending = () => renderSoon !== 0;   // read by the e2e: settled is not painted until this is false
 
   // The job line. Progress updates in place: the Cancel button stays the SAME element while the
   // count ticks and does not move, so a press that starts on it also ends on it (a rebuilt button swallows the click).

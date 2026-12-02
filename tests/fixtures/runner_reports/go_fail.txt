@@ -1,0 +1,5 @@
+--- FAIL: TestSum (0.00s)
+    sum_test.go:9: got 5, want 4
+FAIL
+FAIL	example.com/m/sum	0.002s
+FAIL

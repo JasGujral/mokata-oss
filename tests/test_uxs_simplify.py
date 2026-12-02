@@ -70,9 +70,9 @@ class TheGraphFixInstallsOnePackage(unittest.TestCase):
             self.assertIn(pkg, line)
 
     def test_doctor_asks_for_the_graph_package_alone(self):
-        from mokata.govern import doctor as D
-        self.assertEqual(("code-review-graph",), D._NEEDS_OF["graph"])
-        line = D.fix_line("graph", "not-installed")
+        from mokata import fixes          # 0.0.30 D: the fix door owns the line now
+        self.assertEqual(("code-review-graph",), fixes._NEEDS_OF["code-graph"])
+        line = fixes.fix_for("code-graph", "not-installed", fixes.ROUTE_CLI).command
         if "pip install" in line and "mokata[" not in line:     # a pip / uv-pip route with metadata
             self.assertIn("code-review-graph", line)
             self.assertNotIn("model2vec", line)

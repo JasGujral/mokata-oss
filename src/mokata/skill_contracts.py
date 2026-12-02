@@ -22,6 +22,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple
 
+from .claims import GROUNDING, SK_SCAN
+
 
 # --------------------------------------------------------------- the gate registry
 @dataclass(frozen=True)
@@ -40,36 +42,38 @@ class GateRef:
 GATES: Dict[str, GateRef] = {
     "write-gate": GateRef(
         "write-gate",
-        # "human-approved" is now LITERALLY true, not aspirational. Until SI.3 the MCP path's
-        # approval was `approve=true` — a parameter the MODEL typed — so this line overstated what
-        # the code enforced. The approval is now minted out-of-band by a human (`mokata approve
-        # <id>`, see approval.py) and the model can only REFERENCE it. Wording unchanged on purpose:
-        # the claim was always the right one; SI.3 is what made the code keep it.
-        "every durable write is secret-scanned, human-approved, and audited",
+        # 0.0.30 A (D27): the claim is the one `claims.SK_SCAN` states, word for word. It covers MCP write
+        # proposals only: the record tools write directly and the CLI's `--yes` path is not staged (the
+        # trust page lists both, and the Grounding line links it).
+        SK_SCAN,
         "src/mokata/govern/gate.py"),
     "secret-guard": GateRef(
         "secret-guard",
-        "secrets hard-block a write or egress; human approval cannot override",
+        "a write that reaches mokata's write gate or the Claude Code `secret-guard` hook with a "
+        "credential in it is blocked, and approving it does not lift the block",
         "src/mokata/govern/secrets.py"),
     "spec-persisted": GateRef(
         "spec-persisted",
-        "no code or tests until a saved spec with ≥1 acceptance criterion exists",
+        "during an active run in Claude Code, native code and test edits are blocked until a saved "
+        "spec with at least one acceptance criterion exists",
         "src/mokata/engine/spec_gate.py"),
     "completeness": GateRef(
         "completeness",
-        "no emit until every acceptance criterion maps to a test",
+        "`spec_emit` refuses a spec until every acceptance criterion maps to a test",
         "src/mokata/engine/completeness.py"),
     "no-code-without-failing-test": GateRef(
         "no-code-without-failing-test",
-        "implementation is allowed only against a recorded FAILING (RED) test",
+        "during an active run in Claude Code, native implementation edits are blocked until a "
+        "failing (RED) test is on record",
         "src/mokata/govern/tdd.py"),
     "deviation": GateRef(
         "deviation",
-        "a plan change is surfaced, human-gated, and audited — never silent",
+        "a plan change is shown as what, why and options, and the request and the decision go on "
+        "the audit ledger",
         "src/mokata/govern/deviation.py"),
     "hard-rule": GateRef(
         "hard-rule",
-        "in-scope hard governance rules block with no runtime override (fail-closed)",
+        "a hard governance rule in scope blocks the write, and there is no runtime override",
         "src/mokata/govern/enforce.py"),
     # `approach-approval` was advisory until PH-GATE.S0 (doc 76 FU-1): the SI.1 gate hook now
     # ENFORCES the brainstorm boundary — a native implementation write with a run registered but no
@@ -77,7 +81,8 @@ GATES: Dict[str, GateRef] = {
     # Contract may cite it.
     "approach-approval": GateRef(
         "approach-approval",
-        "no spec until exactly one approach is explicitly approved",
+        "during an active run in Claude Code, native implementation edits are blocked until "
+        "exactly one approach is approved",
         "src/mokata/gate_hook.py"),
     # `self-protect` is LAYER 0 of `WriteGate.submit` (`govern/gate.py`), running ahead of the trust
     # dial, the secret scan and the human gate, and it is layer 1 of the gate-guard PreToolUse hook
@@ -88,9 +93,18 @@ GATES: Dict[str, GateRef] = {
     # Added 0.0.17 stage 5 — its reachability was measured REACHABLE by `tests/_gatereach.py`.
     "self-protect": GateRef(
         "self-protect",
-        "writes to installed package trees, mokata's own install, or outside the workspace root "
-        "are refused — security-class, never overridable",
+        "a write into an installed package tree, mokata's own install, or outside the workspace "
+        "root is refused, and approving it does not lift the refusal",
         "src/mokata/selfprotect.py"),
+    # `git-control` (0.0.30 F4, `GIT-CONTROL-UNDOCUMENTED`; Jas J12, 15 → 16): lane 1a of the
+    # gate-guard PreToolUse hook (`hook_cli.gate_guard_main` → `git_control.hits` / `refusal`). An
+    # agent's write into a git hooks directory or a git config file is refused unless a person
+    # approved exactly that write (`mokata approve <id>`); the refusal proposes it so the id is real.
+    "git-control": GateRef(
+        "git-control",
+        "an agent's write to git hooks or git config waits for a person's approval of that exact "
+        "write",
+        "src/mokata/git_control.py"),
     # --- 0.0.25 Lane D2: the frontend/backend DOMAIN gates. Each is RUN by `mokata gate check <id>`
     # (`govern/domain_gates.py:run_domain_gate`), exits non-zero on a violation, reports NOT
     # CONFIGURED (exit 3, never a pass) when the repo is not set up for it, and has a detection
@@ -129,7 +143,8 @@ GATES: Dict[str, GateRef] = {
     # regression, so it is a review boundary. No Contract may cite it (pinned by test_d2).
     "render-regression": GateRef(
         "render-regression",
-        "a change does not regress render counts or durations — reviewed by a human, not gated",
+        "a change does not regress render counts or durations — a review boundary, not a check "
+        "that runs",
         "", backed=False),
     # `ship-readiness` was BACKED until 0.0.17 stage 5, and the demotion is the honest state, not a
     # loss of function. REVIEW-FIX.R3 deleted `check_ship_readiness` and moved the review truth to
@@ -153,7 +168,7 @@ GATES: Dict[str, GateRef] = {
         "", backed=False),
     "refinement-approval": GateRef(
         "refinement-approval",
-        "no spec until a scoped set of refinements is explicitly approved",
+        "the skill stops for you to approve a scoped set of refinements before it hands off to spec",
         "", backed=False),
     "red-before-green": GateRef(
         "red-before-green",
@@ -161,7 +176,7 @@ GATES: Dict[str, GateRef] = {
         "", backed=False),
     "spec-then-quality": GateRef(
         "spec-then-quality",
-        "check the diff against the approved spec first, then quality; fixes are human-gated",
+        "check the diff against the approved spec first, then quality",
         "", backed=False),
     "repro-first": GateRef(
         "repro-first",
@@ -177,24 +192,26 @@ GATES: Dict[str, GateRef] = {
         "", backed=False),
     "finish-is-human-landed": GateRef(
         "finish-is-human-landed",
-        "verify done, then the human chooses how to land it — mokata never merges/PRs/deletes on "
-        "its own",
+        "verify done, then the human chooses how to land it (merge, PR, keep or discard) — a "
+        "protocol the skill follows",
         "", backed=False),
     "typed-capture-human-gated": GateRef(
         "typed-capture-human-gated",
-        "every captured entry is typed and human-gated before it is stored",
+        "each captured entry is typed and stored through the `remember` tool, which stages a proposal",
         "", backed=False),
     "read-only-view": GateRef(
         "read-only-view",
-        "the governed state is read-only; edits go through the human write gate",
+        "the governed-state view renders what is stored and edits nothing; a change goes through "
+        "`mokata memory edit`",
         "", backed=False),
     "portable-human-gated": GateRef(
         "portable-human-gated",
-        "bundles are secret-scanned; push/pull is human-gated on every transport",
+        "the whole bundle is secret-scanned on push; `session_push` and `session_pull` stage a "
+        "proposal and `mokata session` asks or takes `--yes`",
         "", backed=False),
     "explicit-request-only": GateRef(
         "explicit-request-only",
-        "a long multi-write flow — run on explicit request only; confirm on a dirty tree",
+        "a long flow that writes directly — run on explicit request only; confirm on a dirty tree",
         "", backed=False),
     "repair-then-restart": GateRef(
         "repair-then-restart",
@@ -202,8 +219,8 @@ GATES: Dict[str, GateRef] = {
         "", backed=False),
     "docs-truth": GateRef(
         "docs-truth",
-        "docs are cross-checked against the code; the audit is read-only and a fix is "
-        "previewed then human-gated",
+        "docs are cross-checked against the code; the audit writes no doc, and `--reconcile` "
+        "previews the diff, then asks or takes `--yes`",
         "", backed=False),
 }
 
@@ -239,15 +256,15 @@ CONTRACTS: Dict[str, Contract] = {
         skill="brainstorm", headline_gate="approach-approval",
         can=(
             "converse Socratically, one question per turn",
-            "query the graph, memory, and code read-only",
+            "query the graph, memory, and code",
             "present 2–3 grounded approaches and write the design write-up",
-            "persist the approved approach (human-gated)",
+            "persist the approved approach",
             "checkpoint each answered turn (cheap, atomic) + each coarse milestone + the approval "
-            "+ a passed gate so a crash can't lose them (ungated local save via the `session_save` "
-            "tool; add `turn` for a per-turn autosave)",
+            "+ a passed gate so a crash can't lose them (the `session_save` tool records it "
+            "directly, with no proposal; add `turn` for a per-turn autosave)",
         ),
         must_not=(
-            _c("write or edit code", "write-gate"),
+            _c("write or edit code"),
             _c("draft a spec or write implementation code before an approach is explicitly approved",
                "approach-approval"),
             _c("batch questions, or rewrite the immutable problem statement"),
@@ -261,13 +278,14 @@ CONTRACTS: Dict[str, Contract] = {
         can=(
             "turn the problem into concrete, testable acceptance criteria",
             "run the completeness gate and map each AC to a test",
-            "emit the spec — `spec_emit` / `mokata spec emit` (human-gated): persists "
-            "the run's spec AND the shared spec corpus in one commit (read it back with "
-            "`spec_show`)",
+            "emit the spec — `spec_emit` stages a proposal and `mokata spec emit` asks or takes "
+            "`--yes`: persists the run's spec AND the shared spec corpus in one commit (read it "
+            "back with `spec_show`)",
         ),
         must_not=(
             _c("emit a spec that fails completeness", "completeness"),
-            _c("emit durable spec output without the write gate", "write-gate"),
+            _c("emit durable spec output other than through `spec_emit`, which stages a proposal",
+               "write-gate"),
             _c("write code or tests"),
         ),
         depends_on=(
@@ -317,7 +335,7 @@ CONTRACTS: Dict[str, Contract] = {
             "surface prioritized findings",
         ),
         must_not=(
-            _c("apply fixes itself — a fix is a gated write", "write-gate"),
+            _c("apply fixes itself — review reports findings and edits nothing"),
             _c("pass silently on an unapproved divergence, or approve its own work "
                "(review gates ship)"),
         ),
@@ -333,8 +351,7 @@ CONTRACTS: Dict[str, Contract] = {
             "hand off the approved set to spec",
         ),
         must_not=(
-            _c("implement anything — its output is an approved set, not code; any write "
-               "is gated", "write-gate"),
+            _c("implement anything — its output is an approved set, not code"),
             _c("expand the approved set silently (a scope change is a plan change)",
                "deviation"),
         ),
@@ -397,8 +414,7 @@ CONTRACTS: Dict[str, Contract] = {
             # changed is that they may no longer be announced as a code enforcement, because no
             # code enforces them. Re-cite the gate when a surface runs `engine/ship.py`.
             _c("present landing options while anything is red or unmet"),
-            _c("merge, PR, push, delete, or discard without the human's explicit choice",
-               "write-gate"),
+            _c("merge, PR, push, delete, or discard without the human's explicit choice"),
         ),
         depends_on=(
             _c("completed develop+review artifacts", hard=True),
@@ -408,10 +424,11 @@ CONTRACTS: Dict[str, Contract] = {
         skill="onboard", headline_gate="typed-capture-human-gated",
         can=(
             "guide capture of rules, guardrails, conventions, domain, and docs",
-            "distil each into a TYPED memory entry proposed for approval",
+            "distil each into a TYPED memory entry and propose it through `remember`",
         ),
         must_not=(
-            _c("store raw input verbatim, or write memory without approval", "write-gate"),
+            _c("store raw input verbatim, or write memory other than through `remember`, which "
+               "stages a proposal", "write-gate"),
             _c("write code"),
         ),
         depends_on=(
@@ -420,13 +437,12 @@ CONTRACTS: Dict[str, Contract] = {
     "govern": Contract(
         skill="govern", headline_gate="read-only-view",
         can=(
-            "render the read-only governed-state view (rules, memory by kind, read/write "
+            "render the governed-state view (rules, memory by kind, read/write "
             "ratio, pending proposals)",
-            "surface the gated memory edit path",
+            "name the `mokata memory edit` path for a change",
         ),
         must_not=(
-            _c("write anything from the view — the edit path it surfaces is the write gate",
-               "write-gate"),
+            _c("write anything from the view — a change goes through `mokata memory edit`"),
             _c("trigger self-healing writes"),
         ),
         depends_on=(
@@ -436,10 +452,12 @@ CONTRACTS: Dict[str, Contract] = {
         skill="session", headline_gate="portable-human-gated",
         can=(
             "package session state into a path-free, hashed bundle",
-            "push/pull via the local/postgres transports (human-gated), and resume",
+            "push/pull via the local/postgres transports (`session_push` and `session_pull` "
+            "stage a proposal), and resume",
         ),
         must_not=(
-            _c("push or commit anywhere without approval", "write-gate"),
+            _c("push a bundle other than through `session_push`, which stages a proposal, or "
+               "`mokata session push`, which asks or takes `--yes`", "write-gate"),
             _c("include a secret in a bundle", "secret-guard"),
             _c("overwrite another machine's state unconfirmed"),
         ),
@@ -455,7 +473,8 @@ CONTRACTS: Dict[str, Contract] = {
         must_not=(
             _c("run implicitly — explicit user request only; or run on a dirty tree "
                "without confirmation"),
-            _c("skip the human gate on any durable write it performs", "write-gate"),
+            _c("approve an MCP write proposal it makes — only your `mokata approve` does (advisory: "
+               "`mokata playbook` itself commits its own test memory directly, with no proposal)"),
         ),
         depends_on=(
             _c("the full toolchain and a repo the user accepts test writes in"),
@@ -463,21 +482,21 @@ CONTRACTS: Dict[str, Contract] = {
     "docsync": Contract(
         skill="docsync", headline_gate="docs-truth",
         can=(
-            "audit a doc (or sweep + drift-detect the docs) against the code — read-only",
+            "audit a doc (or sweep + drift-detect the docs) against the code — the audit edits no doc",
             "cross-reference claims: skill counts, command names, install/getting-started "
             "path, version examples, symbols/config keys (via graph + memory)",
             "propose reconcile edits and PREVIEW the diff",
-            "write reconcile edits (human-gated)",
+            "write reconcile edits (`--reconcile` previews the diff, then asks or takes `--yes`)",
         ),
         must_not=(
-            _c("apply a doc edit without the previewed, explicit approval", "write-gate"),
+            _c("apply a doc edit without showing the diff first"),
             _c("edit code, or invent a fix it cannot ground in the code"),
             _c("silently pass a stale claim — a discrepancy is a finding, never a quiet skip"),
         ),
         depends_on=(
             _c("a doc to audit (a path) or the doc tree to sweep"),
-            _c("the code facts — curated-skills registry, CLI parser, version (read-only; "
-               "the graph/memory sharpen the symbol + config checks, never required)"),
+            _c("the code facts — curated-skills registry, CLI parser, version (the "
+               "graph/memory sharpen the symbol + config checks, never required)"),
         )),
     "mcp-repair": Contract(
         skill="mcp-repair", headline_gate="repair-then-restart",
@@ -487,8 +506,9 @@ CONTRACTS: Dict[str, Contract] = {
         ),
         must_not=(
             _c("do first-time setup or initial installation (use /mokata:setup)"),
-            _c("rewrite the Claude Code registration outside the gated config write",
-               "write-gate"),
+            _c("rewrite the Claude Code registration other than with `mokata mcp install`, which "
+               "writes directly: it neither asks nor takes `--yes`, so say what you are about to "
+               "write first"),
         ),
         depends_on=(
             _c("an already-installed mokata (this is repair, not install)"),
@@ -534,10 +554,28 @@ def render_contract_md(skill: str) -> str:
         hard = " **(hard)**" if cl.hard else ""
         lines.append(f"- {cl.text}{hard} {_clause_tag(cl)}")
     lines.append("")
-    lines.append(
-        "> Grounding: `(gate: …)` boundaries are enforced by that gate in code; `(advisory)` "
-        "ones are protocol discipline this skill follows, not a hard block.")
+    lines.append(GROUNDING + gate_enforcement_note(skill))
     return "\n".join(lines)
+
+
+def gate_enforcement_note(skill: str) -> str:
+    """What each gate this skill's Contract cites actually enforces, from :data:`GATES` — the one place
+    that wording lives, so no skill types it. Empty when the Contract cites no gate. A leading space
+    makes it a continuation of the Grounding line."""
+    c = CONTRACTS[skill]
+    return gate_note([cl.gate for cl in list(c.must_not) + list(c.depends_on)])
+
+
+def gate_note(gate_ids: List[Optional[str]]) -> str:
+    """The note for a list of cited gate ids (``None`` = advisory, skipped; repeats collapse). The
+    hand-authored domain SKILL.md files take their footer from this too, so no file types it."""
+    ids: List[str] = []
+    for g in gate_ids:
+        if g is not None and g not in ids:
+            ids.append(g)
+    if not ids:
+        return ""
+    return ". Gates cited above: " + "; ".join(f"`{i}` — {GATES[i].one_line}" for i in ids) + "."
 
 
 def cited_gate_ids() -> List[str]:

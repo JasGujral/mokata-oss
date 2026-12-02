@@ -31,6 +31,7 @@ import tracemalloc
 import unittest
 
 import _support  # noqa: F401  (puts src/ on the path)
+from _ide_pair import pair as _pair  # 0.0.30 F1: a nonce -> a viewer session
 
 from mokata.ide import diffs as D
 from mokata.ide import diffview as DV
@@ -62,7 +63,7 @@ def _client(root, demo=False):
     from mokata.ide.server import AppState, build_app
     state = AppState(root, "tok", 9999, None, demo)
     c = TestClient(build_app(state), base_url="http://127.0.0.1:9999")
-    c.get("/pair?t=tok")
+    _pair(c)
     c.state = state
     return c
 

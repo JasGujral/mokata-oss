@@ -8,8 +8,7 @@ when_to_use: Engage when an approach touches a hot path, a database query, a cac
 > so Claude engages it automatically when an approach touches a hot path or a change is made for
 > speed. It is NOT a parallel advisory: it enriches optimize/review, feeds the instrument that
 > already runs there (measure-first), and records the before/after to memory + the audit ledger.
-> mokata's non-negotiables still hold — durable writes are **human-gated**, and no optimization is
-> kept without a measurement.
+> No optimization is kept without a measurement. What mokata enforces, and what it doesn't: [mokata.ai/security](https://mokata.ai/security/#what-mokata-enforces-and-what-it-doesnt).
 
 ⛭ mokata performance active — gate: no optimization is kept without a before/after measurement proving the win
 
@@ -74,16 +73,16 @@ as **UNVERIFIED** provenance and rely on your own measurement, not the aphorism.
 - **review** — the **Performance** axis activates: check that the change carries a before/after and
   that the measured win clears the noise, so no optimization is kept on a hunch.
 - **memory + ledger** — the before/after measurement and the decision (what was optimized, the
-  metric, the delta, the conditions) are recorded as a typed `context` entry through the human gate
-  and written to the audit ledger, so the win is walkable later (P7) and a future change can see the
+  metric, the delta, the conditions) are recorded as a typed `context` entry through `remember` (a
+  staged proposal) and written to the audit ledger, so the win is walkable later (P7) and a future change can see the
   baseline. Record it with mokata's domain-decision path — never as loose prose. The perf budget is
   **advisory** in this release (measurement + ledger, not a hard gate).
 
 ## Gate (instrument)
 This skill feeds **measure-first** (an SK.S1/S2 instrument, not a hard gate): an optimization is
 kept only against a before/after measurement proving the win. It is advisory — it informs and
-records the change, it does not block it — but the *durable write* recording the measurement is
-human-gated (write-gate), and any change to an approved spec's perf budget/scope routes through the
+records the change, it does not block it — but the measurement is recorded through `remember`,
+which stages a proposal (write-gate), and any change to an approved spec's perf budget/scope routes through the
 deviation gate. The perf budget itself ships **advisory** this release.
 
 ## Grounding discipline
@@ -96,7 +95,7 @@ reproduced numbers over memory or a blog. Flag anything you could not measure or
 
 ## If this appears stuck
 
-This guidance runs inside a pipeline phase. If that phase appears stuck, or the harness stops it mid-run: run `mokata resume` (where the run stands and the gate that still applies) and `mokata approve --list` (anything waiting on a human). Nothing is lost — run state, approvals and the audit ledger are on disk — so re-invoke the phase to continue; `mokata doctor` names a hung MCP server or a hook that is not firing.
+This guidance runs inside a pipeline phase. If that phase appears stuck, or the harness stops it mid-run: run `mokata resume` (where the run stands and the gate that still applies) and `mokata approve --list` (anything waiting on a human). Run state, approvals and the audit ledger are kept on disk, so re-invoke the phase to continue; `mokata doctor` names a hung MCP server or a hook that is not firing.
 
 ## Rationalizations — stop if you catch yourself thinking any of these
 
@@ -116,7 +115,7 @@ Evidence, not "seems right" — check every box or say which is unmet and why:
 - [ ] the change was made, then an AFTER measurement taken the SAME way; the delta clears the noise
 - [ ] the metric matches the claim (a web metric grounded in its cited web.dev definition, URL cited)
 - [ ] lab and field data were not conflated; any real-user claim is backed by field data
-- [ ] the before/after + decision were recorded to memory + the ledger (human-gated), not left as prose
+- [ ] the before/after + decision were recorded to memory + the ledger through `remember`, not left as prose
 
 ## References — pulled in just-in-time (not loaded inline)
 
@@ -127,10 +126,10 @@ Evidence, not "seems right" — check every box or say which is unmet and why:
 **CAN**
 - classify the hot-path/budget surface and take a before/after measurement of the target metric
 - design the change against the measured hot path, keeping only a win that clears the noise
-- record the before/after + decision as a typed `context` entry to memory + the ledger (human-gated)
+- record the before/after + decision as a typed `context` entry to memory + the ledger through `remember`
 
 **MUST NOT**
-- persist a performance decision without the write gate (gate: write-gate)
+- persist a performance decision other than through `remember`, which stages a proposal (gate: write-gate)
 - change an approved spec's perf budget/scope beyond approval (gate: deviation)
 - keep an optimization without a before/after measurement, or state an unmeasured speed claim as fact (advisory)
 
@@ -138,4 +137,4 @@ Evidence, not "seems right" — check every box or say which is unmet and why:
 - the spec carrying the `performance` domain (classified at brainstorm; amend-in if reached late) (advisory)
 - a measurement of the target metric — degrades to a stated-conditions lab run, and says so (advisory)
 
-> Grounding: `(gate: …)` boundaries are enforced by that gate in code; `(advisory)` ones are protocol discipline this skill follows, not a hard block.
+> Grounding: `(gate: …)` boundaries name the gate that backs them; `(advisory)` ones are protocol discipline this skill follows, not a hard block. What mokata enforces, and what it doesn't: [mokata.ai/security](https://mokata.ai/security/#what-mokata-enforces-and-what-it-doesnt). Gates cited above: `write-gate` — MCP write proposals are staged for your approval (record tools and CLI writes are not); `deviation` — a plan change is shown as what, why and options, and the request and the decision go on the audit ledger.

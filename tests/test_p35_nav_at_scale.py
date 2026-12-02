@@ -61,7 +61,7 @@ class R18_APathologicalTsFileIsNeverARaw500(unittest.TestCase):
             raise RecursionError("maximum recursion depth exceeded")
         with mock.patch.object(TS, "available", lambda: True), \
                 mock.patch.object(TS, "parse_source", boom):
-            self.assertEqual([], nav._defs_of(p, "src/deep.ts"))
+            self.assertEqual([], nav._defs_of(root, "src/deep.ts"))
 
     def test_R18_a_deeply_nested_ts_file_outlines(self):
         from mokata.ide import nav

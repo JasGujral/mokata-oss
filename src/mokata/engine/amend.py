@@ -44,6 +44,7 @@ import json
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
+from ..errors import MokataError
 from ..govern.deviation import SCOPE as DEVIATION_SCOPE
 from ..govern.deviation import DeviationGate, DeviationRequest
 from ..govern.resume import PipelineCheckpoint
@@ -231,6 +232,11 @@ class AmendPlan:
     request: Optional[DeviationRequest] = None
     lens_basis: str = ""                # O14b — what gate 2's answer rests on (graph / floor)
     tree: str = ""                      # the working tree the amend runs in (its committed spec)
+    #: 0.0.30 G5 (E-Q3) — set when there is NO run state and the amendment targets a COMMITTED spec
+    #: (`.mokata/specs/<file>`, a fresh clone): the file amended, and its bytes when the plan was
+    #: made (the commit refuses if they changed while the human was deciding).
+    committed_path: str = ""
+    committed_bytes: bytes = b""
 
     @property
     def to_version(self) -> int:
@@ -290,6 +296,13 @@ def begin_amend(surface: Any, spec: Spec, tests: List[TestRef], *, run_id: str,
     knows is wrong. The way forward is a correct amendment (or `spec amend --abort`, or the P14
     override) — never silently carrying on."""
     store = surface.state if store is None else store
+
+    if not run_id:
+        # 0.0.30 G5 (E-Q3) — NO run has state here (a fresh clone, CI's own checkout): the
+        # amendment targets the COMMITTED spec it names by title. Nothing is regressed and no run
+        # is fabricated — there is no run; the committed copy is the only thing that changes.
+        return _begin_committed_amend(surface, spec, tests, store=store, reason=reason,
+                                      item=item, ledger=ledger, layer=layer)
 
     current = load_emitted_spec(store)
     if current is None or not current.criteria:
@@ -383,15 +396,177 @@ def begin_amend(surface: Any, spec: Spec, tests: List[TestRef], *, run_id: str,
             ledger.record("impact", phase="spec-amend", approach=spec.approach or spec.title,
                           widened=list(diff.authorized_added) + list(diff.undeferred))
         if plan.impact is not None and hasattr(plan.impact, "to_dict"):
-            record = store.read(amend_key(run_id))
-            if isinstance(record, dict) and record.get("status") == STATUS_OPEN:
-                record["lens"] = {"fp": fingerprint, "impact": plan.impact.to_dict()}
-                store.write(amend_key(run_id), record)
+            # 0.0.30 C (ST-8) — through the door: an unreadable amendment record is refused by its
+            # policy, never replaced by one rebuilt from nothing.
+            from ..state import UNCHANGED
+            lens = {"fp": fingerprint, "impact": plan.impact.to_dict()}
+
+            def _with_lens(record: Any) -> Any:
+                if isinstance(record, dict) and record.get("status") == STATUS_OPEN:
+                    return dict(record, lens=lens)
+                return UNCHANGED
+            store.update(amend_key(run_id), _with_lens, default=None)
 
     if diff.widens_scope and plan.impact is not None:
         plan.lens_basis = _lens_basis(layer, plan.impact)
     plan.red_owed = red_owed_for(diff, tests)
     return plan
+
+
+def _committed_match(root: str, title: str) -> Tuple[Optional[Tuple[str, bytes, Spec]], str]:
+    """The ONE readable committed spec titled `title`: ((path, bytes, spec), "") or (None, why)."""
+    import os
+    from ..committed_specs import _spec_from_file, specs_dir
+    d = specs_dir(root)
+    try:
+        names = sorted(n for n in os.listdir(d) if n.endswith(".json"))
+    except OSError:
+        names = []
+    found, unreadable = [], []
+    for name in names:
+        path = os.path.join(d, name)
+        try:
+            with open(path, "rb") as fh:
+                raw = fh.read()
+            data = json.loads(raw.decode("utf-8"))
+            if not isinstance(data, dict):
+                raise ValueError("not an object")
+            committed = _spec_from_file(data)
+        except (OSError, ValueError, TypeError, KeyError):
+            unreadable.append(name)
+            continue
+        if committed.title == title:
+            found.append((path, raw, committed))
+    if len(found) == 1:
+        return found[0], ""
+    if found:
+        return None, (f"{len(found)} committed specs are titled {title!r} "
+                      f"({', '.join(os.path.basename(p) for p, _r, _s in found)}) — mokata will not "
+                      "guess which one this amends; give one of them a distinct title first")
+    tail = (f"; unreadable, so not matched: {', '.join(unreadable)}" if unreadable else "")
+    return None, (f"no mokata run has state here, and no committed spec in .mokata/specs/ is "
+                  f"titled {title!r} — there is nothing to amend (the amended spec keeps the "
+                  f"title of the spec it amends){tail}")
+
+
+def _begin_committed_amend(surface: Any, spec: Spec, tests: List[TestRef], *, store: Any,
+                           reason: str, item: str, ledger: Any, layer: Any) -> AmendPlan:
+    """0.0.30 G5 — the pre-consent gates of an amendment to a COMMITTED spec, with no run state.
+
+    The same gates as a run's amendment (completeness; the blast-radius lens when the scope
+    widens), against the committed copy as vN. What a run's amendment ALSO does is not done,
+    because there is no run to bind it to: no regression marker, no checkpoint rollback, no
+    deviation record, no RED owed on a run (the plan still says which tests the new criteria
+    owe). `store` is only READ (the completeness gate looks for an approved approach)."""
+    root = str(getattr(surface, "root", "") or "")
+    match, why = _committed_match(root, spec.title)
+    if match is None:
+        return AmendPlan(False, "", spec, tests, SpecDiff(), 0, gate="committed-spec",
+                         reason_text=why, tree=root)
+    path, raw, current = match
+    from ..committed_specs import canonical_test_refs
+    try:
+        tests = canonical_test_refs(root, tests)  # CI compares `file::test`, whatever the setting
+    except ValueError as exc:
+        return AmendPlan(False, "", spec, tests, SpecDiff(), 0, gate="committed-spec",
+                         reason_text=str(exc), tree=root)
+    try:
+        from_version = int(json.loads(raw.decode("utf-8")).get("version") or 1)
+    except (TypeError, ValueError):
+        from_version = 1
+    diff = diff_specs(current, spec)
+    plan = AmendPlan(True, "", spec, tests, diff, from_version, reason=reason, item=item,
+                     tree=root, committed_path=path, committed_bytes=raw)
+    gr = run_completeness_gate(spec, tests, store=store)
+    if not gr.passed:
+        plan.ok, plan.gate, plan.reason_text = False, "completeness", gr.reason
+        plan.unmapped = tuple(gr.unmapped_ids)
+        return plan
+    if diff.widens_scope:
+        try:
+            from ..brainstorm_impact import compute_impact
+            targets = list(diff.authorized_added) + list(diff.added_criteria)
+            plan.impact = compute_impact(spec.approach or spec.title, targets, layer=layer)
+        except Exception as exc:   # noqa: BLE001 — FAIL CLOSED, exactly as a run's gate 2 (D5)
+            plan.ok, plan.gate = False, "blast-radius"
+            plan.reason_text = (
+                f"gate 2 (blast radius) could NOT run on a scope-WIDENING amendment "
+                f"({type(exc).__name__}) — the impact of the newly-authorized surface is UNKNOWN. "
+                f"The amendment is REFUSED. Fix the fault (`mokata doctor`), or amend without "
+                f"widening scope.")
+            return plan
+        if plan.impact is not None:
+            plan.lens_basis = _lens_basis(layer, plan.impact)
+    plan.red_owed = red_owed_for(diff, tests)
+    return plan
+
+
+class CommittedCopyMoved(MokataError):
+    """The committed spec changed on disk between the plan and the approved write. A HARD refusal:
+    raised inside the gate's commit, caught by `_finish_committed_amend` and answered as an
+    outcome that writes nothing."""
+
+
+def _finish_committed_amend(plan: AmendPlan, *, gate: Any, ledger: Any, assume_yes: bool,
+                            confirm: Any, human_approved: bool,
+                            surface_name: str) -> AmendOutcome:
+    """Write the amended spec over its committed copy — the ONLY write — through the WriteGate (P2):
+    the human sees the tracked file and its exact new bytes. Sealed, version+1, its declared AC ->
+    test map, the file's own run id; atomic. Refused if the file changed since the plan."""
+    import os
+    from ..committed_specs import render, write_committed
+    from ..govern import WriteGate, WriteRequest
+    from ..govern.trust import CLI_SURFACE
+    from ..plan_tasks import PLAN_HASH_KEY, seal
+    from ..repo_paths import name_of
+
+    previous = json.loads(plan.committed_bytes.decode("utf-8"))
+    run_of_file = str(previous.get("run_id") or os.path.splitext(
+        os.path.basename(plan.committed_path))[0])
+    data = dict(plan.spec.to_dict())
+    data["version"] = plan.to_version
+    data = seal(data)
+    data["tests"] = [{"name": t.name, "ac_ids": list(t.ac_ids)} for t in plan.tests]
+    text = render(run_of_file, data)            # the exact bytes the human is shown
+    target = name_of(plan.committed_path, plan.tree) if plan.tree else plan.committed_path
+
+    def commit() -> None:
+        with open(plan.committed_path, "rb") as fh:
+            if fh.read() != plan.committed_bytes:
+                raise CommittedCopyMoved(target)
+        write_committed(plan.tree, run_of_file, data, path=plan.committed_path)
+
+    wgate = gate if gate is not None else WriteGate(ledger=ledger)
+    try:
+        out = wgate.submit(
+            WriteRequest(EMIT_KIND, target, content=text, tool=AMEND_TOOL,
+                         surface=surface_name or CLI_SURFACE),
+            commit=commit, assume_yes=assume_yes, confirm=confirm,
+            human_approved=human_approved,
+            prompt=(f"mokata · amend the committed spec {target} "
+                    f"v{plan.from_version} -> v{plan.to_version}?"))
+    except CommittedCopyMoved:
+        return AmendOutcome(False, f"{target} changed on disk while the amendment waited for "
+                            "approval — nothing was written; run the amend again against the "
+                            "file as it is now", gate="write-gate", diff=plan.diff,
+                            impact=plan.impact, scope_widened=plan.scope_widened)
+    except OSError as exc:
+        return AmendOutcome(False, f"{target} could not be read back before the write ({exc}) — "
+                            "nothing was written", gate="write-gate", diff=plan.diff,
+                            impact=plan.impact, scope_widened=plan.scope_widened)
+    if not out.committed:
+        return AmendOutcome(False, out.reason, gate="write-gate", diff=plan.diff,
+                            impact=plan.impact, scope_widened=plan.scope_widened)
+    if ledger is not None:
+        ledger.record(LEDGER_KIND, run=run_of_file, committed=target,
+                      from_version=plan.from_version, to_version=plan.to_version,
+                      reason=plan.reason, item=plan.item, red_owed=list(plan.red_owed),
+                      scope_widened=plan.scope_widened, **plan.diff.to_dict())
+        ledger.record("plan_approved", run=run_of_file, plan_hash=data.get(PLAN_HASH_KEY, ""),
+                      version=plan.to_version, tasks=len(data.get("tasks") or []))
+    return AmendOutcome(True, f"committed spec {target} amended to v{plan.to_version}",
+                        version=plan.to_version, red_owed=plan.red_owed, diff=plan.diff,
+                        impact=plan.impact, scope_widened=plan.scope_widened)
 
 
 def finish_amend(plan: AmendPlan, *, store: Any, gate: Any = None, ledger: Any = None,
@@ -405,6 +580,10 @@ def finish_amend(plan: AmendPlan, *, store: Any, gate: Any = None, ledger: Any =
     from ..govern import WriteGate, WriteRequest
     from ..govern.trust import CLI_SURFACE
 
+    if plan.committed_path:          # 0.0.30 G5 — a committed spec, no run: its own commit
+        return _finish_committed_amend(plan, gate=gate, ledger=ledger, assume_yes=assume_yes,
+                                       confirm=confirm, human_approved=human_approved,
+                                       surface_name=surface_name)
     wgate = gate if gate is not None else WriteGate(ledger=ledger)
     dgate = DeviationGate(ledger)
 

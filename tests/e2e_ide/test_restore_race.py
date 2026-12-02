@@ -42,7 +42,7 @@ class TheRestoreNeverLosesTheScreenThePersonPicked(H.IdeFlow):
         self.fail("timed out waiting for %s to be held" % what)
 
     def _reload_and_settle(self):
-        self.page.evaluate("localStorage.clear()")   # Welcome's "seen" mark is per browser
+        self.page.evaluate(H.FORGET_VIEW_STATE_JS)   # Welcome's "seen" mark is per browser
         self.page.reload()
         self.until("!!(window.MK && MK.ui && MK.ui.restored)", "the saved view to be restored")
         self.page.wait_for_timeout(1500)            # nothing that lands later may move the view
@@ -57,12 +57,12 @@ class TheRestoreNeverLosesTheScreenThePersonPicked(H.IdeFlow):
         self.until("!!(window.MK && MK.ui && MK.ui.restored)", "the first restore")
         self.page.evaluate("MK.saveView()")                 # one save (debounced 500 ms)
         for _ in range(200):
-            if self.page.evaluate("fetch('/api/workspace').then(r => r.json()).then(w => w.mode)") == "review":
+            if self.page.evaluate("MK.api('/api/workspace').then(w => w.mode)") == "review":
                 break
             self.page.wait_for_timeout(50)
         else:
             self.fail("the server never held a saved screen")
-        self.page.evaluate("localStorage.clear()")
+        self.page.evaluate(H.FORGET_VIEW_STATE_JS)
         held, release = self._hold("**/api/workspace")
         self.page.reload()
         self._wait_held(held, "the saved workspace's GET")
@@ -107,7 +107,7 @@ class AReloadMidRestoreKeepsWhatWasSaved(H.IdeFlow):
 
     def _saved(self):
         return self.page.evaluate(
-            "fetch('/api/workspace').then(r => r.json()).then(w => ({active: w.active, mode: w.mode,"
+            "MK.api('/api/workspace').then(w => ({active: w.active, mode: w.mode,"
             " tabs: (w.tabs || []).map(t => [t.key, t.scroll || 0])}))")
 
     def test_1_a_reload_while_the_saved_tab_is_reopening_keeps_its_scroll(self):
@@ -126,7 +126,7 @@ class AReloadMidRestoreKeepsWhatWasSaved(H.IdeFlow):
         self.assertEqual("file:shop/long.py", before["active"], before)
         self.assertGreater(dict(before["tabs"])["file:shop/long.py"], 2000, before)
         # reload; the restore re-opens long.py and its read is HELD — the restore is in flight
-        p.evaluate("localStorage.clear()")
+        p.evaluate(H.FORGET_VIEW_STATE_JS)
         held, state = [], {"on": True}
 
         def handler(route):

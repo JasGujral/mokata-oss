@@ -380,7 +380,7 @@ def spec_emit(
 
     Call it once the approach is agreed and before any implementation. Every criterion needs a test (`tests[].ac_ids`) and a task (`tasks[].ac_ids`); each task scope must sit inside `scope.authorized`. A `ui` criterion also needs all five `states`. Re-emitting supersedes the earlier version, unless work is already in flight; then use `spec_amend`. To commit after a human approves, call again with `proposal_id` ALONE: the approved payload is committed exactly as approved (re-sending it is optional; a payload that differs is refused as `content-changed`).
 
-    Returns: `proposed` with a `proposal_id` (nothing written yet), then `committed` with `version` and `ac_count`; or `blocked` naming the gate that refused.
+    Returns: `proposed` with a `proposal_id` (the spec itself is not written yet), then `committed` with `version` and `ac_count`; or `blocked` naming the gate that refused.
     Errors: refused (invalid_input) when the payload is malformed, a required field is missing with no `proposal_id`, or a bare `proposal_id` has no saved payload.
     """
     from ..engine.emit import (EMIT_KIND, EMIT_TARGET, EMIT_TOOL, REEMIT_GATE, note_supersede,
@@ -526,7 +526,7 @@ def spec_emit(
                          if verdict.amend_open else
                          ("send this same payload to `spec_amend` with a `reason` — it is the "
                           "SAME change, taken through the gates a live spec is owed. ")) +
-                        "Nothing was written and there is nothing to approve — this is the wrong "
+                        "Nothing was written and this call proposed nothing — this is the wrong "
                         "tool for this moment, not a missing approval."}
 
     # Gate 1e — SQ.S1 + SQ-REGRESS (0.0.23 D5). The SAME battery `mokata spec emit` runs
@@ -843,7 +843,7 @@ def spec_check(
         proposal_id: Annotated[str, Field(description=_PROPOSAL)] = "") -> Dict[str, Any]:
     """Check a change's touched symbols and files against saved specs and decisions before making it.
 
-    Give `symbols`, `files` and/or `text`. If the change would affect a saved spec or decision, the conflict is surfaced as a proposal that a human confirms with `mokata approve <id>`; re-call with that `proposal_id` to record the amend or supersede. No saved specs gives `skipped`; without a code graph the check falls back to file overlap and says so.
+    Give `symbols`, `files` and/or `text`. If the change would affect a saved spec or decision, the conflict is surfaced as a proposal that a human confirms with `mokata approve <id>`; re-call with that `proposal_id` to record the amend or supersede. The result is `skipped` when no spec is on file; if the code graph is missing the check falls back to file overlap and says so.
 
     Returns: `ok`, `skipped`, or `blocked` with the `conflicts` and a `proposal_id`; `confirmed` once approved.
     Errors: refused (invalid_input) when a comma-list holds only separators.

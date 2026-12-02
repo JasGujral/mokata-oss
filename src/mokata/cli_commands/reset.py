@@ -18,6 +18,8 @@ def cmd_reset(args: argparse.Namespace) -> int:
     print("reset will remove:")
     for t in plan.targets:
         print(f"  {t}")
+    from ..govern.lifecycle import RESET_ORDER_NOTE
+    print(RESET_ORDER_NOTE)
     result = reset_state(args.path, keep_config=args.keep_config,
                          assume_yes=args.yes, backup_dir=args.backup)
     if result.aborted:

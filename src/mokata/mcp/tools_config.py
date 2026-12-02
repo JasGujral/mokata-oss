@@ -84,7 +84,8 @@ def import_stack(path: _Path = ".", *,
     box: Dict[str, Any] = {}
 
     def _apply() -> Any:
-        result = apply_manifest(path, data, assume_yes=True, force=force)
+        result = apply_manifest(path, data, assume_yes=True, force=force,
+                                person_verified=bool(gate.granted))
         box["apply"] = result
         return {"applied": result.applied, "path": result.path,
                 "message": result.message}
@@ -210,7 +211,7 @@ def reconfigure(path: _Path = ".",
     """Change what is wired on an already-initialized repo: switch profile, add or remove integrations.
 
     Returns the current-to-proposed diff and writes nothing until a human approves. Removing an
-    integration leaves no residue; an integration that is absent is recommended, never installed.
+    integration drops it from its capability chain and removes its tool entry from the manifest; an integration that is absent is recommended, never installed.
 
     Returns: status "proposed" (diff, added, removed, profile, recommended), then "committed";
     "unchanged" when the setup already matches; "uninitialized" when the repo has no mokata yet
@@ -329,6 +330,11 @@ def export_stack(path: _Path = ".",
     surface = _surface(path)
     plan = plan_export(surface)                 # scans + drops; writes nothing
     dest = file or os.path.join(path, MOKATA_DIR, SHARE_FILENAME)
+    from ..human_acts import ProtectedDestination, refuse_protected_dest
+    try:                                # 0.0.30 D21: never `.mokata/` or `.claude/`
+        refuse_protected_dest(dest, root=path, own=(SHARE_FILENAME,))
+    except ProtectedDestination as exc:
+        raise ValidationError("file", str(exc)) from exc
     if plan.refused:
         return {"status": "blocked", "committed": False, "reason": plan.message,
                 "blocked": len(plan.blocked), "blocked_keys": plan.blocked}
@@ -400,7 +406,8 @@ def stacks_install(path: _Path = ".", *,
 
     def _apply() -> Any:
         from ..share import apply_manifest
-        result = apply_manifest(path, data, assume_yes=True, force=force)
+        result = apply_manifest(path, data, assume_yes=True, force=force,
+                                person_verified=bool(gate.granted))
         box["apply"] = result
         return {"applied": result.applied, "path": result.path, "message": result.message}
 

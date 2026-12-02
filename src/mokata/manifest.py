@@ -133,6 +133,10 @@ class Manifest:
                 data = json.load(fh)
         except json.JSONDecodeError as exc:
             raise ManifestError(f"manifest is not valid JSON ({path}): {exc}") from exc
+        except UnicodeDecodeError as exc:
+            # 0.0.30 G1 — a file cut mid-character (a non-ASCII manifest caught half-written) is
+            # the same fact as unparseable JSON, never a raw codec error (a 500 in the IDE).
+            raise ManifestError(f"manifest is not valid UTF-8 ({path}): {exc}") from exc
         return cls.from_dict(data, source_path=path)
 
     def to_json(self) -> str:

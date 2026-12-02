@@ -2,8 +2,8 @@
 
 The question (doc 84 AXI-LEAN): every session pays mokata's full MCP schema (~65 tools) up front.
 mokata has CLI parity for its reads, so a LEAN surface registers only the consent-critical tools —
-the human-gated WRITES and the in-chat APPROVE act, which MUST stay on the consented MCP path — and
-the agent reads through the `mokata` CLI instead. Measure-then-decide (P16): G2 runs identical tasks
+the human-gated WRITES, which MUST stay on the consented MCP path (there is no MCP approve tool since
+0.0.30 J5: approving takes the person's passphrase, outside the agent's reach) — and the agent reads through the `mokata` CLI instead. Measure-then-decide (P16): G2 runs identical tasks
 under `mokata` (full) and `mokata-lean`; adoption needs a MEASURED WIN and the owner's GO.
 
 THE STUB, and why it lives here and not in `src/mokata`: `settings.surface.lean` is declared below,
@@ -26,9 +26,9 @@ from .metrics import cell_stats
 #: The proposed opt-in product setting. OFF. NOT ADOPTED. Changing `adopted` is an owner decision.
 LEAN_SETTING = {"key": "settings.surface.lean", "default": False, "adopted": False}
 
-#: Tool kinds the lean surface KEEPS on MCP. Writes are human-gated (SI.3) and approve is the
-#: in-chat consent act (AP-MCP): moving either off MCP would move it off the consent path.
-KEPT_KINDS = ("write", "approve")
+#: Tool kinds the lean surface KEEPS on MCP. Writes are human-gated (SI.3): moving one off MCP would
+#: move it off the consent path. (The `approve` kind went with the in-chat approve tool, 0.0.30 J5.)
+KEPT_KINDS = ("write",)
 
 #: "A measured win" — both must hold, on a REAL run:
 #:   non-inferior: on no task does lean pass fewer graded runs than full;
@@ -38,7 +38,7 @@ MIN_CONTEXT_SAVING = 0.10
 LEAN_CLAUDE_MD = (
     "\n### Lean surface\n\nmokata's READ tools are not registered as MCP tools in this session. "
     "Use the `mokata` CLI for reads (for example `mokata query …`, `mokata recall …`, "
-    "`mokata status`); mokata's write and approve tools remain available over MCP.\n")
+    "`mokata status`); mokata's write tools remain available over MCP.\n")
 
 
 def mokata_tool_kinds() -> List[Tuple[str, str]]:
@@ -62,7 +62,7 @@ def mokata_lean():
     from .conditions import Condition, mokata_on
     full = mokata_on()
     return Condition(name="mokata-lean",
-                     description="mokata-on with a LEAN MCP surface: only write + approve tools; "
+                     description="mokata-on with a LEAN MCP surface: only the write tools; "
                                  "reads via the mokata CLI (AXI-LEAN measurement; not adopted).",
                      expect_mokata=True, claude_md=full.claude_md + LEAN_CLAUDE_MD,
                      setup=full.setup, disallowed_tools=lean_disallowed_tools(), surface="lean")

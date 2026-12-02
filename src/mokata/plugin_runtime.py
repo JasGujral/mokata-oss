@@ -57,7 +57,8 @@ CLI_LAUNCHER_REL = ("src", "mokata", "hooks", "mokata-launch")
 #: Measured at 0.0.26 L8 (Linux x86_64, a fresh uv cache, `uvx --from "mokata[full] @ file://…"`):
 #: 98 packages, ~400 MB unpacked in uv's cache, 13 s on the build box's connection. Said once, on
 #: the first session, so a slow first start is expected rather than mistaken for a broken plugin.
-FIRST_RUN_COST = "about 100 packages (~400 MB in uv's cache; seconds on a fast link, minutes on a slow one)"
+#: 0.0.30 D — the number lives in the fix door (`fixes.COSTS["plugin-env"]`), one source.
+from .fixes import FIRST_RUN_COST  # noqa: E402
 
 #: One line per OS — the official astral installers, plus each OS's package manager.
 UV_INSTALL_LINES: Tuple[Tuple[str, str], ...] = (
@@ -285,6 +286,12 @@ def record_runtime(env: Optional[Mapping[str, str]] = None, *, version: str = __
                     os.unlink(os.path.join(data, name))
                 except OSError:
                     pass  # D5 — a stale cache entry that will not delete is harmless
+        # 0.0.30 D (refute L3) — `/mokata:setup` finds the plugin through `~/.mokata/plugin-root`;
+        # an in-session install fires no SessionStart, so the MCP server records it at start too.
+        root_env = (env if env is not None else os.environ).get("CLAUDE_PLUGIN_ROOT")
+        if root_env:
+            from .plugin_cache import record_plugin_root
+            record_plugin_root(root_env)
         _write(os.path.join(data, MCP_STATUS_FILE), json.dumps({
             "version": version, "python": exe, "pid": os.getpid() if pid is None else pid,
             "started_at": time.time() if now is None else now}, indent=1) + "\n")
@@ -350,6 +357,12 @@ def find_uvx(env: Optional[Mapping[str, str]] = None, *, windows: Optional[bool]
     return None
 
 
+def _fixes():
+    """The fix door, imported at call time (it imports this module for the route)."""
+    from . import fixes
+    return fixes
+
+
 def uv_install_hint() -> str:
     """ONE line: how to get uv, per OS — what a plugin user without uv needs, and nothing else."""
     per_os = " · ".join(f"{os_name}: `{cmd}`" for os_name, cmd in UV_INSTALL_LINES)
@@ -371,9 +384,10 @@ def first_session_line(*, env: Optional[Mapping[str, str]] = None, version: str 
         return (f"⚠ mokata (plugin): `uv` was not found, so mokata's MCP server cannot start — "
                 f"{uv_install_hint()}. Hooks still run on any Python 3.")
     if data and read_runtime(data, version) is None:
-        return (f"mokata (plugin): first start — uv is fetching {pin_spec(version)}: "
-                f"{FIRST_RUN_COST}, once. If `/mcp` shows mokata failed meanwhile, reconnect it "
-                f"there when the download finishes. Check the route any time with /mokata:doctor.")
+        # 0.0.30 D (FR-1) — the same one line `/mokata:setup` gives while the env downloads.
+        from . import fixes
+        return (f"mokata (plugin): first start — uv is fetching {pin_spec(version)}; "
+                + fixes.render(fixes.fix_for("plugin-env", "downloading", fixes.ROUTE_PLUGIN)))
     return None
 
 
@@ -474,7 +488,7 @@ def plugin_route_report(plugin_root: Optional[str], *, env: Optional[Mapping[str
         uvx = find_uvx(env)
     report.checks.append(RouteCheck(
         bool(uvx), "uv found", uvx or "no `uvx` on PATH or in the usual install dirs",
-        fix=None if uvx else uv_install_hint()))
+        fix=None if uvx else _fixes().fix_for("uv", "missing", _fixes().ROUTE_PLUGIN)))
 
     manifest = _plugin_manifest(plugin_root) if plugin_root else {}
     plugin_version = manifest.get("version") if isinstance(manifest.get("version"), str) else None
@@ -491,19 +505,16 @@ def plugin_route_report(plugin_root: Optional[str], *, env: Optional[Mapping[str
         (f"{pin or pin_spec(want)} → {resolved}" if resolved else
          f"no pinned environment recorded for {want} yet (the MCP server records it on its first "
          f"start)"),
-        fix=None if resolved else "start a Claude Code session and wait for the first-run "
-                                  "download; `/mcp` shows mokata connected when it is done"))
+        fix=None if resolved else _fixes().fix_for("plugin-env", "downloading",
+                                                   _fixes().ROUTE_PLUGIN)))
 
     expected_pin = pin_spec(plugin_version) if plugin_version else None
     match = bool(plugin_version) and pin == expected_pin and plugin_version == version
     detail = (f"plugin {plugin_version or '?'} · MCP pin {pin or '?'} · package {version}")
     report.checks.append(RouteCheck(
         match, "version match", detail,
-        fix=None if match else (
-            "the plugin checkout is inconsistent — `/plugin update mokata@mostack`, then restart"
-            if plugin_version and pin != expected_pin else
-            f"this launcher ran mokata {version}, the plugin is {plugin_version}: "
-            f"`/plugin update mokata@mostack` and restart Claude Code")))
+        fix=None if match else _fixes().fix_for("plugin", "inconsistent",
+                                                 _fixes().ROUTE_PLUGIN)))
 
     status = _read_json(os.path.join(data, MCP_STATUS_FILE)) if data else None
     alive = bool(status) and _pid_alive(int(status.get("pid") or 0))  # type: ignore[union-attr]
@@ -514,19 +525,32 @@ def plugin_route_report(plugin_root: Optional[str], *, env: Optional[Mapping[str
         (f"mokata {status.get('version')} pid {status.get('pid')}, started "
          f"{_ago(status.get('started_at'), now)}" if status else "never started on this machine")
         + ("" if alive or not status else " — not running now"),
-        fix=None if alive else "open `/mcp` in Claude Code and reconnect mokata; if it fails, "
-                               "run `uvx --python \"" + UV_PYTHON + "\" --from \"" + pin_spec(want) + "\" mokata-mcp --version` in "
-                               "a terminal to see uv's error"))
+        fix=None if alive else _fixes().fix_for("mcp", "reconnect", _fixes().ROUTE_PLUGIN)))
 
     seen = _read_json(os.path.join(data, HOOK_STATUS_FILE)) if data else None
     fired = bool(seen) and seen.get("version") == want  # type: ignore[union-attr]
+    # 0.0.30 C (ST-9) — a stamp says SessionStart ran ONCE; it is not evidence the hooks run now. Any
+    # `hooks-down.<sub>` marker newer than the stamp means a hook could not run since: not firing,
+    # named per hook, with its code and since when. The stamp's age is always shown.
+    down = []
+    if data:
+        from mokata_emit import read_hooks_down
+        stamp_at = float(seen.get("at") or 0.0) if seen else 0.0  # type: ignore[union-attr]
+        down = [r for r in read_hooks_down({**dict(env), "CLAUDE_PLUGIN_DATA": data})
+                if r["since"] >= stamp_at]
+    if down:
+        fired = False
     report.checks.append(RouteCheck(
         fired, "hooks firing",
         (f"SessionStart ran {_ago(seen.get('at'), now)} on {seen.get('python')}" if seen else
          "no plugin hook has run yet")
-        + ("" if fired or not seen else f" (that was mokata {seen.get('version')})"),
-        fix=None if fired else "start a new Claude Code session; if this check still fails, the "
-                               "hooks found neither a Python 3 nor uv — " + uv_install_hint()))
+        + ("" if not seen or seen.get("version") == want
+           else f" (that was mokata {seen.get('version')})")
+        + "".join(f"; {r['sub']} could not run since {_ago(r['since'], now)} ({r['code']}"
+                  + (f", {r['class']}" if r.get("class") else "") + ")" for r in down),
+        fix=None if fired else (
+            _fixes().fix_for("hooks", "down", _fixes().ROUTE_PLUGIN) if down else
+            _fixes().fix_for("uv", "missing", _fixes().ROUTE_PLUGIN))))
     return report
 
 

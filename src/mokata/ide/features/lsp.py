@@ -387,7 +387,7 @@ def routes(reg: Any, ctx: Any) -> None:
                                "language": lang, "symbol": sym, "source": "lsp",
                                "lsp": {**how, "server": srv.name},
                                "edge": {"ac": ac_ties(root, rel)}}
-        cache = L._Lines()
+        cache = L._Lines(root)
         from ...knowledge.cancel import checkpoint
         if kind == "definition":
             res = srv.request("textDocument/definition", {**doc, "position": pos})
@@ -437,7 +437,7 @@ def routes(reg: Any, ctx: Any) -> None:
             lang = L.language_of(rel)
 
             def work() -> Dict[str, Any]:
-                text = L.source_text(abspath)
+                text = L.source_text(code_root, rel)
                 if not T.status(root)["trusted"]:
                     return graph_answer(kind, rel, text, line, col, lang, {"state": "untrusted"})
                 if lang is None:
@@ -513,7 +513,7 @@ def routes(reg: Any, ctx: Any) -> None:
         `raw`: each row also carries its unstripped line (`raw`, None when not read) for the
         caller to find a column on — popped before the row is answered."""
         from .. import nav
-        lines = L.CallLines()
+        lines = L.CallLines(code_root)
         places = []
         for r in refs:
             abspath = os.path.join(code_root, *str(r.path).split("/"))
@@ -756,7 +756,7 @@ def routes(reg: Any, ctx: Any) -> None:
         lang = L.language_of(rel)
 
         def work() -> Dict[str, Any]:
-            text = L.source_text(abspath)
+            text = L.source_text(code_root, rel)
             tgt = _target(rel, text, line, col)
             # The FIRST rung, and it stops any running server (rule M-C): untrusted wins over
             # every other state, and nothing below may send.

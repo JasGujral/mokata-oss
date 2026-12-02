@@ -422,7 +422,7 @@ class CapabilityDegradeNotice(DegradeNotice):
         merely irrelevant, it is untrue — and a false reassurance is exactly the D5 bug."""
         if self.fix:
             return f"{self.fix.rstrip('.')}."
-        return _CAPABILITY_FIX.get(self.failure_class, "Run `mokata doctor`.")
+        return _capability_fix(self.failure_class)
 
     def render(self, *, ascii_only: bool = False) -> str:
         """⛔ `detail` IS DELIBERATELY NOT RENDERED HERE, AND THAT IS A DEFERRAL, NOT A DECISION.
@@ -463,20 +463,35 @@ _CAPABILITY_LABEL = {
 
 # The class-default remediation for a capability degrade (used only when a site names no exact
 # `fix`). Every D5 site SHOULD name its own — these are the honest floor, not an excuse.
+def _capability_fix(failure_class: str) -> str:
+    """0.0.30 D (FR-4): the class default as prose + the fix door's one command and its cost."""
+    from . import fixes
+    lead = _CAPABILITY_FIX.get(failure_class)
+    if failure_class in (FAILURE_ENGINE, FAILURE_DOC_SCHEMA):
+        return f"{lead} — {fixes.render(fixes.fix_for('mokata', 'outdated'))}."
+    if lead is None:
+        return fixes.render(fixes.fix_for("doctor", "check")) + "."
+    if failure_class == FAILURE_INTERNAL:
+        return lead
+    return f"{lead} — {fixes.render(fixes.fix_for('doctor', 'check'))}."
+
+
 _CAPABILITY_FIX = {
-    FAILURE_LOCAL_IO: "Check permissions/disk under `.mokata/`, then run `mokata doctor`.",
+    # The words OSS #67's regression guards pin (a24, ss_s1): "permissions/disk" is local-io's advice
+    # and ONLY local-io's — the internal class must never say it (see FAILURE_INTERNAL below).
+    FAILURE_LOCAL_IO: "Check permissions/disk under .mokata/",
     # ⛔ IT MUST NOT SAY "CHECK PERMISSIONS/DISK". That is local-io's advice, it is the sentence OSS
     # #67 acted on, and here it is false: the filesystem never refused anything. Nothing in the
     # environment is worth checking, so the remediation is the only move that helps.
     FAILURE_INTERNAL: ("Nothing on your machine needs fixing. Please report this with the failure "
                        "class above: https://github.com/JasGujral/mokata-oss/issues."),
-    FAILURE_CORRUPT: "Restore or regenerate the file, then run `mokata doctor`.",
-    FAILURE_ENGINE: "Reinstall mokata (`pip install -U mokata`), then run `mokata doctor`.",
+    FAILURE_CORRUPT: "Restore or regenerate the file",
+    FAILURE_ENGINE: "Reinstall mokata",
     # D6 — the ONLY remediation: this build cannot be taught to read a doc it predates.
-    FAILURE_DOC_SCHEMA: "Upgrade mokata (`pip install -U mokata`) to write it.",
+    FAILURE_DOC_SCHEMA: "Upgrade mokata; a newer mokata wrote this document",
     # A1 — the honest FLOOR only. A timeout's real remedy names the tool that went quiet, which
     # only the degrade site knows, so every A1 site passes its own `fix`.
-    FAILURE_TIMEOUT: "Check the tool is answering, then run `mokata doctor`.",
+    FAILURE_TIMEOUT: "Check the tool is answering",
 }
 
 

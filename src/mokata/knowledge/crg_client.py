@@ -229,12 +229,12 @@ def _rel(value: str, root: str) -> str:
     path, sep, rest = value.partition("::")
     if not os.path.isabs(path):
         return value
-    from ..repo_paths import name_of
+    from ..repo_paths import escapes_root, name_of
     try:
         rel = str(name_of(os.path.realpath(path), os.path.realpath(os.path.abspath(root))))
     except (OSError, ValueError):     # ValueError: different drives on Windows
         return value
-    if rel == ".." or rel.startswith("../"):
+    if escapes_root(rel):
         return value
     return rel + sep + rest
 

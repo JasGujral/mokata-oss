@@ -31,6 +31,7 @@ from pathlib import Path
 from unittest import mock
 
 import _support  # noqa: F401  (puts src/ on the path)
+from _ide_pair import pair as _pair  # 0.0.30 F1: a nonce -> a viewer session
 from _plan import sealed
 
 from mokata import progress_events as PE
@@ -129,7 +130,7 @@ def client(root: str, demo: bool = False):
     state = AppState(root, TOKEN, PORT, None, demo)
     app = build_app(state)
     c = TestClient(app, base_url=BASE, follow_redirects=False)
-    c.get(f"/pair?t={TOKEN}")
+    _pair(c)
     return c, app, state
 
 
@@ -1256,13 +1257,14 @@ class RoundSixOneTestOneProof(unittest.TestCase):
         root = Path(__file__).resolve().parents[1] / "src" / "mokata"
         for rel in ("skills/develop/SKILL.md", "templates/commands/develop.md"):
             text = (root / rel).read_text(encoding="utf-8")
-            self.assertIn("::", text.split("--test", 1)[1].splitlines()[0], rel)
+            # 0.0.30 TR-3: the agent's road is the MCP `baseline` tool with `tests=[<full id>]`
+            self.assertIn("::", text.split("tests=[", 1)[1].splitlines()[0], rel)
         # L4: the phases that produce the RED (test) and a fix's GREEN (bug) record it too
         for rel in ("skills/test/SKILL.md", "templates/commands/test.md",
                     "skills/bug/SKILL.md", "templates/commands/bug.md"):
             text = (root / rel).read_text(encoding="utf-8")
-            self.assertIn("mokata progress test-run", text, rel)
-            self.assertIn("--runner-report", text, rel)
+            self.assertIn("mokata progress test-run", text, rel)      # the person's road
+            self.assertIn("tests=[", text, rel)                       # the agent's (TR-3)
 
     # -- J4: a proof does not outlive the test ----------------------------------------------------
     def _proven_then_edit(self, new_text):
@@ -1832,7 +1834,7 @@ class TheTestRecordKeepsRedThenGreenTimes(unittest.TestCase):
         history — one that failed is red, never green because the run's verdict said so."""
         TR.record_test_run(self.d, "r1", passed=False, command="x",
                            results={"tests/t.py::test_a": True, "tests/t.py::test_b": False},
-                           source="ide", at=10.0)
+                           origin="ide", at=10.0)
         h = TR.read_test_record(self.d, "r1")["tests"]
         self.assertEqual(("green", "red"), (h["tests/t.py::test_a"]["last"],
                                             h["tests/t.py::test_b"]["last"]))

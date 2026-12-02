@@ -16,6 +16,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 
 import _support  # noqa: F401
 
+import json
 import os
 import re
 import shutil
@@ -150,7 +151,11 @@ class TheLaunchersAskForTheFloor(unittest.TestCase):
 
     def test_an_older_python_is_skipped_and_named(self):
         _fake_python(self.bin, "3.11")
-        for script, args, code in (("mokata-hook-launch", ("session-start",), 1),
+        # 0.0.30 C (ST-9, C-fail-loud §3b rung 4): `session-start` and `secret-guard` no longer fail
+        # on stderr at rung 4 — session start speaks as SessionStart JSON at exit 0 and the secret
+        # guard answers its cannot-scan verdict. "Every other event → stderr + exit 1" is unchanged,
+        # so the launcher's floor message is graded on one of those; session start is graded below.
+        for script, args, code in (("mokata-hook-launch", ("gate-guard",), 1),
                                    ("mokata-launch", ("doctor",), 1),
                                    ("launch.sh", ("x.py",), 0)):
             with self.subTest(launcher=script):
@@ -159,6 +164,11 @@ class TheLaunchersAskForTheFloor(unittest.TestCase):
                 self.assertIn("3.11 (python3)", p.stderr)
                 self.assertIn("mokata needs Python 3.12+", p.stderr)
                 self.assertEqual("", p.stdout, "an older Python was RUN")
+        with self.subTest(launcher="mokata-hook-launch", sub="session-start"):
+            p = self._run("mokata-hook-launch", "session-start")
+            self.assertEqual(0, p.returncode, p.stderr)
+            said = json.loads(p.stdout)        # JSON, not the fake 3.11's "3.11": it was never run
+            self.assertIn("no-runtime", said["systemMessage"])
 
     def test_a_floor_python_is_used(self):
         _fake_python(self.bin, "3.12")
@@ -170,7 +180,7 @@ class TheLaunchersAskForTheFloor(unittest.TestCase):
                 self.assertEqual("3.12", p.stdout.strip(), "the 3.12 python was not exec'd")
 
     def test_no_python_at_all_names_no_version(self):
-        p = self._run("mokata-hook-launch", "session-start")
+        p = self._run("mokata-hook-launch", "gate-guard")    # a rung-4 stderr event (see above)
         self.assertEqual(1, p.returncode)
         self.assertIn("neither a Python 3.12+ nor uv", p.stderr)
         self.assertNotIn("found Python", p.stderr)

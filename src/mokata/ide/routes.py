@@ -6,9 +6,11 @@ registered by `server.build_app`, and a FEATURE adds its own by shipping one mod
 `mokata/ide/features/` with a `routes(reg, ctx)` function — server.py is not edited. Discovery is
 a sorted walk of that package, so two stages that each add a module never touch a shared line.
 
-SAME DOORS. A spec carries only *what* the route is (`kind`) and its `auth`/`hook` flags; the
-server wraps every spec in the same `guard(...)` (Host check, Origin check on non-GET, pairing
-cookie/token, the hook door only where `hook=True`) and every `json` spec in the same `_json`
+SAME DOORS. A spec carries only *what* the route is (`kind`) and its `auth`/`hook` flags (0.0.30
+F1: and `control`/`ticket`/`tier`); the server wraps every spec in the same `guard(...)` (Host
+check, Origin check on non-GET, the session — cookie + API secret — or the control token on a
+`control` route, a ticket on a `ticket` route, a terminal handle on a `human` route, the hook door
+only where `hook=True`) and every `json` spec in the same `_json`
 read wrapper (400 on a bad request or a refused path, 202 + a job handle for long work, a JSON
 error never a 500 page). A feature cannot register around the guard: there is no unguarded mount.
 
@@ -61,6 +63,21 @@ class RouteSpec:
     # the Activity drawer by `job_label(request)`.
     job: Optional[str] = None
     job_label: Optional[Callable[[Any], str]] = None
+    # 0.0.30 F1 — the credential a route takes besides the session: `control` (the record's control
+    # token opens it too), `ticket` (a URL load: a single-use ticket instead of the API-secret
+    # header), and its `tier`: "viewer" (any session) or "human" (a terminal handle — only after
+    # the approval passphrase). `door` marks the one human route that checks the passphrase itself.
+    control: bool = False
+    ticket: bool = False
+    tier: str = "viewer"
+    door: bool = False
+
+
+TIERS = ("viewer", "human")
+#: The three loads a page makes BY URL (an <img>, an <iframe>, an EventSource) — they cannot send a
+#: header, so they take a ticket. Named here, once, so a feature that owns one of them (image,
+#: explain) need not know: the registry marks it.
+TICKET_PATHS = ("/api/image/raw", "/api/explain/page", "/api/events")
 
 
 class Registry:
@@ -72,7 +89,9 @@ class Registry:
                  feature: str, methods: Optional[Tuple[str, ...]] = None, auth: bool = True,
                  hook: bool = False,
                  job: Optional[str] = None,
-                 job_label: Optional[Callable[[Any], str]] = None) -> RouteSpec:
+                 job_label: Optional[Callable[[Any], str]] = None,
+                 control: bool = False, ticket: bool = False, tier: str = "viewer",
+                 door: bool = False) -> RouteSpec:
         if kind not in KINDS:
             raise RouteConflict(f"{feature}: {path}: kind must be one of {KINDS}, not {kind!r}")
         if not path.startswith("/"):
@@ -93,6 +112,13 @@ class Registry:
                 raise RouteConflict(f"{feature}: {path}: unknown job kind {job!r}")
         if job_label is not None and job is None:
             raise RouteConflict(f"{feature}: {path}: `job_label` needs a job route")
+        if tier not in TIERS:
+            raise RouteConflict(f"{feature}: {path}: tier must be one of {TIERS}, not {tier!r}")
+        if door and tier != "human":
+            raise RouteConflict(f"{feature}: {path}: only a human-tier route can be its door")
+        if control and feature != "core":
+            raise RouteConflict(f"{feature}: {path}: only the core opens a route to the control "
+                                "token")
         for m in ms:
             prior = self._owner.get((path, m))
             if prior is not None:
@@ -101,7 +127,7 @@ class Registry:
         for m in ms:
             self._owner[(path, m)] = feature
         spec = RouteSpec(path, handler, ms, kind, feature, auth, hook or kind == "hook",
-                         job, job_label)
+                         job, job_label, control, ticket or path in TICKET_PATHS, tier, door)
         self._specs.append(spec)
         return spec
 
@@ -109,8 +135,10 @@ class Registry:
         return list(self._specs)
 
     def table(self) -> List[Dict[str, Any]]:
-        """`[{path, method, kind, feature}]` — what the contract test compares the contract with."""
-        return [{"path": s.path, "method": m, "kind": s.kind, "feature": s.feature}
+        """`[{path, method, kind, feature, control, ticket, tier}]` — what the contract test
+        compares the contract with."""
+        return [{"path": s.path, "method": m, "kind": s.kind, "feature": s.feature,
+                 "control": s.control, "ticket": s.ticket, "tier": s.tier}
                 for s in self._specs for m in s.methods]
 
 

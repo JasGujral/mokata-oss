@@ -111,13 +111,14 @@ class PluginOnlyFullRepoIsToldTheOneCommand(unittest.TestCase):
         self.assertIn("full mode is not complete", ctx)
         self.assertIn("semantic tier switched on", ctx)
         self.assertNotIn("TypeScript parser", ctx, "a package of the pinned env, not this Python's")
-        self.assertIn(f"`{AM.plugin_setup_command('full')}`", ctx)
+        # 0.0.30 D (FR-1): the person types the slash command; it runs the plugin's pinned env
+        self.assertIn("`/mokata:setup full`", ctx)
         self.assertNotIn("uv tool install", ctx)
 
     def test_the_plugin_command_is_the_same_whatever_this_python_has(self):
         for presence in (_ALL_PRESENT, _NONE_PRESENT):
             ctx = _briefing(self.d, presence=presence, mokata_on_path=True)
-            self.assertIn(f"`{AM.plugin_setup_command('full')}`", ctx)
+            self.assertIn("`/mokata:setup full`", ctx)
             self.assertNotIn("`mokata setup claude --mode full`", ctx)
 
     def test_the_cli_route_names_this_installers_line(self):
@@ -162,7 +163,7 @@ class PluginOnlyFullRepoIsToldTheOneCommand(unittest.TestCase):
         ctx = _briefing(self.d, presence=_NONE_PRESENT, mokata_on_path=True)
         self.assertNotIn("moves this repo to the CLI route", ctx)
         self.assertNotIn("plugin disable", ctx)
-        self.assertIn("the plugin keeps its hooks and MCP server", ctx)
+        self.assertIn("it shows one plan and asks one approval", ctx)
 
     def test_the_plugin_command_parses_and_quotes_for_windows(self):
         from mokata.cli import build_parser

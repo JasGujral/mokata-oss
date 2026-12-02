@@ -7,9 +7,8 @@ when_to_use: Engage when an approach touches a UI component, a view, a template,
 > **mokata Agent Skill.** This is mokata's `frontend-a11y` domain knowledge, attached to the
 > pipeline so Claude engages it automatically when an approach touches a UI surface. It is NOT a
 > parallel advisory: it enriches develop/review, feeds the instrument that already runs there (the
-> a11y checklist in review), and records the project's design-system conventions to memory. mokata's
-> non-negotiables still hold — durable writes are **human-gated**, and the accessibility check is
-> part of review, not an optional afterthought.
+> a11y checklist in review), and records the project's design-system conventions to memory. The
+> accessibility check is part of review, not an optional afterthought. What mokata enforces, and what it doesn't: [mokata.ai/security](https://mokata.ai/security/#what-mokata-enforces-and-what-it-doesnt).
 
 ⛭ mokata frontend-a11y active — gate: the accessibility checklist is run in review; design-system conventions are recorded to memory
 
@@ -74,14 +73,14 @@ a wiki page nobody re-reads.
 - **review** — the **a11y checklist runs at the WCAG-AA bar**: text alternatives, keyboard operation
   + visible focus, contrast, name/role/value, and structure are checked before the change lands.
 - **memory** — a design-system convention adopted (a focus style, an accessible-name pattern, a
-  contrast token) is recorded as a typed `best-practice` entry through the human gate + the ledger,
+  contrast token) is recorded as a typed `best-practice` entry through `remember` (a staged proposal) + the ledger,
   so it is reused (P7). Record it with mokata's domain-decision path — never as loose prose.
 
 ## Gate (instrument)
 This skill feeds the **a11y checklist** (an SK.S1/S2 review instrument, not a hard gate): the
 accessibility checks are run in review at the AA bar before a UI change lands. It is advisory — it
-informs the change and records conventions, it does not block it — but the *durable write* recording
-a design-system convention is human-gated (write-gate), and any change to an approved spec's UI
+informs the change and records conventions, it does not block it — but a design-system convention is
+recorded through `remember`, which stages a proposal (write-gate), and any change to an approved spec's UI
 scope routes through the deviation gate.
 
 ## Grounding discipline
@@ -94,7 +93,7 @@ rather than stating it as fact.
 
 ## If this appears stuck
 
-This guidance runs inside a pipeline phase. If that phase appears stuck, or the harness stops it mid-run: run `mokata resume` (where the run stands and the gate that still applies) and `mokata approve --list` (anything waiting on a human). Nothing is lost — run state, approvals and the audit ledger are on disk — so re-invoke the phase to continue; `mokata doctor` names a hung MCP server or a hook that is not firing.
+This guidance runs inside a pipeline phase. If that phase appears stuck, or the harness stops it mid-run: run `mokata resume` (where the run stands and the gate that still applies) and `mokata approve --list` (anything waiting on a human). Run state, approvals and the audit ledger are kept on disk, so re-invoke the phase to continue; `mokata doctor` names a hung MCP server or a hook that is not firing.
 
 ## Rationalizations — stop if you catch yourself thinking any of these
 
@@ -114,7 +113,7 @@ Evidence, not "seems right" — check every box or say which is unmet and why:
 - [ ] every interactive control is keyboard-operable with a visible focus indicator and no trap
 - [ ] text contrast meets the AA bar and no information is conveyed by colour alone (criterion cited)
 - [ ] every control exposes an accessible name, role, and state (native element preferred over ARIA)
-- [ ] the design-system convention adopted was recorded to memory + the ledger (human-gated), not left as prose
+- [ ] the design-system convention adopted was recorded to memory + the ledger through `remember`, not left as prose
 
 ## References — pulled in just-in-time (not loaded inline)
 
@@ -125,10 +124,10 @@ Evidence, not "seems right" — check every box or say which is unmet and why:
 **CAN**
 - classify the UI surface and build to the WCAG principles (semantic HTML first, keyboard, labelled)
 - run the a11y checklist at the WCAG-AA bar in review before a UI change lands
-- record adopted design-system conventions as typed `best-practice` decisions to memory + the ledger (human-gated)
+- record adopted design-system conventions as typed `best-practice` decisions to memory + the ledger through `remember`
 
 **MUST NOT**
-- persist a design-system convention without the write gate (gate: write-gate)
+- persist a design-system convention other than through `remember`, which stages a proposal (gate: write-gate)
 - change an approved spec's UI scope beyond approval (gate: deviation)
 - land a UI change without running the AA a11y checks, or state an unverified WCAG claim as fact (advisory)
 
@@ -136,4 +135,4 @@ Evidence, not "seems right" — check every box or say which is unmet and why:
 - the spec carrying the `frontend-a11y` domain (classified at brainstorm; amend-in if reached late) (advisory)
 - the rendered markup + the project's recorded conventions — degrades to reading the markup, and says so (advisory)
 
-> Grounding: `(gate: …)` boundaries are enforced by that gate in code; `(advisory)` ones are protocol discipline this skill follows, not a hard block.
+> Grounding: `(gate: …)` boundaries name the gate that backs them; `(advisory)` ones are protocol discipline this skill follows, not a hard block. What mokata enforces, and what it doesn't: [mokata.ai/security](https://mokata.ai/security/#what-mokata-enforces-and-what-it-doesnt). Gates cited above: `write-gate` — MCP write proposals are staged for your approval (record tools and CLI writes are not); `deviation` — a plan change is shown as what, why and options, and the request and the decision go on the audit ledger.

@@ -157,7 +157,7 @@ class TestReconcileIsHumanGated(unittest.TestCase):
     def test_approve_writes_the_reconciled_doc(self):
         with tempfile.TemporaryDirectory() as d:
             p = self._doc(d)
-            res = docsync.reconcile_doc(p, facts=_facts(), confirm=lambda _t: True)
+            res = docsync.reconcile_doc(p, root=d, facts=_facts(), confirm=lambda _t: True)
             self.assertTrue(res.written)
             self.assertGreaterEqual(res.edits, 2)
             with open(p, encoding="utf-8") as fh:
@@ -172,7 +172,7 @@ class TestReconcileIsHumanGated(unittest.TestCase):
             p = self._doc(d)
             with open(p, encoding="utf-8") as fh:
                 before = fh.read()
-            res = docsync.reconcile_doc(p, facts=_facts(), confirm=lambda _t: False)
+            res = docsync.reconcile_doc(p, root=d, facts=_facts(), confirm=lambda _t: False)
             self.assertFalse(res.written)
             self.assertIn("declined", res.reason)
             with open(p, encoding="utf-8") as fh:
@@ -187,7 +187,7 @@ class TestReconcileIsHumanGated(unittest.TestCase):
                 captured["prompt"] = text
                 return False
 
-            docsync.reconcile_doc(p, facts=_facts(), confirm=confirm)
+            docsync.reconcile_doc(p, root=d, facts=_facts(), confirm=confirm)
             self.assertIn("-mokata ships 14 skills.", captured["prompt"])
             self.assertIn("+mokata ships 16 skills.", captured["prompt"])
 
@@ -196,7 +196,7 @@ class TestReconcileIsHumanGated(unittest.TestCase):
             p = os.path.join(d, "ok.md")
             with open(p, "w", encoding="utf-8") as fh:
                 fh.write("mokata ships 16 skills.\n")
-            res = docsync.reconcile_doc(p, facts=_facts(), confirm=lambda _t: True)
+            res = docsync.reconcile_doc(p, root=d, facts=_facts(), confirm=lambda _t: True)
             self.assertFalse(res.written)
             self.assertIn("nothing to write", res.reason)
 
@@ -208,7 +208,7 @@ class TestReconcileIsHumanGated(unittest.TestCase):
             with open(p, "w", encoding="utf-8") as fh:
                 fh.write("mokata ships 14 skills.\n"
                          "aws_secret_access_key = AKIAIOSFODNN7EXAMPLEKEYDATA1234567890xx\n")
-            res = docsync.reconcile_doc(p, facts=_facts(), assume_yes=True)
+            res = docsync.reconcile_doc(p, root=d, facts=_facts(), assume_yes=True)
             self.assertFalse(res.written)
 
 
@@ -255,8 +255,8 @@ class TestSweepAndDrift(unittest.TestCase):
             self.assertIsNotNone(eng)
             self.assertIn("⛭ mokata docsync", eng.banner)
             self.assertIn("gate:", eng.banner)
-            self.assertIn("READ-ONLY", eng.boundary)
-            self.assertIn("human gate", eng.boundary)
+            self.assertIn("the audit writes nothing", eng.boundary)
+            self.assertIn("previewed as a diff and written after you confirm it", eng.boundary)
             self.assertEqual([os.path.basename(p) for p in eng.docs], ["sig.md"])
 
     def test_drift_engagement_is_none_when_no_doc_references_the_change(self):

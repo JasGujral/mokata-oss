@@ -170,14 +170,16 @@ class ModelNotCached(ModelUnavailable):
 
 #: The model files' source, as the setup plan states it before the human approves the fetch.
 MODEL_SOURCE = "huggingface.co"
-MODEL_SIZE = "~30 MB"
+from ..fixes import MODEL_SIZE  # noqa: E402  (0.0.30 D: the one place a size is typed)
 
 
 def not_cached_message(model_name: str = "") -> str:
     model_name = model_name or MODEL2VEC_MODEL
+    from .. import fixes
     return (f"the semantic model '{model_name}' is not downloaded on this machine — mokata never "
-            f"fetches it unasked; `{_setup_full()}` fetches it ({MODEL_SIZE} from {MODEL_SOURCE}) "
-            f"after you approve its plan. Recall uses keyword ranking meanwhile")
+            f"fetches it unasked, and recall uses keyword ranking meanwhile; it is fetched from "
+            f"{MODEL_SOURCE} after you approve the plan of "
+            + fixes.render(fixes.fix_for("meaning", "model-not-local", mode="full")))
 
 
 def download_model(model_name: str, *, consent: bool) -> str:
@@ -438,10 +440,9 @@ def detect_embedder(*, degrade_out: Optional[Callable[[str], None]] = None
                 fallback="semantic recall is TOKEN-HASH (hashing) — the model could not be loaded",
                 # 0.0.26 L1: name WHY (offline / proxy / TLS / timeout) — the package is there,
                 # so reinstalling it is never the fix.
-                fix=(str(exc) if isinstance(exc, ModelNotCached) else
-                     model_fetch_cause(str(exc)) + "; then re-run `" + _setup_full()
-                     + "` (it warms the model once)"),
-                detail=str(exc), out=degrade_out)
+                fix=_door_model_fix(exc),
+                detail=(str(exc) if isinstance(exc, ModelNotCached) else
+                        model_fetch_cause(str(exc))), out=degrade_out)
         return HashingEmbedder()
 
 
@@ -576,15 +577,23 @@ def make_embedder(name: Optional[str], *,
                 fallback=f"you asked for {asked}, and semantic recall is TOKEN-HASH (hashing) — "
                          "the `embeddings` extra is not installed. Its noise floor bounds the "
                          "semantic tier to a weak tiebreak (weight 0.077), so it is close to off",
-                fix="pip install 'mokata[embeddings]'  (~30MB, numpy-only) — or set "
-                    "`memory.embedder: hashing` to say this is deliberate and silence this",
-                detail=f"asked={name!r} semantic_store={semantic_store} resolved={HASHING_ID}",
+                fix=_door().fix_for("meaning", "not-installed"),
+                detail=(f"asked={name!r} semantic_store={semantic_store} resolved={HASHING_ID}; "
+                        "setting memory.embedder to hashing says this is deliberate and silences "
+                        "this notice"),
                 out=degrade_out)
         return embedder
     return None
 
 
-def _setup_full() -> str:
-    """0.0.26 L8 — `setup --mode full` as THIS route runs it (the plugin route has no CLI)."""
-    from ..adoption_modes import setup_command_for
-    return setup_command_for("full")
+def _door():
+    """The fix door (0.0.30 D, FR-4), imported at call time."""
+    from .. import fixes
+    return fixes
+
+
+def _door_model_fix(exc: Exception):
+    """The ONE fix for a model that would not load: not cached → setup fetches it after its plan;
+    a fetch that failed → the same command, once the cause (in the notice's detail) is cleared."""
+    return _door().fix_for("meaning", "model-not-local" if isinstance(exc, ModelNotCached)
+                           else "model-unfetchable", mode="full")

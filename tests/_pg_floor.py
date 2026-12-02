@@ -139,11 +139,6 @@ HISTORY_FILES = {
         "0.0.18, rides the cut) is where the floor MOVE gets said.",
         True,
     ),
-    "docs/changelog.md": (
-        "the published mirror of the entries above, and stale at 0.0.14 besides "
-        "(DOCS-CHANGELOG-STALE-AT-0-0-14, doc 84). Same reason, same remedy.",
-        True,
-    ),
 }
 
 #: The three bases an exemption can be reported under. `ABSENT` is the one the CALLER must judge.

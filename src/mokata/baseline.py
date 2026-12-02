@@ -38,9 +38,10 @@ SPOOL_FALLBACK_BYTES = 4 * 1024 ** 3
 #: The report renders the last 500 characters; the door returns only this much of each stream, so a
 #: suite that wrote gigabytes is never read into memory to show a 500-character tail.
 _TAIL_BYTES = 4096
-#: The road a person takes when the suite cannot be run to a result here: run it and record it.
-#: Equal to `awaiting.TEST_RUN_RED_CMD` (pinned) — spelled there, read here lazily.
-_RECORD_ROAD = ("run it yourself and record the result: `{red}` (`--passed` for a green run)")
+#: The road when the suite cannot be run to a result here: run the tests through mokata, a few at a
+#: time, so it records what the runner reports. Spelled in `awaiting` (pinned), read here lazily.
+_RECORD_ROAD = ("run the tests through mokata a few at a time so it records what the runner "
+                "reports: `{red}` (or, in your terminal, `{person}`)")
 
 
 class Silent(ControlSignal):
@@ -170,8 +171,8 @@ def baseline_command(manifest: Any = None, override: Optional[str] = None) -> Op
 
 
 def _record_road() -> str:
-    from .awaiting import TEST_RUN_RED_CMD
-    return _RECORD_ROAD.format(red=TEST_RUN_RED_CMD)
+    from .awaiting import TEST_RUN_PERSON_CMD, TEST_RUN_RED_CMD
+    return _RECORD_ROAD.format(red=TEST_RUN_RED_CMD, person=TEST_RUN_PERSON_CMD)
 
 
 def _silent_text(command: str, exc: "Silent", silence: float) -> str:

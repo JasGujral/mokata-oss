@@ -70,6 +70,6 @@ change with the largest measured effect. The precise wording and attribution of 
 
 A performance change carries a before/after measurement plus a decision (what was optimized, the
 metric, the delta, the conditions). mokata records these as a typed `context` memory item through
-the human-gated write path and writes the decision to the audit ledger under the `domain` kind, so
+the `remember` tool, which stages a proposal, and writes the decision to the audit ledger under the `domain` kind, so
 the win (or its absence) is walkable later and the next change can see the baseline. The perf budget
 is **advisory** in this release — measurement + ledger, not a hard gate that blocks a change.

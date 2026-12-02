@@ -25,6 +25,7 @@ from contextlib import redirect_stdout
 from unittest import mock
 
 import _support  # noqa: F401  (puts src/ on the path)
+from _ide_pair import pair as _pair  # 0.0.30 F1: a nonce -> a viewer session
 
 from mokata.ide import nav
 from mokata.init import init_repo
@@ -82,7 +83,7 @@ def _client(root, demo=False):
     from mokata.ide.server import AppState, build_app
     state = AppState(root, "tok", 9999, None, demo)
     c = TestClient(build_app(state), base_url="http://127.0.0.1:9999")
-    c.get("/pair?t=tok")
+    _pair(c)
     from _ide_follow import Following
     return Following(c)
 
@@ -462,10 +463,14 @@ class ThePage(unittest.TestCase):
         feat = os.path.join(STATIC, "features")
         feature_js = "".join(open(os.path.join(feat, n), encoding="utf-8").read()
                              for n in sorted(os.listdir(feat)) if n.endswith(".js"))
+        # 0.0.30 F1: the pairing answer's page loads `/pair.js` (served before any session exists)
+        from mokata.ide.server import paired_html
+        paired = paired_html("s", "/")
         for name in self._js():
             self.assertIn(name, STATIC_FILES)
             self.assertTrue(f'src="/static/{name}"' in html or f'src="/static/{name}"' in frame
-                            or f'new Worker("/static/{name}")' in feature_js,
+                            or f'new Worker("/static/{name}")' in feature_js
+                            or f'src="/{name}"' in paired,
                             f"{name} is served but no page loads it")
         self.assertLess(html.index("app.js"), html.index("boot.js"), "boot runs last")
 

@@ -24,7 +24,7 @@ project's data; two unrelated repos never do.
 Set an explicit, human-friendly key when a team wants everyone to agree regardless of clone URL:
 
 ```bash
-mokata config set settings.project.id acme-web    # human-gated config write
+mokata config set settings.project.id acme-web    # a config write: asks, or takes --yes
 ```
 
 ## How every shared row is scoped
@@ -52,8 +52,8 @@ mokata audit --team --all              # who-did-what across every project
 mokata session list --all              # every project's portable sessions
 ```
 
-**Outside a project** (a bare shell, no `.mokata/`) pointed at a shared DSN, mokata **never silently
-dumps every project**. It asks you to choose a scope — `--all`, `--project <id>`, or
+**Outside a project** (a bare shell, no `.mokata/`) pointed at a shared DSN, mokata **does not
+list every project's rows**. It asks you to choose a scope — `--all`, `--project <id>`, or
 `--list-projects` to see what's there first.
 
 ## One DSN per project vs one shared DB
@@ -77,8 +77,7 @@ If the column isn't there yet, re-run `mokata team init`.)
 Old rows **have no project key** and read back as a **`legacy`** bucket:
 
 - Scoped reads (the default) **do not** show legacy rows — no crash, no surprise.
-- `--all` **surfaces** them, and `--list-projects` shows the `legacy` bucket, so nothing is hidden
-  silently.
+- `--all` **surfaces** them, and `--list-projects` shows the `legacy` bucket, so the `legacy` rows can be seen.
 
 To fold legacy rows into a real project, do a one-time backfill against your database, e.g.:
 
@@ -89,5 +88,7 @@ UPDATE mokata_session_bundle SET project = 'acme-web' WHERE project IS NULL;
 ```
 
 (Use the key `mokata config get settings.project.id` reports, or your chosen id.) After the backfill
-those rows scope to that project like any other. Everything stays **human-gated + secret-scanned**
-on write, and the **DSN secret is never stored** — only the env-var name.
+those rows scope to that project like any other. The DSN itself is
+not stored in the manifest, only the env-var name (a manifest that carries a credential is refused
+by the secret scan). For what asks and what writes directly, see
+[what mokata enforces](../security.md#what-mokata-enforces-and-what-it-doesnt).

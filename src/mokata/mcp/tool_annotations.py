@@ -40,9 +40,9 @@ from typing import NotRequired, TypedDict  # noqa: F401,E402  (re-exported for t
 #: Tools of kind `read` that nonetheless APPEND evidence (the progress/review event log, the session
 #: snapshot). They are not gated writes — nothing is proposed and nothing is destroyed — but they are
 #: not read-only either, so a client is told `readOnlyHint:false, destructiveHint:false`.
-APPEND_ONLY_TOOLS = frozenset({"review_record", "progress_mark", "run_finish", "session_save"})
+APPEND_ONLY_TOOLS = frozenset({"review_record", "progress_mark", "run_finish", "session_save",
+                               "baseline", "explain_save"})
 WRITE = "write"
-APPROVE = "approve"
 
 # ======================================================================================
 # The open-world axis — a GROUNDED, per-tool constant (drift-guarded by the D1a suite)
@@ -121,9 +121,9 @@ def annotations_for(kind: str, name: str) -> Dict[str, bool]:
                       read-only (per the MCP annotations contract), so they are OMITTED; only the
                       openWorld axis is added.
     write / approve -> readOnlyHint:false + destructiveHint:false + idempotentHint:true.
-        * destructiveHint:false is DELIBERATE and correct: every mokata write is PROPOSE-ONLY and
-          human-gated — it stages a change and destroys nothing; the human approves the apply. A
-          reviewer expecting `true` should read this: mokata writes never destroy (P2).
+        * destructiveHint:false is DELIBERATE and correct: a staged write proposes a change and
+          destroys nothing until the human approves the apply (the record tools append evidence
+          and destroy nothing either). A reviewer expecting `true` should read this (P2).
         * idempotentHint:true is the doc 88 default, scoped to the proposal-id re-call path: an
           approval is SINGLE-USE (burned on apply), so re-calling apply with the same proposal_id
           commits AT MOST once — a retry never double-commits. (The initial propose is advisory;
@@ -138,7 +138,7 @@ def annotations_for(kind: str, name: str) -> Dict[str, bool]:
         return {"readOnlyHint": False, "destructiveHint": False, "openWorldHint": open_world}
     if kind == READ:
         return {"readOnlyHint": True, "openWorldHint": open_world}
-    if kind in (WRITE, APPROVE):
+    if kind == WRITE:
         return {"readOnlyHint": False, "destructiveHint": False,
                 "idempotentHint": True, "openWorldHint": open_world}
     raise ValueError(
@@ -175,10 +175,10 @@ def description_for(kind: str, name: str, doc: str) -> str:
     the shared outcomes contract above.
 
     ONE appended block, projected from `kind`, rather than the same paragraph re-prosed into
-    nineteen docstrings: per-tool copies would drift, and the outcomes are identical for every
-    gated write BECAUSE they are properties of the consent boundary, not of any one tool.
+    nineteen docstrings: per-tool copies would drift, and the outcomes are the same for the
+    staged writes BECAUSE they are properties of the consent boundary, not of any one tool.
 
-    `read` tools are untouched (byte-identical): they do not propose, cannot be declined at a
+    `read` tools get no outcomes block (their docstring is only dedented): they do not propose, cannot be declined at a
     write gate, and have no third outcome to distinguish. `approve` is included — it is the one
     tool deliberately kept in `permissions.ask`, so it is the MOST likely of all of them to come
     back as outcome (b)."""

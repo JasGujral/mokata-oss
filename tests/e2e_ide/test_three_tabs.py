@@ -238,7 +238,7 @@ class TheThreeScreensAgreeAndReviewEnds(H.IdeFlow):
         self.assertEqual(["review"], self.state()["tab"], "g s still switched with single keys off")
         self.press("?")
         self.assertTrue(p.is_hidden("#keys-help"), "? still opened the list with single keys off")
-        self.until("fetch('/api/workspace').then((r) => r.json()).then((w) => w.single_keys === false)",
+        self.until("MK.api('/api/workspace').then((w) => w.single_keys === false)",
                    "the choice to be saved")
         p.evaluate("MK.setSingleKeys(true)")
         self.press("g")
@@ -251,8 +251,9 @@ class TheThreeScreensAgreeAndReviewEnds(H.IdeFlow):
         (the card stays to show the outcome), then clicks Hide: with nothing left waiting the bar
         goes, on every screen, and focus is not dropped to <body>.
 
-        The decision itself is real (`approval.reject` on the fixture repo); only the one-time-code
-        exchange is stubbed, because a real one prints to a human terminal (`--foreground`)."""
+        The decision itself is real (`approval.reject` on the fixture repo); only the decide answer
+        is stubbed, because the real one checks the approval passphrase (0.0.30 TR-1) in the account
+        home, which a test must never set."""
         from mokata import approval
         p = self.page
         pr = approval.propose(self.repo, tool="remember", args={"n": 7}, run_id="R-ux7",
@@ -262,9 +263,7 @@ class TheThreeScreensAgreeAndReviewEnds(H.IdeFlow):
 
         def approvals(route):
             url = route.request.url
-            if "/api/approvals/code" in url:
-                route.fulfill(json={"note": "a code was printed to the terminal", "tries": 3, "expires_in": 60})
-            elif "/api/approvals/decide" in url:
+            if "/api/approvals/decide" in url:
                 approval.reject(repo, pid)
                 route.fulfill(json={"message": "rejected", "ledger": [], "proposal": {
                     "proposal_id": pid, "tool": "remember", "summary": "remember ux7",
@@ -283,8 +282,8 @@ class TheThreeScreensAgreeAndReviewEnds(H.IdeFlow):
                 p.click("#wait-toggle")
             card = "#approvals-bar .ap-card[data-pid='%s']" % pid
             p.locator(card).get_by_role("button", name="Reject", exact=True).click()
-            p.fill(card + " input.ap-code", "ABCD-EFGH")
-            p.press(card + " input.ap-code", "Enter")
+            p.fill(card + " input.pf-input", "typed by the person")
+            p.press(card + " input.pf-input", "Enter")
             p.wait_for_selector("#approvals-bar .ap-card.st-rejected[data-pid='%s']" % pid)
             self.until("document.getElementById('wait-n').textContent === ''", "nothing to be counted")
             self.assertTrue(p.is_visible("#waiting"), "the open bar keeps the decided card on screen")

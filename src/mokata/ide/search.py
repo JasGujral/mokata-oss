@@ -35,6 +35,7 @@ import threading
 import time
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
+from .. import fixes
 from ..quiet_spawn import hidden
 from . import nav
 from ..errors import MokataError
@@ -52,13 +53,6 @@ MAX_LINE_CHARS = 400
 LARGE_FILE_BYTES = 1024 * 1024
 BINARY_PROBE_BYTES = 8192
 PARTIAL_EVERY_S = 0.3   # P32: a running word search publishes its hits so far this often
-
-
-def fix(state: str) -> str:
-    """The ONE fix line for meaning search in `state` — doctor's (`govern.doctor.fix_line`), the
-    same string the Health row and the Welcome row print (0.0.26 P39, R36). Never spawns."""
-    from ..govern.doctor import fix_line
-    return fix_line("meaning", state)
 
 
 CHUNK_MAX_LINES = 80
@@ -149,13 +143,26 @@ class _Page:
 
 
 def _floor(root: str, files: Sequence[str], pat: "re.Pattern[str]", pg: "_Page") -> None:
+    """The pure-Python floor: every file read through the contained door, under ONE pin for the
+    whole walk (0.0.30 F7: `diffs.open_contained(pin=)`)."""
+    from .. import fs_identity as FI
+    pin = FI.pin_root(root)
+    try:
+        _floor_walk(root, files, pat, pg, pin)
+    finally:
+        if pin is not None:
+            pin.close()
+
+
+def _floor_walk(root: str, files: Sequence[str], pat: "re.Pattern[str]", pg: "_Page",
+                pin: Any) -> None:
+    from .diffs import contained_fh
     for i, rel in enumerate(files):
         checkpoint()                                  # P32: a cancelled job stops, per file
         if i % 500 == 0:
             report(done=i, total=len(files), unit="files", note="searching (pure-Python floor)")
-        ab = os.path.join(root, *rel.split("/"))
         try:
-            with open(ab, "rb") as fh:
+            with contained_fh(root, rel, pin=pin) as fh:
                 if b"\0" in fh.read(BINARY_PROBE_BYTES):
                     continue                          # binary: rg skips it too
                 fh.seek(0)
@@ -439,14 +446,16 @@ def status() -> Dict[str, Any]:
     if EMBEDDER_FACTORY is None and not _extra_installed():
         return {"available": False, "state": "not-installed",
                 "note": "semantic unavailable — the optional embeddings extra is not installed",
-                "install": fix("not-installed")}
+                "install": fixes.fix_for("meaning", "not-installed")}
     try:
         emb = _load_embedder()
     except ModelUnavailable as exc:
         return {"available": False, "state": "model-not-local",
                 "note": "semantic unavailable — the embeddings extra is installed but its model "
                         "is not on this machine (mokata loads it offline; fetching is your call)",
-                "install": fix("model-not-local"), "detail": str(exc)[:300], "can_fetch": True}
+                "install": fixes.fix_for("meaning", "model-not-local"), "detail": str(exc)[:300], "can_fetch": True,
+                # 0.0.30 D (FR-4) — the button's size comes from the door; static/ types none
+                "fetch_label": f"Fetch the model once ({fixes.MODEL_SIZE} from Hugging Face)"}
     eid, dim = embedder_identity(emb)
     return {"available": True, "state": "ready", "embedder": eid, "dim": dim}
 
@@ -460,7 +469,7 @@ def fetch_model() -> Dict[str, Any]:
         _load_embedder(allow_network=True)
     except ModelUnavailable as exc:
         return {"available": False, "state": "fetch-failed", "note": str(exc)[:300],
-                "install": fix("model-not-local")}
+                "install": fixes.fix_for("meaning", "model-not-local")}
     return status()
 
 
@@ -768,6 +777,9 @@ def build_index(root: str, emb: Any, *,
                              "chunks": sum(len(f.get("chunks", [])) for f in files.values()),
                              "elapsed": time.monotonic() - t0})
 
+        from .. import fs_identity as FI
+        from .diffs import contained_text
+        pin = FI.pin_root(root)               # 0.0.30 F7: one pin for the whole build
         try:
             for i, rel in enumerate(todo, 1):
                 checkpoint()                  # P32: Cancel stops here — the work is kept below
@@ -786,7 +798,7 @@ def build_index(root: str, emb: Any, *,
                         continue
                 # P36 (G33): a file over 1 MB is embedded too (Go's 1.4 MB checker.go on T)
                 try:
-                    with open(ab, encoding="utf-8", errors="replace") as fh:
+                    with contained_text(root, rel, pin=pin) as fh:
                         src = fh.read()
                 except OSError:
                     continue
@@ -825,6 +837,9 @@ def build_index(root: str, emb: Any, *,
             pend_texts.clear()
             snapshot(complete=False)          # resume from here next time
             raise
+        finally:
+            if pin is not None:
+                pin.close()
         say(total)
         if embedded or not old.get("complete") or set(files) != set(prev):
             snapshot(complete=True)
@@ -994,7 +1009,7 @@ def meaning(root: str, q: str, only: Optional[Sequence[str]] = None,
     if not _consented(root):
         # 0.0.26 P39 — a folder that has not run setup gets no index written for it by a search:
         # the first build is the user's call (Welcome's gated Build, which names its cost).
-        return {**base, "state": "unbuilt", "install": fix("unbuilt"),
+        return {**base, "state": "unbuilt", "install": fixes.fix_for("meaning", "unbuilt"),
                 "note": "no meaning index for this folder yet — build it from Welcome (it names "
                         "the time and disk it takes), or run the command below"}
     if _needs_first_build(root, emb):

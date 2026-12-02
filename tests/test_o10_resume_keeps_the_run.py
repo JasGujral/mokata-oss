@@ -110,7 +110,8 @@ def _repo(d, stage):
         st.write(G.SPEC_PREFIX + R, sealed({"criteria": [{"id": "AC1", "text": "ours"}]}))
         log.append_event(STAGE_ENTER, "spec", run_id=R)
     if stage in ("after-test", "mid-develop"):
-        st.write(T.state_key(R), T.to_state(R, red=["test_ours"], green=[]))
+        st.write(T.state_key(R), T.to_state(R, red=["test_ours"], green=[], observed={  # TR-3
+            "test_ours": {"at": 1.0, "rc": 1, "origin": "runner", "basis": T.OBSERVED_BASIS}}))
         log.append_event(STAGE_ENTER, "test", run_id=R)
     _write(d, S1, "tests/test_ours.py", "def test_ours():\n    assert False\n")
     if stage == "mid-develop":

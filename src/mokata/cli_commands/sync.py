@@ -76,7 +76,7 @@ def _actor() -> str:
 def register(sub, common):
     p_sync = sub.add_parser(
         "sync", parents=[common],
-        help="flush + reconcile the team write journal (team mode; human-gated conflicts)",
+        help="flush + reconcile the team write journal (team mode; conflicts are decided at a terminal)",
     )
     p_sync.add_argument("--yes", action="store_true",
                         help="non-interactive: flush without prompting; conflicts are DEFERRED "

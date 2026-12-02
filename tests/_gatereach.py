@@ -366,28 +366,46 @@ def _front_door_delegates(pyproject: str, dotted: str, fn: str, package: str) ->
         return []
     with open(path, encoding="utf-8") as fh:
         tree = ast.parse(fh.read())
+    # 0.0.30 W1 — `fn` reaches the package through the front door's OWN helpers, not only through
+    # its own body: lane C split `main` into `main` → `_main` → `_run_engine`, the engine import
+    # moved two calls down, and a scan of `main`'s body alone silently dropped `hook_cli.main` from
+    # the closure. So every module-level function `fn` CALLS by bare name is followed, transitively;
+    # that also finds the package functions `run-bind` and the drainer enter, which a body-only
+    # scan never saw. Only a call is followed — a function merely defined beside `fn` enters nothing.
+    funcs = {n.name: n for n in tree.body if isinstance(n, ast.FunctionDef)}
+    reached: List[ast.FunctionDef] = []
+    todo, seen = [fn], set()
+    while todo:
+        name = todo.pop()
+        if name in seen or name not in funcs:
+            continue
+        seen.add(name)
+        reached.append(funcs[name])
+        for sub in ast.walk(funcs[name]):
+            if (isinstance(sub, ast.Call) and isinstance(sub.func, ast.Name)
+                    and sub.func.id in funcs):
+                todo.append(sub.func.id)
     out: List[Site] = []
-    for node in tree.body:
-        if isinstance(node, ast.FunctionDef) and node.name == fn:
-            # `import mokata.hook_cli as engine` … `engine.main(argv)` (0.0.26 O12b) enters the
-            # package exactly as `from mokata.hook_cli import main` did, spelled as a module alias
-            # plus an attribute CALL. Both spellings are followed; only the called attribute is an
-            # entry (a bare module import enters nothing by itself).
-            aliases: Dict[str, str] = {}
-            for sub in ast.walk(node):
-                if isinstance(sub, ast.ImportFrom) and not sub.level and sub.module:
-                    for cand in _writegraph._module_candidates(sub.module, package)[:1]:
-                        out.extend((cand, alias.name) for alias in sub.names)
-                elif isinstance(sub, ast.Import):
-                    for alias in sub.names:
-                        aliases[alias.asname or alias.name] = alias.name
-            for sub in ast.walk(node):
-                if (isinstance(sub, ast.Call) and isinstance(sub.func, ast.Attribute)
-                        and isinstance(sub.func.value, ast.Name)
-                        and sub.func.value.id in aliases):
-                    for cand in _writegraph._module_candidates(aliases[sub.func.value.id],
-                                                               package)[:1]:
-                        out.append((cand, sub.func.attr))
+    for node in reached:
+        # `import mokata.hook_cli as engine` … `engine.main(argv)` (0.0.26 O12b) enters the
+        # package exactly as `from mokata.hook_cli import main` did, spelled as a module alias
+        # plus an attribute CALL. Both spellings are followed; only the called attribute is an
+        # entry (a bare module import enters nothing by itself).
+        aliases: Dict[str, str] = {}
+        for sub in ast.walk(node):
+            if isinstance(sub, ast.ImportFrom) and not sub.level and sub.module:
+                for cand in _writegraph._module_candidates(sub.module, package)[:1]:
+                    out.extend((cand, alias.name) for alias in sub.names)
+            elif isinstance(sub, ast.Import):
+                for alias in sub.names:
+                    aliases[alias.asname or alias.name] = alias.name
+        for sub in ast.walk(node):
+            if (isinstance(sub, ast.Call) and isinstance(sub.func, ast.Attribute)
+                    and isinstance(sub.func.value, ast.Name)
+                    and sub.func.value.id in aliases):
+                for cand in _writegraph._module_candidates(aliases[sub.func.value.id],
+                                                           package)[:1]:
+                    out.append((cand, sub.func.attr))
     return sorted(set(out))
 
 

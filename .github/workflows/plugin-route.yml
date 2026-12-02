@@ -2,7 +2,7 @@ name: plugin-route
 
 # 0.0.26 L8 — `MP.S1` / G-1: a stranger installs mokata inside Claude Code with two in-app commands
 # and no prior pip step (doc 86's launch exit). Unit tests drive the launchers with fakes; this job
-# runs the REAL Claude Code CLI on fresh ubuntu and windows runners:
+# runs the REAL Claude Code CLI on fresh ubuntu, windows and macOS runners:
 #
 #   1. `claude plugin validate --strict .` — the marketplace + plugin manifests, as Claude Code reads
 #      them (the CLI is pinned below; bump it deliberately);
@@ -26,8 +26,23 @@ name: plugin-route
 # is not on PyPI yet. The manifests are used unmodified. What `mokata[full]` itself fetches is the
 # product's install path under test (the same residual as install-e2e.yml).
 
+#   5. `scripts/first_run_check.py` — the five-minute exit criterion (0.0.30 D, §3f): the README's
+#      install block, parsed (never typed here), run on a clean config and a cold uv cache with
+#      exactly two named substitutions (this checkout as the marketplace source; its wheel through
+#      find-links), `/mokata:setup full` expanded from setup.md's own preview → --yes pair, then the
+#      tour on a generated ~600-file Python + TS + Go repo. Gate: seconds to the tour minus the
+#      measured download <= 300 on ubuntu and windows; macOS records only. The record (phases,
+#      bytes, retries, substitutions) is kept as an artifact. `published: true` (dispatch, at the
+#      cut, once PyPI serves the pin) runs the README lines verbatim against the published
+#      marketplace instead — the release gate, not a PR gate.
+
 on:
   workflow_dispatch:
+    inputs:
+      published:
+        description: "Release gate: run the README install block verbatim against the published marketplace and PyPI"
+        type: boolean
+        default: false
   schedule:
     - cron: "17 4 * * 4"
   pull_request:
@@ -40,6 +55,9 @@ on:
       - "src/mokata/hook_cli.py"
       - "src/mokata/templates/commands/**"
       - "scripts/plugin_route_smoke.py"
+      - "scripts/first_run_check.py"
+      - "scripts/directory_listing.py"
+      - "README.md"
       - "pyproject.toml"
       - ".github/workflows/plugin-route.yml"
 
@@ -53,12 +71,15 @@ jobs:
     permissions:
       contents: read
     # A cold `mokata[full]` fetch is ~100 packages (~13 s on a fast link, measured at L8); the
-    # Claude Code npm install is ~20 s. 25 minutes leaves room for a slow index without hiding a hang.
-    timeout-minutes: 25
+    # Claude Code npm install is ~20 s. The first-run check (0.0.30 D) adds a second cold fetch on
+    # its own cache, a ~30 MB model and a gate that itself fails past 300 s; 35 minutes leaves room
+    # for a slow index without hiding a hang. Re-derive from the first measured macOS run.
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        # macOS records the first-run phases only (no gate) until one measurement is committed.
+        os: [ubuntu-latest, windows-latest, macos-latest]
     defaults:
       run:
         shell: bash
@@ -109,3 +130,22 @@ jobs:
 
       - name: The plugin route works — MCP handshake, hooks, launcher, doctor
         run: python scripts/plugin_route_smoke.py --plugin-root "$PLUGIN_ROOT" --find-links "$RUNNER_TEMP/dist" --full-mode
+
+      - name: "First run: the README's install block to a real tour (five-minute gate; macOS records)"
+        env:
+          PUBLISHED: ${{ inputs.published }}
+        run: |
+          set -euo pipefail
+          if [ "${PUBLISHED:-false}" = "true" ]; then
+            python scripts/first_run_check.py --route plugin --mode published --out "$RUNNER_TEMP/first-run.json"
+          else
+            python scripts/first_run_check.py --route plugin --mode pr --find-links "$RUNNER_TEMP/dist" --out "$RUNNER_TEMP/first-run.json"
+          fi
+
+      - name: Keep the first-run record (phases, bytes, retries, substitutions)
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: first-run-plugin-${{ matrix.os }}
+          path: ${{ runner.temp }}/first-run.json
+          if-no-files-found: warn

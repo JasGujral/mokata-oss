@@ -106,8 +106,8 @@ mutant "M08 approved pinned True — the human gate ignored" src/mokata/engine/s
 
 mutant "M09 SIMULATED 0.0.19 WIRING — a live graph_gate in a reached CLI handler" \
   src/mokata/cli_commands/approve.py \
-  '    res = approval.approve(root, p.proposal_id, actor=args.actor, ledger=_ledger(root))' \
-  '    res = approval.approve(root, p.proposal_id, actor=args.actor, ledger=_ledger(root), graph_gate=None)' \
+  '    res = approval.approve(root, p.proposal_id, actor=actor(), ledger=_ledger(root))' \
+  '    res = approval.approve(root, p.proposal_id, actor=actor(), ledger=_ledger(root), graph_gate=None)' \
   "$D1"
 
 mutant "M10 PLANTED UNREACHABLE GATE — the certified zero re-promoted to backed" "$S" \

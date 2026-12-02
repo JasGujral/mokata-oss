@@ -87,6 +87,16 @@ class SessionScopedStore:
             return self._base.read(name)
         return value
 
+    def read_strict(self, name: str):
+        """0.0.30 C — the three-state read through the same scoping (the attack's M5): a gate that
+        must never answer "nothing here" for "could not look" needs it on a scoped store too. The
+        one-way legacy fallback applies only to ABSENT, exactly as `read` applies it."""
+        from .state import ABSENT
+        got = self._base.read_strict(self._phys(name))
+        if got.state == ABSENT and name in self._scoped:
+            return self._base.read_strict(name)
+        return got
+
     def delete(self, name: str) -> bool:
         # deletes only THIS session's scoped file; the legacy singleton is left intact (one-way).
         return self._base.delete(self._phys(name))

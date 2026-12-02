@@ -305,7 +305,8 @@ class KnowledgeLayer:
             from ..config import Surface
             from .tree_overlay import TreeLayer
             tree, main = hit
-            main_surface = surface if _os.path.realpath(surface.root) == _os.path.realpath(main) \
+            from ..fs_identity import same_entry
+            main_surface = surface if same_entry(surface.root, main) \
                 else Surface.load(main)
             return TreeLayer.over(cls._main_from_surface(main_surface, client, index), tree)
         return cls._main_from_surface(surface, client, index)
@@ -462,12 +463,10 @@ class KnowledgeLayer:
                 failure_class = failure_class_of(failed) or FAILURE_UNREACHABLE
                 if failure_class == FAILURE_TIMEOUT:
                     said = "did not answer in time"
-                    fix = (f"'{self.primary.name}' is running but not answering — check its own "
-                           f"logs/index, or raise the client timeout; then run `mokata doctor`")
+                    fix = _door_fix("code-graph", "timeout")
                 else:
                     said = "could not answer"
-                    fix = ("run `mokata doctor`; re-adopt with `mokata graph adopt` if it "
-                           "persists")
+                    fix = _door_fix("code-graph", "unreachable")
                 note_degraded(
                     "code-graph", failure_class,
                     fallback=(f"the code graph fell back to '{self.fallback.name}' — "
@@ -716,7 +715,8 @@ def graph_index_line(layer: Any) -> Optional[str]:
     if status.state == UNBUILT:
         return (f"code graph: {tool} detected, unbuilt — it has no index for this repo yet, so the "
                 f"'{floor}' floor answers. The first structural query starts the build in the "
-                f"background; `mokata graph build` builds it now, with progress.")
+                f"background; it is built now, with progress, by "
+                + _door_fix("code-graph", "unbuilt") + ".")
     if status.state == FAILED:
         return (f"code graph: {tool} index build FAILED — {status.line(tool)}. The '{floor}' "
                 f"floor answers meanwhile.")
@@ -847,7 +847,7 @@ def make_graph_scorer(layer: Any, query: str):
         from ..degrade import FAILURE_UNREACHABLE, note_degraded
         note_degraded("code-graph", FAILURE_UNREACHABLE,
                       fallback="recall is running on the lexical floor",
-                      fix="run `mokata doctor` / check the graph tool",
+                      fix=_door_fix("code-graph", "unreachable"),
                       detail=f"{failed} graph lookup(s) failed during recall")
     if not anchors:
         return None
@@ -919,3 +919,10 @@ def persist_story_analysis(store: Any, analysis: StoryAnalysis) -> str:
 def load_story_analysis(store: Any, story_id: str) -> Optional[StoryAnalysis]:
     data = store.read(STORY_ANALYSIS_PREFIX + story_id)
     return StoryAnalysis.from_dict(data) if data else None
+
+
+def _door_fix(capability: str, state: str):
+    """The fix door (0.0.30 D, FR-4), imported at call time: one command, valid on this route, and
+    what running it costs."""
+    from .. import fixes
+    return fixes.fix_for(capability, state)

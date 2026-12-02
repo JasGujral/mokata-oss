@@ -1,3 +1,7 @@
+---
+mokata_command_route: both
+---
+
 # Getting started with mokata
 
 No clone required. **One install line, one setup**: `uv tool install "mokata[full]"` installs the
@@ -16,10 +20,12 @@ commands and Agent Skills inside Claude Code, plus the bundled MCP server.
 
 ```bash
 uv tool install "mokata[full]"     # mokata + everything full mode uses (or: pipx install "mokata[full]")
-mokata setup claude --mode full    # detects + wires it all, installs nothing — runs `mokata init` too if needed
-# restart Claude Code, then:
-mokata doctor
+mokata setup claude --mode full    # shows one plan, asks once, wires everything — runs `mokata init` too if needed
 ```
+
+Setup ends with a tour of your own code (a recently changed function and its real callers, read
+from your files before any index exists), then starts the code graph's build in the background.
+Restart Claude Code once so the hooks load. `mokata doctor` checks the install at any time.
 
 `mokata setup claude` runs `mokata init` for you on a repo with no `.mokata/`; on a repo that has
 one it keeps your config, memory and ledger and refreshes only the wiring (new commands appear,
@@ -29,17 +35,26 @@ Path B), and you never need `init --force` to update: it resets the repo's confi
 (macOS/Linux can also install with `brew install JasGujral/mokata/mokata`, then
 `mokata setup claude`.)
 
-**A2 · Alternative — the plugin, two commands inside Claude Code**, nothing installed into your
-project. Use A1 *or* A2 in a repo, not both: both wire the same hooks.
+**A2 · Alternative — the plugin, inside Claude Code**, nothing installed into your project. Use
+A1 *or* A2 in a repo, not both: both wire the same hooks.
 
 ```text
 /plugin marketplace add JasGujral/mokata-oss
 /plugin install mokata@mostack
+/mokata:setup full
 ```
 
+No restart: the plugin is live as soon as `/plugin install` finishes, and `/mokata:setup full`
+shows one plan, asks one approval and ends with the same tour. Its first start downloads ~400 MB
+into uv's cache once; if `/mcp` shows mokata failed during that download, select Reconnect there.
 The plugin's commands are namespaced (`/mokata:<name>`). Its MCP server starts through `uvx`, so
 [`uv`](https://docs.astral.sh/uv/) must be on your PATH. Details:
 [Install the plugin](how-to/install-plugin.md).
+
+**Uninstall.** A1: `mokata unsetup claude`, then `uv tool uninstall mokata`. A2 (two steps):
+`mokata unsetup claude` through the plugin's launcher, then `/plugin uninstall mokata@mostack` —
+[details](how-to/install-plugin.md). Unsetup lists what it leaves behind, with sizes and one
+removal command each.
 
 > **Plain pip, last.** `pip install mokata` (Python 3.12+) installs the same CLI — but inside a
 > project venv this mixes mokata's deps into yours — prefer the above. `mokata doctor` warns when
@@ -61,26 +76,25 @@ and the `/mcp-repair` repair skill will re-register it (you'll need to restart C
 
 ### Approving a write
 
-mokata's writes are gated on **you**, not on the model. When the agent wants a durable write
-(memory, config, a session bundle) nothing is committed: it gets back a *proposal id*. You run
+Some MCP tools stage a write as a proposal. When the agent calls one (to change memory, config or a
+session bundle, for example) nothing is committed: it gets back a *proposal id*. You run
 `mokata approve <id>` in your own terminal, and the agent re-tries the same write, which then
 commits **once**. The approval is single-use, content-hashed (change an argument and the id no
 longer matches), and expires after 15 minutes. Bare `mokata approve` lists what's waiting.
 
-By default there is **no approve tool or slash command** inside Claude Code — a model must
-never approve its own write. (An in-chat MCP approve tool ships but is **opt-in, default-OFF**,
-and even when enabled Claude Code prompts you on every call.)
+Approving takes your **approval passphrase** (set once with `mokata approve --set-passphrase`),
+typed at your own terminal, and there is no approve tool or slash command. Which tools stage a
+proposal, which write directly and what can leave the machine is on one page:
+[what mokata enforces, and what it doesn't](security.md#what-mokata-enforces-and-what-it-doesnt).
 
 ### The two guards on Claude's file writes
 
 `mokata setup claude` also wires two blocking hooks (on by default; `--no-hooks` opts out):
 
-- **secret-guard** — a write carrying a secret is blocked outright. Never overridable, and it
-  still blocks a write you *did* approve: approval is a methodology gate, never a security
+- **secret-guard** — a write carrying a secret is blocked. `mokata gate override` does not lift
+  it, and it still blocks a write you *did* approve: approval is a methodology gate, not a security
   override.
-- **gate-guard** — inside an active run, an implementation write is blocked if there's no spec
-  yet, no failing test on record, or the write strays outside the spec's authorized scope. Test
-  files are always writable, and editing your repo outside a run is never policed.
+- **gate-guard** — <!-- mokata:claim:RUN-GATES:start -->The four run-state gates (`approach-approval`, `no-code-without-failing-test`, `spec-persisted` and `spec-scope`) block the agent's own code edits in Claude Code, while a run is active and the hooks are wired, and enforce nothing in any other harness. What Claude Code hooks enforce, and when: [mokata.ai/security](https://mokata.ai/security/#what-claude-code-hooks-enforce-and-when).<!-- mokata:claim:RUN-GATES:end -->
   `mokata gate status` shows what's enforced here; `mokata gate override <gate> --reason "…"`
   lifts one gate for the session — explicit, re-confirmed, and on the audit ledger.
 
@@ -98,13 +112,13 @@ command that proves it.
 
 ```bash
 mokata init --mode seatbelt    # just the gates (and the code graph they need to be real)
-mokata init --mode memory      # the gates + typed project memory that survives every session
+mokata init --mode memory      # the gates + typed project memory kept across sessions
 mokata init --mode full        # everything the spine can wire
 ```
 
 A mode is an **alias for a profile plus an onboarding flavour**, never a second thing to
 configure. It resolves to an existing profile, and the profile is the only thing persisted — a
-manifest written by `--mode memory` is byte-identical to one written by `--profile standard`.
+manifest written by `--mode memory` matches one written by `--profile standard`, apart from the settings the mode switches on (`memory.embedder`).
 `--mode` and `--profile` are mutually exclusive; pass whichever you think in.
 
 | Mode | Profile it aliases | What you get |
@@ -114,8 +128,7 @@ manifest written by `--mode memory` is byte-identical to one written by `--profi
 | `full` | `full` | The gates, persistent memory, and every graph and memory provider the spine knows about (each degrades to its floor when absent). |
 
 `memory` and `full` additionally **offer** the optional local embeddings model for semantic
-recall — an interactive, one-time ask you can decline; `seatbelt` structurally never offers it.
-No offer ever fires non-interactively, so `--yes` and CI runs can never reach `pip`.
+recall — an interactive, one-time ask you can decline; `seatbelt` does not offer it.
 
 Not sure? Plain `mokata init` (profile `standard`) is the same configuration as `seatbelt`.
 
@@ -141,7 +154,7 @@ upgrading an existing install? See
 > `.claude/commands/`, `.claude/skills/`, `.claude/settings.json` (hooks, the MCP permission
 > grant and the status line) and `.mcp.json`, and it spawns a short-lived `mokata-mcp`
 > subprocess to verify the server answers. **If you call `mokata init --yes` from a script or
-> CI, expect those files and that subprocess.** An init that wires nothing instead prints a
+> CI, expect those files and that subprocess.** An init that wires nothing instead prints, unless the gate is already enforcing (the plugin route), a
 > line saying the gate is not enforcing, so either way you can tell.
 >
 > `--preview` previews the whole write. On its own it shows the `.mokata/` plan and says

@@ -695,7 +695,7 @@ def _tier_b(r: _Run, tl: Dict[str, Any], live: bool, live_basis: str,
     else:
         subj = _clip((block.data or {}).get("subject", ""), TEXT_MAX)
         text = (f"gate '{_clip(gate, 40)}' blocked {subj or 'a write'} {_ago(at, r.now)}; "
-                "nothing written since" + (f" — {line}" if line else ""))
+                "no write recorded since" + (f" — {line}" if line else ""))
     return Hint(R_GATE, text, cmd, cite)
 
 
@@ -770,8 +770,7 @@ def _ladder(r: _Run, tl: Dict[str, Any], bridge: Tuple[bool, str], live: bool,
     if never:
         return STATUS_HINTS, [Hint(C_NEVER_RUN, f"{len(never)} mapped test(s) have never run: "
                                    f"{_names([_label(c) for c in never])} — run them and "
-                                   "expect RED", "mokata progress test-run --failed --command "
-                                   "\"<your test command>\" --test <id>",
+                                   "expect RED", "mokata progress test-run <full id>",
                                    (Cite("test_record", f"test_runs__{r.run}: no outcome for "
                                          f"{len(never)}"),))], ""
     # ---- C6 / C6u: are the outcomes still CURRENT?  T = the last suite run (ruling 3)
@@ -811,13 +810,11 @@ def _ladder(r: _Run, tl: Dict[str, Any], bridge: Tuple[bool, str], live: bool,
         return STATUS_HINTS, [Hint(C_RERUN, f"tests last ran {_ago(T, r.now)}; "
                                    f"{' and '.join(what)} since — re-run: "
                                    f"{_names(behind) if behind else 'the suite'}",
-                                   "mokata progress test-run --passed|--failed --command "
-                                   "\"<your test command>\"", tuple(cites))], ""
+                                   "mokata progress test-run <full id>…", tuple(cites))], ""
     if n_writes is None or bash_times is None:
         return STATUS_HINTS, [Hint(C_RERUN_UNSURE, f"cannot confirm the tests ran after the latest "
                                    f"change ({why_w or why_b}) — re-run them",
-                                   "mokata progress test-run --passed|--failed --command "
-                                   "\"<your test command>\"",
+                                   "mokata progress test-run <full id>…",
                                    (Cite("test_record", f"test_runs__{r.run}.last_suite", T),))], ""
     # ---- C7: failing at the last (current) run
     red = [c for c in wanted if hist[c].get("last") == "red"]
@@ -924,7 +921,8 @@ def _graph_hint(root: str) -> Tuple[Optional[Hint], str]:
     read, ONE `os.path.exists` (the index is never opened, M6) and ONE presence check of the tool
     (INTEG-FIX2 ruling: the hint never claims what it has not checked — "run graph build" is said
     only when the tool is on disk; absent, it says so and how to install it)."""
-    from .crg_resolve import CRG_COMMAND, INSTALL_HINT
+    from . import fixes
+    from .crg_resolve import CRG_COMMAND
     from .knowledge.crg_build import db_path
     from .knowledge.graph_adopt import _load_manifest_data, graph_pinned_tool
     try:
@@ -939,13 +937,16 @@ def _graph_hint(root: str) -> Tuple[Optional[Hint], str]:
     if state == "off":
         return None, f"code graph adopted but {why}"
     if state != "ok":
-        fix = ("`mokata doctor` checks it" if state == "unchecked" else INSTALL_HINT)
+        fix = fixes.fix_for("code-graph", "unreachable" if state == "unchecked" else
+                            "not-installed", root=root)
         return Hint(R_GRAPH_MISSING, f"{tool} is adopted but {why} — impact and blast radius "
-                    f"answer from the floor; {fix}", "mokata doctor",
+                    f"answer from the floor; {fixes.render(fix)}", fix.command,
                     (Cite("manifest", f"code_graph pins {tool}"),
                      Cite("fs", f"{tool}: {state}"))), ""
+    built = fixes.fix_for("code-graph", "unbuilt", root=root)
     return Hint(R_GRAPH, f"{tool} is adopted but this repo's code graph is not built — impact "
-                "and blast radius answer from the floor until it is", "mokata graph build",
+                f"and blast radius answer from the floor until it is; {fixes.render(built)}",
+                built.command,
                 (Cite("manifest", f"code_graph pins {tool}"),
                  Cite("fs", f"{tool}: on disk at {path}"),
                  Cite("fs", ".code-review-graph/graph.db: absent")), writes=True), ""
@@ -1096,6 +1097,7 @@ def _arm_pid_recorder() -> None:
 def _inputs(root: str, files: set, dirs: set) -> Tuple[List[str], List[str]]:
     """The captured paths that are the REPO's (this tree or its main checkout): never the
     interpreter's, never a bytecode cache."""
+    from .fs_identity import require_inside
     from .repo_identity import canonical_repo_root
     bases = {os.path.realpath(root), os.path.realpath(canonical_repo_root(root))}
     skip = {os.path.realpath(p) for p in (sys.prefix, sys.base_prefix, sys.exec_prefix)}
@@ -1105,9 +1107,9 @@ def _inputs(root: str, files: set, dirs: set) -> Tuple[List[str], List[str]]:
         rp = os.path.realpath(a)
         if "__pycache__" in rp.split(os.sep):
             return None
-        if any(rp == s or rp.startswith(s + os.sep) for s in skip):
+        if any(require_inside(rp, s) for s in skip):
             return None
-        if any(rp == b or rp.startswith(b + os.sep) for b in bases):
+        if any(require_inside(rp, b) for b in bases):
             return a
         return None
     listed = sorted({k for k in map(keep, dirs) if k})
@@ -1140,9 +1142,10 @@ def derive_batch(root: str, subjects: Sequence[Subject], *, now: Optional[float]
         _CAPTURE.reset(token)
     if events:                       # the event store is keyed by its queries' answers instead
         from .events.store import store_for_root
-        db = os.path.realpath(store_for_root(root).path)
+        from .fs_identity import same_entry
+        db = store_for_root(root).path
         box[0].difference_update({p for p in box[0]
-                                  if os.path.realpath(p) in (db, db + "-wal", db + "-shm")})
+                                  if any(same_entry(p, d) for d in (db, db + "-wal", db + "-shm"))})
     inputs, listed = _inputs(root, *box)
     env = {k: os.environ.get(k, "") for k in KEYED_ENV}
     for a in out:
@@ -1281,7 +1284,7 @@ def render(ans: Dict[str, Any]) -> str:
             lines.append(f"      from {c['source']}: {c['ref']}")
     if ans["basis"].get("note"):
         lines.append(f"  note: {ans['basis']['note']}")
-    lines.append("  (nothing is run for you — each command asks for its own consent)")
+    lines.append("  (nothing is run for you)")
     return "\n".join(lines)
 
 

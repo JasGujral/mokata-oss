@@ -40,6 +40,19 @@ capability router, and the unified `Surface`.
 - `init.py` / `profiles.py` / `cli.py` — `mokata init`, the tool catalog + profiles, the CLI.
 - `adapters/` — A6/H4–H6: `AdapterContract` + `negotiate` (coverage/gaps), `MCPRegistry`
   (discovery), `overlapping_capabilities`/`resolve_conflict` (precedence).
+- `state.py` — the **state door**. Every read-modify-write of a JSON state file goes through
+  `StateStore.update(key, fn)` or `state.rmw_json(path, fn, key=…)`; never read, change and
+  re-write by hand. The door reads the bytes once and sorts them into absent / readable /
+  unreadable (`empty`, `parse`, `not-object`, `schema`, `os-<Error>`, `in-use`). An unreadable
+  file is never treated as absent: `UNREADABLE_POLICY` says whether its key is **refused**
+  (`errors.StateUnreadable` is raised, the file is left byte-identical, a `.unreadable` sidecar
+  lets `mokata doctor` and the briefing name it) or **set aside** (a cache-like key: the bytes
+  are copied to `<name>.json.corrupt-<ms>-<pid>-<n>` before the new value replaces them). An
+  unlisted key is refused. A key whose loss would turn a gate's block into an allow must be
+  refused — `tests/test_c_writer_ledger.py` derives that set from the gates, and classifies
+  the write sites under `src/mokata` (a new one fails until it is classified). Return
+  `state.UNCHANGED` from the mutator to skip the write. `mokata doctor --fix` moves a refused
+  file aside (nothing is deleted).
 
 ### Part B — Knowledge (`knowledge/`)
 `query.py` (typed `QueryResult`/`Reference`, 5 query kinds), `grep_backend.py` (the
@@ -82,15 +95,14 @@ escalation); `modes/bug.py`, `modes/debug.py`, `modes/optimize.py`.
 `trust.py`, `doctor.py`, `lifecycle.py` (K).
 
 ### The seatbelt — enforcement outside our own tools
-The gates above all fire *inside* mokata's tools; these modules are what stop the model simply
-reaching past them. Read `gate_hook.py`'s module docstring first — it is the design record.
+The gates above all fire *inside* mokata's tools; these modules apply to what the model does beyond them, in Claude Code. Read `gate_hook.py`'s module docstring first — it is the design record.
 
 - `approval.py` — the **human-minted approval**: `propose` / `redeem`, content-hashed and
   session-scoped proposal ids. `approve=true` on a tool call is inert by construction; only
   `mokata approve <id>` (a human, out-of-band) mints one, and it licenses exactly one commit.
 - `gate_hook.py` — the **decision** for the four run-state gates (`approach-approval`,
   `spec-persisted`, `no-code-without-failing-test`, `spec-scope`) on a native `Write`/`Edit`.
-  Pure, total, never raises; every uncertainty (no run, ambiguous run, unreadable state,
+  Pure and total, with a fail-open floor; every uncertainty (no run, ambiguous run, unreadable state,
   undeclared scope) resolves to **ALLOW**.
 - `hook_cli.py` — the I/O for all three shipped hooks (`session-start`, `secret-guard`,
   `gate-guard`), launched via the `mokata-hook` console entry point. Blocks with exit code 2.
@@ -100,7 +112,7 @@ reaching past them. Read `gate_hook.py`'s module docstring first — it is the d
   run-scoped (`__<run_id>`) state keys, and the minted per-process session identity that makes
   two windows on one repo distinguishable.
 - `degrade.py` — the degrade registry: a capability that falls back to a floor is *remembered*,
-  so `doctor` can say so instead of letting a silent fallback pass for the real thing.
+  so `doctor` can say so.
 
 ### Parts J/K/L — Distribution & composability
 `harness.py` (thin cross-harness boundary), `harness_setup.py` (`mokata setup <harness>` —
@@ -109,10 +121,10 @@ suggestions), `playbook.py` (the end-to-end integration runner), `packaging.py`
 (plugin/marketplace validators), `team*.py` (the opt-in shared Postgres store).
 
 ### The MCP server (`mcp/`)
-`registry.py` is the single source of truth for the tool set — **74 tools: 47 read, 26 write, 1
-approve** — and `server.py` builds the `mokata-mcp` server from it. Every write tool is
-propose-only; `tools_approve.py` is the default-off, opt-in in-chat approval
-(`settings.approvals.in_chat`). The robustness layer is shared by every tool rather than
+`registry.py` is the single source of truth for the tool set — **73 tools: 46 read, 27
+write** — and `server.py` builds the `mokata-mcp` server from it. The write tools that stage a proposal return a proposal id; the six
+record tools on the trust page write directly; no MCP tool approves (the in-chat `approve` tool was deleted at 0.0.30 — approving
+takes the person's approval passphrase, `human_acts.py`). The robustness layer is shared by every tool rather than
 re-implemented per tool: `tool_annotations.py` (read-only / destructive hints),
 `response_format.py`, `pagination.py`, and `validation.py` (input validation at the boundary).
 `../awaiting.py` supplies the "what is waiting on YOU" head that the statusline, the notification,
@@ -173,7 +185,8 @@ so, rather than printing an empty plan and succeeding.
 
 See [`CONTRIBUTING.md`](https://github.com/JasGujral/mokata-oss/blob/main/CONTRIBUTING.md)
 for the full flow. The non-negotiables: TDD (RED-before-GREEN), **clean-room** (no import
-of or text from any other framework), **human-gate every durable write**, local-first, and
+of or text from any other framework), **route every durable write through the WriteGate unless it is on the trust page's direct-write
+list** (see [what mokata enforces](security.md#what-mokata-enforces-and-what-it-doesnt)), local-first, and
 Apache-2.0 / MoStack with no vendor-prefixed names. To add a skill/command, register a
 `Skill` in `skills.py` and regenerate its template; to add a tool, declare an
 `AdapterContract` and wire it through the router.

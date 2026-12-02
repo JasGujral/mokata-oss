@@ -179,8 +179,10 @@ class TestTheRunStateBrick(unittest.TestCase):
                              "with a spec on disk the block must move to the TDD gate — if it is "
                              "still the spec gate, the emit did not land where the hook reads it")
 
-            # RED on record (the real persisted-TDD path) -> the write proceeds.
-            T.record(repo.surface.state, RUN, red=["test_slugify_unicode"])
+            # RED on record (the real persisted-TDD path) -> the write proceeds. 0.0.30 TR-3: a RED
+            # mokata OBSERVED (its runner's report named the test failed) — the only licence.
+            T.record(repo.surface.state, RUN, observed={"test_slugify_unicode": {
+                "at": 1.0, "rc": 1, "origin": "mcp", "basis": T.OBSERVED_BASIS}})
             out = G.check_write(repo.path, "src/slugify.py")
             self.assertTrue(out.allowed, f"still blocked after spec + RED: {out.reason}")
 

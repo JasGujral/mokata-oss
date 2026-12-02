@@ -303,7 +303,10 @@ class EachHintNamesTheRecordedFactItCameFrom(unittest.TestCase):
                     self.assertIn("cannot be confirmed", graph[0]["text"])
                 if name == "not installed":
                     self.assertIn("not installed", graph[0]["text"])
-                    self.assertIn("mokata[full]", graph[0]["text"])
+                    # 0.0.30 D (FR-4): the fix door's install line + its cost
+                    from mokata import fixes
+                    self.assertIn(fixes.render(fixes.fix_for("code-graph", "not-installed")),
+                                  graph[0]["text"])
 
 
 class AHintWithNoCiteIsRefused(unittest.TestCase):

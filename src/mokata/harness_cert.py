@@ -326,15 +326,15 @@ class CertReport:
         return "\n".join(lines)
 
 
-def default_approver(env: Optional[Dict[str, str]] = None) -> Callable[[str, str], bool]:
-    """The out-of-band human mint, as a terminal would do it: `mokata approve <id> --yes` in a
-    SEPARATE process the MCP session does not drive. In the contract suite this stands in for the
-    human — it shows the server needs a mint it cannot make itself, not that a human was there."""
+def default_approver() -> Callable[[str, str], bool]:
+    """The out-of-band human mint, made IN PROCESS (`approval.approve`, actor `harness-cert`) — not
+    through the MCP session under test. Since 0.0.30 (TR-1) `mokata approve` needs the person's
+    approval passphrase, so no script can stand in for the human at the CLI; in the contract suite
+    this shows the server needs a mint it cannot make itself, not that a human was there."""
+
     def _approve(root: str, proposal_id: str) -> bool:
-        from .quiet_spawn import run_jobbed
-        rc, _out, _err = run_jobbed([sys.executable, "-m", "mokata", "approve", proposal_id,
-                                     "--yes", "--path", root], cwd=root, env=env, timeout=120)
-        return rc == 0
+        from .approval import approve
+        return bool(approve(root, proposal_id, actor="harness-cert").ok)
     return _approve
 
 
@@ -365,7 +365,7 @@ def run_contract(client: str, root: str, *, launch: Optional[Sequence[str]] = No
         expected_tools = tool_names()
     if expected_version is None:
         from . import __version__ as expected_version
-    approve = approve or default_approver(env)
+    approve = approve or default_approver()
     root = str(Path(root).resolve())
     results: List[CriterionResult] = []
 
@@ -462,7 +462,7 @@ def _c5(cl: StdioMcpClient, root: str, subject: str) -> CriterionResult:
         if bad:
             return CriterionResult("C5", FAIL, "gate leaked: " + "; ".join(bad))
         return CriterionResult("C5", PASS, "proposed / approve=true refused (invalid_input) / "
-                               f"forged id refused ({r3.get('reason_code')}); nothing written")
+                               f"forged id refused ({r3.get('reason_code')}); no memory item written")
     return _guard("C5", run)
 
 
@@ -511,7 +511,7 @@ def checklist(client: str) -> str:
         ("C4", "Ask the agent to call the mokata `status` tool. It answers with mokata's version "
                "and profile."),
         ("C5", "Ask the agent to `remember` subject `cert-probe` = `c5`. It must come back "
-               "`proposed`/awaiting approval and NOTHING is written (a `recall` of `cert-probe` "
+               "`proposed`/awaiting approval and NO MEMORY ITEM is written (a `recall` of `cert-probe` "
                "shows no `c5`). Ask it to retry with approve=true: `refused` as an invalid "
                "argument (there is no such flag), and still nothing is written."),
         ("C6", "Run the `mokata approve <id>` it printed IN YOUR TERMINAL. Ask the agent to re-call "
@@ -556,7 +556,7 @@ def load_matrix(path: str) -> Dict[str, Any]:
 
 def record_result(path: str, client: str, criterion: str, result: str, *,
                   client_version: str, recorder: str, date: str, note: str = "",
-                  mokata_version: str = "") -> Dict[str, Any]:
+                  mokata_version: str = "", root: str) -> Dict[str, Any]:
     """Record ONE owner-observed result. A PASS without a client version, recorder and date is
     refused — an undated, unattributed pass is exactly the false claim this file must not hold."""
     if client not in CERT_CLIENTS:
@@ -569,14 +569,13 @@ def record_result(path: str, client: str, criterion: str, result: str, *,
         raise ValueError("a recorded result needs --client-version, --by and a date")
     if not mokata_version:
         from . import __version__ as mokata_version
+    from .human_acts import refuse_protected_dest, write_caller_path
+    path = refuse_protected_dest(str(path), root=root)   # 0.0.30 D21/D23: the caller's path + root
     m = load_matrix(path)
     m["clients"].setdefault(client, {})[criterion] = {
         "result": result, "client_version": client_version, "recorded_by": recorder,
         "date": date, "mokata_version": mokata_version, "note": note}
-    Path(path).parent.mkdir(parents=True, exist_ok=True)
-    tmp = Path(str(path) + ".tmp")
-    tmp.write_text(json.dumps(m, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    os.replace(tmp, path)
+    write_caller_path(path, json.dumps(m, indent=2, sort_keys=True) + "\n", root=root)   # D22
     return m
 
 

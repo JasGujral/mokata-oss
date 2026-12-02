@@ -328,8 +328,10 @@ class TheImageDiffWorks(H.IdeFlow):
         tab = other.new_page()
         heard = len(self.errors)
         try:
-            tab.goto(self.server.url)                       # pair this fresh context too
-            resp = tab.goto(base + "/api/image/raw?path=img/evil.svg")
+            H.pair(tab, self.server)                        # pair this fresh context too
+            # 0.0.30 F1: a URL load of /api/ carries a single-use ticket (the page mints it)
+            raw = tab.evaluate("(u) => MK.ticketed(u)", "/api/image/raw?path=img/evil.svg")
+            resp = tab.goto(base + raw)
             self.assertTrue(resp.headers["content-type"].startswith("image/svg+xml"))
             self.assertEqual("nosniff", resp.headers["x-content-type-options"])
             self.assertIn("sandbox", resp.headers["content-security-policy"])

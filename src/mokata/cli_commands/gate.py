@@ -8,7 +8,8 @@ are overridable — under an exact discipline, and only that discipline:
                          and deliberately NO env-var kill switch: an env var is a side door any
                          process (or an over-eager agent) can open silently, which is the opposite
                          of a human decision.
-  * **re-confirmed**   — an interactive y/N that restates exactly what will stop being enforced.
+  * **re-confirmed**   — it restates exactly what will stop being enforced, then asks for the
+                         person's APPROVAL PASSPHRASE (0.0.30 TR-1, J15) — no `--yes`, no flag.
   * **session-scoped** — the override is stored under `gate_override__<run_id>`, so it dies with the
                          run. A new session mints a new run_id, which has no override file, and
                          enforcement is back. Nothing to remember to turn off.
@@ -93,7 +94,7 @@ _WHAT_STOPS = {
 def cmd_gate_override(args: argparse.Namespace) -> int:
     """Explicitly, re-confirmedly, session-scopedly, ledgeredly stop enforcing ONE gate (P14)."""
     from ..gate_hook import OVERRIDABLE, OVERRIDE_PREFIX, read_override
-    from ..prompt import agent_shell, confirmed, decline_notice
+    from ..human_acts import actor, require_person
 
     gate = args.gate
     if gate not in OVERRIDABLE:
@@ -118,30 +119,24 @@ def cmd_gate_override(args: argparse.Namespace) -> int:
             f"  Scope: THIS session only — a new session enforces again.\n"
             f"  Reason (recorded to the audit ledger): {args.reason}\n"
             f"  The secret-guard is unaffected — security blocks are never overridable.")
-    # 0.0.24 (OSS #82, item 3) — inside an agent's shell (`prompt.agent_shell`) no human
-    # can answer this prompt, and on Windows that shell's stdin can CLAIM to be a terminal, so the
-    # no-TTY guard in `prompt.read_yes_no` does not fire and the call is wasted on an EOF. Say so up
-    # front, before asking, and name the one flag that answers it.
-    # 0.0.29 H-a round 3: the agent-shell definition is `prompt.agent_shell`, shared with `doctor --fix`.
-    if not args.yes and agent_shell():
-        print(plan)
-        print(f"the gate stays enforced — this is an agent's shell, so nobody can answer the "
-              f"question here. Re-run with `--yes` once the user has approved the override.")
-        return 1
-    decision = confirmed(args.yes, plan, f"Override '{gate}' for this session?")
-    if not decision:
-        # OSS #66: this said "aborted — the gate stays enforced." for BOTH a human's no and a run
-        # with no terminal, and named no flag. The outcome half is unchanged; the cause half is new.
-        print(f"the gate stays enforced — {decline_notice(decision)}.")
+    # 0.0.30 TR-1 (J15): the override is a HUMAN ACT — it commits only on the person's approval
+    # passphrase, typed with echo off (`human_acts.require_person`). There is no `--yes` and no
+    # agent-shell branch that tells an agent which flag answers it (the 0.0.24 one did exactly that).
+    print(plan)
+    print(f"To override '{gate}' for this session, type your approval passphrase.")
+    refused = require_person("gate override", root=surface.root)
+    if refused:
+        print(f"the gate stays enforced — {refused}")
         return 1
 
+    who = actor()
     scopes = sorted(set(read_override(surface.root, run_id)) | {gate})
     surface.state.write(OVERRIDE_PREFIX + run_id, {
-        "run_id": run_id, "scopes": scopes, "actor": args.actor,
+        "run_id": run_id, "scopes": scopes, "actor": who,
         "reason": args.reason, "at": _now_iso(),
     })
     AuditLedger.from_mokata_dir(surface.mokata_dir).record(
-        GATE_OVERRIDE_KIND, gate=gate, run=run_id, actor=args.actor,
+        GATE_OVERRIDE_KIND, gate=gate, run=run_id, actor=who,
         decision="override", scope="session", reason=args.reason)
 
     print(f"'{gate}' overridden for this session (run {run_id[:8]}) — recorded to the audit ledger.")
@@ -164,10 +159,17 @@ def cmd_gate_clear(args: argparse.Namespace) -> int:
 
     surface.state.delete(OVERRIDE_PREFIX + run_id)
     AuditLedger.from_mokata_dir(surface.mokata_dir).record(
-        GATE_OVERRIDE_KIND, gate=",".join(sorted(overrides)), run=run_id, actor=args.actor,
+        GATE_OVERRIDE_KIND, gate=",".join(sorted(overrides)), run=run_id, actor=_clear_actor(),
         decision="cleared", scope="session", reason="override cleared")
     print(f"cleared: {', '.join(sorted(overrides))} — the gates are enforcing again.")
     return 0
+
+
+def _clear_actor() -> str:
+    """Who cleared: `human:<os user>`, or the agent named as such (clearing only tightens — it needs
+    no passphrase, but the ledger says who did it)."""
+    from ..human_acts import actor, agent_origin
+    return "agent" if agent_origin(lookup=False) else actor()
 
 
 def cmd_gate_check(args: argparse.Namespace) -> int:
@@ -195,20 +197,17 @@ def register(sub, common):
 
     p_over = gsub.add_parser(
         "override", parents=[common],
-        help="stop enforcing ONE gate for THIS session (explicit, re-confirmed, ledgered)")
+        help="stop enforcing ONE gate for THIS session (explicit, needs your approval passphrase, "
+             "ledgered)")
     p_over.add_argument("gate", help="the gate to override (e.g. no-code-without-failing-test)")
     p_over.add_argument("--reason", required=True,
                         help="why (required; recorded to the audit ledger)")
     p_over.add_argument("--run", default=None, help="the run id to override (default: resolved)")
-    p_over.add_argument("--actor", default="human", help="who is overriding (default: human)")
-    p_over.add_argument("--yes", action="store_true",
-                        help="skip the interactive re-confirmation (non-interactive use)")
     p_over.set_defaults(func=cmd_gate_override)
 
     p_clear = gsub.add_parser("clear", parents=[common],
                               help="drop this session's overrides and enforce again")
     p_clear.add_argument("--run", default=None, help="the run id to clear (default: resolved)")
-    p_clear.add_argument("--actor", default="human", help="who is clearing (default: human)")
     p_clear.set_defaults(func=cmd_gate_clear)
 
     from ..govern.domain_gates import (ADVISORY_DOMAIN_GATE_IDS, DEFAULT_MIN_COOLDOWN_DAYS,

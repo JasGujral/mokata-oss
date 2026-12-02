@@ -282,6 +282,18 @@
   // ------------------------------------------------------------------ the session
   const T = { id: null, scr: null, after: 0, polling: false, sending: Promise.resolve(),
               cw: 8, chH: 16, dec: null, frame: 0, caps: null };
+  // 0.0.30 F1b (J17) — the terminal HANDLE the passphrase bought. It lives in THIS closure only:
+  // never on MK/window, never localStorage, a cookie, a URL or the event stream. A reload loses it
+  // (and asks for the passphrase again); the running terminal is re-attached, not killed.
+  let handle = null;
+  const ATTACH_KEY = "mokata-ide:terminal";        // the terminal's id (not a credential) for re-attach
+  function remember(id) {
+    try { if (id) sessionStorage.setItem(ATTACH_KEY, id); else sessionStorage.removeItem(ATTACH_KEY); } catch (_e) { /* no storage */ }
+  }
+  function remembered() { try { return sessionStorage.getItem(ATTACH_KEY) || ""; } catch (_e) { return ""; } }
+  function termApi(path, body) {
+    return MK.api(path, body, { headers: { "X-Mokata-Terminal": handle || "" } });
+  }
 
   function setState(text, cls) {
     const s = $("term-state");
@@ -319,13 +331,13 @@
     if (cols === T.scr.cols && rows === T.scr.rows) return;
     T.scr.resize(cols, rows);
     schedule();
-    await MK.api("/api/term/resize", { id: T.id, cols, rows }).catch(() => null);
+    await termApi("/api/term/resize", { id: T.id, cols, rows }).catch(() => null);
   }
 
   function send(data) {
     if (!T.id) return;
     const id = T.id;
-    T.sending = T.sending.then(() => MK.api("/api/term/input", { id, data }).catch(() => null));
+    T.sending = T.sending.then(() => termApi("/api/term/input", { id, data }).catch(() => null));
   }
   async function poll() {
     if (T.polling) return;
@@ -334,7 +346,7 @@
     while (T.id === id) {
       let r;
       try {
-        r = await MK.api(`/api/term/out?id=${encodeURIComponent(id)}&after=${T.after}&wait=15`);
+        r = await termApi(`/api/term/out?id=${encodeURIComponent(id)}&after=${T.after}&wait=15`);
       } catch (_) { await new Promise((ok) => setTimeout(ok, 1000)); continue; }
       if (T.id !== id) break;
       if (!r || r.error) { ended(r && r.note); break; }
@@ -353,28 +365,85 @@
   function ended(why) {
     setState("session ended" + (why ? ` (${why})` : "") + " — start again, or resume a session from Join", "warn");
     T.id = null;
+    handle = null;
+    remember("");
     $("term-close").hidden = true;
   }
-  async function start(program, resume) {
-    if (T.id) await stop();
-    $("term-drawer").hidden = false;
-    $("term-sb").replaceChildren();
-    const { cols, rows } = measure();
-    const body = { program, cols, rows };
-    if (resume) body.resume = resume;
-    const r = await MK.api("/api/term/open", body).catch(() => null);
-    if (!r || r.error) { setState((r && r.note) || "could not start the terminal", "warn"); return; }
-    T.id = r.id; T.after = 0; T.scr = new Screen(cols, rows); T.dec = new TextDecoder("utf-8");
-    setState(`${program}${resume ? " --resume " + resume.slice(0, 8) : ""} · running`, "ok");
+  // The passphrase step: B's masked field (`MK.passphraseField`, approvals.js) in the panel. `go`
+  // receives the typed text, sends it in the JSON body only, and the field is cleared either way.
+  function askPassphrase(why, go) {
+    const box = $("term-pass");
+    if (!box) return;
+    const keep = $("term-pass-why");
+    box.replaceChildren(keep);
+    keep.textContent = why;
+    box.hidden = false;
+    if (!MK.passphraseField) { keep.textContent = "the passphrase field did not load — reload the window"; return; }
+    const row = MK.passphraseField({
+      label: "Approval passphrase", confirm: "Open terminal",
+      submit: async (text) => {
+        const r = await go(text);
+        if (r && r.ok) { box.hidden = true; box.replaceChildren(keep); }
+        return r;
+      },
+      cancel: () => { box.hidden = true; box.replaceChildren(keep); setState("not opened — no terminal without your passphrase"); },
+    });
+    box.append(row);
+    row.input.focus();
+  }
+  function opened(r, label, cols, rows) {
+    handle = r.handle;
+    T.id = r.id; T.after = 0; T.scr = T.scr && T.scr.cols === cols && T.scr.rows === rows ? T.scr : new Screen(cols, rows);
+    T.dec = new TextDecoder("utf-8");
+    remember(r.id);
+    setState(`${label} · running`, "ok");
     $("term-close").hidden = false;
     $("term-screen").focus();
     schedule();
     poll();
   }
+  async function start(program, resume) {
+    if (T.id) await stop();
+    $("term-drawer").hidden = false;
+    $("term-sb").replaceChildren();
+    const c = T.caps || {};
+    const pp = c.passphrase || {};
+    if (pp.set === false) { setState(pp.reason || "set your approval passphrase first: `mokata approve --set-passphrase`", "warn"); return; }
+    askPassphrase(`Type your approval passphrase to open ${program}. It is asked each time a terminal is opened, and again after a reload.`,
+      async (passphrase) => {
+        const { cols, rows } = measure();
+        const body = { passphrase, program, cols, rows };
+        if (resume) body.resume = resume;
+        const r = await MK.api("/api/term/open", body).catch(() => null);
+        if (!r || r.error || !r.handle) return { ok: false, note: (r && r.note) || "could not start the terminal" };
+        opened(r, `${program}${resume ? " --resume " + resume.slice(0, 8) : ""}`, cols, rows);
+        return { ok: true };
+      });
+  }
+  // After a reload: the terminal this tab opened may still be running (the server keeps it while
+  // it is polled, and a reload is seconds) — the passphrase re-attaches it; the handle is new.
+  function offerReattach() {
+    const id = remembered();
+    if (!id || T.id) return;
+    $("term-drawer").hidden = false;
+    askPassphrase("A terminal from before the reload may still be running. Type your approval passphrase to re-attach it.",
+      async (passphrase) => {
+        const { cols, rows } = measure();
+        const r = await MK.api("/api/term/open", { passphrase, attach: id, cols, rows }).catch(() => null);
+        if (!r || r.error || !r.handle) {
+          if (r && r.error === "TerminalRefused") remember("");
+          return { ok: false, note: (r && r.note) || "could not re-attach the terminal" };
+        }
+        opened(r, `${r.program} (re-attached)`, cols, rows);
+        return { ok: true };
+      });
+  }
   async function stop() {
     const id = T.id;
     T.id = null;
-    if (id) await MK.api("/api/term/close", { id }).catch(() => null);
+    if (id) await termApi("/api/term/close", { id }).catch(() => null);
+    handle = null;
+    remember("");
     setState("closed");
     $("term-close").hidden = true;
   }
@@ -441,8 +510,10 @@
     $("term-claude").disabled = !ok || !(c.programs || {}).claude;
     $("term-shell").disabled = !ok || !(c.programs || {}).shell;
     if (!ok) setState((c && c.reason) || "the terminal is unavailable", "warn");
-    else if (!(c.programs || {}).claude) setState("`claude` is not on PATH — your shell is available", "");
-    else if (!T.id) setState("start claude or your shell — it runs here, signed in your own way", "");
+    else if (c.passphrase && c.passphrase.set === false) setState(c.passphrase.reason || "set your approval passphrase first: `mokata approve --set-passphrase`", "warn");
+    else if (!(c.programs || {}).claude) setState("`claude` is not on PATH — your shell is available (your approval passphrase opens it)", "");
+    else if (!T.id) setState("start claude or your shell — your approval passphrase opens it; it runs here, signed in your own way", "");
+    if (ok && !T.id) offerReattach();
     return ok;
   }
   MK.termCaps = caps;
@@ -464,11 +535,9 @@
     box.addEventListener("blur", schedule);
     let rt = 0;
     window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(resize, 150); });
-    // Page closed → the terminal is killed now (the server's idle reaper is the backstop).
-    window.addEventListener("pagehide", () => {
-      if (!T.id) return;
-      fetch("/api/term/close", { method: "POST", keepalive: true,
-        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: T.id }) });
-    });
+    // 0.0.30 F1b: a closed or reloaded page no longer kills its terminal here — a reload must be
+    // able to re-attach it (with the passphrase). A page that is GONE stops polling, and the
+    // server's reaper ends the terminal after `IDLE_SECS` without a poll (terminal.py).
+    if (remembered()) { caps(); }
   };
 })();

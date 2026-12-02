@@ -15,6 +15,8 @@ from __future__ import annotations
 import html
 import os
 from dataclasses import dataclass
+
+from .claims import STG_P
 from typing import Any, List, Optional
 
 from . import TEMP_LOCAL_DIRNAME
@@ -206,9 +208,9 @@ def render_governance_html(view: GovernanceView, refresh_secs: Optional[int] = N
             "<meta name='viewport' content='width=device-width,initial-scale=1'>"
             f"{refresh}<title>mokata · govern</title>"
             f"<style>{_CSS}{_GOVERN_CSS}</style></head><body>")
-    foot = ("<p class='foot'>mokata · local read-only governance view — derived from your "
-            "rules + memory store. The manage commands are SURFACED, not run; every write "
-            "stays human-gated. Never writes durable state, never leaves this machine.</p>"
+    foot = ("<p class='foot'>mokata · local governance view — derived from your "
+            "rules + memory store. The manage commands are SURFACED, not run; " + STG_P + ". "
+            "This command writes only its own derived page.</p>"
             "</div></body></html>")
 
     cap = "no cap" if view.rule_cap is None else f"{view.rule_count} / {view.rule_cap} lines"
@@ -263,7 +265,7 @@ def render_governance_html(view: GovernanceView, refresh_secs: Optional[int] = N
             f"<b>memory health</b>: {h.stale} stale &middot; {h.contradictory} contradictory "
             f"&middot; {h.unused} unused — review with "
             "<code>mokata memory</code> / <code>mokata govern</code>. "
-            "Proposal-only: nothing changes until you approve (human-gated)."
+            "This list is proposals only; viewing it changes nothing."
             "</p>")
 
     if view.proposals:
@@ -276,7 +278,7 @@ def render_governance_html(view: GovernanceView, refresh_secs: Optional[int] = N
                 "</span><br>"
                 f"<code class='manage'>resolve: {_manage_cmd(p.subject)}</code></div>")
         prop_block = (f"<h2>pending self-healing proposals ({len(view.proposals)})</h2>"
-                      "<p class='muted'>nothing changes until you act — each is human-gated."
+                      "<p class='muted'>viewing these changes nothing — each is resolved with the command shown."
                       "</p>" + "".join(props))
     else:
         prop_block = ("<h2>pending self-healing proposals</h2>"

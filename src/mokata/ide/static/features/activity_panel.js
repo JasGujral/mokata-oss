@@ -143,7 +143,7 @@
     const txt = el("span", "ap-next-text", h.text);
     box.append(txt);
     const cmd = el("code", "ap-cmd", h.command);
-    cmd.title = "nothing runs from here — run it yourself; it asks for its own consent";
+    cmd.title = "nothing runs from here — run it yourself";
     box.append(cmd);
     const why = el("span", "dim ap-next-why", " from " + h.cites.map((c) => c.source + ": " + c.ref).join(" · "));
     box.append(why);
@@ -281,7 +281,7 @@
     box.replaceChildren();
     if (!h) return;
     const cmd = el("code", "ap-cmd", h.command);
-    cmd.title = "nothing runs from here — run it yourself; it asks for its own consent";
+    cmd.title = "nothing runs from here — run it yourself";
     box.append(el("b", "", "Next: "), el("span", "", h.text + " "), cmd);
     box.title = "derived from " + h.cites.map((c) => c.source + ": " + c.ref).join(" · ");
   }

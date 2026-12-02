@@ -1,6 +1,6 @@
 ---
 name: brainstorm
-description: mokata · Socratic pre-spec exploration — explore approaches WITH the user, one question at a time, and HARD-GATE the spec behind explicit approval. Runs standalone or as the front of mokata's pipeline.
+description: mokata · Socratic pre-spec exploration — explore approaches WITH the user, one question at a time, and stop for explicit approval before the spec. Runs standalone or as the front of mokata's pipeline.
 when_to_use: Engage when the user is exploring an approach, weighing options or trade-offs, or describing a NEW problem/feature before any implementation — i.e. thinking through *what* and *how* before code exists. Do NOT engage for direct commands, edits to existing code, or work already mid-implementation.
 ---
 
@@ -17,8 +17,8 @@ it when the user is exploring (per `when_to_use` above). When it engages on its 
 
 - **Announce it** with the active-skill banner — `mokata · brainstorm (engaged)` — so the user
   always knows mokata stepped in and which skill is running.
-- **Auto-engaging only STARTS the conversation.** It does not bypass anything: the HARD-GATE
-  below still holds — no spec and no code until the user explicitly approves one approach.
+- **Auto-engaging only STARTS the conversation.** The stop below still applies: no spec and
+  no code until the user explicitly approves one approach.
 - Respect the toggle: if `settings.brainstorm.auto` is `off`, don't auto-engage; if `ask`,
   offer to brainstorm first rather than diving in. Default is `on`. It's proactive, never
   intrusive — don't hijack a direct command or work already mid-implementation.
@@ -26,8 +26,10 @@ it when the user is exploring (per `when_to_use` above). When it engages on its 
 ## The one hard gate
 
 HARD-GATE: do not draft a spec, write code, or hand off to the next phase until the user
-has explicitly approved exactly one approach. No approval, no spec. This gate cannot be
-skipped, softened, or assumed. If you are unsure whether approval was given, it was not.
+has explicitly approved exactly one approach. No approval, no spec. In Claude Code, with
+the hooks wired, native edits are also blocked during an active run until an approach is
+approved; `spec_emit` itself still accepts a standalone spec, so keeping this stop is your
+job. If you are unsure whether approval was given, it was not.
 
 ## First: register the run (so this brainstorm is TRACKED, not invisible)
 
@@ -36,8 +38,8 @@ Before you ask the first question, REGISTER the run — call the `session_save` 
 everything downstream can SEE this brainstorm. Without it, a brainstorm run conversationally
 in chat leaves no run behind — `mokata progress` reports "no run in progress", `spec` has
 nothing to attach to, and the phase gate has no state to bind on, so the whole run silently
-bypasses the pipeline. Registering is ungated (transient run-state, not a durable write) and
-idempotent — safe to call once at the start; it never resets a run already under way.
+bypasses the pipeline. `session_save` records directly, with no proposal and no approval
+prompt, and is idempotent — safe to call once at the start; it never resets a run already under way.
 
 > **If a required mokata tool call never comes back** (this `session_save`, or any
 > `mcp__mokata__*` call, appears to hang or "stick" with no result), it was most likely a
@@ -82,7 +84,7 @@ in the SAME pre-spec pass:
    drift-detect) — per approach, list the docs the change touches or invalidates and mark each
    **fresh / stale / new-doc-needed**. HIGHLIGHT the stale ones and **ASK the user to update
    them**; a stale doc left unaddressed is written into the plan as an OPEN item and carries into
-   the spec (advisory + human-gated — docsync's reconcile is previewed and approved, never silent).
+   the spec (advisory — docsync's reconcile previews the diff, then asks or takes `--yes`).
 2. **Lens 2 — architectural fit (design-fit review).** For each approach, assess how it sits in
    the architecture — module boundaries, layering, import direction, ownership — grounded in the
    knowledge layer (package/module structure, import direction) and memory (who owns what, prior
@@ -198,8 +200,8 @@ when you've recorded the anchor, updated the running synthesis, put the 2–3 ap
 table, and the moment the user approves one — CHECKPOINT the in-flight state by calling the
 `session_save` tool with the current brainstorm state (`session_save` with `brainstorm` = the
 session so far; add `passed` = the pipeline phases that have passed once a gate clears). This is
-an UNGATED LOCAL save — the user's own transient state, not a share — so it never prompts and
-never blocks. If it answers `ok:false`, tell the user what it says: with `approval_persisted:false`
+a local save recorded directly, with no proposal — the user's own transient state, not a share
+— so it never prompts and never blocks. If it answers `ok:false`, tell the user what it says: with `approval_persisted:false`
 the approval is NOT on record — follow the reply's remedy before any implementation; with
 `approval_persisted:true` the approval stands. It writes EXACTLY what
 resume reads back, so a kill −9 rehydrates the approved approach, the milestones, and the passed
@@ -223,6 +225,6 @@ When this phase spawns a subagent, spawn the **explorer** subagent with the Agen
 At the START and END of this phase, show where the run is: print the mokata run-progress
 block (the ordered phases marked done/current/pending with the `[done/total]` count and
 what's next) and a one-line banner naming what's running now — e.g. `mokata · brainstorm
-(running)` then `mokata · brainstorm (done)`. This is read-only over the persisted run-state
+(running)` then `mokata · brainstorm (done)`. The block comes from the persisted run-state
 (`mokata progress` / the `progress` MCP tool) — surface it, don't invent it. So the user
 never wonders whether mokata is running or which part.

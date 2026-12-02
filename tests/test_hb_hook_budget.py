@@ -46,7 +46,8 @@ from mokata.quiet_spawn import hidden
 from mokata.repo_identity import resolve_mokata_root
 
 SRC = str(Path(__file__).resolve().parents[1] / "src")
-LAZY_PACKAGES = ("mokata.govern", "mokata.memory", "mokata.knowledge", "mokata.adapters")
+LAZY_PACKAGES = ("mokata.govern", "mokata.memory", "mokata.knowledge", "mokata.adapters",
+                 "mokata.engine")
 
 
 def _silent(*_a, **_k):

@@ -53,7 +53,7 @@ UNMAPPED = None
 
 KIND_REGISTER: Dict[str, Tuple[Optional[str], str]] = {
     # ---- a gate evaluated something and reached a verdict -----------------------------------
-    "write_gate": (GATE_DECISION, "the universal write gate — the one every durable write passes"),
+    "write_gate": (GATE_DECISION, "the write gate — the decision row for each durable write that goes through it"),
     "gate": (GATE_DECISION, "the completeness gate's AC verdict"),
     "karpathy_gate": (GATE_DECISION, "the Karpathy discipline gate"),
     "tdd": (GATE_DECISION, "the TddGuard's RED/GREEN verdict"),
@@ -74,7 +74,7 @@ KIND_REGISTER: Dict[str, Tuple[Optional[str], str]] = {
                      "R4 — a breaker ruling: the 3-fix breaker tripped, or the review loop "
                      "refused a round past its cap"),
     "subagent_contract_unhonored": (GATE_DECISION,
-                                    "a subagent's contract refused or missed: a read-only write, a "
+                                    "a subagent's contract refused or missed: a write its contract forbids, a "
                                     "spawn past the depth limit, or no HandbackReport (stage D4)"),
     "hook": (GATE_DECISION,
              "a PreToolUse hook's verdict — it carries `blocked` and an exit code, which is a "
@@ -100,6 +100,15 @@ KIND_REGISTER: Dict[str, Tuple[Optional[str], str]] = {
     "gate_override": (APPROVAL_DECISION, "a human overriding a soft gate — see the note above"),
     "rule_override": (APPROVAL_DECISION, "a human overriding a Sentinel soft block"),
     "graph_degraded_override": (APPROVAL_DECISION, "a human proceeding on a degraded graph"),
+    # 0.0.30 TR-1 — the approval passphrase record. Neither is a decision about a write: a set is the
+    # person choosing their secret, a wrong answer is a refused attempt the lock counts (and notifies
+    # on). Both stay on the ledger; neither is one of doc 42's seven event types.
+    "passphrase_set": (UNMAPPED, "the person setting their approval passphrase — a fingerprint of "
+                       "the record, never the hash or the text; account housekeeping, not a "
+                       "decision about a write"),
+    "passphrase_wrong": (UNMAPPED, "a wrong approval passphrase, counted toward the lock and "
+                         "notified; the act it was for is refused by its own surface, which is "
+                         "where that decision is recorded"),
     "workspace_trust": (APPROVAL_DECISION, "P24 — a human trusting (or revoking) a "
                         "workspace so a language server may run its code: `decision` "
                         "trusted|revoked, `target` the workspace realpath, `actor` ide-tty|cli"),

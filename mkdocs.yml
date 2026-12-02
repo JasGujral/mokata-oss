@@ -2,7 +2,7 @@ site_name: mokata
 # Brand tagline (assets/brand/BRAND.md): one tagline everywhere, verbatim.
 site_description: >-
   The memory + seatbelt for your AI coding agent. Spec-driven TDD for
-  Claude Code — knowledge-aware, human-gated, local-first.
+  Claude Code with a codebase knowledge graph and persistent memory.
 repo_url: https://github.com/JasGujral/mokata-oss
 site_url: https://mokata.ai/
 copyright: "© MoStack — Apache-2.0"
@@ -128,5 +128,5 @@ nav:
       - Supply-chain & security: reference/supply-chain.md
       - Harness certification (mokata-mcp on other agents): reference/harness-certification.md
   - Developer guide: developer-guide.md
-  - Changelog: changelog.md
+  - Releases: releases.md
   - Security: security.md

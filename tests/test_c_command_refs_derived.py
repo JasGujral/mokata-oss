@@ -297,8 +297,6 @@ class TheCliNamesAreRealCommands(unittest.TestCase):
 
     #: (file, finding text) -> why a prose false positive is not a broken reference.
     PROSE = {
-        ("crg_resolve.py", "`mokata code-review-graph` — no such CLI command"):
-            "`mokata[full]` / `pipx inject mokata code-review-graph` — a package name inside a pipx command",
     }
 
     def test_every_cli_reference_resolves_against_the_parser(self):
@@ -361,7 +359,9 @@ class EverySurfaceNamesTheRoutesCommand(unittest.TestCase):
         with self._under():
             self.assertIn("`/spec`", unblock_hint("spec-persisted", self.root))
             self.assertIn("/onboard", build_setup_offer(root=self.root).text)
-            self.assertIn("/mokata:init", build_setup_offer(root=self.root).text)   # bare init is foreign
+            # 0.0.30 D (FR-1): the offer names setup (one plan, one approval), not init; no bare
+            # setup file is installed here, so it stays namespaced
+            self.assertIn("/mokata:setup", build_setup_offer(root=self.root).text)
             self.assertNotIn("`/mokata:spec`", render_skill(get_skill("develop"), None, self.root))
         with self._under(plugin=True):
             self.assertIn("`/mokata:spec`", unblock_hint("spec-persisted", self.root))
@@ -389,14 +389,13 @@ class EverySurfaceNamesTheRoutesCommand(unittest.TestCase):
         """C1 Low: on the plugin route the plan must not send the user to a `mokata` CLI they lack."""
         from unittest import mock
         from mokata import init as INIT
-        from mokata.adoption_modes import plugin_setup_command
         plan = INIT.plan_init(self.root, "full") if hasattr(INIT, "plan_init") else None
         self.assertIsNotNone(plan, "init exposes a plan")
         with self._under():
             self.assertIn("`mokata setup claude --mode full`", INIT.render_plan(plan))
         with self._under(plugin=True):
             text = INIT.render_plan(plan)
-        self.assertIn(plugin_setup_command("full"), text)
+        self.assertIn("`/mokata:setup full`", text)
         self.assertNotIn("`mokata setup claude --mode full`", text)
 
     def test_the_pages_read_the_payload_and_do_not_name_a_command_themselves(self):

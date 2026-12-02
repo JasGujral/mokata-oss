@@ -45,6 +45,7 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src"))
 
 import _support  # noqa: F401  (puts src/ on the path, and runs the stage-05 provisioning preflight)
+import _tr_support as OBS  # noqa: E402  (0.0.30 TR-3: an OBSERVED red opens the TDD gate)
 from _plan import (call_planned, commit_planned, emit_planned,  # noqa: F401,E402  (R2)
                    planned, sealed, with_tasks)
 
@@ -85,7 +86,8 @@ def _emit_spec(root, run):
 
 
 def _record_red(root, run, test_id="test_login"):
-    _raw_store(root).write(T.state_key(run), T.to_state(run, red=[test_id], green=[]))
+    _raw_store(root).write(T.state_key(run), T.to_state(run, red=[test_id], green=[],
+                                                         observed=OBS.observed(test_id)))
 
 
 def _registry(root):

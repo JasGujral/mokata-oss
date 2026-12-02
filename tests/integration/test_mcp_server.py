@@ -28,7 +28,7 @@ from mokata.share import export_manifest
 EXPECTED_READ = {"query", "recall", "doctor", "coverage", "budget", "audit",
                  "status", "preview", "progress",
                  "lanes", "govern",                   # Stage 54d — parallel-agent observability
-                 "vault_list", "vault_search", "vault_pull",
+                 "vault_list", "vault_search",
                  # Stage 54e — command-parity read tools
                  "rules", "skills", "suggest", "lat_check", "index_status",
                  "baseline", "sessions", "config_get", "export_preview",
@@ -88,11 +88,13 @@ EXPECTED_WRITE = {"remember", "import_stack", "reset", "apply_proposal", "init",
                   "worktree_merge",
 
                   # 0.0.27 G3-EVIDENCE — commit a run's ledger + evidence record (P2-gated).
-                  "evidence_commit"}
-# AP-MCP (doc 85 §5 D26 amendment): the in-chat approve tool is its OWN kind — neither a read nor
-# a propose-only write — so it is excluded from both name lists (and from the SI.3 write-tool
-# sweeps). Default-OFF opt-in; see test_ap_mcp_in_chat_approval.py for its behaviour.
-EXPECTED_APPROVE = {"approve"}
+                  "evidence_commit",
+
+                  # 0.0.30 D21 — moved from the read tools: a `dest` is a write.
+                  "vault_pull"}
+# 0.0.30 J5 (lane B): the in-chat approve tool is DELETED — an approval takes the person's
+# passphrase, which no tool call carries. No third kind remains.
+EXPECTED_APPROVE: set = set()
 
 
 def _silent(_):

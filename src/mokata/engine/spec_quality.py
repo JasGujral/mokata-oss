@@ -385,11 +385,16 @@ def _bump(store: Any, run_id: str, *, reset: bool, findings: List[QualityFinding
         history.append({"at": time.time(), "cycle": n, "passed": reset,
                         "findings": [f.code for f in findings if f.blocking]})
         return {"cycles": n, "history": history, "updated_at": time.time()}
+    from ..errors import StateUnreadable
     try:
         if hasattr(store, "update"):
             store.update(key, _m, default={})
         else:
             store.write(key, _m(store.read(key)))
+    except StateUnreadable:
+        # 0.0.30 C round 2 (L5): a counter the door REFUSED is said, never read as "cycle 1" —
+        # swallowing it would reset the loop on every pass and ESCALATE could never be reached.
+        raise
     except Exception:  # noqa: BLE001 — an unwritable counter never escalates on its own; the findings still block
         return 0 if reset else 1
     return box["cycles"]

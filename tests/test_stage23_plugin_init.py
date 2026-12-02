@@ -157,7 +157,8 @@ class TestSessionStartOffer(unittest.TestCase):
     def test_offer_fires_on_fresh_repo(self):
         with tempfile.TemporaryDirectory() as d:
             ctx = self._context(self._run_hook(d))
-            self.assertIn("/mokata:init", ctx)
+            # 0.0.30 D (FR-1 §3a.3): the offer names the ONE gated step, `/mokata:setup`
+            self.assertIn("/mokata:setup", ctx)
             self.assertNotIn("profile:", ctx)  # not a normal briefing
 
     def test_offer_does_not_fire_when_initialized_even_on_rerun(self):
@@ -166,7 +167,7 @@ class TestSessionStartOffer(unittest.TestCase):
             # simulate two fresh sessions: the hook runs again each time
             for _ in range(2):
                 ctx = self._context(self._run_hook(d))
-                self.assertNotIn("/mokata:init", ctx)
+                self.assertNotIn("is NOT set up yet", ctx)  # the offer's own sentence (0.0.30 D)
                 self.assertIn("profile:", ctx)  # the real briefing instead
 
     def test_offer_does_not_fire_from_subdirectory_of_initialized_repo(self):
@@ -175,7 +176,7 @@ class TestSessionStartOffer(unittest.TestCase):
             deep = os.path.join(d, "src", "pkg")
             os.makedirs(deep)
             ctx = self._context(self._run_hook(deep))
-            self.assertNotIn("/mokata:init", ctx)
+            self.assertNotIn("is NOT set up yet", ctx)  # the offer's own sentence (0.0.30 D)
             self.assertIn("profile:", ctx)
 
     def test_hook_records_plugin_root(self):

@@ -74,16 +74,21 @@ def rescheduled_faults(text, commitments, cutting, heading="Re-scheduled"):
     listing the very items it re-schedules.
     """
     faults = []
-    lines = section_lines(text, heading)
-    if lines is None:
-        return ["there is no `%s` section at all" % heading]
-    items = section_items(lines)
-    if not items:
-        faults.append("the `%s` section lists no items" % heading)
-
     published = [c for c in commitments if c.promised_for == cutting]
     moved = sorted({c.subject for c in published if c.moved})
     held = sorted({c.subject for c in published if not c.moved})
+    lines = section_lines(text, heading)
+    if lines is None:
+        # A release that slipped nothing owes no section (0.0.30: its one published promise was
+        # kept). Absence is a fault only when a commitment for `cutting` MOVED — writing an empty
+        # heading, or inventing a promise, to satisfy the rule would be the false disclosure the
+        # rule exists to prevent. ⚠ KEYED promises never reach `commitments` (that table is the
+        # unkeyed ones), and disclosure-resolves marks a claim for `cutting` SPENT before it reads
+        # the plan — so a keyed promise is graded by `unaccounted_keyed_promises` below, not here.
+        return ["there is no `%s` section at all" % heading] if moved else []
+    items = section_items(lines)
+    if not items:
+        faults.append("the `%s` section lists no items" % heading)
     for subject in moved:
         if not subject:
             faults.append("a commitment that slipped carries no subject, so its omission from the "
@@ -95,3 +100,17 @@ def rescheduled_faults(text, commitments, cutting, heading="Re-scheduled"):
         if subject and any(subject.lower() in item.lower() for item in items):
             faults.append("%r did NOT move and must not be listed as re-scheduled" % subject)
     return faults
+
+
+def unaccounted_keyed_promises(claims, cutting, entry_text):
+    """`[key, …]` — keyed promises published FOR `cutting` that its own entry never names.
+
+    A shipped claim like *"Scheduled for **0.0.30** (tracked as `X`)"* is a promise the release
+    being cut must answer for: delivered, or re-scheduled. Either way the release's own CHANGELOG
+    entry (`entry_text`) names `X`. A promise it never mentions slipped in silence — the keyed half
+    of the omission this module exists to catch (verify of the 0.0.30 cut, M2). Claims sitting in
+    the release's own section are what it promises NOW, not what it owes, and are skipped.
+    """
+    due = sorted({c.key for c in claims
+                  if c.key and c.target == cutting and getattr(c, "section", None) != cutting})
+    return [key for key in due if key not in (entry_text or "")]

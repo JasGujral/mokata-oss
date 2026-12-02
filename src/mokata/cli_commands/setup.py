@@ -3,7 +3,8 @@ from __future__ import annotations
 
 import argparse
 import sys
-from typing import Optional
+from dataclasses import dataclass, field
+from typing import List, Optional, Tuple
 
 from ..adoption_modes import (
     mode_names,
@@ -52,14 +53,29 @@ INIT_SCOPE = "project"
 # does" is how this defect was born, and re-spelling it here would only reschedule it.
 # ======================================================================================
 
+def on_plugin_route(args: argparse.Namespace) -> bool:
+    """0.0.30 D (FR-1) — is this run on the Claude Code plugin route? `--plugin`, or the plugin's
+    environment (`plugin_runtime.on_plugin_route`: a plugin hook/MCP server, the plugin's CLI
+    launcher, or the `/mokata:*` templates, which export `MOKATA_VIA_PLUGIN=1` on that route)."""
+    from ..plugin_runtime import on_plugin_route as env_route
+    return bool(getattr(args, "plugin", False)) or env_route()
+
+
 def init_wires_harness(args: argparse.Namespace) -> bool:
     """Does THIS init wire the harness? Asked by the preview and by the executor.
+
+    0.0.30 D (FR-1, the refute's High) — NEVER on the plugin route: the plugin IS the harness
+    wiring, and a second project-scope copy (40 commands, 30 skills, 9 hook events, `.mcp.json`)
+    pointed at console scripts that do not exist on a plugin-only machine — every hook failed
+    with command-not-found and a dead second MCP server appeared beside the plugin's.
 
     F8.1 — `--yes` is consent to the whole init plan, so `--yes` wires and nothing else on this
     route does: the wizard's own offer (F8.2) is a different consent path and is not this run.
     A preview that answered this question its own way would be free to describe a run that never
     happens, in either direction — the omission this stage closes, or a promise of wiring a
     non-`--yes` init would never perform."""
+    if on_plugin_route(args):
+        return False
     return bool(getattr(args, "yes", False))
 
 
@@ -90,6 +106,15 @@ def render_init_preview(args: argparse.Namespace, profile: str) -> str:
     clone case) is REPORTED as unplannable, never dropped. An absent section reads as "nothing
     happens here", which is the failure this function exists to prevent."""
     parts = [render_plan(plan_init(args.path, profile))]
+
+    if on_plugin_route(args):
+        from ..plugin_runtime import slash_command
+        parts.append(
+            "Harness wiring: NOT part of this run — the Claude Code plugin carries it (commands,\n"
+            "  skills, hooks and the MCP server). This init writes no project-scope copy of any of\n"
+            f"  them. `{slash_command('setup', None, env={'MOKATA_VIA_PLUGIN': '1'})} full` "
+            "finishes the repo in one plan and one approval.")
+        return "\n\n".join(parts)
 
     if not init_wires_harness(args):
         parts.append(
@@ -254,9 +279,9 @@ def _mode_dependencies(args: argparse.Namespace, mode: str, *, fetch: bool = Tru
     "mokata[full]"`), and a missing one is reported with that ONE line for this installer. The
     `--with-deps` flag that consented to a self-install is gone with the self-install."""
     rerun = ""
-    if getattr(args, "plugin", False):
-        from ..adoption_modes import plugin_setup_command
-        rerun = plugin_setup_command(mode)
+    if on_plugin_route(args):
+        from ..fixes import ROUTE_PLUGIN, setup_line
+        rerun = setup_line(mode, ROUTE_PLUGIN)
     outcome = wire_mode(args.path, mode, rerun=rerun, fetch=fetch)
     table = render_outcome(outcome)
     if table:
@@ -265,10 +290,10 @@ def _mode_dependencies(args: argparse.Namespace, mode: str, *, fetch: bool = Tru
 
 
 def cmd_tour(args: argparse.Namespace) -> int:
-    # Stage 56 — a short, self-contained, READ-ONLY demo (graph query, memory recall, gate
-    # catch). Writes nothing to the repo; the memory recall runs in an in-memory store.
-    from .. import onboarding
-    print(onboarding.build_tour(ascii_only=getattr(args, "ascii", False)))
+    # 0.0.30 D (FR-2) — the tour on THIS repo (`--path`): a recently changed function and its
+    # real callers, read-only, before any index. Progress goes to stderr.
+    from ..tour import build_tour
+    print(build_tour(args.path, ascii_only=getattr(args, "ascii", False)))
     return 0
 
 
@@ -300,8 +325,24 @@ def cmd_setup(args: argparse.Namespace) -> int:
     # exactly as on `init --mode`; the two routes share `_mode_dependencies`.
     mode = getattr(args, "mode", None)
     profile = profile_for_mode(mode) if mode else args.profile
-    if getattr(args, "plugin", False):
+    if on_plugin_route(args):
         return _setup_plugin_route(args, mode, profile)
+    if getattr(args, "preview", False):
+        # 0.0.30 D — the whole run, written nowhere: the harness plan, the mode's actions with
+        # their costs, then the tour and the background graph build.
+        try:
+            text = render_setup_plan(plan_setup(
+                harness=args.harness, root=args.path, scope=args.scope, profile=profile,
+                with_hooks=not args.no_hooks, grant=not args.no_grant,
+                ide_bridge=getattr(args, "ide_bridge", False),
+                http_gates=getattr(args, "http_gates", False),
+                skills_only=getattr(args, "skills_only", False)))
+        except SetupError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
+        print(text + (_mode_plan_text(args, mode) + "\n" + "\n".join(_tail_rows())
+                      if mode else ""))
+        return 0
     try:
         result = setup_harness(
             harness=args.harness,
@@ -316,8 +357,10 @@ def cmd_setup(args: argparse.Namespace) -> int:
             http_gates=getattr(args, "http_gates", False),
             skills_only=getattr(args, "skills_only", False),
             # 0.0.29 C1 re-verify M3 — the plan the human approves states the mode's actions too:
-            # the embedder setting, the CRG pin, the ~30 MB model download and the index builds.
-            extra_plan=_mode_plan_text(args, mode) if mode else "",
+            # the embedder setting, the CRG pin, the model download, then (0.0.30 D) the tour and
+            # the background graph build.
+            extra_plan=(_mode_plan_text(args, mode) + "\n" + "\n".join(_tail_rows())
+                        if mode else ""),
         )
     except SetupError as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -327,66 +370,180 @@ def cmd_setup(args: argparse.Namespace) -> int:
         return 1
     if mode:
         outcome = _mode_dependencies(args, mode)
-        print(render_quickstart(mode, outcome))
+        _finish_first_run(args, mode, outcome)
     return 0
+
+
+# ======================================================================================
+# 0.0.30 D (FR-1) — the plugin route's ONE gated step: one plan, one approval.
+#
+# `/mokata:setup full` runs `setup claude --mode full --plugin --preview`, the human approves the
+# printed plan in chat, then the same command runs with `--yes --plan <digest>`. The preview and
+# the run render from ONE plan object (`FirstRunPlan`), and the run refuses when the plan it would
+# execute is not the one whose digest the human approved (the cache emptied, a manifest appeared,
+# the settings changed in between) — a yes to one plan is never a yes to another (P2).
+# ======================================================================================
+
+def _tail_rows() -> List[str]:
+    """What every setup with a mode does after its writes: the tour (the background code-graph
+    build, when due, is the mode plan's own row — `plan_mode` states it with its cost)."""
+    return ["  - run the tour on this repo (read-only, offline; one streamed pass over the source "
+            "files, no index needed)"]
+
+
+@dataclass
+class FirstRunPlan:
+    """Everything one plugin-route setup run does, in order. `text()` is what the human approves
+    and `digest()` names it; the executor reads the same object."""
+    mode: str
+    profile: str
+    init_needed: bool
+    sections: List[Tuple[str, List[str]]] = field(default_factory=list)
+
+    def text(self) -> str:
+        out = [f"mokata setup ({self.mode} mode, plugin route) — the whole plan, one approval:"]
+        for title, lines in self.sections:
+            out.append(f"\n{title}")
+            out.extend(lines)
+        return "\n".join(out)
+
+    def digest(self) -> str:
+        import hashlib
+        return hashlib.sha256(self.text().encode("utf-8")).hexdigest()[:12]
+
+
+def plan_first_run(args: argparse.Namespace, mode: str, profile: str) -> FirstRunPlan:
+    """Read-only: the plan `_setup_plugin_route` executes."""
+    from pathlib import Path
+    from ..config import Surface
+    from ..worktree_setup import plan_rows, render_rows
+    from ..adoption_modes import plan_mode
+    plan = FirstRunPlan(mode=mode, profile=profile,
+                        init_needed=not Surface.is_initialized(args.path))
+    if plan.init_needed:
+        plan.sections.append(("Initialize mokata in this repo:",
+                              ["  " + ln for ln in render_plan(plan_init(args.path, profile))
+                               .splitlines() if ln.strip()]))
+    settings = Path(args.path).resolve() / ".claude" / "settings.json"
+    plan.sections.append(("Claude Code session-worktree settings (the only .claude/ write: no "
+                          "hooks, statusLine, MCP grant, commands or skills; the plugin carries "
+                          "those):", ["  " + ln for ln in render_rows(plan_rows(args.path,
+                                                                                settings))]))
+    plan.sections.append((f"The {mode} mode:",
+                          [f"  - {t}" for _k, t in plan_mode(args.path, mode)] or
+                          ["  - nothing to wire for this mode"]))
+    plan.sections.append(("Then:", _tail_rows()))
+    return plan
 
 
 def _setup_plugin_route(args: argparse.Namespace, mode: Optional[str], profile: str) -> int:
-    """0.0.26 L8 (MP.S1) — `setup claude --mode <m> --plugin`: the plugin route's end state.
+    """0.0.26 L8 (MP.S1), 0.0.30 D (FR-1) — `setup claude --mode <m> --plugin`.
 
     The Claude Code plugin IS the harness wiring (commands, skills, hooks, MCP server), so this
-    writes none of it — a second, project-scope copy would pin hooks to one uv cache path and
-    outlive the next plugin update. It only (1) initializes the repo if it has no `.mokata/`
-    (human-gated by `init_repo`, P2) and (2) runs the mode's detect-and-wire step — embedder on +
-    model warm-up, code-review-graph pinned — in the environment it runs in, which on this route
-    is the plugin's pinned `mokata[full]` (`uvx --from "mokata[full]==<v>"`)."""
+    writes none of it. It (1) initializes the repo if it has no `.mokata/`, (2) writes Claude
+    Code's session-worktree settings, (3) runs the mode's detect-and-wire step in the environment you ran setup from, not necessarily the plugin's
+    pinned environment, (4) runs the tour, (5) starts the code graph's build in the background —
+    all behind ONE plan and ONE approval."""
     if not mode:
-        print("error: --plugin needs --mode (seatbelt / standard / memory / full)", file=sys.stderr)
+        from .. import fixes
+        print("error: the plugin route needs a mode (seatbelt / standard / memory / full): "
+              + fixes.render(fixes.fix_for("setup", "not-set-up", fixes.ROUTE_PLUGIN)),
+              file=sys.stderr)
         return 2
-    from ..config import Surface
-    if not Surface.is_initialized(args.path):
-        result = init_repo(root=args.path, profile=profile, assume_yes=args.yes, force=args.force)
+    plan = plan_first_run(args, mode, profile)
+    if getattr(args, "preview", False):
+        print(plan.text())
+        print(f"\nplan {plan.digest()} — nothing was written. Apply exactly this plan with "
+              f"--yes --plan {plan.digest()}")
+        return 0
+    want = getattr(args, "plan", None)
+    if want and want != plan.digest():
+        print(plan.text(), file=sys.stderr)
+        print(f"\nrefused: this is plan {plan.digest()}, not the approved plan {want} — something "
+              "changed since the preview. Nothing was written; show this plan and ask again.",
+              file=sys.stderr)
+        return 1
+    print(plan.text())
+    from ..harness_setup import _default_confirm
+    if not args.yes and not _default_confirm("\nApply this plan? [y/N] "):
+        print("setup NOT run (declined); nothing was written.", file=sys.stderr)
+        return 1
+    if plan.init_needed:
+        result = init_repo(root=args.path, profile=profile, assume_yes=True, force=args.force)
         if result.aborted:
             print(f"\n{result.message}", file=sys.stderr)
             return 1
-    if not _plugin_worktree_settings(args):
-        return 1
-    # 0.0.29 C1 re-verify M3 — the mode's own actions (a model download among them) are shown and
-    # approved before they run: a yes to the worktree rows was not a yes to a download.
-    text = _mode_plan_text(args, mode)
-    if text:
-        print(text)
-        from ..harness_setup import _default_confirm
-        if not args.yes and not _default_confirm("\nGo ahead? [y/N] "):
-            print("mode wiring NOT run (declined).", file=sys.stderr)
-            return 1
+    _apply_worktree_settings(args)
     outcome = _mode_dependencies(args, mode)
-    print(render_quickstart(mode, outcome))
+    _finish_first_run(args, mode, outcome)
     return 0
 
 
-def _plugin_worktree_settings(args: argparse.Namespace) -> bool:
+def _apply_worktree_settings(args: argparse.Namespace) -> None:
     """0.0.26 P31 — the plugin carries hooks, not project settings, so the plugin route still sets
-    Claude Code's session-worktree settings (`worktree.baseRef`, `.worktreeinclude`, .gitignore)
-    itself: shown first, written only on the human's yes (P2). False = the human declined."""
+    Claude Code's session-worktree settings (`worktree.baseRef`, `.worktreeinclude`, the ignore
+    row) itself. Approved as part of the one plan (`plan_first_run`)."""
     from pathlib import Path
-    from ..harness_setup import _default_confirm
-    from ..worktree_setup import STATE_WRITE, apply_rows, plan_rows, render_rows
+    from ..worktree_setup import STATE_WRITE, apply_rows_recorded, plan_rows
     settings = Path(args.path).resolve() / ".claude" / "settings.json"
-    rows = plan_rows(args.path, settings)
-    for line in render_rows(rows):
-        print(line)
-    if not any(r.state == STATE_WRITE for r in rows):
-        return True
-    if not args.yes and not _default_confirm("\nSet these session-worktree settings? [y/N] "):
-        print("session worktree settings NOT written (declined).", file=sys.stderr)
-        return False
-    touched = apply_rows(args.path, settings)
+    if not any(r.state == STATE_WRITE for r in plan_rows(args.path, settings)):
+        return
+    touched, added = apply_rows_recorded(args.path, settings)
     for p in touched:
         print(f"  wrote {p}")
     from ..harness_setup import _record_setup_ledger
-    _record_setup_ledger(args.path, "setup-worktrees", touched, harness="claude", scope="project")
-    return True
+    # r2 M1 (FR-5): the value setup inserted is RECORDED — the only thing unsetup removes it by
+    _record_setup_ledger(args.path, "setup-worktrees", touched, harness="claude", scope="project",
+                         **({"added": [[str(settings), k, v] for k, v in added]} if added else {}))
+
+
+def _mcp_failed() -> bool:
+    """Plugin route: did the plugin's MCP server record a start whose process is gone? Then its
+    first connect failed (during the download), and Claude Code does not retry a stdio server."""
+    import json
+    import os
+    from ..plugin_runtime import MCP_STATUS_FILE, _pid_alive, plugin_data_dir
+    data_dir = plugin_data_dir()
+    if not data_dir:
+        return False
+    try:
+        with open(os.path.join(data_dir, MCP_STATUS_FILE), encoding="utf-8") as fh:
+            rec = json.load(fh)
+    except (OSError, ValueError):
+        return False
+    pid = rec.get("pid") if isinstance(rec, dict) else None
+    return isinstance(pid, int) and not _pid_alive(pid)
+
+
+def _finish_first_run(args: argparse.Namespace, mode: str, outcome) -> None:
+    """0.0.30 D (FR-2, H1) — the order is fixed: the mode's table → the TOUR on this repo → the
+    code graph's background build STARTED (never awaited) → the closing block, last."""
+    from .. import fixes
+    from ..tour import build_tour
+    route = fixes.ROUTE_PLUGIN if on_plugin_route(args) else fixes.ROUTE_CLI
+    due = bool(getattr(outcome, "graph_build_due", False))
+    print("\n" + build_tour(args.path, route=route, setup_followup=due))
+    closing = [render_quickstart(mode, outcome, route=route)]
+    if due:
+        from ..knowledge import crg_build
+        from ..ide.firstrun import cost, facts
+        st = crg_build.ensure_building(args.path)
+        if st.state == crg_build.BUILT:
+            closing.append("  code graph: built — structural answers come from it now")
+        elif st.state == crg_build.BUILDING:
+            est = cost("graph", facts(args.path))["text"]
+            doctor = fixes.fix_for("doctor", "check", route, root=args.path).command
+            closing.append(f"  code graph: building in the background ({est}); `{doctor}` "
+                           "and the IDE show progress, and the lexical floor answers meanwhile")
+        else:
+            closing.append(f"  code graph: {st.line()}")
+    if route == fixes.ROUTE_PLUGIN and _mcp_failed():
+        closing.append("  " + fixes.render(fixes.fix_for("mcp", "reconnect", route)))
+    # 0.0.30 W5 F2 — the ONE machine-readable verdict, LAST, from the wiring rows alone (the tour's
+    # gate demo above also prints a ✗; a check that greps glyphs reads that as a wiring failure).
+    from ..adoption_modes import render_wiring_verdict
+    closing.append(render_wiring_verdict(outcome))
+    print("\n".join(closing))
 
 
 def cmd_unsetup(args: argparse.Namespace) -> int:
@@ -438,11 +595,16 @@ def register(sub, common):
     )
     p_init.add_argument(
         "--preview", action="store_true",
-        help="print the plan and exit without writing (dry-run for the human gate)"
+        help="print the plan and exit without writing (a dry run)"
+    )
+    p_init.add_argument(
+        "--plugin", action="store_true",
+        help="the Claude Code plugin route: the plugin carries the harness wiring, so init "
+             "writes only .mokata/ (never project hooks, MCP, commands or skills)"
     )
     p_init.add_argument(
         "--wizard", action="store_true",
-        help="force the guided interactive first-run wizard (detect → ask → wire, gated)"
+        help="force the guided interactive first-run wizard (detect → ask → wire)"
     )
     p_init.add_argument(
         "--setup-harness", action="store_true",
@@ -452,7 +614,8 @@ def register(sub, common):
 
     p_tour = sub.add_parser(
         "tour", parents=[common],
-        help="a 60-second read-only demo (graph query, memory recall, gate catch)",
+        help="read-only: a recently changed function in this repo and its real callers, your "
+             "newest remembered decision, and a gate catch",
     )
     p_tour.add_argument("--ascii", action="store_true",
                         help="ASCII-only glyphs (no unicode arrows/checks)")
@@ -461,7 +624,7 @@ def register(sub, common):
     p_recfg = sub.add_parser(
         "reconfigure", parents=[common],
         help="re-runnable wizard: change what's wired later (add/remove integration, switch "
-             "backend, change profile) — gated, idempotent, reversible",
+             "backend, change profile) — asks first, idempotent, reversible",
     )
     p_recfg.add_argument("--profile", choices=profile_names(), default=None,
                          help="switch the profile (default: keep the current one)")
@@ -470,7 +633,7 @@ def register(sub, common):
     p_recfg.add_argument("--remove", action="append", metavar="TOOL",
                          help="cleanly unwire an integration (repeatable; no residue)")
     p_recfg.add_argument("--set", action="append", metavar="KEY=VALUE",
-                         help="switch a backend setting in the manifest (repeatable; gated)")
+                         help="switch a backend setting in the manifest (repeatable)")
     p_recfg.add_argument("--wire-harness", action="store_true",
                          help="wire mokata into the harness (commands + MCP + hooks)")
     p_recfg.add_argument("--unwire-harness", action="store_true",
@@ -531,6 +694,13 @@ def register(sub, common):
                               "mokata-hook command gates stay wired")
     p_setup.add_argument("--yes", action="store_true",
                          help="non-interactive; skip the confirmation prompt")
+    p_setup.add_argument("--preview", action="store_true",
+                         help="print the whole plan (init, settings, mode actions with their "
+                              "costs, the tour, the background code-graph build) and exit "
+                              "without writing")
+    p_setup.add_argument("--plan", default=None, metavar="DIGEST",
+                         help="with --yes: refuse unless the plan to run is the one --preview "
+                              "printed under this digest")
     p_setup.add_argument("--force", action="store_true",
                          help="re-init even if a manifest already exists")
     p_setup.set_defaults(func=cmd_setup)

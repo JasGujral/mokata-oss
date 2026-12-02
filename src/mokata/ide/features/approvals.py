@@ -2,18 +2,18 @@
 
 Everything goes through mokata's EXISTING approval channel (`mokata/approval.py`): the IDE never
 proposes, never redeems and never writes a proposal record itself — it calls `approval.approve` /
-`approval.reject` (the same functions `mokata approve` calls), with `actor="ide-tty"` and the audit
-ledger, and only after the human typed back a one-time code the server printed to its OWN terminal
-(`ide/approve_codes.py` — the decision, the threat model and why the pairing token is not enough).
+`approval.reject` (the same functions `mokata approve` calls), with `actor="ide:<os user>"` and the
+audit ledger, and only after the person typed their APPROVAL PASSPHRASE into the card's masked field
+(0.0.30 TR-1, J15; `human_acts.passphrase_check` — the same lock and count as the terminal).
 
-  GET  /api/approvals                  pending proposals (in full) + whether Approve-here is on
-                                       (and why not); `?id=` also answers that one proposal in any
-                                       state, with its ledger rows (the card after a decision)
-  POST /api/approvals/code   {id, decision}         print a one-time code to the server's terminal
-  POST /api/approvals/decide {id, decision, code}   approve / reject with that code
+  GET  /api/approvals                  pending proposals (in full) + whether a passphrase is set
+                                       and whether it is locked (and until when); `?id=` also
+                                       answers that one proposal in any state, with its ledger rows
+  POST /api/approvals/decide {id, decision, passphrase}   approve / reject with the passphrase
 
-No route answer ever carries a code. Without a terminal (`mokata ide` launched detached, or by an
-agent) `code` answers 409 with the reason and the CLI twin; the card shows them (option D).
+The passphrase is never echoed in an answer, never logged, never on the event stream. The 0.0.26
+terminal one-time code is gone from this card (a host tool can read a terminal); it stays only for
+the language-server trust card (`ide/approve_codes.py`, D15). Any window works — no `--foreground`.
 
 Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
@@ -29,7 +29,6 @@ from ... import approval
 from ...awaiting import APPROVE_CMD
 from .. import approve_codes as AC
 
-ACTOR = "ide-tty"                 # on the ledger: decided in the window, code from its terminal
 REJECT_CMD = "mokata approve --reject {proposal_id}"
 LEDGER_TAIL_BYTES = 256 * 1024    # the card's ledger rows come from the ledger's tail, never a scan
 
@@ -88,9 +87,12 @@ def routes(reg, ctx) -> None:
 
     state = ctx.state
 
-    def _tty() -> Dict[str, Any]:
-        ok, why = state.approve_tty
-        return {"available": bool(ok), "reason": why}
+    def _here() -> Dict[str, Any]:
+        """Approve-here's state: the passphrase's (set? locked until?) — never the passphrase."""
+        from ...human_acts import passphrase_check
+        st = passphrase_check(None, route="ide", root=state.root)
+        return {"available": bool(st.set and not st.locked_until), "reason": st.reason,
+                "passphrase": st.public()}
 
     def _ledger():
         from ... import MOKATA_DIR
@@ -103,9 +105,10 @@ def routes(reg, ctx) -> None:
 
     def read(request) -> Dict[str, Any]:
         if state.demo:
-            return {"sample": True, "pending": [], "approve_here": _tty(), "one": None}
+            return {"sample": True, "pending": [],
+                    "approve_here": {"available": False, "reason": AC.SAMPLE}, "one": None}
         now = time.time()
-        out: Dict[str, Any] = {"sample": False, "approve_here": _tty(),
+        out: Dict[str, Any] = {"sample": False, "approve_here": _here(),
                                "pending": [_with_ledger(card(p, now)) for p in approval.pending(state.root, now)],
                                "one": None}
         pid = ctx.q(request, "id")
@@ -129,60 +132,65 @@ def routes(reg, ctx) -> None:
                                                    "decide", proposal=c)
         return p, None
 
-    async def code(request):
-        b = await ctx.body(request)
-        b = b if isinstance(b, dict) else {}
-        pid, decision = str(b.get("id") or ""), str(b.get("decision") or "")
-        if not pid or decision not in AC.DECISIONS:
-            return _bad(400, "BadRequest", "id and decision (approve|reject) are required")
-        if state.demo:
-            return _bad(409, "Sample", AC.SAMPLE)
-        ok, why = state.approve_tty
-        if not ok:
-            return _bad(409, "NoTerminal", why, command=APPROVE_CMD.format(proposal_id=pid),
-                        reject_command=REJECT_CMD.format(proposal_id=pid))
-        p, err = await asyncio.to_thread(_decidable, pid)
-        if err is not None:
-            return err
-        minted, refusal, retry = state.codes.mint(pid, decision)
-        if minted is None:
-            return _bad(429, "RateLimited", refusal, retry_in=round(retry, 1))
-        shown = f"{minted[:4]}-{minted[4:]}"
-        verb = "APPROVE" if decision == "approve" else "REJECT"
-        printed = AC.say(f"\n  mokata ide · to {verb} {pid} ({p.tool} → {p.target or '-'}) type "
-                         f"this code in the window:  {shown}   (one use, {int(AC.CODE_TTL)} s)\n\n")
-        if not printed:                      # the terminal went away: the code is void at once
-            state.codes.void(pid)
-            return _bad(409, "NoTerminal", AC.NO_TTY, command=APPROVE_CMD.format(proposal_id=pid))
-        return JSONResponse({"printed": True, "expires_in": int(AC.CODE_TTL),
-                             "tries": AC.MAX_TRIES,
-                             "note": "a one-time code was printed in the terminal running "
-                                     "`mokata ide --foreground` — type it here"})
-
     async def decide(request):
         b = await ctx.body(request)
         b = b if isinstance(b, dict) else {}
         pid, decision = str(b.get("id") or ""), str(b.get("decision") or "")
+        text = b.get("passphrase")
+        b.pop("passphrase", None)                    # never kept beyond this check
         if not pid or decision not in AC.DECISIONS:
             return _bad(400, "BadRequest", "id and decision (approve|reject) are required")
         if state.demo:
             return _bad(409, "Sample", AC.SAMPLE)
-        ok, why = state.approve_tty
-        if not ok:                                   # no terminal → no code could exist
-            return _bad(409, "NoTerminal", why, command=APPROVE_CMD.format(proposal_id=pid))
-        good, why = state.codes.check(pid, decision, b.get("code"))
-        if not good:
-            return _bad(403, "BadCode", why)
+        if not isinstance(text, str) or not text:
+            return _bad(400, "BadRequest", "type your approval passphrase")
+        p, err = await asyncio.to_thread(_decidable, pid)
+        if err is not None:
+            return err
+        from ...human_acts import passphrase_check
+        # 0.0.30 D25 — the window's ONE budget for texts handed to B (shared with the terminal
+        # door, `AppState.passphrase_door`): a paired viewer has passed no human step, so its wrong
+        # answers here and at the terminal together never reach B's lock. Spent: B is asked
+        # nothing, and the person's way is the terminal command.
+        door = state.passphrase_door
+        command = APPROVE_CMD.format(proposal_id=pid)
+        if not door.take():
+            text = None
+            return _bad(429, "PassphraseRefused", "too many wrong passphrases at this window — "
+                        "it asks no more until `mokata ide` is restarted; approve in your "
+                        "terminal instead", command=command)
+        before = await asyncio.to_thread(passphrase_check, None, route="ide", root=state.root)
+        if before.locked_until or not before.set:
+            door.give_back()                         # B was not asked the text: nothing spent
+            res = before
+        else:
+            res = await asyncio.to_thread(passphrase_check, text, route="ide", root=state.root)
+            if res.ok:
+                door.restore()                       # B reset its count too
+            elif not res.set:
+                door.give_back()
+        text = None
+        if not res.ok:
+            status = 423 if res.locked_until else (409 if not res.set else 403)
+            return _bad(status, "Locked" if res.locked_until else
+                        ("NoPassphrase" if not res.set else "BadPassphrase"), res.reason,
+                        passphrase=res.public(), command=command)
 
         def apply() -> Dict[str, Any]:
+            from ..review_context import ide_actor
             fn = approval.approve if decision == "approve" else approval.reject
-            res = fn(state.root, pid, actor=ACTOR, ledger=_ledger())
-            p = res.proposal or approval.load(state.root, pid)
+            now_p = approval.load(state.root, pid)
+            if now_p is None or now_p.content_hash != p.content_hash:
+                return {"ok": False, "code": "content-changed", "decision": decision,
+                        "message": "the proposal changed while you were deciding — nothing was "
+                                   "decided", "proposal": card(now_p) if now_p else None,
+                        "ledger": ledger_rows(state.root, pid)}
+            res = fn(state.root, pid, actor=f"ide:{ide_actor()}", ledger=_ledger())
+            after = res.proposal or approval.load(state.root, pid)
             return {"ok": res.ok, "code": res.code, "message": res.message, "decision": decision,
-                    "proposal": card(p) if p else None, "ledger": ledger_rows(state.root, pid)}
+                    "proposal": card(after) if after else None, "ledger": ledger_rows(state.root, pid)}
         out = await asyncio.to_thread(apply)
         return JSONResponse(out, status_code=200 if out["ok"] else 409)
 
     reg.register("/api/approvals", read, kind="json", feature="approvals")
-    reg.register("/api/approvals/code", code, kind="action", feature="approvals")
     reg.register("/api/approvals/decide", decide, kind="action", feature="approvals")

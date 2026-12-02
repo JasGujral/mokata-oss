@@ -69,7 +69,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, List, Optional, Tuple
 
 from .dsn import DEFAULT_DSN_ENV
-from .errors import DegradedCapability
+from .errors import DegradedCapability, StateUnreadable
 from .events import EVENTS_SETTINGS_KEY
 from .govern.gate import WriteGate, WriteRequest
 from .govern.secrets import Finding
@@ -276,19 +276,17 @@ def save_mark(root: str, ns: str, dsn: Optional[str], seq: int, anchor: str) -> 
     precisely review F2's stalled publisher. Atomic (temp file + replace). Raises on failure — the
     caller reports it, because an unsaved mark means the next publish re-sends."""
     path = publish_marks_path(root)
-    try:
-        with open(path, encoding="utf-8") as fh:
-            marks = json.load(fh)
-        if not isinstance(marks, dict):
-            marks = {}
-    except (OSError, ValueError):
-        marks = {}
-    marks[mark_key(ns, dsn)] = {"seq": int(seq), "anchor": anchor}
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as fh:
-        json.dump(marks, fh, sort_keys=True)
-    os.replace(tmp, path)
+    # 0.0.30 C (ST-8) — through the ONE door (`state.rmw_json`, policy REFUSE): locked (it was not),
+    # a unique temp name (it was fixed), and a marks file that cannot be read is REFUSED — every
+    # other namespace's mark lives in it, and replacing it would re-send every one of them.
+    from .state import rmw_json
+
+    def _mark(marks: Any) -> dict:
+        marks = dict(marks) if isinstance(marks, dict) else {}
+        marks[mark_key(ns, dsn)] = {"seq": int(seq), "anchor": anchor}
+        return marks
+    rmw_json(path, _mark, key="team_publish_marks", default=None,
+             render=lambda d: json.dumps(d, sort_keys=True))
 
 
 def namespace(root: str) -> str:
@@ -490,7 +488,7 @@ def pending_publish(root: str, surface: Any, *, client: Any = None
     data = surface.manifest.data
     env_name = dsn_env_name(data)
     if not shared_enabled(data):
-        return (False, 0, env_name, "publishing events is OFF (local-first default). Turn it on "
+        return (False, 0, env_name, "publishing events is OFF (the default). Turn it on "
                                     "with `mokata config set settings.events.shared true`.")
     try:
         log = make_shared_log(data=data, client=client)
@@ -534,7 +532,7 @@ def publish(root: str, surface: Any, *, assume_yes: bool = False,
     data = surface.manifest.data
     env_name = dsn_env_name(data)
     if not shared_enabled(data):
-        msg = ("publishing events is OFF (local-first default). Turn it on with "
+        msg = ("publishing events is OFF (the default). Turn it on with "
                "`mokata config set settings.events.shared true`.")
         emit(msg)
         return PublishResult(reason="shared-off", message=msg)
@@ -621,6 +619,9 @@ def publish(root: str, surface: Any, *, assume_yes: bool = False,
             except OSError as exc:
                 box["mark_saved"] = False
                 box["mark_error"] = str(exc)
+            except StateUnreadable as exc:        # 0.0.30 C — the marks file was refused, unchanged
+                box["mark_saved"] = False
+                box["mark_error"] = exc.line()
             # ⛔ ONLY WHEN SOMETHING LANDED. `notify`'s own docstring argues the ORDER precisely
             # so a woken reader never finds an empty doorstep — and then rang unconditionally, so
             # a batch whose every row conflicted woke every listener in the team to SELECT nothing

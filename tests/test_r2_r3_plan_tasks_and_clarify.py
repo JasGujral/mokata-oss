@@ -26,6 +26,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
 
 import _support  # noqa: F401
+import _tr_support as OBS  # noqa: E402  (0.0.30 TR-3: an OBSERVED red opens the TDD gate)
 from _support import mcp_commit
 
 from mokata import gate_hook as G                                  # noqa: E402
@@ -140,7 +141,8 @@ def _in_develop(repo):
     _approve(repo)
     res = _emit(repo)
     assert res.get("committed"), res
-    T.record(repo.surface.state, RUN, red=["test_get_item", "test_serializer_dates"])
+    T.record(repo.surface.state, RUN, red=["test_get_item", "test_serializer_dates"],
+             observed=OBS.observed("test_get_item", "test_serializer_dates"))
     return res
 
 

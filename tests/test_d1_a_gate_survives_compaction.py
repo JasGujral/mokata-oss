@@ -15,6 +15,7 @@ from contextlib import redirect_stdout
 from unittest import mock
 
 import _support  # noqa: F401  (puts src/ on the path)
+import _tr_support as OBS  # noqa: E402  (0.0.30 TR-3: an OBSERVED red opens the TDD gate)
 from _plan import (call_planned, commit_planned, emit_planned,  # noqa: F401,E402  (R2)
                    planned, sealed, with_tasks)
 
@@ -87,7 +88,10 @@ class CpS1TheSessionIsReAnchoredAfterCompaction(unittest.TestCase):
             self.assertIn("BLOCKED [spec-persisted]", nxt())
             store.write(SPEC_PREFIX + "rA", sealed({"run_id": "rA"}))
             self.assertIn("BLOCKED [no-code-without-failing-test]", nxt())
-            record(store, "rA", red=["tests/test_a.py::t"])
+            record(store, "rA", red=["tests/test_a.py::t"])          # hand-written: not enough
+            self.assertIn("BLOCKED [no-code-without-failing-test]", nxt(), "TR-3: a claimed RED")
+            record(store, "rA", red=["tests/test_a.py::t"],
+                   observed=OBS.observed("tests/test_a.py::t"))         # 0.0.30 TR-3: observed
             self.assertIn("ALLOWED", nxt())
 
     def test_the_next_write_line_is_the_gates_verdict_in_the_states_a_ladder_got_wrong(self):

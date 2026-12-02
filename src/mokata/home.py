@@ -32,11 +32,14 @@ def build_home(root: str = ".") -> Tuple[str, List[str]]:
     from .config import Surface, find_project_root
     root = find_project_root(root)
     if not Surface.is_initialized(root):
-        nxt = ["mokata init", "mokata tour", "mokata --help"]
+        # 0.0.30 D (FR-1): the one first-run step is setup (one plan, one approval, a tour)
+        from .fixes import ROUTE_CLI, setup_line
+        setup = setup_line("full", ROUTE_CLI)
+        nxt = [setup, "mokata tour", "mokata --help"]
         text = (f"mokata {__version__} — not set up in {root}.\n"
                 f"next:\n"
-                f"  mokata init       set this repo up (detects your tools; asks before writing)\n"
-                f"  mokata tour       a two-minute walk through what mokata does\n"
+                f"  {setup}   set this repo up: one plan, one approval, then a tour\n"
+                f"  mokata tour       mokata on this repo's own code (read-only)\n"
                 f"  mokata --help     every command")
         return text, nxt
     try:

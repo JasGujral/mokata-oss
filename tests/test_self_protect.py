@@ -1051,11 +1051,12 @@ class TestZeroBypassRegistration(unittest.TestCase):
 class TestNoBehaviourChange(unittest.TestCase):
 
     def test_a_json_write_inside_the_repo_is_allowed(self):
-        """NEGATIVE: dropping `_SOURCE_EXTS` widens WHAT is judged, not WHERE. An in-repo
-        `manifest.json` edit stays allowed."""
+        """NEGATIVE: dropping `_SOURCE_EXTS` widens WHAT is judged, not WHERE. An in-repo json edit
+        stays allowed. (0.0.30 TR-1: `.mokata/manifest.json` is now mokata's OWN record — the
+        own-record guard refuses it, B verifier H2 — so the json here is the project's own.)"""
         with tempfile.TemporaryDirectory() as d:
             _mokata_repo(d)
-            target = os.path.join(d, ".mokata", "manifest.json")
+            target = os.path.join(d, "config", "app.json")
             code, err = _hook(d, path=target)
             self.assertEqual(code, 0, err)
 

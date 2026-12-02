@@ -7,18 +7,18 @@ error links to, so if you get stuck, you're already here.
 !!! note "Honest scope — mokata hosts nothing"
     mokata is local-first and OSS; it **runs no hosted service**. "Team mode" means the team's
     **own vanilla Postgres** (Supabase / Neon / Amazon RDS free tiers all work — just a connection
-    string; **no extensions needed**). mokata **never stores your DSN secret**: it records only the
-    *name* of the environment variable that holds it, and the DSN stays in your environment.
+    string; **no extensions needed**). mokata stores only the
+    *name* of the environment variable that holds the DSN, and the DSN stays in your environment.
 
 Local mode is the zero-config default and is **completely unaffected** by any of this — team mode is
-opt-in and never becomes mandatory.
+opt-in.
 
 ## The pitch
 
 > Bring one Postgres. Export one env var (`MOKATA_PG_DSN`). Run `mokata team init`. That's the
 > whole setup: your team now shares memory, sessions, and a tamper-resistant audit trail. New
-> members reach CONNECTED with one guided command. mokata hosts nothing and never stores your
-> credentials.
+> members reach CONNECTED with one guided command. mokata hosts nothing and stores only the
+> env-var name, not the DSN.
 
 ---
 
@@ -47,7 +47,7 @@ mokata team init                      # guided: provision → pin identity → l
    row (which records both the version the schema **is** and the oldest client it still **serves**)
    — on **vanilla Postgres ≥15, no extensions**. Re-running is safe: an already-current schema is a
    reported no-op, and only a *real* change asks for your approval;
-4. **pins the team project identity** (`settings.project.id`, human-gated) so every teammate's
+4. **pins the team project identity** (`settings.project.id`) so every teammate's
    clients agree on the same shared namespace instead of splitting by local path-hash;
 5. runs the **live CONNECTED test** (the same probe activation uses) and reports green.
 
@@ -80,7 +80,7 @@ The only fix is a server upgrade — `mokata sync` and `mokata team init` do not
 Then activate team mode for yourself:
 
 ```bash
-mokata mode set team                  # fail-closed preflight → human-gated activation
+mokata mode set team                  # fail-closed preflight, then asks before activating
 ```
 
 Finally, **share the governed stack** so teammates can inherit it (the pinned identity + the shared-
@@ -122,7 +122,7 @@ mokata team join ./shared/mokata-stack.json --yes          # scripted / non-inte
 7. **verify** with `mokata doctor`, then print a **"here's what you're now wired to"** summary.
 
 The DSN pointer must be the env-var **NAME** (e.g. `MOKATA_PG_DSN`) — passing an **inline DSN value**
-is **refused** (fail-closed), because the secret must never be typed on a command line or stored. A
+is **refused** (fail-closed), so the secret is not typed on a command line or stored. A
 step whose source, DSN, or driver is absent is **skipped with a note** (never a blocker); the flow is
 **idempotent** (re-joining converges) and **reversible** (`mokata team disconnect`).
 
@@ -137,8 +137,7 @@ mokata team status       # local-only, or pointed at your managed Postgres (and 
 
 ## 3. Connection health & fallback
 
-When the preflight refuses, it always names **why** and **how to fix it** — you never get a silent
-failure:
+When the preflight refuses, it names **why** and **how to fix it**:
 
 | Symptom | What it means | Fix |
 |---|---|---|
@@ -156,14 +155,14 @@ and keeps working (see [the schema range](#the-shared-schema-is-a-range-not-an-e
 
 ### The pooler trap — use a DIRECT/SESSION connection string
 
-The **single most common** silent team-DB failure is pointing mokata at a managed provider's
+A common team-DB failure that gives no error is pointing mokata at a managed provider's
 **transaction-mode pooler**. It connects, it authenticates, everything looks green — and then
 `LISTEN/NOTIFY` (which team push rides) and session features quietly do nothing. So mokata checks
-the *shape* of the DSN **before** it wires anything, by pure string parsing — **no network call,
-and it never echoes the DSN value, host, user, or password**.
+the *shape* of the DSN (when the env var is set) **before** it wires anything, by pure string parsing — **no network call**, and the check does not print the DSN value, host,
+user, or password.
 
-`mokata team connect` prints the detected provider and, if the string is pooled, **loudly warns and
-asks** before writing. Decline and nothing is written:
+`mokata team connect` prints the detected provider and, if the string is pooled, **warns and
+asks** before writing. If you decline, nothing is written:
 
 ```text
 not connected — pooled DSN declined at the pooler-trap check (nothing written). Use a
@@ -171,7 +170,7 @@ direct/session connection string.
 ```
 
 Say yes anyway and it proceeds, but the override is **recorded in the audit ledger** (provider +
-bare port only — never the credential). If the env var isn't exported yet, `team connect` tells you
+bare port only, not the credential). If the env var isn't exported yet, `team connect` tells you
 which kind of string to reach for up front.
 
 **The direct string, per provider:**
@@ -183,7 +182,7 @@ which kind of string to reach for up front.
 | **Amazon RDS** | the instance/cluster endpoint | an RDS Proxy endpoint (`*.proxy-*`) |
 | anything else | a non-pooler host / port 5432 | a `pgbouncer`/`pooler` host, or a transaction-pooler port |
 
-mokata **never rewrites your DSN** — it names the problem and the fix, and the change is yours to
+mokata does not rewrite your DSN — it names the problem and the fix, and the change is yours to
 make.
 
 ### `mokata doctor` — the DSN deep-check
@@ -211,43 +210,40 @@ mokata doctor            # includes the DSN deep-check on a team-connected repo
 Exactly **one primary finding** is reported (the most fundamental failing layer), plus the pooler
 warning **orthogonally** when a *reachable* connection turns out to be pooled. Only the errors flip
 doctor's exit code; a pooler and an in-range version difference warn and keep working. The check is
-**silent on a local/solo repo** — no probe, no noise — and it never renders the DSN value, host,
+**silent on a local/solo repo** — no probe, no noise — and it does not render the DSN value, host,
 user, or password.
 
-### Health is always visible (never silent)
+### Connection health
 
 Team mode probes the shared connection **once** per session (a bounded ≤500ms check, cached and
 lazily re-checked) and renders **one verdict** everywhere: the statusline badge (a **⚠** on
 trouble), `mokata mode`, `mokata doctor`, and the SessionStart briefing all read the **same** cached
-result. A broken or unreachable connection is **always highlighted** — never a silent gap — and the
+result. A broken or unreachable connection is highlighted, and the
 warning carries the work-locally offer below. Local mode shows no connection health (there's nothing
 shared to check).
 
-### Offline never blocks — one write path
+### Offline: one write path
 
-Every durable team write lands in a **crash-safe local journal first**, then flushes to Postgres in
+Durable team writes land in a **crash-safe local journal first**, then flushes to Postgres in
 batches. **Healthy and offline use the same path** — offline just means the flush *waits*. So a
-dropped connection never blocks you: you keep working, your writes are **journaled and not lost**,
-and nothing diverges silently. This replaces the old fallback that could strand writes on the local
+dropped connection does not stop you: you keep working and your writes are **journaled** until the next flush. This replaces the old fallback that could strand writes on the local
 floor.
 
 ### `mokata sync` — flush + reconcile
 
 When the connection is healthy again, **`mokata sync`** flushes the journal and reconciles:
 
-- **Approval is inherited, never bypassed.** Each flushed write carries the **ledger id** of the
-  human approval that authorised it — deferred *durability*, never deferred *consent*. A per-publish
-  **secret-scan** still applies at flush time.
-- **Conflicts surface and are human-gated.** Team memory rows are **compare-and-set** (a `revision`
+- **Approval is inherited.** A flushed write carries the **ledger id** of the
+  approval that authorised it. A per-publish **secret-scan** still applies at flush time.
+- **Conflicts surface and ask you.** Team memory rows are **compare-and-set** (a `revision`
   column). If a teammate changed the same row while you were offline, the conflict **surfaces** and
-  `mokata sync` asks you: **keep your local version** (overwrite remote) or **keep remote**. There is
-  **never a silent last-writer-wins**; a conflict you don't decide stays *deferred* for a later
+  `mokata sync` asks you: **keep your local version** (overwrite remote) or **keep remote**. A conflict you
+  don't decide stays *deferred* for a later
   interactive run. Every decision is audit-ledgered.
 - **Stranded rows are recovered.** Any writes the old fallback left on the local floor are picked up
-  and flushed through the same gated path.
+  and flushed through the same path.
 
-Run it non-interactively with `mokata sync --yes` (flush only; conflicts are deferred, never
-silently overwritten).
+Run it non-interactively with `mokata sync --yes` (flush only; conflicts are deferred and not overwritten).
 
 ### The shared schema is a RANGE, not an exact match
 
@@ -282,20 +278,17 @@ doesn't even ask for approval). What the versions added: **v2** the compare-and-
 **v3** the memory scope + precedence columns.
 
 `team init` will **refuse to rewrite a schema that is ahead of it** — *the shared schema is v4,
-ahead of this build (v3) — it must not be rewritten by an older client* — so an older teammate can
-never silently downgrade the team's database.
+ahead of this build (v3) — it must not be rewritten by an older client* — so an older teammate cannot downgrade the team's database.
 
 ---
 
 ## Security
 
-Team mode is designed so that going shared **adds** a reviewable trail without adding new attack
-surface. The guarantees:
+What team mode does and does not do with credentials, writes and consent:
 
-- **Credentials are env-var only — never stored.** mokata records only the **name** of the
-  environment variable that holds your DSN (`MOKATA_PG_DSN`); the DSN **value** never lands in the
-  manifest, a stack file, a vault, or the audit log. Every durable write is **secret-scanned**, and a
-  detected secret is a **hard block** that approval cannot override. Passing an inline DSN where a
+- **Credentials are env-var only.** mokata records only the **name** of the
+  environment variable that holds your DSN (`MOKATA_PG_DSN`), not the DSN **value**. A secret in a
+  write is refused by the secret scan, even when you approve it. Passing an inline DSN where a
   name is expected is refused.
 - **No extensions on the golden path.** The shared schema is plain Postgres ≥15 — no `CREATE
   EXTENSION`, no pgvector required. Fewer moving parts, less to trust. The **≥15 floor is now
@@ -306,14 +299,13 @@ surface. The guarantees:
   [least-privilege runtime role](#least-privilege-the-runtime-role-needs-no-ddl) below.
 - **Attribution, not authentication.** mokata does **not** add its own auth or roles. Author
   attribution on writes is **advisory** (env-derived); your Git host and database grants remain the
-  access-control system of record. What mokata adds is **human-gated, secret-scanned, audited**
+  access-control system of record. What mokata adds is **secret-scanned, audited**
   provenance — a reviewable record of *who changed what and when*.
 - **Standing audit-publish consent (revocable).** Publishing your audit entries to the shared log is
-  the one moment data leaves your machine, so it is human-gated. To avoid a prompt on every batch, you
+  the moment data leaves your machine for the shared log, so it asks. To avoid a prompt on every batch, you
   grant an **explicit standing consent once** (during `team join`, or `mokata audit --consent grant`)
   — it is **ledgered** and **revocable** any time with `mokata audit --consent revoke`. It replaces the
-  per-batch prompt **without weakening the gate**: the per-publish **secret-scan still hard-blocks**,
-  so it is never a governance bypass.
+  per-batch prompt; the per-publish **secret-scan** still runs.
 
 ### Least-privilege: the runtime role needs NO DDL
 
@@ -352,8 +344,7 @@ EXTENSION`** — only:
 DML-only role **denied `CREATE`** (SQLSTATE 42501) *even against a perfectly provisioned, current
 database* — and that denial quietly degraded the team to the local SQLite floor. Runtime DDL is now
 gone. A DML-only runtime role **just works**; and if the schema really is absent or out of range,
-mokata degrades **loudly** — naming the failure class and the exact fix command — instead of
-silently.
+mokata degrades and names the failure class and the exact fix command.
 
 ---
 
@@ -370,19 +361,18 @@ mokata team adopt ./shared/mokata-stack.json --force # overwrite an existing loc
 ```
 
 Because the shared stack is **untrusted content**, `team adopt` **secret-scans it first** (it must
-never carry a credential), then **human-gates** applying it. It is **idempotent** and **reversible**
-(an audited config write). It reports what it wired: the config, the **vault** (which travels with the
+not carry a credential), then asks before applying it (`--yes` answers the question). It is **idempotent** and **reversible**. It reports what it wired: the config, the **vault** (which travels with the
 repo), the **pinned project identity** (inherited, not re-pinned), and the **shared-memory pointer** —
-the env-var name to export, never a DSN. Decline the gate and **nothing is written**.
+the env-var name to export, never a DSN. If you decline, nothing is written.
 
 ### Bring your own managed Postgres — `mokata team connect`
 
 ```bash
 export MOKATA_PG_DSN='postgresql://…@your-managed-host/db'
-mokata team connect --dsn-env MOKATA_PG_DSN         # gated; wires shared memory + sessions
+mokata team connect --dsn-env MOKATA_PG_DSN         # asks first; wires shared memory + sessions
 ```
 
-This records only `MOKATA_PG_DSN` (the **name**) in the manifest — **never the DSN value**.
+This records only `MOKATA_PG_DSN` (the **name**) in the manifest, not the DSN value.
 Degrade-clean: with no driver or no DSN exported, mokata falls back to the **local SQLite floor** and
 the **local session transport** until you install the driver / export the DSN. Reverse it any time
 with `mokata team disconnect`.
@@ -391,7 +381,8 @@ with `mokata team disconnect`.
 
 mokata leans on the access control you already have — **the repo** (your Git host's branch
 protection / reviews decide who can commit `.mokata/` config) and **the database** (whoever your DB
-grants can write to shared memory). What mokata adds is **attribution and governance**: every durable
-write is **human-gated**, **secret-scanned**, recorded with **provenance**, and **audited**. You keep
-your existing access model and gain a reviewable trail of *who changed which guardrail and when* —
-without mokata hosting or guarding anything itself.
+grants can write to shared memory). What mokata adds is **attribution and governance**: writes
+are **secret-scanned** and recorded with **provenance** in the audit ledger; which writes ask and
+which are staged is listed in [what mokata enforces](../security.md#what-mokata-enforces-and-what-it-doesnt). You keep
+your existing access model and gain a trail of *who changed which guardrail and when*,
+without mokata hosting anything itself.

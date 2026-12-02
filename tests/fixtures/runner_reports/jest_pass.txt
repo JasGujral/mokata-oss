@@ -1,0 +1,7 @@
+ PASS  src/sum.test.js
+  ✓ adds two numbers (2 ms)
+
+Test Suites: 1 passed, 1 total
+Tests:       1 passed, 1 total
+Snapshots:   0 total
+Time:        0.398 s

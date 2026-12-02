@@ -67,8 +67,7 @@ def build(base):
     for c in sc["cites"]:
         if c.get("cite") == "base:src/shop/cart.py:1-1":
             c["path"] = "src/shop/pricing.py"
-    with open(sc_path, "w", encoding="utf-8") as fh:
-        json.dump(sc, fh)
+    H.write_mokata(repo, "temp_local/reviews/%s.json" % landed["review_id"], json.dumps(sc))
     # The same page with its base commit GONE (pruned / past a shallow boundary): the base side
     # is "unavailable" — not "the change added it", and never head.
     gone = save(f"range {before_land} {base_sha}", [{"id": "summary", "blocks": [
@@ -79,8 +78,7 @@ def build(base):
     with open(g_path, encoding="utf-8") as fh:
         sc = json.load(fh)
     sc["target"]["base_sha"] = "0123456789abcdef" * 2 + "01234567"
-    with open(g_path, "w", encoding="utf-8") as fh:
-        json.dump(sc, fh)
+    H.write_mokata(repo, "temp_local/reviews/%s.json" % gone["review_id"], json.dumps(sc))
     # A committed range whose change holds markup: shown as text, never run.
     F.write(repo, "src/shop/banner.py",
             "HTML = \"<script>document.title='PWNED'</script><img src=x onerror=alert(1)>\"\n")
@@ -102,8 +100,8 @@ def build(base):
                                    '<a id="js" href="javascript:document.title=\'PWNED\'">x</a>'
                                    '<form action="https://evil.example/f"><button id="fb">go</button></form>'
                                    '<img src="https://evil.example/i"></main>')
-    with open(p, "w", encoding="utf-8") as fh:
-        fh.write(html)
+    # the tampered CONTENT is the subject; the write itself is whole (the harness door)
+    H.write_mokata(repo, "temp_local/reviews/%s.html" % bad["review_id"], html)
     with open(os.path.join(base, "p46-ids.json"), "w", encoding="utf-8") as fh:
         json.dump({"s1": s1["review_id"], "bad": bad["review_id"],
                    "landed": landed["review_id"], "base": before_land,

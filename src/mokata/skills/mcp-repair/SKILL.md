@@ -7,8 +7,7 @@ when_to_use: Engage when the user reports mokata's MCP server or tools aren't wo
 > **mokata Agent Skill.** This is mokata's `mcp-repair` capability, surfaced so Claude can engage it
 > automatically when the moment fits. It runs the SAME protocol as the `/mokata:mcp-repair` command,
 > from one shared source — follow that protocol directly here; do not hand off to a parallel
-> flow. mokata's non-negotiables still hold: durable writes are **human-gated** (preview, then
-> explicit approval), and this capability's own gate is never silently skipped.
+> flow. mokata's non-negotiables still hold: MCP write proposals are staged for your approval (record tools and CLI writes are not); follow this capability's own gate.
 
 ⛭ mokata mcp-repair active — gate: re-check and rewrite the MCP registration, then you restart Claude Code
 
@@ -36,7 +35,7 @@ next Claude Code launch.
   mokata() { PYTHONPATH="$ROOT/src" "$PY" -m mokata "$@"; }   # skip when a `mokata` CLI is on PATH
   ```
 
-## 2. Diagnose (read-only)
+## 2. Diagnose
 
 Run the real `initialize` handshake against whatever is currently registered:
 
@@ -53,11 +52,12 @@ mokata mcp status
     Python ≥ 3.12. Relay the command's own one-line fix (`pip install -U mokata` on ≥ 3.12) and
     stop; do not pretend `install` will fix it.
 
-## 3. Repair (a durable write — be transparent)
+## 3. Repair (it writes directly — be transparent)
 
 `mokata mcp install` **writes/repairs** the Claude Code registration (`.mcp.json`, or
-`~/.claude.json` for user scope), resolving `mokata-mcp` to an absolute path. It is **merge-safe**
-(never touches your other MCP servers or keys) and **idempotent** (safe to run again). Tell the
+`~/.claude.json` for user scope), resolving `mokata-mcp` to an absolute path. It writes directly:
+it neither asks nor takes `--yes`. It is **merge-safe**
+(it leaves your other MCP servers and keys alone) and **idempotent** (safe to run again). Tell the
 user you're about to repair the registration, then run it:
 
 ```bash
@@ -90,14 +90,14 @@ the one-line fix the command gave, and let the user act on it.
 
 ## If this appears stuck
 
-If a step appears stuck, or the harness stops it mid-run: run `mokata resume` (where the run stands and the gate that still applies) and `mokata approve --list` (anything waiting on a human). Nothing is lost — run state, approvals and the audit ledger are on disk — so re-invoke `/mokata:mcp-repair` to continue. Where the harness limits foreground time, start a long test run in the background; `mokata doctor` names a hung MCP server or a hook that is not firing.
+If a step appears stuck, or the harness stops it mid-run: run `mokata resume` (where the run stands and the gate that still applies) and `mokata approve --list` (anything waiting on a human). Run state, approvals and the audit ledger are kept on disk, so re-invoke `/mokata:mcp-repair` to continue. Where the harness limits foreground time, start a long test run in the background; `mokata doctor` names a hung MCP server or a hook that is not firing.
 
 ## Rationalizations — stop if you catch yourself thinking any of these
 
 | Excuse | Reality |
 |---|---|
 | "I'll set it up fresh from scratch." | This is REPAIR, not first-time setup — use /mokata:setup to install. |
-| "I'll rewrite the config file directly." | The registration rewrite is a gated config write, not a silent edit. |
+| "I'll rewrite the config file directly." | Use `mokata mcp install`, which writes the registration directly with no approval prompt — tell the user what you are about to write first. |
 | "It's fixed — no need to restart." | Name the one step left: the user restarts Claude Code so it re-reads the registration. |
 
 ## Verification — confirm each before you claim this skill is done
@@ -105,7 +105,7 @@ If a step appears stuck, or the harness stops it mid-run: run `mokata resume` (w
 Evidence, not "seems right" — check every box or say which is unmet and why:
 
 - [ ] an existing mokata install was detected (repair, not install)
-- [ ] the MCP registration was re-checked and rewritten through the gated write
+- [ ] the MCP registration was re-checked and rewritten with `mokata mcp install`
 - [ ] the restart step is named for the user
 - [ ] first-time setup was NOT attempted here
 
@@ -116,9 +116,9 @@ Evidence, not "seems right" — check every box or say which is unmet and why:
 
 **MUST NOT**
 - do first-time setup or initial installation (use /mokata:setup) (advisory)
-- rewrite the Claude Code registration outside the gated config write (gate: write-gate)
+- rewrite the Claude Code registration other than with `mokata mcp install`, which writes directly: it neither asks nor takes `--yes`, so say what you are about to write first (advisory)
 
 **DEPENDS ON**
 - an already-installed mokata (this is repair, not install) (advisory)
 
-> Grounding: `(gate: …)` boundaries are enforced by that gate in code; `(advisory)` ones are protocol discipline this skill follows, not a hard block.
+> Grounding: `(gate: …)` boundaries name the gate that backs them; `(advisory)` ones are protocol discipline this skill follows, not a hard block. What mokata enforces, and what it doesn't: [mokata.ai/security](https://mokata.ai/security/#what-mokata-enforces-and-what-it-doesnt)

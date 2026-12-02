@@ -41,6 +41,13 @@ def cmd_export(args: argparse.Namespace) -> int:
 
     surface = _load_surface(args.path)
     dest = args.file or os.path.join(args.path, MOKATA_DIR, SHARE_FILENAME)
+    # 0.0.30 D21: refused up front (and again at the write) — never `.mokata/` or `.claude/`
+    from ..human_acts import ProtectedDestination, refuse_protected_dest
+    try:
+        dest = refuse_protected_dest(dest, root=args.path, own=(SHARE_FILENAME,))
+    except ProtectedDestination as exc:
+        print(f"export refused — {exc}", file=sys.stderr)
+        return 1
     plan = plan_export(surface)                  # read-only: scans, drops, writes nothing
     if plan.refused:
         print(f"export refused — {plan.message}", file=sys.stderr)
@@ -242,7 +249,8 @@ def cmd_team(args: argparse.Namespace) -> int:
 def cmd_harness(args: argparse.Namespace) -> int:
     # J2 / Stage 52a — list the available harnesses + their capability matrix. The engine is
     # harness-agnostic; a harness lacking a capability degrades clearly (never a silent no-op).
-    from ..harness import available_harnesses, get_harness
+    from .. import claims
+    from ..harness import available_harnesses
     names = available_harnesses()
     if getattr(args, "name", None):
         if args.name not in names:
@@ -250,14 +258,10 @@ def cmd_harness(args: argparse.Namespace) -> int:
                   file=sys.stderr)
             return 1
         names = [args.name]
-    for nm in names:
-        h = get_harness(nm)
-        label = "reference" if nm == "claude" else "portable"
-        print(f"harness '{nm}' ({h.name}) — {label}:")
-        for cap in HARNESS_CAPABILITIES:
-            print(f"  [{'yes' if h.supports(cap) else 'no '}] {cap}")
-    print("(the engine is harness-agnostic; a harness lacking a capability degrades with a "
-          "clear message, never a crash, and never a silent no-op of a gate.)")
+    # 0.0.30 A (TR-5, HAR-3): every header carries the label (`enforced` / `advisory`) derived from the
+    # `hooks` capability, and the footer says what an advisory harness does not run — from `claims`.
+    for line in claims.harness_report_lines(names):
+        print(line)
     return 0
 
 
@@ -273,7 +277,7 @@ def register(sub, common):
 
     p_imp = sub.add_parser(
         "import", parents=[common],
-        help="validate + apply a shared stack manifest (human-gated, J3)",
+        help="validate + apply a shared stack manifest (asks first, J3)",
     )
     p_imp.add_argument("file", help="shared manifest file to apply")
     p_imp.add_argument("--yes", action="store_true", help="non-interactive apply")
@@ -283,7 +287,7 @@ def register(sub, common):
     p_stacks = sub.add_parser(
         "stacks", parents=[common],
         help="community stacks: list/search/show a curated catalog + install a governed stack "
-             "(gated adopt). No hosted marketplace — git/vault publish + a reviewable index.",
+             "(asks before adopting). No hosted marketplace — git/vault publish + a reviewable index.",
     )
     p_stacks.add_argument("action", nargs="?", default="list",
                           choices=("list", "search", "show", "install"),

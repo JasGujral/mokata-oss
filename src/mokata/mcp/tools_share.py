@@ -103,3 +103,62 @@ def vault_push(path: Annotated[str, Field(
     res["name"] = plan.name
     res["version"] = res.get("result")
     return res
+
+
+# vault_pull — 0.0.30 D21 (H1): a WRITE tool. With no `dest` it returns the artifact and writes
+# nothing; with a `dest` it is a write to a path the caller chose, so it is refused outright when that
+# path resolves into `.mokata/` or `.claude/` (no approval lifts it) and is otherwise propose-only,
+# like `vault_push`. A VaultError (absent entry, corrupt artifact) is the caller's argument.
+def vault_pull(path: Annotated[str, Field(
+                   description="Repo root the tool operates on (default: the server's working directory).")] = ".",
+               *,
+               name: Annotated[str, Field(description="Artifact name, as listed by `vault_list`.")],
+               dest: Annotated[str, Field(description="File to also write the markdown to "
+                                          "(default: return it only).")] = "",
+               proposal_id: Annotated[str, Field(
+                   description="Id of a proposal a human approved with `mokata approve <id>`; omit on the first call.")] = "",
+               ) -> Dict[str, Any]:
+    """Fetch one named design artifact from the vault for review, returning its markdown.
+
+    The stored content hash is verified, so a corrupted artifact is reported rather than served.
+    With `dest` it also writes a copy there — a write: it reports what would happen and writes
+    nothing until a human approves, and a `dest` inside `.mokata/` or `.claude/` is refused.
+
+    Returns: `status` "ok" with `name`, `kind`, `version`, `author`, `updated_at`, `content`; with
+    `dest`, status "proposed" and then "committed".
+    Errors: refused (invalid_input) for an empty `name`, one the vault cannot serve, or a protected
+    `dest`."""
+    from ..human_acts import ProtectedDestination, refuse_protected_dest
+    from ..vault import VaultError, vault_pull as _pull
+    from .registry import _surface
+    if not (name or "").strip():
+        raise ValidationError("name", "is required: the artifact name from `vault_list`")
+    _surface(path)      # an uninitialized repo is refused with `mokata init`, never an error
+    try:
+        content, entry = _pull(path, name)
+    except VaultError as exc:
+        raise ValidationError("name", "names no entry this vault can serve; `vault_list` shows "
+                              "the names it has") from exc
+    out = {"name": entry.name, "kind": entry.kind, "version": entry.version,
+           "author": entry.author, "updated_at": entry.updated_at, "content": content}
+    if not dest:
+        return {"status": "ok", "dest": None, **out}
+    try:
+        real = refuse_protected_dest(dest, root=path)
+    except ProtectedDestination as exc:
+        raise ValidationError("dest", str(exc)) from exc
+    args = {"path": path, "name": entry.name, "dest": real, "content_hash": entry.content_hash}
+    gate = _consent(path, "vault_pull", args, proposal_id)
+    if gate.refused:
+        return _refused(gate)
+    if not gate.granted:
+        return _propose(path, "vault_pull", args, {"name": entry.name, "dest": real},
+                        target=real, summary=f"write vault artifact '{entry.name}' to {real}",
+                        preview=content)
+    try:                                    # D22: refused again AT the write (a link made since)
+        res = _gated_write(_mokata_dir(path), "code", real, content,
+                           lambda: _pull(path, entry.name, dest=real)[1].version, gate,
+                           _policy(path, "vault_pull", human_approved=True))
+    except ProtectedDestination as exc:
+        raise ValidationError("dest", str(exc)) from exc
+    return {**res, "dest": real, **out}

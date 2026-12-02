@@ -1643,6 +1643,52 @@ def _is_env_var_name(tok: str) -> bool:
     return sum(1 for piece in pieces if _is_wordish(piece)) >= 2
 
 
+# 0.0.30 F2 (SECRET-ENTROPY-FLAGS-MACOS-TMPDIR) — path components the OPERATING SYSTEM named.
+# macOS gives every account a per-user directory `/var/folders/<2>/<30>` (provenance:
+# `confstr(_CS_DARWIN_USER_TEMP_DIR | _CS_DARWIN_USER_CACHE_DIR)`; the name is exactly 30 chars of
+# `[0-9a-z_+]`, the system accounts' under `zz/` too). Its random name is not a secret a program
+# chose, yet with no `_` in it no exemption could see that. ONE entry, keyed on its FIXED POSITION
+# after the literal OS parent — never on the segment alone. Separators are `/` or JSON's `\/`. The
+# end is a negative look-ahead: `:`, `,`, `)`, `;`, a quote, space, `/`, line end and a
+# sentence-final `.` end it; a following name character (`<30>-x`, `<30>.bak`) means it is not the
+# OS's name and nothing is blanked. Exactly the 30 characters are blanked, for PASS 2 ONLY.
+_OS_SEP = r"\\?/"
+_OS_ASSIGNED_DIRS = (
+    re.compile(rf"(?:{_OS_SEP}System{_OS_SEP}Volumes{_OS_SEP}Data)?(?:{_OS_SEP}private)?"
+               rf"{_OS_SEP}var{_OS_SEP}folders{_OS_SEP}[0-9a-z_+]{{2}}{_OS_SEP}"
+               r"([0-9a-z_+]{30})(?![0-9A-Za-z_+\-]|\.[0-9A-Za-z])"),
+)
+#: What may stand right before a path's first separator: line start, whitespace, a quote, or one
+#: of these. A preceding `/` (a URL's `//private/var/…`, `file:///var/…`) or a word character is
+#: NOT a path start.
+_PATH_START = frozenset("\"'`=:([{,;<>")
+
+
+def _path_start_ok(line: str, i: int) -> bool:
+    """Is index `i` (the path's first separator) where a path STARTS? Also after a one-letter flag
+    (`-I/var/…`, `-L/var/…`) that itself stands where a path may start."""
+    def opens(j: int) -> bool:
+        return j < 0 or line[j].isspace() or line[j] in _PATH_START
+    if opens(i - 1):
+        return True
+    return (i >= 2 and line[i - 1].isalpha() and line[i - 2] == "-" and opens(i - 3))
+
+
+def _mask_os_assigned(line: str) -> str:
+    """`line` with every OS-assigned directory NAME (`_OS_ASSIGNED_DIRS`) blanked — columns kept."""
+    if "folders" not in line:
+        return line
+    chars = None
+    for rx in _OS_ASSIGNED_DIRS:
+        for m in rx.finditer(line):
+            if not _path_start_ok(line, m.start()):
+                continue
+            chars = chars if chars is not None else list(line)
+            for k in range(*m.span(1)):
+                chars[k] = " "
+    return line if chars is None else "".join(chars)
+
+
 def _scan_entropy(text: str) -> List[Finding]:
     """Backstop for a rich-alphabet, high-entropy run that has no word structure (a
     generated-looking key/token). The blocking test is a CONJUNCTION — high entropy AND a
@@ -1679,7 +1725,8 @@ def _scan_entropy(text: str) -> List[Finding]:
                 out.append(Finding("entropy", "known-secret-shape",
                                    f"IS the {shape} shape "
                                    f"(anchored full match, separator-stripped)", i))
-        for sub in _candidate_runs(_mask_binding_names(line)):   # PASS 2 — VALUE side only
+        # PASS 2 — VALUE side only, with the OS's own directory names blanked (F2)
+        for sub in _candidate_runs(_mask_binding_names(_mask_os_assigned(line))):
             if _matches_known_shape(sub):       # already reported by the floor above
                 continue
             if _is_uuid_shaped(sub):            # canonical 8-4-4-4-12 UUID
@@ -1697,6 +1744,176 @@ def _scan_entropy(text: str) -> List[Finding]:
             if _shannon(sub) >= 3.5:
                 out.append(Finding("entropy", "high-entropy-token",
                                    f"len={len(sub)} entropy>=3.5", i, token=sub))
+    return out
+
+
+# --- 0.0.30 F3 (REDACT-RESIDUAL-SHAPES (b)): the joined view for a split non-key secret ----------
+# The two passes above judge ONE line at a time, so a credential split across lines by string
+# concatenation — pieces under the 20-char floor, or a vendor prefix on one line and its body on
+# the next — is seen by neither. `_scan_joined` glues a CHAIN of such lines (`_glue_concat`, a
+# concatenation-only cousin of the key walker's `_glue`; bounded per edge by `_JOIN_TAIL`/`_JOIN_HEAD`) and judges the glued text with the same
+# signature regexes, the floor and the pass-2 backstop. Only CONCATENATION joins: a `+` at the
+# junction, a `\` line continuation, or two string literals side by side. A `,` never joins (list
+# items are not one string). A finding is reported only when what it matched SPANS a junction
+# (no single line holds it whole — that line's own scan already speaks for it), and then on EVERY
+# line of the chain, so the line redactor replaces each piece and the ignore store keys on the
+# glued token. One chain is held at a time, closed at `_JOINED_PIECES` lines or `_JOINED_CHARS`
+# characters (the junction at the bound starts the next chain, so it is never skipped): linear.
+_F3_QUOTES = "\"'`"
+_JOINED_PIECES = 8
+_JOINED_CHARS = 2048
+#: a CONCATENATION junction only: quote, `+` or nothing, quote. Not the key walker's `_JUNCTION`,
+#: which also glues `,` (`"a", "b"` is two list items, not one string) and `.`/`&`/`|`.
+_F3_JUNCTION = re.compile(r"[\"'`][ \t]{0,16}\+?[ \t]{0,16}[\"'`]")
+#: an escaped line break or tab inside a literal SEPARATES (the key walker deletes `\n`, because a
+#: key body's lines are one base64 run; for a token, `abc\n123` is two words)
+_F3_ESCAPES = re.compile(r"\\[nrt]")
+
+
+#: what stands beside a `+` that is an operator: a space, a quote, a bracket, `=`/`,`/`:` (an expression).
+_F3_PLUS_BESIDE = " \t\"'`()[]{}=,:"
+
+
+def _glue_concat(v: str) -> str:
+    return _F3_ESCAPES.sub(" ", _F3_JUNCTION.sub("", v))
+
+
+#: blank or comment-only lines bridged between two pieces of one chain (round 2, V3: ordinary
+#: formatting — `"…"  # part`, a blank line, a comment line — must not break a split secret)
+_F3_BETWEEN = 2
+
+
+def _code_of(line: str) -> str:
+    """`line` without a trailing comment (`#` or `//` OUTSIDE a literal, at the line start or after
+    whitespace) — the part a concatenation junction is read from. A `#` inside a literal is text."""
+    if "#" not in line and "//" not in line:
+        return line
+    q, i, n = "", 0, len(line)
+    while i < n:
+        ch = line[i]
+        if q:
+            if ch == "\\":
+                i += 2
+                continue
+            if ch == q:
+                q = ""
+        elif ch in _F3_QUOTES:
+            q = ch
+        elif (ch == "#" or line.startswith("//", i)) and (i == 0 or line[i - 1].isspace()):
+            return line[:i].rstrip()
+        i += 1
+    return line
+
+
+def _concat_joins(prev: str, line: str) -> bool:
+    """Does `line` continue `prev` by CONCATENATION (`+`, a `\\` continuation, adjacent literals)?"""
+    tail = prev[-_JOIN_TAIL:].rstrip()
+    head = line[:_JOIN_HEAD].lstrip()
+    p, c = tail[-1:], head[:1]
+    if not p or not c:
+        return False
+    # 0.0.30 W5: a `+` is an OPERATOR only when it stands apart. A base64 line may start or end with
+    # `+` (one of its 64 characters): flush against base64 text it is text, and reading it as a
+    # concatenation glued an unrelated line above a key into the key's chain.
+    plus_after = p == "+" and (len(tail) == 1 or tail[-2] in _F3_PLUS_BESIDE)
+    plus_before = c == "+" and (len(head) == 1 or head[1] in _F3_PLUS_BESIDE)
+    return plus_after or plus_before or p == "\\" or (p in _F3_QUOTES and c in _F3_QUOTES)
+
+
+def _judge_chain(lines: List[str], a: int, b: int, parts: List[str]) -> List[Finding]:
+    """Findings of the glued chain `lines[a..b]` that no single line of it holds whole."""
+    glued = _glue_concat("".join(parts))
+    # a line's OWN glued view: what one line holds whole (even split on that line) is that line's
+    # matter — F3 speaks only for what spans a LINE junction
+    raw = [_glue_concat(_code_of(ln)) for ln in lines[a:b + 1]]
+
+    def alone(s: str) -> bool:
+        return any(s in ln for ln in raw)
+    found: List[Tuple[str, str, str, str, str]] = []                # … and the glued match
+    for kind, rx in _SIGNATURES:
+        m = rx.search(glued)
+        if m and not alone(m.group(0)):
+            found.append(("signature", kind, "matched known pattern", "", m.group(0)))
+    for sub in _candidate_runs(glued):
+        shape = _matches_known_shape(sub)
+        if shape and not alone(sub):
+            found.append(("entropy", "known-secret-shape",
+                          f"IS the {shape} shape (anchored full match, separator-stripped)", "",
+                          sub))
+    for f in _scan_entropy(glued):
+        if f.kind == "high-entropy-token" and f.token and not alone(f.token):
+            found.append(("entropy", f.kind, f.detail, f.token, f.token))
+    out: List[Finding] = []
+    span = f"split across lines {a + 1}-{b + 1}"
+    for layer, kind, detail, token, hit in found:
+        for k in range(a + 1, b + 2):
+            if _holds_part(raw[k - a - 1], hit):
+                out.append(Finding(layer, kind, f"{span}: {detail}", k, token=token))
+    return out
+
+
+_F3_RUN = re.compile(r"[0-9A-Za-z+/=_\-]+")
+
+
+def _holds_part(line: str, hit: str) -> bool:
+    """Does this line of a chain hold a PIECE of `hit` (the glued match)? A chain can run on to a
+    line that only continues the expression (`"…" +` then `next = 1`): that line holds no piece
+    and is not flagged. A piece is a run sharing four characters in a row with the match, or —
+    on a line that is a literal (it has a quote) — a shorter run that sits in the match whole."""
+    literal = any(q in line for q in _F3_QUOTES)
+    for run in _F3_RUN.findall(line):
+        if len(run) >= 4:
+            if any(run[i:i + 4] in hit for i in range(len(run) - 3)):
+                return True
+        elif literal and run in hit:
+            return True
+    return False
+
+
+def _scan_joined(text: str) -> List[Finding]:
+    lines = text.splitlines()
+    if len(lines) < 2:
+        return []
+    out: List[Finding] = []
+    seen = set()
+
+    def close(a: int, b: int, parts: List[str]) -> None:
+        if b > a:
+            for f in _judge_chain(lines, a, b, parts):
+                key = (f.line, f.layer, f.kind, f.token, f.detail.split(": ", 1)[-1])
+                if key not in seen:
+                    seen.add(key)
+                    out.append(f)
+
+    def piece_of(prev_part: str) -> str:
+        prev_part = prev_part.rstrip()
+        return prev_part[:-1] if prev_part.endswith("\\") else prev_part
+
+    prev = _code_of(lines[0])
+    start, last, parts = 0, 0, [prev[-_JOIN_TAIL:]]
+    size, between = len(parts[0]), 0
+    for i in range(1, len(lines)):
+        code = _code_of(lines[i])
+        if not code.strip():                 # a blank or comment-only line: no piece, no junction
+            between += 1
+            continue
+        joined = between <= _F3_BETWEEN and _concat_joins(prev, code)
+        between = 0
+        if not joined:
+            close(start, last, parts)
+            start, last, prev, parts = i, i, code, [code[-_JOIN_TAIL:]]
+            size = len(parts[0])
+            continue
+        if len(parts) >= _JOINED_PIECES or size >= _JOINED_CHARS:
+            close(start, last, parts)                      # bounded: judge, then start again
+            start, parts = last, [prev[-_JOIN_TAIL:]]      # … AT the junction (never skipped)
+            size = len(parts[0])
+        parts[-1] = piece_of(parts[-1])
+        head = code[:_JOIN_HEAD].lstrip()
+        parts.append(head)
+        size += len(head)
+        last, prev = i, code
+    close(start, last, parts)
     return out
 
 
@@ -1735,6 +1952,7 @@ def scan(text: str = "", path: Optional[str] = None,
     if text:
         findings += _scan_signatures(text)
         findings += _scan_entropy(text)
+        findings += _scan_joined(text)          # 0.0.30 F3: a secret split across lines
     if path:
         findings += _scan_path(path)
     if ignores is not None:

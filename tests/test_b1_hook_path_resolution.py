@@ -137,17 +137,18 @@ class TestSharedResolverMinimalPath(unittest.TestCase):
                                     f"{script}: expected absolute mokata-hook, got {exe!r}")
                     self.assertEqual(Path(exe), bindir / HOOK_COMMAND)
 
-    def test_degrades_clean_to_bare_name_when_unresolvable(self):
-        # No sibling anywhere + stripped PATH → the bare name (never crash). launch.sh stays
-        # the documented fallback.
+    def test_refuses_with_the_door_fix_when_unresolvable(self):
+        # 0.0.30 D (FR-1, M18): no sibling anywhere + stripped PATH → setup REFUSES with the fix
+        # door's one command and its cost; a bare name would be wired as a hook that never runs.
         with _support_tmp() as tmp:
             noexe = tmp / "noexe"      # a bin dir WITHOUT the console scripts
             noexe.mkdir()
             (noexe / "python").write_text("#!/bin/sh\n", encoding="utf-8")
             empty = tmp / "empty"
             empty.mkdir()
-            with _MinimalPath(noexe, empty):
-                self.assertEqual(HS.resolved_console_script(HOOK_COMMAND), HOOK_COMMAND)
+            with _MinimalPath(noexe, empty), self.assertRaises(HS.SetupError) as cm:
+                HS.resolved_console_script(HOOK_COMMAND)
+            self.assertIn("costs:", str(cm.exception))
 
 
 class TestSetupWritesAbsoluteHookPath(unittest.TestCase):

@@ -115,7 +115,7 @@ class TestPluginBundleUsableInCowork(unittest.TestCase):
         doc = _read("docs/how-to/use-mokata-in-cowork.md")
         self.assertIn("/plugin install mokata@mostack", doc)   # the install step
         self.assertIn("PreToolUse", doc)                       # names the degrading hook
-        self.assertIn("WriteGate", doc)                        # the fallback it degrades to
+        self.assertIn("what mokata enforces", doc)             # the fallback it degrades to is the trust page
 
 
 if __name__ == "__main__":

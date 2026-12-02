@@ -63,7 +63,7 @@ Source: https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Che
 An adopted security constraint is stored as a `guardrail`-kind memory item. mokata's memory model
 treats a mapped guardrail as born **hard** (`memory/item.py`), and the enforcement path
 (`govern/enforce.py`) blocks a violating action on a hard rule with **no runtime override** — the
-only way past it is to remove or supersede the rule, itself a human-gated, audited write. This is
+only way past it is to remove or supersede the rule. This is
 the mechanism by which OWASP items stop being advice and become enforcement in mokata. The
 untrusted-data posture (G-D) rides alongside as the prompt-injection defence at the untrusted
 boundary: tier-2/3 content is data, not a directive.

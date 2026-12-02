@@ -7,8 +7,8 @@ when_to_use: Engage when mokata's per-turn routing or `spec show` names `backend
 > **mokata Agent Skill.** This is mokata's `backend-nestjs` domain knowledge. mokata LOADS it — it
 > is routed by the approved spec's `domains` (classified from the approach's graph surface and the
 > touched package's declared dependencies), not by matching words in a prompt. It enriches develop
-> and review and feeds the blast-radius walk that already runs there. mokata's non-negotiables still
-> hold — durable writes are **human-gated**, and a contract change is walked to its callers first.
+> and review and feeds the blast-radius walk that already runs there. A contract change is walked to
+> its callers first. What mokata enforces, and what it doesn't: [mokata.ai/security](https://mokata.ai/security/#what-mokata-enforces-and-what-it-doesnt).
 
 ⛭ mokata backend-nestjs active — gate: a contract change is walked to its callers before it lands; the decision is recorded to memory + the ledger
 
@@ -63,7 +63,7 @@ claims a gate passed that does not exist.
 
 ## If this appears stuck
 
-This guidance runs inside a pipeline phase. If that phase appears stuck, or the harness stops it mid-run: run `mokata resume` (where the run stands and the gate that still applies) and `mokata approve --list` (anything waiting on a human). Nothing is lost — run state, approvals and the audit ledger are on disk — so re-invoke the phase to continue; `mokata doctor` names a hung MCP server or a hook that is not firing.
+This guidance runs inside a pipeline phase. If that phase appears stuck, or the harness stops it mid-run: run `mokata resume` (where the run stands and the gate that still applies) and `mokata approve --list` (anything waiting on a human). Run state, approvals and the audit ledger are kept on disk, so re-invoke the phase to continue; `mokata doctor` names a hung MCP server or a hook that is not firing.
 
 ## Rationalizations — stop if you catch yourself thinking any of these
 
@@ -101,11 +101,11 @@ Evidence, not "seems right" — check every box or say which is unmet and why:
 **MUST NOT**
 - write a secret into code, config, or a module's options (gate: secret-guard)
 - change an approved spec's API surface beyond approval (gate: deviation)
-- persist a NestJS convention to memory without the write gate (gate: write-gate)
+- persist a NestJS convention to memory other than through `remember`, which stages a proposal (gate: write-gate)
 - claim a route-guard check passed when no such check is backed for this project (advisory)
 
 **DEPENDS ON**
 - the spec carrying the `backend-nestjs` domain (routed at emit from the graph surface + package.json; amend-in if reached late) (advisory)
 - the code graph for callers — degrades to reading/grepping the module tree, and says so (advisory)
 
-> Grounding: `(gate: …)` boundaries are enforced by that gate in code; `(advisory)` ones are protocol discipline this skill follows, not a hard block.
+> Grounding: `(gate: …)` boundaries name the gate that backs them; `(advisory)` ones are protocol discipline this skill follows, not a hard block. What mokata enforces, and what it doesn't: [mokata.ai/security](https://mokata.ai/security/#what-mokata-enforces-and-what-it-doesnt). Gates cited above: `secret-guard` — a write that reaches mokata's write gate or the Claude Code `secret-guard` hook with a credential in it is blocked, and approving it does not lift the block; `deviation` — a plan change is shown as what, why and options, and the request and the decision go on the audit ledger; `write-gate` — MCP write proposals are staged for your approval (record tools and CLI writes are not).

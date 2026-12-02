@@ -2,8 +2,8 @@
 
 Put mokata in your team's daily workflow — run its **completeness gate** + **spec-awareness
 regression guard** on every pull request, and post the verdict as a PR review comment. It's
-**opt-in**, **least-privilege**, and **degrade-clean**: it never false-blocks a PR when there's
-nothing for it to check.
+**opt-in**, **least-privilege**, and **degrade-clean**: when there is nothing for it to check,
+it reports that leg as not checked instead of failing the PR.
 
 ## What it checks
 
@@ -20,14 +20,14 @@ CLI and plugin use — no separate logic):
 so a CI checkout has none and the spec-drift leg prints *"no committed specs — spec drift not
 checked"*. That leg is **absent** — neither a pass nor a failure. It is shown as *not checked*, never
 counted as a pass, and the check still exits 0 (it did not fail; it also did not pass). To have CI check
-specs, turn on `settings.specs.commit` (human-gated, like every config change):
+specs, turn on `settings.specs.commit` (`mokata config set` asks you to confirm, or takes `--yes`):
 
 ```bash
 mokata config set settings.specs.commit true
 ```
 
 From then on, approving a spec (emit or amend) also writes the approved spec to
-`.mokata/specs/<run>.json`, inside the same human-gated commit. The approval preview names the file.
+`.mokata/specs/<run>.json`, in the same write that saves the approved spec. The approval preview names the file.
 Commit it with the change it describes. The completeness and spec-awareness legs read these files too.
 
 On a CI checkout (no run state) the completeness leg reads these committed specs, and its output lists
@@ -36,7 +36,7 @@ the **AC -> test map**: each acceptance criterion with the test that covers it, 
 Each block names the **single unblock action** (e.g. *write a test for the unmapped AC*, or
 *confirm/amend the affected spec*).
 
-## It never false-blocks (degrade-clean)
+## Nothing to check is not a failure (degrade-clean)
 
 A PR gate that cries wolf gets turned off. mokata only flags what it can genuinely check — it
 **does not fail** (and says why) when there's nothing to check. Every leg ends **pass**, **fail** or
@@ -54,7 +54,7 @@ green tick is kept for a check that passed in full.
 ## Opt in — add the workflow
 
 mokata only **produces** the review comment; your repo's own `GITHUB_TOKEN` **posts** it (the
-standard CI pattern — mokata never acts on your behalf outside your CI). Copy this into
+standard CI pattern). Copy this into
 `.github/workflows/mokata-pr-check.yml`:
 
 ```yaml
@@ -79,7 +79,7 @@ jobs:
           python-version: "3.12"
       - run: python -m pip install --quiet mokata
       - id: check
-        uses: JasGujral/mokata-oss/.github/actions/mokata-check@v0.0.29
+        uses: JasGujral/mokata-oss/.github/actions/mokata-check@v0.0.30
         with:
           base: ${{ github.event.pull_request.base.sha }}
           fail-on-block: "true"          # "false" = report-only: exits 0 unless the check could not run (exit 2)
@@ -112,7 +112,7 @@ Under the verdicts the comment shows the gate **evidence**: the AC → test chec
 `mokata evidence commit` (`.mokata/runs/<run>/`: the run's approvals, writes, gate verdicts and
 lowered gates, field-allowlisted and redacted). A committed record is the PR author's claim — it is
 marked `[committed, unverified]` on every line and never changes the verdict. With none committed
-the comment says so (*not opted in* / *none in this PR*), never "no evidence found". GitHub limits
+the comment says so (*not opted in* / *none in this PR*). GitHub limits
 a comment to 65,536 characters and a step summary to 1 MiB: mokata keeps failing sections first,
 leaves any section out whole rather than cutting it, and says how many were left out and where to
 find them.

@@ -273,7 +273,7 @@ class NoReasonSetRendersContRADICTORY_advice(unittest.TestCase):
 
         The property is about the NOTICE's own text: whatever it says, it must not instruct a remedy,
         because which remedy applies depends on a reason the notice does not know."""
-        notice = GR.UPGRADE_NOTICE
+        notice = GR.upgrade_notice()
         for marker in ("mokata doctor", "mokata graph adopt", "CHECK THE TARGET"):
             self.assertNotIn(marker, notice,
                              "the one-time notice must explain the DEFAULT FLIP, not prescribe a "
@@ -674,6 +674,8 @@ class TheVerdictGuardDerivesItsOwnAxes(unittest.TestCase):
         "files": [0, 3],
         "targets": [None, ["sym"], ["sym", "other"]],
         "notice": [None, "⚠ a one-time notice"],
+        # 0.0.30 D r2 (M2) — the route the refusal's door fix is rendered for
+        "route": [None, "cli", "plugin"],
     }
 
     def test_every_argument_of_the_gate_is_covered_by_this_class(self):

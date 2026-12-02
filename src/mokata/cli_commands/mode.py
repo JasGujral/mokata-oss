@@ -89,9 +89,9 @@ def register(sub, common):
                         help="`set` to change the mode (omit to show the current mode)")
     p_mode.add_argument("mode", nargs="?", choices=("local", "team"), default=None,
                         help="the target mode for `set` (local = zero-config default; team "
-                             "= shared databases, gated by a fail-closed preflight)")
+                             "= shared databases; `set team` runs a readiness preflight first)")
     p_mode.add_argument("--yes", action="store_true",
-                        help="non-interactive (approve the gated mode write)")
+                        help="non-interactive: answer yes to the mode change confirmation")
     p_mode.set_defaults(func=cmd_mode)
 
 

@@ -41,6 +41,8 @@ import unittest
 from unittest import mock
 
 import _support  # noqa: F401  (puts src/ on the path)
+from _ide_pair import pair as _pair  # 0.0.30 F1: a nonce -> a viewer session
+from _ide_pair import control_of, live_client, session_headers
 
 from mokata.ide import nav, search, visuals as V
 from mokata.init import init_repo
@@ -94,14 +96,18 @@ class _Live:
                                        daemon=True)
         self.thread.start()
         self.base = f"http://127.0.0.1:{self.port}"
-        self.headers = {"x-mokata-token": TOK}
+        import httpx
         for _ in range(100):
             try:
-                if self.get("/api/ping", timeout=1).status_code == 200:
-                    return
+                if httpx.get(self.base + "/api/ping", timeout=1,
+                             headers={"x-mokata-token": TOK}).status_code == 200:
+                    break
             except Exception:  # noqa: BLE001 — not up yet
                 time.sleep(0.05)
-        raise AssertionError("server did not start")
+        else:
+            raise AssertionError("server did not start")
+        # 0.0.30 F1: the control token answers ping only — reads go through a paired session
+        self.headers = session_headers(self.port, TOK)     # Cookie + X-Mokata-Session
 
     def get(self, path, timeout=10.0):
         import httpx
@@ -242,23 +248,28 @@ import sys, time
 sys.path.insert(0, sys.argv[1])
 from mokata.ide import server, source
 source.RealSource.impact = lambda self, path, lines: time.sleep(1000)
-server.serve(sys.argv[2], port=int(sys.argv[3]), idle_secs=None, token=sys.argv[4])
+server.serve(sys.argv[2], port=int(sys.argv[3]), idle_secs=None)
 """
 
 
 class TheServerStopsWhenAsked(unittest.TestCase):
 
-    def _start(self, argv, port):
+    def _start(self, argv, port, root):
+        """Start it; returns (process, a paired client). 0.0.30 F1: the server mints its own
+        control token (no argument carries one) — read from its record, as the launcher does."""
         env = dict(os.environ, PYTHONPATH=os.path.abspath(SRC))
         p = subprocess.Popen(argv, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                              stderr=subprocess.DEVNULL)
         self.addCleanup(lambda: p.poll() is None and (p.kill(), p.wait()))
         import httpx
+        control = control_of(root, port)
         for _ in range(200):
             try:
                 if httpx.get(f"http://127.0.0.1:{port}/api/ping", timeout=1,
-                             headers={"x-mokata-token": TOK}).status_code == 200:
-                    return p
+                             headers={"x-mokata-token": control}).status_code == 200:
+                    c = live_client(f"http://127.0.0.1:{port}", control, timeout=20)
+                    self.addCleanup(c.close)
+                    return p, c
             except Exception:  # noqa: BLE001 — not up yet
                 time.sleep(0.05)
         self.fail("server did not start")
@@ -280,13 +291,14 @@ class TheServerStopsWhenAsked(unittest.TestCase):
         with open(script, "w", encoding="utf-8") as fh:
             fh.write(_SIGTERM_SCRIPT)
         port = _free_port()
-        p = self._start([sys.executable, script, os.path.abspath(SRC), root, str(port), TOK], port)
+        p, c = self._start([sys.executable, script, os.path.abspath(SRC), root, str(port)], port,
+                           root)
         import httpx
 
         def ask(i):
             try:
                 httpx.get(f"http://127.0.0.1:{port}/api/impact?path=a.py&lines={i}",
-                          headers={"x-mokata-token": TOK}, timeout=20)
+                          headers=dict(c.headers), cookies=c.cookies, timeout=20)
             except httpx.HTTPError:
                 pass                                            # the server went away: expected
         for i in range(3):
@@ -305,11 +317,9 @@ class TheServerStopsWhenAsked(unittest.TestCase):
         self.addCleanup(shutil.rmtree, root, True)
         init_repo(root=root, profile="standard", assume_yes=True, out=_silent)
         port = _free_port()
-        self._start([sys.executable, "-m", "mokata.ide.server", "--root", root, "--port", str(port),
-                     "--token", TOK, "--idle", "0"], port)
-        import httpx
-        r = httpx.get(f"http://127.0.0.1:{port}/api/plan?run=nonexistent&source=local",
-                      headers={"x-mokata-token": TOK}, timeout=10)
+        _p, c = self._start([sys.executable, "-m", "mokata.ide.server", "--root", root, "--port",
+                             str(port), "--idle", "0"], port, root)
+        r = c.get("/api/plan?run=nonexistent&source=local", timeout=10)
         self.assertEqual(400, r.status_code, r.text)
         self.assertEqual("BadRequest", r.json()["error"])
 
@@ -511,7 +521,7 @@ class TheGraphViewsSayWhatTheyLeftOut(unittest.TestCase):
         from mokata.ide.server import AppState, build_app
         c = TestClient(build_app(AppState(self.root, "tok", 9999, None, False)),
                        base_url="http://127.0.0.1:9999")
-        c.get("/pair?t=tok")
+        _pair(c)
         from _ide_follow import Following
         c = Following(c)
         lines = f"1-{body.count(chr(10))}"
@@ -610,7 +620,7 @@ class TheStatusBarNamesTheGraphThatAnswers(unittest.TestCase):
         nav._LAYERS[os.path.abspath(d)] = (nav._manifest_key(d), layer)
         c = TestClient(build_app(AppState(d, "tok", 9999, None, False)),
                        base_url="http://127.0.0.1:9999")
-        c.get("/pair?t=tok")
+        _pair(c)
         from _ide_follow import Following
         c = Following(c)
         with mock.patch("sys.stderr"):

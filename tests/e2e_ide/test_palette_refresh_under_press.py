@@ -34,14 +34,16 @@ class AResultIsNotReplacedUnderThePress(H.IdeFlow):
     def open_palette(self, needle, row_text):
         p = self.page
         self.until("!!(window.MK && MK.ui && MK.ui.restored)", "the page's own restore done")
-        p.evaluate("""(() => { if (window.__qo) return; window.__qo = { settled: 0, asked: [] };
+        p.evaluate("""(() => { if (window.__qo) return; window.__qo = { settled: 0, asked: [], inflight: 0 };
             const api = MK.api;
             MK.api = (path, ...rest) => {
               const r = api(path, ...rest);
               // after the palette's own continuation (it awaits this same reply): a task later
               if (String(path).startsWith('/api/quickopen')) {
                 const q = rest[0] && rest[0].q;
-                r.finally(() => setTimeout(() => { window.__qo.settled++; window.__qo.asked.push(q); }, 0));
+                window.__qo.inflight++;
+                r.finally(() => setTimeout(() => { window.__qo.settled++; window.__qo.asked.push(q);
+                                                   window.__qo.inflight--; }, 0));
               }
               return r;
             };
@@ -50,8 +52,11 @@ class AResultIsNotReplacedUnderThePress(H.IdeFlow):
         p.wait_for_selector("#qo:not([hidden])")
         p.fill("#qo-input", needle)
         # the answer to THIS query, handled: a row from the empty query's answer is not it (and an
-        # arrow pressed on that list would be pressed on rows the answer is about to replace)
-        self.until("window.__qo.asked.includes(%r) && [...document.querySelectorAll('#qo-results .qo-row')]"
+        # arrow pressed on that list would be pressed on rows the answer is about to replace) - and
+        # NO answer still in flight: a late one (the empty query's) redraws the list after the test
+        # has measured or captured a row, which flaked test 3 on Chromium (0.0.30 cut suite, 1 in 6)
+        self.until("window.__qo.inflight === 0 && window.__qo.asked.includes(%r)"
+                   " && [...document.querySelectorAll('#qo-results .qo-row')]"
                    ".some((x) => x.textContent.includes(%r))" % (needle, row_text), "the answer for " + needle)
 
     def ask_again_and_wait(self):

@@ -74,9 +74,9 @@ HONEST_BOUNDS: Tuple[str, ...] = (
     "(`core.sshCommand`, `core.fsmonitor`, `core.pager`) are not.",
     "On a filesystem without file ids (FAT/exFAT, some SMB) the identity rule is off and only the "
     "name rule holds: a hard link to `.git/config` there is not seen.",
-    "The approval is SI.3's: whoever can run `mokata approve <id> --yes` in a shell (an agent with "
-    "Bash, too) can approve. The gate makes the write visible and human-shaped; it does not make "
-    "an agent with a shell unable to approve its own proposal.",
+    "The approval is the person's: it takes the approval passphrase, which an agent with a shell "
+    "does not have. The gate makes the write visible; the passphrase is what an agent cannot "
+    "supply.",
 )
 __doc__ = (__doc__ or "") + "\nTHE HONEST BOUNDS, rendered:\n" + "".join(
     f"  * {b}\n" for b in HONEST_BOUNDS)

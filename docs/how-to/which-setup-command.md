@@ -22,7 +22,7 @@ separate questions, and you may need one, two, or all three.
 
 Run **`mokata setup claude`** and you are done — it initializes the repo as part of wiring the
 harness. Run `mokata init` on its own only when you want mokata's engine from the terminal, from
-CI, or from a non-Claude agent, with your Claude Code setup left alone.
+CI, or from a non-Claude agent, with your Claude Code setup left alone (`mokata init --yes` is the exception: it also wires the run-state gate into Claude Code, see below).
 
 `mokata init --mode seatbelt|memory|full` picks *how much of the engine* to configure. It is a
 profile choice, not a wiring choice — no *mode* wires Claude Code.
@@ -34,8 +34,9 @@ claude` or not at all."* That is no longer true, and the difference matters most
 people least likely to be watching a terminal.
 
 **`mokata init --yes` now runs `setup claude` at project scope as part of the init.** `--yes`
-is consent to the whole plan, and wiring the run-state gate is part of that plan, so the
-consent is already given rather than assumed. Concretely, a non-interactive init writes:
+is consent to the whole plan, and wiring the run-state gate is part of that plan, so
+`--yes` answers that question for the wiring too. (An agent with a shell can pass `--yes` as well.)
+Concretely, a non-interactive init writes:
 
 - `.claude/commands/` (the slash commands) and `.claude/skills/` (the Agent Skills);
 - `.claude/settings.json` — the SessionStart briefing, `secret-guard`, `gate-guard`, the MCP
@@ -50,13 +51,13 @@ should expect those writes and that subprocess.** Reverse it with
 This applies to `--mode` too: `mokata init --mode memory --yes` wires; `mokata init --mode
 memory` on a terminal does not.
 
-An init that wires *nothing* is not silent either — it prints whether the run-state gate is
+An init that wires *nothing* prints whether the run-state gate is
 enforcing here, in three states: enforcing, not wired, or *could not be verified*.
 
 `mokata init --preview` previews the whole write. On its own it shows the `.mokata/` plan and
 states that harness wiring is not part of that run, naming `--yes`, the wizard's offer and
 `mokata setup claude`. With `--yes` it also renders the harness plan — through the same
-renderer the wiring uses, so the preview cannot drift from what lands.
+renderer the wiring uses.
 
 ## Upgrading mokata
 

@@ -611,11 +611,21 @@ def char_col(line: str, units: int) -> int:
     return len(line) + 1
 
 
-def source_text(path: str) -> str:
+def source_text(root: str, rel: str) -> str:
     """The file as the server should see it — bytes decoded, line endings KEPT (CRLF-safe: the
-    server's positions must match the bytes on disk)."""
-    with open(path, "rb") as fh:
+    server's positions must match the bytes on disk). Read through the contained door (0.0.30 F7):
+    a link out of the repo, a hard link to a store or a swap after the decision raises OSError."""
+    from .diffs import contained_fh
+    with contained_fh(root, rel) as fh:
         return fh.read().decode("utf-8", "replace")
+
+
+def _inside_text(root: str, abspath: str) -> str:
+    """`source_text` for a server-side absolute path: inside `root` by identity, else OSError."""
+    rel, outside = _rel(root, abspath)
+    if outside or not rel or rel == ".":
+        raise PermissionError(abspath)
+    return source_text(root, rel)
 
 
 def _watch_say(server: Any, kind: str, exc: BaseException, fallback: str) -> None:
@@ -1155,7 +1165,7 @@ class Server:
     # ---- documents ----------------------------------------------------------------------
     def open(self, abspath: str, language_id: str) -> Tuple[str, str]:
         """Make sure the server sees THIS file as it is on disk now. Returns (uri, text)."""
-        text = source_text(abspath)
+        text = _inside_text(self.root, abspath)
         sha = hashlib.sha1(text.encode("utf-8", "surrogatepass")).hexdigest()
         uri = to_uri(abspath)
         with self._lock:
@@ -1434,14 +1444,15 @@ def _rel(root: str, abspath: str) -> Tuple[Optional[str], bool]:
 class _Lines:
     """Per-answer cache of file lines (a reference list names the same file many times)."""
 
-    def __init__(self) -> None:
+    def __init__(self, root: str) -> None:
+        self.root = root
         self._cache: Dict[str, List[str]] = {}
 
     def line(self, abspath: str, n0: int) -> str:
         lines = self._cache.get(abspath)
         if lines is None:
             try:
-                lines = source_text(abspath).splitlines()
+                lines = _inside_text(self.root, abspath).splitlines()
             except OSError:
                 lines = []
             self._cache[abspath] = lines
@@ -1602,7 +1613,8 @@ class CallLines:
     trailing `\r` dropped (the viewer's rule, `usages.viewer_lines`; never `splitlines`, which
     breaks on form feed and U+2028 where LSP does not), each kept to CALL_LINE_MAX characters."""
 
-    def __init__(self) -> None:
+    def __init__(self, root: str) -> None:
+        self.root = root
         self._want: Dict[str, set] = {}
         self._got: Dict[str, Dict[int, str]] = {}
 
@@ -1610,16 +1622,17 @@ class CallLines:
         self._want.setdefault(abspath, set()).add(l0)
 
     def load(self, checkpoint: Callable[[], None] = lambda: None) -> None:
-        import stat
+        from .diffs import contained_fh
         for abspath, wanted in self._want.items():
             checkpoint()
             got: Dict[int, str] = {}
             self._got[abspath] = got
+            rel, outside = _rel(self.root, abspath)
+            if outside or not rel or rel == ".":
+                continue
             try:
-                if not stat.S_ISREG(os.stat(abspath).st_mode):
-                    continue
                 last = max(wanted)
-                with open(abspath, "rb") as fh:
+                with contained_fh(self.root, rel) as fh:
                     n = 0
                     while n <= last:
                         # at most CALL_LINE_BYTES of a line are held: a one-line minified bundle
@@ -1722,7 +1735,7 @@ def call_edges(root: str, srv: Server, uri: str, pos: Dict[str, int], direction:
         budget -= len(good)
         skipped += g_skipped
         picked.append((it, good, total, g_skipped))
-    lines = CallLines()
+    lines = CallLines(root)
     for it, good, _t, _s in picked:
         for x in [it] + [g for g, _n in good]:
             abspath, _rel_, outside = _call_place(root, x)

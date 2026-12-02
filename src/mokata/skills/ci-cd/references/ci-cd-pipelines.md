@@ -76,7 +76,7 @@ threshold.
 ## How a CI/CD decision becomes a recorded result in mokata
 
 A CI/CD decision — a gate added or removed and why, a pinned-version bump, a pipeline-ordering change
-— is recorded as a typed `context` memory item through the human-gated write path and written to the
+— is recorded as a typed `context` memory item through the `remember` tool, which stages a proposal, and written to the
 audit ledger under the `domain` kind, so the next change can see it (P7). The quality-gate pipeline is
 where mokata's gates run automatically before a release lands; Scorecard reads the build's security
 posture. This skill adds **no new gate** — it references the quality-gate pipeline + Scorecard posture

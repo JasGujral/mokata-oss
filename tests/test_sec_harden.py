@@ -36,6 +36,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
 
 import _support  # noqa: F401
+from _ide_pair import pair as _pair  # 0.0.30 F1: a nonce -> a viewer session
 
 import mokata_emit as E
 from mokata import approval
@@ -279,7 +280,7 @@ class _Ide(unittest.TestCase):
         from mokata.ide.server import AppState, build_app
         self.c = TestClient(build_app(AppState(self.d, TOKEN, PORT, None, False)), base_url=BASE,
                             follow_redirects=False)
-        self.c.get(f"/pair?t={TOKEN}")
+        _pair(self.c)
 
     def reads(self, path):
         yield "/api/file", self.c.get("/api/file", params={"path": path})

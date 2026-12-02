@@ -63,9 +63,6 @@ def _wire(mode="full", **kw):
         graph_pinned_fn=lambda _r: False, embedder_wired_fn=lambda _r: False,
         wire_embedder_fn=lambda root, **k: calls["wire"].append(root) or True,
         adopt_fn=lambda root, **k: calls["adopt"].append(k) or mock.Mock(committed=True),
-        # 0.0.26 O13: full mode also builds CRG's index — graded in test_o13; here, already built.
-        build_index_fn=lambda root, out: _built(),
-        build_search_fn=lambda root, out: (True, "built", False),
         rg_command_fn=lambda: "/x/bin/rg")
     base.update(kw)
     with tempfile.TemporaryDirectory() as d:
@@ -228,7 +225,8 @@ class TestOutcomeCauses(unittest.TestCase):
                        adopt_fn=lambda root, **k: mock.Mock(committed=False))
         self.assertEqual(A.NOT_WIRED, res.row("embeddings").status)
         self.assertEqual(A.NOT_WIRED, res.row("code-graph").status)
-        self.assertEqual("mokata graph adopt", res.row("code-graph").fix)
+        # 0.0.30 D (FR-4): a Fix — the command, plus what running it costs
+        self.assertEqual("mokata graph adopt", res.row("code-graph").fix.command)
 
     def test_memory_mode_wires_only_the_semantic_tier(self):
         res, c = _wire(mode="memory", present=NONE)

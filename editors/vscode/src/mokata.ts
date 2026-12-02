@@ -2,8 +2,9 @@
 //
 // This module is the ONLY place that spawns the CLI, and it spawns it ONLY with the
 // read-only subcommands in READ_COMMANDS. There is no engine logic here — every view is
-// rendered from the CLI's own output. Durable writes are NEVER performed by the extension;
-// they are deferred to the human-gated CLI (the terminal passthrough in extension.ts).
+// rendered from the CLI's own output. The extension never runs a mokata write itself;
+// it defers every change to the CLI (the terminal passthrough in extension.ts). Its one own write is
+// `.vscode/mcp.json`, after a modal confirm.
 //
 // Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 
@@ -11,7 +12,7 @@ import { execFile } from "child_process";
 
 // The read-only mokata subcommands each view renders. NOTHING here mutates state — these are
 // all observability commands. A view not in this map cannot be spawned (see runRead's guard),
-// so a durable-write subcommand can never be reached from the editor.
+// so runRead cannot spawn a durable-write subcommand.
 export const READ_COMMANDS: Record<string, string[]> = {
   status: ["status"],
   progress: ["progress", "--lanes"],
@@ -30,7 +31,7 @@ export const NOT_INSTALLED_MESSAGE =
 
 export const NOT_INITIALIZED_MESSAGE =
   "mokata is not initialized in this folder. Run `mokata init` in the terminal to set it up " +
-  "(the extension never writes — initialization stays human-gated in the CLI).";
+  "(the extension does not initialize mokata for you; run it in the CLI).";
 
 export interface ReadResult {
   ok: boolean;

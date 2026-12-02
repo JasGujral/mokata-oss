@@ -7,9 +7,8 @@ when_to_use: Engage when an approach touches a route, handler, endpoint, or publ
 > **mokata Agent Skill.** This is mokata's `api` domain knowledge, attached to the pipeline so
 > Claude engages it automatically when an approach touches an interface surface. It is NOT a
 > parallel workflow: it enriches brainstorm/develop/review, feeds the instrument that already runs
-> there (blast-radius), and records its decisions to memory + the audit ledger. mokata's
-> non-negotiables still hold — durable writes are **human-gated**, and the gate it feeds is never
-> silently skipped.
+> there (blast-radius), and records its decisions to memory + the audit ledger. What mokata
+> enforces, and what it doesn't: [mokata.ai/security](https://mokata.ai/security/#what-mokata-enforces-and-what-it-doesnt).
 
 ⛭ mokata api active — gate: a contract change is walked to its callers before it lands; the decision is recorded to memory + the ledger
 
@@ -79,13 +78,13 @@ deprecation domain's blast-radius-on-removal path — never break a caller you d
 - **review** — the **Architecture** axis activates: run the design-fit lens over the change and
   check blast-radius on any contract/shared-symbol change so a caller is not silently broken.
 - **memory + ledger** — a contract decision (what is frozen, what may still change, why) is recorded
-  as a typed `decision` through the human gate and written to the audit ledger, so it is walkable
+  as a typed `decision` through `remember`, which stages a proposal, and written to the audit ledger, so it is walkable
   later (P7). Record it with `mokata`'s domain-decision path — never as loose prose.
 
 ## Gate (instrument)
 This skill feeds **blast-radius** (an SK.S1/S2 instrument, not a hard gate): a contract/shared-symbol
 change is walked to its callers before it lands. It is advisory — it informs the change, it does not
-block it — but the *durable write* recording the contract decision is human-gated (write-gate), and
+block it — but the contract decision is recorded through `remember`, which stages a proposal (write-gate), and
 any behaviour change to an approved spec still routes through the deviation gate.
 
 ## Grounding discipline
@@ -98,7 +97,7 @@ rather than stating it as fact.
 
 ## If this appears stuck
 
-This guidance runs inside a pipeline phase. If that phase appears stuck, or the harness stops it mid-run: run `mokata resume` (where the run stands and the gate that still applies) and `mokata approve --list` (anything waiting on a human). Nothing is lost — run state, approvals and the audit ledger are on disk — so re-invoke the phase to continue; `mokata doctor` names a hung MCP server or a hook that is not firing.
+This guidance runs inside a pipeline phase. If that phase appears stuck, or the harness stops it mid-run: run `mokata resume` (where the run stands and the gate that still applies) and `mokata approve --list` (anything waiting on a human). Run state, approvals and the audit ledger are kept on disk, so re-invoke the phase to continue; `mokata doctor` names a hung MCP server or a hook that is not firing.
 
 ## Rationalizations — stop if you catch yourself thinking any of these
 
@@ -117,7 +116,7 @@ Evidence, not "seems right" — check every box or say which is unmet and why:
 - [ ] blast-radius was walked on every contract/shared-symbol change (`callers` / `blast_radius`)
 - [ ] backward-compatible vs breaking was decided explicitly; a breaking change was versioned or deprecated, not silently landed
 - [ ] HTTP/protocol claims are grounded in the cited RFC for the version in use (URL cited)
-- [ ] the contract decision was recorded to memory + the ledger (human-gated), not left as prose
+- [ ] the contract decision was recorded to memory + the ledger through `remember`, not left as prose
 
 ## References — pulled in just-in-time (not loaded inline)
 
@@ -128,10 +127,10 @@ Evidence, not "seems right" — check every box or say which is unmet and why:
 **CAN**
 - classify the interface surface and design the contract first (inputs/outputs/errors/invariants)
 - walk blast-radius on callers before a contract/shared-symbol change
-- record the contract decision as a typed `decision` to memory + the ledger (human-gated)
+- record the contract decision as a typed `decision` to memory + the ledger through `remember`
 
 **MUST NOT**
-- persist a contract decision without the write gate (gate: write-gate)
+- persist a contract decision other than through `remember`, which stages a proposal (gate: write-gate)
 - change an approved spec's contract scope/shape beyond approval (gate: deviation)
 - land a contract change without walking its callers, or state an unverified protocol behaviour as fact (advisory)
 
@@ -139,4 +138,4 @@ Evidence, not "seems right" — check every box or say which is unmet and why:
 - the spec carrying the `api` domain (classified at brainstorm; amend-in if reached late) (advisory)
 - the code graph for blast-radius — degrades to reading/grepping callers, and says so (advisory)
 
-> Grounding: `(gate: …)` boundaries are enforced by that gate in code; `(advisory)` ones are protocol discipline this skill follows, not a hard block.
+> Grounding: `(gate: …)` boundaries name the gate that backs them; `(advisory)` ones are protocol discipline this skill follows, not a hard block. What mokata enforces, and what it doesn't: [mokata.ai/security](https://mokata.ai/security/#what-mokata-enforces-and-what-it-doesnt)

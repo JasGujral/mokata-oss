@@ -40,7 +40,6 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Iterator, List, Optional, Tuple
 
 from . import MANIFEST_FILENAME, MOKATA_DIR, schema
-from .atomicfile import atomic_write_text
 from .manifest import Manifest
 from .errors import MokataError
 
@@ -174,11 +173,10 @@ def export_manifest(surface: Any, dest: Optional[str] = None) -> dict:
     if dest is not None:
         if plan.refused:
             raise ManifestShareError(plan.message)
-        parent = os.path.dirname(dest)
-        if parent:
-            os.makedirs(parent, exist_ok=True)
-        with open(dest, "w", encoding="utf-8") as fh:
-            fh.write(plan.payload())
+        # 0.0.30 D21: never into `.mokata/` or `.claude/` — except its own `.mokata/mokata-stack.json`
+        # 0.0.30 D22: refused, then replaced over the name (never written through a link)
+        from .human_acts import write_caller_path
+        write_caller_path(dest, plan.payload(), root=surface.root, own=(SHARE_FILENAME,))
     return plan.data
 
 
@@ -207,7 +205,7 @@ def _default_confirm(text: str) -> bool:
 def apply_manifest(root: str, data: Any,
                    confirm: Optional[Callable[[str], bool]] = None,
                    assume_yes: bool = False, force: bool = False,
-                   ledger: Any = None) -> ApplyResult:
+                   ledger: Any = None, person_verified: bool = False) -> ApplyResult:
     """Validate then apply a shared manifest as this repo's config (human-gated).
 
     SI.6b — the incoming file is UNTRUSTED input (P15), so it is secret-scanned AT THE BOUNDARY:
@@ -258,12 +256,32 @@ def apply_manifest(root: str, data: Any,
                            message="a manifest already exists; re-run with force "
                                    "to overwrite")
 
+    # 0.0.30 round 3 (H-A) — a stack that adds, changes or removes a key mokata's gates or test
+    # runner trust is the same act as `config set` on it: it needs the person's passphrase, asked
+    # here at a real terminal (off one it fails closed), or an approved MCP proposal.
+    from .human_acts import manifest_on_disk, require_person, trusted_changes, trusted_refusal
+    changed = trusted_changes(manifest_on_disk(manifest_path), data)
+    if changed and not person_verified:
+        refused = require_person("apply this shared stack", root=root)
+        if refused:
+            message = f"{trusted_refusal(changed)} ({refused})"
+            if ledger is not None:
+                from .session import current_run_id
+                ledger.record("write_gate", write_kind="config", target=manifest_path,
+                              actor="human", run=current_run_id(), decision="blocked",
+                              reason=f"trusted key(s) changed without the passphrase: "
+                                     f"{', '.join(changed)}")
+            return ApplyResult(applied=False, aborted=True, path=manifest_path,
+                               provenance=UNTRUSTED, message=message)
+        person_verified = True
+
     from .govern import WriteGate, WriteRequest
+    from .human_acts import write_manifest
     content = Manifest.from_dict(data).to_json()
+    person = person_verified
 
     def _commit() -> None:
-        os.makedirs(mdir, exist_ok=True)
-        atomic_write_text(manifest_path, content)   # R-MAN — crash leaves the OLD manifest, whole
+        write_manifest(manifest_path, content, person_verified=person)   # the one door (R-MAN)
 
     outcome = WriteGate(ledger=ledger).submit(
         WriteRequest("config", manifest_path, content=content, actor="human",

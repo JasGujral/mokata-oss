@@ -30,6 +30,7 @@ import unittest
 from unittest import mock
 
 import _support  # noqa: F401  (puts src/ on the path)
+from _ide_pair import pair as _pair  # 0.0.30 F1: a nonce -> a viewer session
 
 from test_p21_gated_merge import _Merge, _state
 from test_p31_session_worktrees import _git, _write
@@ -500,7 +501,7 @@ class IdeCancel(_Leg):
         state = AppState(self.main, "tok", 47999, None, False)
         c = TestClient(build_app(state), base_url="http://127.0.0.1:47999",
                        follow_redirects=False)
-        c.get("/pair?t=tok")
+        _pair(c)
         self.addCleanup(state.jobs.close)
         return c, state
 
@@ -647,12 +648,12 @@ class TheCheckpoints(unittest.TestCase):
         from mokata import docsync
         real = docsync.audit_spec
 
-        def counting(spec, root):
+        def counting(spec, root, scanned=None):
             # the flag is set AFTER the first audit returns, so only the per-spec checkpoint can
             # stop the loop before a second spec (audit_spec's own inner checkpoints would catch a
             # flag set before it ran — the mutant pass found that masking the per-spec one)
             calls["n"] += 1
-            out = real(spec, root)
+            out = real(spec, root, scanned)
             if calls["n"] == 1:
                 ev.set()
             return out

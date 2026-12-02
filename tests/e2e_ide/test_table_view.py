@@ -544,9 +544,13 @@ class ACountMountedTwiceKeepsItsReason(H.IdeFlow):
         page's stream is still open: its end is a stale stream's, not the page leaving. The count the
         page waits on finishes `done`, never `cancelled`."""
         p = self.page
+        # 0.0.30 F1: the stream is a URL load, so it carries a single-use ticket (`MK.ticketed`), as the
+        # page's own stream does. A hand-built EventSource on the bare events URL is a 401: it never
+        # connects, `changed` never fires and this wait never ended (the wave-5 e2e hang, W5 F6).
         p.evaluate("""() => new Promise((ok) => {
-            window.__es2 = new EventSource('/api/events?client=' + encodeURIComponent(MK.clientId));
-            window.__es2.addEventListener('changed', () => ok(true), { once: true }); })""")
+            MK.ticketed('/api/events?client=' + encodeURIComponent(MK.clientId)).then((url) => {
+                window.__es2 = new EventSource(url);
+                window.__es2.addEventListener('changed', () => ok(true), { once: true }); }); })""")
         p.evaluate("""() => { const t = window.__s = { seen: [], got: null };
             MK.api('/api/table/count?' + new URLSearchParams({ path: 'stale.csv', sync_ms: '0' }),
                    undefined, { onJob: (j) => t.seen.push(j.state) }).then((r) => { t.got = r; });

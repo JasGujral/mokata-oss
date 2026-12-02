@@ -574,8 +574,14 @@ class TestThePopulationIsDerived(unittest.TestCase):
         """The offenders are an ASSERTION ABOUT the result, never the input to it."""
         sites = {c.where for c in self.claims}
         self.assertIn(OFFENDER_CONSTANT, sites)
+        # CHANGELOG.md is history and always carries spent claims. RELEASE_NOTES.md is rewritten
+        # wholesale at every cut and carries a claim only when that release publishes a schedule
+        # (0.0.30 published none) — so it is asserted against its own text, not pinned: any
+        # `(tracked as `…`)` reference in it must be found by the derivation.
+        self.assertIn("CHANGELOG.md", sites)
         for rel in CLASS_C_FILES:
-            self.assertIn(rel, sites)
+            if "tracked as `" in _read(rel):
+                self.assertIn(rel, sites)
 
     def test_b5_the_published_references_that_survive_a_cut_are_all_found(self):
         """⭐ INDEPENDENT CORROBORATION, AND WHAT THE 0.0.19 CUT DID TO IT.

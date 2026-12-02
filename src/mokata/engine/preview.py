@@ -22,7 +22,7 @@ _PLAN = {
     "pre_mortem": ("derive risk probes from the approved approach", []),
     "probes": ("check the spec addresses each probe", []),
     "completeness_gate": ("block emit until every AC maps to a test", []),
-    "emit": ("emit the spec — human-gated durable write", ["state/emitted_spec.json"]),
+    "emit": ("emit the spec — asks first, then writes the spec", ["state/emitted_spec.json"]),
 }
 
 

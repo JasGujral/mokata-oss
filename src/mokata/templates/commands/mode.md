@@ -1,6 +1,6 @@
 ---
 name: mode
-description: mokata · Show the run mode (local | team) + the fail-closed team-readiness preflight, or `set local|team`. Team activation is gated; local is the zero-config default.
+description: mokata · Show the run mode (local | team) + the fail-closed team-readiness preflight, or `set local|team`. Team activation asks first; local is the zero-config default.
 argument-hint: "[set local|team]"
 allowed-tools: Bash, Read
 ---
@@ -11,8 +11,8 @@ Show or set mokata's **run mode** — a first-class, visible property of every s
 
 - **local** (the default): zero-config, everything under `.mokata/`, today's behaviour. Requires
   nothing.
-- **team**: memory/knowledge/event stores on **shared databases**. Activation is **gated by a
-  fail-closed preflight** — missing/incompatible prerequisites block it with a named fix, and the
+- **team**: memory/knowledge/event stores on **shared databases**. Activation runs a
+  **fail-closed preflight** — missing/incompatible prerequisites block it with a named fix, and the
   shared-DB connection manager + real probe land in **TM.S2**, so `set team` refuses until then.
   Team mode is **never half-activated**.
 
@@ -36,7 +36,7 @@ Show or set mokata's **run mode** — a first-class, visible property of every s
 ```bash
 # no argument → show the current mode + the team-readiness preflight
 mokata mode
-# `set local` / `set team` → change it (team is gated fail-closed; local is the default)
+# `set local` / `set team` → change it (team runs the fail-closed preflight; local is the default)
 mokata mode set local          # or: mokata mode set team
 ```
 
@@ -49,7 +49,7 @@ fix; do **not** hand-edit the manifest to force team mode.
 
 - **Local-first:** `local` is the default and requires nothing — a fresh repo is already local
   with no `mode` key in the manifest.
-- **Human-gated:** switching the committed mode is a durable write and goes through mokata's
-  WriteGate (preview → approve → audit), like every other config change.
+- **Asks first:** `mokata mode set` asks you to confirm the change at a terminal, or takes
+  `--yes`, and records it on the audit ledger.
 - **Everywhere:** the mode also shows in the SessionStart bootstrap line, the statusline badge,
   and `mokata doctor` — a session is never ambiguous about which mode it's in.

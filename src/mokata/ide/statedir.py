@@ -43,7 +43,7 @@ GOVERNANCE = (
                   "step passed"),
     ("sessions", "Sessions: what each Claude Code session is writing, and which one waits on you"),
     ("snapshots", "Snapshots: a before/after of every file a session writes — time-lapse, compare"),
-    ("approvals", "Approvals: the human gate on durable writes, answered from this page"),
+    ("approvals", "Approvals: the staged write proposals waiting on you, answered from this page"),
     ("doctor", "Health: `mokata doctor`'s checks and the Claude Code wiring"),
 )
 

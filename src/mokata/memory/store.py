@@ -590,7 +590,7 @@ class MemoryStore:
             else:
                 displaced += (f"\n  overlaps the existing memory {overlap.existing.subject} "
                               f"({overlap.describe()}) — consider consolidating them")
-        return base + displaced + "\nNothing is stored unless you approve."
+        return base + displaced + "\nThis is a preview: the item is stored when you approve it."
 
     def _superseded_items(self, item: MemoryItem) -> List[MemoryItem]:
         """The existing items this write would retire, for the R9 highlight. Read-only and TOTAL:
@@ -2206,7 +2206,7 @@ class MemoryStore:
                 changed=False, aborted=True,
                 message=("a cross-writer conflict cannot be resolved by editing in place — "
                          "approve (keep yours) / discard (keep theirs) / defer, then remember the "
-                         "merged value as its own gated write"))
+                         "merged value as its own write"))
         if decision in ("reject", "defer"):
             self._record_healing(p, decision, changed=False)
             return HealingResult(changed=False,
@@ -2346,9 +2346,9 @@ class MemoryStore:
                 self._best_effort_flush()
             return HealingResult(
                 changed=True, item=p.old,
-                message=(f"kept yours for all {len(members)} writes in this approval — re-queued "
+                message=(f"kept yours for the {len(members)} writes in this approval — re-queued "
                          f"over the remote rows" if keep == KEEP_LOCAL else
-                         f"kept theirs for all {len(members)} writes in this approval — your local "
+                         f"kept theirs for the {len(members)} writes in this approval — your local "
                          f"writes were discarded"))
         if outcome.findings:
             return HealingResult(changed=False, aborted=True, blocked=True,
@@ -2367,7 +2367,7 @@ class MemoryStore:
         for m in members:
             theirs = "unreadable" if m.new is None else repr(m.new.value)
             lines.append(f"  · {m.old.id} ({m.old.subject}): yours {m.old.value!r} vs {theirs}")
-        lines.append("They are decided together, or not at all. Nothing is written unless you "
+        lines.append("They are decided together, or not at all. This is a preview: the items are written when you "
                      "approve.")
         return "\n".join(lines)
 

@@ -76,7 +76,9 @@ def cmd_release_check(args: argparse.Namespace) -> int:
 
 def cmd_release_notes_check(args: argparse.Namespace) -> int:
     """DG-7 — PURE/OFFLINE: assert RELEASE_NOTES.md announces the intended tag AND discloses
-    every `### Known limitations` fact the CHANGELOG records for it. Exit 1 (fail-closed)
+    every `### Known limitations` fact the CHANGELOG records for it, AND (0.0.30) that
+    `docs/releases.md` keeps its entry shape with the tag as its newest entry (a page failure is
+    exit 1; a missing page is a named failure, never a pass). Exit 1 (fail-closed)
     naming each undisclosed fact, so `release.sh` REFUSES to tag notes that quietly dropped a
     limitation the project decided to ship.
 
@@ -280,7 +282,8 @@ def register(sub, common):
     p_notes = sub.add_parser(
         "release-notes-check",
         help="verify RELEASE_NOTES.md announces the tag, discloses the CHANGELOG's known "
-             "limitations, and that every published schedule still resolves (pure/offline; "
+             "limitations, that docs/releases.md is well-formed with the tag as its newest "
+             "entry, and that every published schedule still resolves (pure/offline; "
              "exit 1 on a gap or a broken promise, 2 when a schedule is NOT CHECKABLE here)",
     )
     p_notes.add_argument(

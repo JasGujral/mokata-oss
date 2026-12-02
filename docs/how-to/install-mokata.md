@@ -1,3 +1,7 @@
+---
+mokata_command_route: both
+---
+
 # Install mokata (plugin / pipx / uv / brew / pip)
 
 mokata is a pure-Python CLI whose **core has no required runtime dependencies**, so it installs
@@ -8,14 +12,17 @@ Pick the path that fits how you work. This page covers the **CLI**.
 
 > **The primary way — one install line, one setup:** in your repo run
 > `uv tool install "mokata[full]"` (or `pipx install "mokata[full]"`), then
-> `mokata setup claude --mode full`, restart Claude Code and run `mokata doctor`. The installer
-> fetches everything full mode uses; setup only detects and wires it, and never installs. Update
-> later with `uv tool upgrade mokata` / `pipx upgrade mokata` — both keep the extra. `setup claude` runs `mokata init` for you on a new
-> repo and only refreshes the wiring on an existing one.
+> `mokata setup claude --mode full` — it shows one plan, asks you to confirm it and ends with a tour of your
+> own code — then restart Claude Code once. The installer fetches everything full mode uses
+> (~360 MB); setup detects and wires it; a mode's packages come from the installer, not from setup (adoption_modes.py). Update later with
+> `uv tool upgrade mokata` / `pipx upgrade mokata` — both keep the extra. `setup claude` runs
+> `mokata init` for you on a new repo and only refreshes the wiring on an existing one. Uninstall:
+> `mokata unsetup claude`, then `uv tool uninstall mokata` (or `pipx uninstall mokata`); unsetup
+> lists what it leaves behind, with sizes and one removal command each.
 >
-> **Alternative inside Claude Code: the plugin** — you may not need the CLI at all; it installs
-> with two commands inside Claude Code: `/plugin marketplace add JasGujral/mokata-oss`, then
-> `/plugin install mokata@mostack` (its MCP server starts through `uvx`, so
+> **Alternative inside Claude Code: the plugin** — you may not need the CLI at all: inside Claude
+> Code run `/plugin marketplace add JasGujral/mokata-oss`, then `/plugin install mokata@mostack`,
+> then `/mokata:setup full` (no restart; its MCP server starts through `uvx`, so
 > [`uv`](https://docs.astral.sh/uv/) must be on PATH). See [Install the plugin](install-plugin.md).
 > Want the CLI too (for `mokata setup claude`, `mokata approve`, CI)? Install it **isolated** —
 > pipx, `uv tool` or Homebrew below — then follow [Getting started](../getting-started.md).
@@ -51,7 +58,7 @@ mokata --version
 
 Upgrade with `pipx upgrade mokata`; uninstall with `pipx uninstall mokata`. `mokata update`
 does the same in one step for any install — it shows the release notes and the command, and asks
-first.
+first (`--yes` answers that question).
 
 ## uv tool
 
@@ -140,7 +147,7 @@ example *"found Python 3.10 (python3), but mokata needs Python 3.12+"*. Fix it e
 
 ```bash
 mokata --version               # confirm the install
-mokata init                    # scaffold a governed config (human-gated)
+mokata init                    # scaffold a config (asks, or takes --yes)
 mokata stacks list             # browse ready-made governed stacks for your framework
 ```
 

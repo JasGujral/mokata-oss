@@ -33,7 +33,7 @@ Stage 1 commands (the conductor everything else plugs into):
   exec       E8  show/select the execution mode (sequential default / parallel)
   playbook       run the full v1 story end-to-end (integration check)
   preview    E7  dry-run: planned phases + gates + file touches (no side effects)
-  progress       run-progress tracker (done/current/pending); read-only over run-state
+  progress       run-progress tracker (done/current/pending); bare `progress` reads run-state, and its mark/finish/fix-attempt/record-review/working-set subcommands write it directly
 
 Later stages add more subcommands; this keeps the spine usable from the shell today.
 """
@@ -301,7 +301,14 @@ def main(argv: Optional[List[str]] = None) -> int:
     # argparse stores --path before the subcommand; subcommands read args.path.
     if not hasattr(args, "path"):
         args.path = "."
-    return args.func(args)
+    from .human_acts import ProtectedDestination
+    try:
+        return args.func(args)
+    except ProtectedDestination as exc:
+        # 0.0.30 D23: a refused caller-named destination is ONE clean line on every command, never
+        # a traceback — wherever in the command it was met (a pre-check, or the write itself).
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
 
 
 __all__ = [

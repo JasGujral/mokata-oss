@@ -88,6 +88,9 @@ DEGRADE_FAMILY = {
 # and `failure_class` is "" — honest, because there is no remediation to name. Listed explicitly
 # so that adding a class forces a decision about which side of the line it is on.
 HARD_ERRORS = {
+    # 0.0.30 G5 — the committed spec changed on disk while an amend in a fresh clone waited for the
+    # human: refused inside the gate's commit, nothing written, no floor to fall back to.
+    "CommittedCopyMoved",
     # 0.0.27 P46 CHANGE-EXPLAINER. HARD, each refusing with a message and writing nothing: a target
     # that is not session/run/range/live (BundleRefused), a page that fails the allowlist or a
     # document for an unknown bundle (PageRefused, SaveRefused), and a store directory that is a
@@ -211,6 +214,13 @@ HARD_ERRORS = {
     # file). HARD: "no record" and "a refused record" are different answers; nothing falls back to
     # the refused bytes, and each surface names the file and `mokata doctor --fix`.
     "RecordRefused",
+    # 0.0.30 C (ST-8) — a state file that exists but the state door could not read, on a key whose
+    # policy is REFUSE. HARD: the bytes are untouched, the mutator never ran, and the line names the
+    # file, a fixed code and `mokata doctor --fix`. Not an OSError/ValueError on purpose.
+    "StateUnreadable",
+    # 0.0.30 C (D22) — a state KEY that would name a file outside the store (empty, absolute,
+    # a separator, `..`). HARD: nothing is opened; a bundle carrying one is refused whole.
+    "StateKeyRefused",
     # 0.0.29 H-a round 2 (M3) — a settings file `mokata doctor --fix` was about to rewrite differs
     # from the bytes its plan showed. HARD: nothing is written to it; the apply names it and rc is 1.
     "ChangedSincePlan",
@@ -235,6 +245,20 @@ HARD_ERRORS = {
     # closed set, the cap reached, an unknown id, a platform with no pty). HARD: answered 4xx with
     # the reason; nothing is spawned, and there is no weaker process to start instead.
     "TerminalRefused",
+    # 0.0.30 TR-1 / TR-3 (lane B). HARD, each refusing with a message and recording nothing: a human
+    # act that cannot proceed (HumanActError — no passphrase file, a shared directory, a tampered
+    # record), a command lane 0 cannot read (ScanError — the hook then fails open LOUDLY), and tests
+    # that cannot be observed as asked (ObserveError — no runnable test command, no run). There is
+    # no weaker act to perform instead: a passphrase cannot be half-checked.
+    "HumanActError",
+    "ScanError",
+    "ObserveError",
+    # 0.0.30 round 3 (H-A) — the manifest door refusing a trusted-key change the person did not make.
+    # HARD: nothing is written and nothing weaker is written instead.
+    "TrustedKeysChanged",
+    # 0.0.30 round 4 (D21 H1) — a caller-named destination inside `.mokata/` or `.claude/`. HARD:
+    # nothing is written there or anywhere instead.
+    "ProtectedDestination",
     # 0.0.25 ID2 — an IDE → session context item that cannot be sent (uncontained path, sensitive
     # file, bad lines, still a secret after redaction). HARD: answered 400, nothing is stored; a
     # partial send would put text the human did not choose (or a secret) into the session.
@@ -662,6 +686,8 @@ def _live_classes():
     from mokata.knowledge import crg_client, query
     # 0.0.29 G — `Silent`/`Spooled`, the baseline run's control signals.
     from mokata import baseline
+    # 0.0.30 TR-1/TR-3 — `HumanActError`/`ScanError` (the passphrase, lane 0), `ObserveError`.
+    from mokata import human_acts, test_runs  # noqa: F401
     # 0.0.29 E — `IndexBuilding`, the crg index read while code-review-graph rebuilds it.
     from mokata.knowledge import crg_nodes
     # 0.0.26 P0 — `ContractError` (the IDE contract), `RouteConflict` (the IDE route registry).
@@ -672,6 +698,8 @@ def _live_classes():
     from mokata.explain import bundle as _xb, render as _xr, safedir as _xs, store as _xst  # noqa: F401
     # 0.0.27 P46 r5 — `SpillGone` (the oversize bundle's spill), a control signal.
     from mokata.explain import spill as _xsp  # noqa: F401
+    # 0.0.30 G5 — `CommittedCopyMoved` (the committed-spec amend's moved-file refusal).
+    from mokata.engine import amend as _amend  # noqa: F401
     # 0.0.27 P21 — the gated merge's four hard errors.
     from mokata import git_safe, merge_gate, merge_lock, merge_spec, merge_suite  # noqa: F401
     # 0.0.26 P32 — `ActionFailed` (a health action's job), `Cancelled` (a job's cancel signal).
@@ -722,6 +750,8 @@ def _live_classes():
             crg_client, query, backends, edges, embed, item,
             migrate, reembed, mshare, store, vector, bug, debug, optimize, mcp_validation,
             progress_events, harvest, harness_cert, intentions)
+    mods += (human_acts, test_runs)
+    mods += (_amend,)
     mods += (ide_nav,)
     mods += (ide_usages,)
     mods += (ide_search,)

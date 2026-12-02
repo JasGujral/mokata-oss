@@ -367,12 +367,28 @@ def _bindings():
             run=lambda fx: crg_build._last_updated(crg_build.db_path(fx.root)),
             evidence=lambda fx, r: isinstance(r, str) and bool(r),
             neuter=(crg_build, "_last_updated")),
+        # ---- 0.0.30 D (FR-2) — the tour's recall: one SELECT on a READ-ONLY handle.
+        Binding(
+            ("tour.py", "_recall"),
+            run=_run_tour_recall,
+            # it really read the seeded store: an unread or absent store says so instead
+            evidence=lambda fx, r: isinstance(r, str) and "could not be read" not in r
+            and ("newest decision" in r or "nothing remembered yet" in r),
+            neuter=(__import__("mokata.tour", fromlist=["_recall"]), "_recall")),
         Binding(
             ("knowledge/crg_nodes.py", "_select"),
             run=_run_crg_select,
             evidence=lambda fx, r: r == ("complete",),
             neuter=(crg_nodes, "_select")),
     ]
+
+
+def _run_tour_recall(fx):
+    """0.0.30 D — the tour's recall over the fixture's seeded store (its path, not the repo's)."""
+    from unittest import mock
+    from mokata import tour
+    with mock.patch.object(tour, "_memory_db", return_value=fx.path):
+        return tour._recall(fx.root)
 
 
 def _run_crg_select(fx):
@@ -455,8 +471,6 @@ REFUSED = {
         "writes — 0.0.26 P37: it opens the detached worker's log beside its record, so it cannot be bound as write-free",
     ("ide/workspace.py", "save"):
         "writes — 0.0.26 P2: the IDE's tab/scroll/focus restore record under temp_local/ide/ is its whole purpose, so it cannot be bound as write-free",
-    ("ide/workspace.py", "load"):
-        "writes — 0.0.26 P2: a corrupt or other-schema restore file is moved aside (os.replace) and reported rather than overwritten — user-owned state is never silently lost — so loading cannot be bound as write-free",
     ("ide/health.py", "_rebuild_ast"):
         "writes — 0.0.25: the health panel's force re-parse deletes and rebuilds mokata's AST edge cache under temp_local/knowledge_ast/ by purpose, so it cannot be bound as write-free",
     ("ide/health.py", "_rebuild_search"):
@@ -484,6 +498,10 @@ REFUSED = {
         "writes — 0.0.26 P39: after a consented `mokata init` it moves this IDE's own server record into the now-governed repo by purpose, so it cannot be bound as write-free",
     ("ide/server.py", "_write_record"):
         "writes — 0.0.22 E2's review window: it is a writer by purpose (the snapshot store / the server record under temp_local/), so it cannot be bound as write-free",
+    ("ide/server.py", "write_pair_page"):
+        "writes — 0.0.30 F1: it writes the private (0600) pairing page into a fresh mkdtemp dir by purpose, so it cannot be bound as write-free",
+    ("ide/server.py", "_remove_page_dir"):
+        "writes — 0.0.30 F1: it removes a spent mokata-pair-* page dir under the temp dir by purpose, so it cannot be bound as write-free",
     ("ide/snapshots.py", "_append"):
         "writes — 0.0.22 E2's review window: it is a writer by purpose (the snapshot store / the server record under temp_local/), so it cannot be bound as write-free",
     ("ide/snapshots.py", "_maybe_prune"):
@@ -613,6 +631,29 @@ REFUSED = {
     #      derived index). There is no write-free charter here to bind. One line each names the
     #      write, so "it does not claim write-freedom" stays checkable rather than asserted.
     ("atomicfile.py", "atomic_write_text"): "writes — it IS the write primitive, no target of its own",
+    ('atomicfile.py', '_exclusive_temp.create'): "writes — the atomic helper's own O_EXCL temp beside the file it replaces; no target of its own",
+    ('deprecation.py', 'warn_deprecated'): 'writes — an O_EXCL once-only notice MARKER under temp_local/ — empty, never read as content',
+    ('deprecation.py', 'warn_removed'): 'writes — an O_EXCL once-only notice MARKER under temp_local/ — empty, never read as content',
+    ('gate_hook.py', 'notice_once'): 'writes — an O_EXCL once-per-session notice MARKER in the run-state dir',
+    ('govern/graph_required.py', 'fire_upgrade_notice_once'): 'writes — an O_EXCL once-only notice MARKER in the run-state dir',
+    ('knowledge/crg_build.py', '_acquire'): "writes — the graph build's O_EXCL LOCK file (pid + time), reaped when its holder dies",
+    ('knowledge/graph_adopt.py', 'disclose_first_use'): 'writes — an O_EXCL first-use disclosure MARKER in the run-state dir',
+    ('merge_lock.py', 'IndexLock.acquire'): "writes — git's own `index.lock` (O_EXCL), held for the span of a human-approved merge",
+    ('notify.py', 'claim_first_notice'): 'writes — an O_EXCL once-only notice MARKER under temp_local/',
+    ('oslock.py', '_open'): 'writes — the advisory LOCK sidecar (O_RDWR|O_CREAT, no content) beside a store mokata owns',
+    ('claims.py', 'drive_cli'): 'writes — 0.0.30 A r4: the derived-cli_direct probe writes a probe file and runs commands inside a scratch repo copy under the OS temp dir; a developer/test probe, it writes by design',
+    ('claims.py', 'drive_cli.once'): 'writes — 0.0.30 A r4: the closure that copies the scratch repo, runs one command and removes the copy; a developer/test probe, it writes by design',
+    ('claims.py', 'fresh_copy'): 'writes — 0.0.30 W5: copies the scratch repo into a NEW directory under the OS temp dir for one driven command; a developer/test probe, it writes by design',
+    ('claims.py', 'rm_tree'): 'writes — 0.0.30 W5: removes the previous scratch copy (read-only members included); a developer/test probe, it removes by design',
+    ('claims.py', 'apply'): 'writes — `python -m mokata.claims --apply` rewrites the marked blocks of the shipped docs; a developer door, it writes by design',
+    ('winacl.py', '_probe'): 'writes — a random O_EXCL probe file in a folder being made private, removed at once',
+    ('winacl.py', 'create_private_file'): 'writes — the owner-only O_EXCL file primitive; no target of its own — every caller is registered for the file it makes',
+    ("human_acts.py", "write_caller_path"): "writes — 0.0.30 B round 5 (D22): the caller-path write "
+                                            "primitive, no target of its own",
+    ("ide/tableview.py", "spool_revision"): "writes — 0.0.30 B round 5: a `git show` side file in a "
+                                            "TemporaryDirectory its caller made",
+    ("plans.py", "export_plan"): "writes — `plan export` copies the user's plan to the folder they "
+                                 "name (through write_caller_path)",
     ("atomicfile.py", "_replace"): "writes — the primitive's own rename (Windows retry), no target "
                                    "of its own",
     ("winacl.py", "make_private_dir"): "writes — 0.0.28 C: the owner-only mkdir primitive, no target "
@@ -628,10 +669,8 @@ REFUSED = {
     ("extras_install.py", "record_extra_decline"): "writes — the user's standing decline in ~/.mokata",
     ("flush_liveness.py", "clear_state"): "writes — flush backoff/liveness state under temp_local/",
     ("flush_liveness.py", "store_state"): "writes — flush backoff/liveness state under temp_local/",
-    ("flush_liveness.py", "update_state"): "writes — flush backoff/liveness state under temp_local/",
     ("govern/ledger.py", "AuditLedger._write_counter"): "writes — the ledger's O(1) seq sidecar",
     ("govern/ledger.py", "AuditLedger.record"): "writes — the audit ledger row itself",
-    ("govern/lifecycle.py", "_write_tombstone"): "writes — the removal tombstone in ~/.mokata",
     ("govern/revert.py", "ReversibleStateStore.revert"): "writes — undoes a state write under temp_local/",
     ("injection_ledger.py", "record_injected"): "writes — the per-session injected ledger under temp_local/",
     ("govern/cache.py", "_record_observation"): "writes — the cache-prefix fingerprint state + log under temp_local/",
@@ -669,8 +708,6 @@ REFUSED = {
         "under temp_local/",
     ("govern/evidence.py", "record_evidence"): "writes — appends gate-outcome evidence under "
         "temp_local/evidence/ (0.0.23 D8)",
-    ("team_events.py", "save_mark"): "writes — the publisher's own high-water mark under "
-        "temp_local/events/ (0.0.22 C1)",
     ("session_state.py", "SessionScopedStore.delete"): "writes — deletes session run-state",
     # 0.0.21 stage 10 review F3 added this third remover, and the honesty pin caught it the first
     # time the suite ran afterwards — which is the pin doing exactly its job: a new
@@ -684,6 +721,19 @@ REFUSED = {
         "reported `cleared: []` with the replaced session's approval still on disk)",
     ("session_state.py", "SessionScopedStore.update"): "writes — session run-state under temp_local/",
     ("state.py", "StateStore._atomic_write"): "writes — process/run state under temp_local/",
+    # 0.0.30 C (ST-8) — the state door. The four writers that now delegate to it (flush liveness,
+    # the reset tombstone, the publish marks, the IDE workspace's aside) left this list with their
+    # register entries: they are DERIVED now.
+    ("state.py", "StateStore.update"): "writes — the state door's locked read-modify-write of "
+        "process/run state under temp_local/",
+    ("state.py", "rmw_json"): "writes — the same door for a JSON state file outside a StateStore",
+    ("state.py", "set_aside"): "writes — copies an unreadable state file aside, then removes it",
+    ("state.py", "_clear_sidecar"): "writes — removes the `.unreadable` note beside a state file",
+    ("state.py", "_unlink_quiet"): "writes — removes the door's own temp/aside after a failure",
+    ("atomicfile.py", "_exclusive_copy"): "writes — the aside copy (O_EXCL, a new name)",
+    ("atomicfile.py", "copy_aside"): "writes — the aside of a symlinked state file, as a link",
+    ("state.py", "_note_sidecar"): "writes — the `.unreadable` note beside a refused state file",
+    ("govern/resume.py", "PipelineCheckpoint._save"): "writes — the pipeline checkpoint (run-state)",
     ("state.py", "StateStore.delete"): "writes — deletes process/run state",
     ("team_health.py", "store"): "writes — the health verdict cache under temp_local/",
     ("branch_protection.py", "ProtectionCache.store"): "writes — the last-read protection cache "

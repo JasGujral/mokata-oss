@@ -37,8 +37,9 @@ open("src/mokata/templates/commands/clarify.md", "w").write(command_markdown(get
 Each skill runs standalone (`mokata run clarify`) and applies only its own gate. See the
 [skills reference](../reference/skills.md).
 
-> Authoring one **from inside Claude Code** is the same protocol, gated: `/skill-author` (or
-> `mokata skill`) drives the RED-GREEN-for-docs loop and human-gates the write.
+> Authoring one **from inside Claude Code** follows the same protocol: `/skill-author` (or
+> `mokata skill`) drives the RED-GREEN-for-docs loop. For what the write itself asks and
+> what it doesn't, see [what mokata enforces](../security.md#what-mokata-enforces-and-what-it-doesnt).
 
 **Give it trigger evals.** Every shipped skill and command needs a corpus at
 `evals/skill_triggers/corpus/<name>.json` — the `triggers` phrases its description must keep,

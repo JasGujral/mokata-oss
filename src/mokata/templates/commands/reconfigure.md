@@ -1,6 +1,6 @@
 ---
 name: reconfigure
-description: mokata · Change what's wired later — add/remove an integration, switch a backend, change profile. Idempotent, human-gated, reversible.
+description: mokata · Change what's wired later — add/remove an integration, switch a backend, change profile. Idempotent, confirms before it writes, reversible.
 argument-hint: "[--add TOOL] [--remove TOOL] [--profile minimal|standard|full]"
 allowed-tools: Bash, Read
 ---
@@ -10,9 +10,9 @@ allowed-tools: Bash, Read
 You are changing what mokata has wired in an **already-initialized** repo: add or remove an
 integration, switch a backend, change the profile, or pick up a newly-installed tool. It's the
 same guided Q&A as first-run setup, re-runnable any time — **idempotent** (no changes → nothing
-written), **human-gated** (you see a current→proposed diff and approve before any write), and
-**reversible** (removing an integration leaves no residue). mokata **detects → recommends → runs
-with approval**; it **never silently installs** a third-party tool.
+written), **asks first** (`mokata reconfigure` shows the current→proposed diff and asks at a
+terminal, or takes `--yes`), and **reversible** (removing an integration leaves no residue).
+mokata **detects → recommends → applies what you confirm**; it does not install a third-party tool for you.
 
 ## 1. Resolve the engine
 
@@ -43,12 +43,12 @@ Postgres or a graph backend, or unwire one), switch a backend setting, or change
 anything detected-but-not-installed, **recommend** the install command (e.g.
 `pip install 'mokata[postgres]'`) and let them run it — **never install it for them**.
 
-## 4. Preview the diff + human gate
+## 4. Preview the diff and ask
 
 Show the current→proposed diff and ask for an explicit yes. Re-running with no changes is a
-**no-op** — say so and stop. Do **not** write without approval.
+**no-op** — say so and stop. Do **not** write before that yes.
 
-## 5. Apply (only after approval)
+## 5. Apply (only after that yes)
 
 ```bash
 # switch the profile:

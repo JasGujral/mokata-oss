@@ -397,7 +397,8 @@
     saveTimer = setTimeout(() => {
       saveTimer = 0;
       root.fetch("/api/workspace", { method: "POST", keepalive: !!now,
-        headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload()) }).catch(() => {});
+        headers: { "Content-Type": "application/json", ...(MK.sessionHeaders ? MK.sessionHeaders() : {}) },
+        body: JSON.stringify(payload()) }).catch(() => {});
     }, now ? 0 : 500);
   }
   MK.saveView = () => save();                                     // setMode / openFile
@@ -467,9 +468,22 @@
       }
     } finally {
       ui.restoring = false; ui.restored = true;                // P32: the scale test waits on it
+      landOnTheFirstLandmark();
       if (owedSave) { owedSave = false; save(); }
     }
   };
+
+  // 0.0.30 W5 (F1 row 11): the window a pairing page replaced itself with lands with focus on its
+  // first landmark - the screen's selected tab - never on <body>. One-shot: pair.js leaves the note,
+  // this reads and clears it, so a later reload keeps the person's own focus.
+  function landOnTheFirstLandmark() {
+    let landed = false;
+    try {
+      landed = window.sessionStorage.getItem("mokata-ide:landed") === "1";
+      if (landed) window.sessionStorage.removeItem("mokata-ide:landed");
+    } catch (_e) { /* no storage: nothing to land */ }
+    if (landed && (!document.activeElement || document.activeElement === document.body)) MK.focusShown();
+  }
 
   MK.onRefreshTabs = () => { if (loaded && ui.focus !== lastFocus) { lastFocus = ui.focus; save(); } };
 

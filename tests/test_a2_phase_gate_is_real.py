@@ -62,6 +62,7 @@ from pathlib import Path
 from unittest import mock
 
 import _support  # noqa: F401  (puts src/ on the path)
+import _tr_support  # noqa: E402  (0.0.30 lane B: observed RED, a person at the terminal)
 from _plan import (call_planned, commit_planned, emit_planned,  # noqa: F401,E402  (R2)
                    planned, sealed, with_tasks)
 
@@ -112,7 +113,8 @@ def _emit_spec(root, run=RUN):
 
 
 def _record_red(root, run=RUN, test_id="test_login"):
-    _raw_store(root).write(T.state_key(run), T.to_state(run, red=[test_id], green=[]))
+    # 0.0.30 TR-3: a RED mokata OBSERVED (the runner's report named it failed) — the only licence
+    _raw_store(root).write(T.state_key(run), _tr_support.observed_state(run, red=[test_id]))
 
 
 def _register(root, run=RUN):

@@ -14,6 +14,7 @@ overwrite an existing config (never silently clobber a committed artifact).
 from __future__ import annotations
 
 from .prompt import read_yes_no
+from . import claims as _claims
 
 import os
 from dataclasses import dataclass, field
@@ -38,19 +39,17 @@ from .profiles import (
 # A short, prose constitution scaffold. These are governing *articles* (not the
 # always-on rules layer, which is capped at 60 lines — G1, a later stage). It is
 # committed so it is reviewable (K7) and editable by the team.
-DEFAULT_CONSTITUTION = """\
+DEFAULT_CONSTITUTION = f"""\
 # mokata constitution
 
 The governing articles for this project. Committed, reviewable, and editable. mokata
 reads this as the standing contract for how work is done here.
 
-## Article 1 — Human-gate every durable write
-Every write to code, memory, or config is staged and approved by a human. Nothing is
-written silently or autonomously. (Inviolable — cannot be configured away.)
+## Article 1 — {_claims.GATE_4_TITLE}
+{_claims.GATE_4_BODY}
 
-## Article 2 — Local-first, private by default
-Nothing leaves this machine unless a human explicitly wires an external service. No
-telemetry. (Inviolable — cannot be configured away.)
+## Article 2 — Where your data goes
+{_claims.LOCAL_FIRST}
 
 ## Article 3 — Spec before code; prove completeness
 No implementation before an approved spec whose acceptance criteria each map to a
@@ -108,8 +107,12 @@ class InitPlan:
         # same crash-window class as the gated manifest writers: `open(..., "w")` truncates first,
         # so a crash mid-scaffold leaves a half-written manifest, which since SIMP.S1 makes the
         # repo REFUSE transport derivation until a human repairs the JSON by hand.
-        manifest = Manifest.from_dict(self.manifest_data, self.manifest_path)
-        atomic_write_text(self.manifest_path, manifest.to_json())
+        # Round 3 (H-A): through the one manifest door. `init --force` rebuilds the file but does
+        # not own the trusted keys — it keeps them exactly as they are, so it needs no passphrase.
+        from .human_acts import keep_trusted, write_manifest
+        data = keep_trusted(self.manifest_path, self.manifest_data)
+        manifest = Manifest.from_dict(data, self.manifest_path)
+        write_manifest(self.manifest_path, manifest.to_json())
         written.append(self.manifest_path)
 
         # Never overwrite a hand-edited constitution; only scaffold if absent.
@@ -240,10 +243,11 @@ def render_plan(plan: InitPlan) -> str:
         lines.append("Settings this profile switches on (written into the manifest below):")
         for line in plan.settings:
             lines.append(f"  {line}")
+        from .fixes import MODEL_SIZE
         lines.append("  (semantic recall degrades to the hashing floor until mokata[full] is "
-                     "installed; init downloads nothing and builds no index — the ~30 MB model is "
-                     f"fetched only by `{setup_command_for('full')}`, after you approve its "
-                     "plan)")
+                     f"installed; init downloads nothing and builds no index — the {MODEL_SIZE} "
+                     f"model is fetched only by `{setup_command_for('full')}`, after you approve "
+                     "its plan)")
         lines.append("")
     lines.append("Will write:")
     lines.append(f"  {plan.manifest_path}")

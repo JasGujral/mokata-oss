@@ -37,8 +37,7 @@ the engine's mechanics (it has no LLM of its own).
 
 mokata has an **MCP registry + discovery** layer: drop a `.mokata/mcp.json` listing the MCP
 servers you use (`{name, provides, command}`), and `mokata mcp` enumerates them and maps
-them to stack roles/capabilities. mokata then orchestrates those servers through its own
-gates and audit trail. Discovery is pluggable and **degrades cleanly** — with no config
+them to stack roles/capabilities. mokata then lists those servers next to its own tools. Discovery is pluggable and **degrades cleanly** — with no config
 present, the registry is empty and nothing errors.
 
 > mokata ships **`mokata-mcp`** — its own operations as native Claude Code tools — **and**
@@ -61,25 +60,21 @@ reviewable manifest. Share it so a teammate adopts the same governed setup in on
 
 ```bash
 mokata export team-stack.json        # publish your stack
-mokata import team-stack.json --yes  # validate + apply on another repo (human-gated)
+mokata import team-stack.json --yes  # validate + apply on another repo
 ```
 
 Imports are validated before they apply (an invalid manifest is rejected, nothing written),
-and applying is human-gated — so sharing a stack never silently reconfigures someone's repo.
-See [Share a stack](share-a-stack.md).
+and `mokata import` asks you to confirm unless you pass `--yes`. See [Share a stack](share-a-stack.md).
 
-## What stays true everywhere
+## What mokata enforces, wherever you integrate
 
-No matter the integration path, mokata's guarantees hold: **local-first** (nothing leaves
-the machine unless you wire an external tool), **every durable write human-gated** (a write
-tool call returns a proposal id and commits nothing; a **human** mints the approval out-of-band
-with `mokata approve <id>`), and a **full audit trail** of every gate decision and tool call.
-Adopted external tools are treated as untrusted input — their output is gated on the way in,
-never trusted on sight.
+Which writes wait for your approval, which write directly and what can leave the machine are
+listed in [what mokata enforces](../security.md#what-mokata-enforces-and-what-it-doesnt).
 
-One limit, stated plainly: the PreToolUse hooks — the **secret-guard** and the run-state
+One limit, stated plainly: the PreToolUse hooks — the **secret-guard** and the
 **gate-guard** — are wired **only on Claude Code**, the one harness that declares the `hooks`
-capability. Elsewhere the durable-write protections above still hold (they live in mokata's own
-WriteGate, not the hook), but the four run-state gates (`approach-approval`, `spec-persisted`,
-`no-code-without-failing-test`, `spec-scope`) enforce nothing. See
-[Use mokata with other AI agents](use-with-other-agents.md).
+capability.
+
+<!-- mokata:claim:RUN-GATES:start -->The four run-state gates (`approach-approval`, `no-code-without-failing-test`, `spec-persisted` and `spec-scope`) block the agent's own code edits in Claude Code, while a run is active and the hooks are wired, and enforce nothing in any other harness. What Claude Code hooks enforce, and when: [mokata.ai/security](https://mokata.ai/security/#what-claude-code-hooks-enforce-and-when).<!-- mokata:claim:RUN-GATES:end -->
+
+See [Use mokata with other AI agents](use-with-other-agents.md).

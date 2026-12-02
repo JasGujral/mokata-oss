@@ -64,9 +64,9 @@ buildable source.
 ## How a git-workflow decision becomes a recorded result in mokata
 
 A git-workflow decision — the adopted branching model, the commit convention, a versioning rule and
-why — is recorded as a typed `context` memory item through the human-gated **WriteGate** (secret-scan
-→ human approval → audit) and written to the audit ledger under the `domain` kind, so it is walkable
-later (P7). Every git action that persists a durable record rides that existing WriteGate; a secret in
-a commit mokata drives is a hard block approval cannot override. This skill adds **no new gate** — it
-attaches the landing discipline to the WriteGate that already governs mokata's durable writes, and
-change-sizing stays advisory.
+why — is recorded as a typed `context` memory item through the `remember` tool, which stages a
+proposal (secret-scanned, then approved by you), and written to the audit ledger under the `domain`
+kind, so it is walkable later (P7). In Claude Code, with the hooks wired, the secret guard blocks a
+commit that carries a credential, and approving it does not lift the block. This skill adds **no new
+gate** — it attaches the landing discipline to the proposal path that already stages mokata's MCP
+write proposals, and change-sizing stays advisory.

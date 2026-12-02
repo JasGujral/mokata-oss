@@ -914,7 +914,7 @@ class RefusedLinesAreNeverSilent(unittest.TestCase):
         f = self._doctor()
         self.assertEqual(1, len(f), f)
         self.assertEqual("windows-line-refused", f[0].code)
-        for text in ("statusLine", "%PROMPT% -q", "a cmd variable", "write the program",
+        for text in ("statusLine", "%PROMPT% -q", "a cmd variable", "spell the program",
                      "settings.json"):
             self.assertIn(text, f[0].detail)
 
@@ -2737,16 +2737,18 @@ class TheMovedLaunchersKeepTheirArguments(unittest.TestCase):
         self.assertEqual([(["crg", "--version"], {"timeout": 7.0, "cwd": "/the/repo"}),
                           (["crg", "embed"], {"timeout": None, "cwd": "/the/repo"})], seen)
 
-    def test_the_approver_passes_its_env_and_root(self):
-        """force (kills MV5)."""
+    def test_the_approver_mints_in_process_not_through_a_cli(self):
+        """0.0.30 TR-1: `mokata approve` needs the person's passphrase, so the cert's stand-in mint
+        is `approval.approve` in process — it spawns nothing (was MV5's argv check)."""
         from mokata import harness_cert as HC
         seen = self._spy()
-        env = {"ONLY": "this"}
-        self.assertTrue(HC.default_approver(env=env)("/the/repo", "p-1"))
-        self.assertEqual(1, len(seen))
-        argv, kw = seen[0]
-        self.assertEqual(["approve", "p-1", "--yes", "--path", "/the/repo"], argv[3:])
-        self.assertEqual({"cwd": "/the/repo", "env": env, "timeout": 120}, kw)
+        calls = []
+        with mock.patch("mokata.approval.approve",
+                        lambda root, pid, actor: calls.append((root, pid, actor)) or
+                        mock.Mock(ok=True)):
+            self.assertTrue(HC.default_approver()("/the/repo", "p-1"))
+        self.assertEqual([("/the/repo", "p-1", "harness-cert")], calls)
+        self.assertEqual([], seen)
 
 
 class HandshakeLeftRunning(unittest.TestCase):

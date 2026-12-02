@@ -85,6 +85,7 @@ import time
 from dataclasses import dataclass, replace
 from typing import Any, Dict, List, Optional, Tuple
 
+from .errors import StateUnreadable
 from .state import StateStore
 from .tdd_state import state_dir
 
@@ -519,8 +520,8 @@ def approve(root: str, proposal_id: str, *, actor: str = "human", ledger: Any = 
 def reject(root: str, proposal_id: str, *, actor: str = "human", ledger: Any = None,
            now: Optional[float] = None) -> ApprovalResult:
     """0.0.26 P38 — the human's NO, the act's other half. The SAME bar as `approve` (callers: the
-    `mokata approve --reject` CLI behind its TTY re-confirm, and the IDE behind its TTY-printed
-    one-time code — never an MCP tool). A not-yet-redeemed APPROVAL can be rejected too: taking
+    `mokata approve --reject` CLI and the IDE, both behind the person's approval passphrase —
+    never an MCP tool). A not-yet-redeemed APPROVAL can be rejected too: taking
     consent back is always the safe direction. Ledgered as `decision="rejected"`."""
     now = time.time() if now is None else now
     p = load(root, proposal_id)
@@ -614,7 +615,7 @@ def redeem(root: str, proposal_id: str, *, tool: str, args: Dict[str, Any], run_
 
     try:
         store.update(key, _burn, default=None)
-    except OSError:
+    except (OSError, StateUnreadable):      # 0.0.30 C — a refused (corrupt) record never licenses
         return _refuse(REFUSED_UNKNOWN)
 
     code = box.get("code")

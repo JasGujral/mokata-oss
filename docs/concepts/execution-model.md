@@ -1,7 +1,7 @@
 # How mokata uses an LLM: harness vs CLI
 
 mokata is a **framework around an LLM, not an LLM itself.** It has no model client, no API
-key, and no required dependencies — it never calls a model or picks a vendor. The reasoning
+key, and no required dependencies — its own commands do not call a model or pick a vendor. The reasoning
 ("the brain") always comes from whatever **harness** runs mokata. There are two ways to run
 it, and which you pick depends on whether you want code written *with* you, or just the
 engine's deterministic mechanics.
@@ -12,17 +12,16 @@ mokata supplies the **structure**: the phase prompts (`/brainstorm`, `/spec`,
 `/test`, `/develop`, `/review`), the gates (HARD-GATE before spec,
 completeness gate, RED-before-GREEN, secret-guard), the knowledge graph, the self-healing
 memory, and the audit trail. The harness's LLM supplies the **reasoning** — it brainstorms
-approaches, drafts the spec, writes the tests and code, and reviews — all constrained by
-mokata's gates.
+approaches, drafts the spec, writes the tests and code, and reviews — with mokata's gates
+checked where its hooks run (Claude Code).
 
 - **Where:** inside **Claude Code** — the plugin (`/plugin marketplace add JasGujral/mokata-oss`
   then `/plugin install mokata@mostack`), or an isolated CLI install (`pipx install mokata`) then
   `mokata setup claude`. Here **Claude is the brain**, on your existing Claude Code sign-in. Nothing to
   configure, no API key.
 - **What only this approach gets:** the two `PreToolUse` hooks — the **secret-guard** and the
-  **gate-guard** (the run-state gates on native `Write`/`Edit`). Only Claude Code declares the
-  `hooks` capability, so on any other harness they are **never wired** and the run-state gates
-  enforce nothing. See [governance](governance.md#hooks-g4).
+  **gate-guard**. Only Claude Code declares the
+  `hooks` capability, so on any other harness they are not wired. See [governance](governance.md#hooks-g4).
 - **What "picks the model":** the harness, not mokata. mokata's model router only *suggests*
   a capability tier (`fast` / `balanced` / `deep`) for cost control; the harness maps that to
   a real model.
@@ -31,7 +30,7 @@ mokata's gates.
 
 ## Approach B — CLI as mechanics (the engine without a brain)
 
-The `mokata` CLI runs the **deterministic engine** with no LLM attached: it enforces gates,
+The `mokata` CLI runs the **deterministic engine** with no LLM attached: it runs the gate checks,
 runs structural queries, manages state and config, prints the audit and budget, and runs the
 playbook check. `mokata brainstorm` *prints the brainstorm protocol* (grounded against your
 graph + memory) — it does not reason about your problem; a brain would do that.
@@ -46,7 +45,7 @@ graph + memory) — it does not reason about your problem; a brain would do that
   integration — the engine you can call from anything.
 
 > **The CLI alone does not give you mokata *inside* Claude Code.** Installing the CLI puts the
-> `mokata` command in your terminal (Approach B). To drive the gated workflow *with Claude as
+> `mokata` command in your terminal (Approach B). To drive the pipeline *with Claude as
 > the brain* (Approach A), install the [plugin](../how-to/install-plugin.md) (two in-app
 > commands) or run [`mokata setup claude`](../how-to/use-without-plugin.md) — one command.
 
@@ -60,8 +59,8 @@ graph + memory) — it does not reason about your problem; a brain would do that
 | Use mokata with Gemini / Codex / another agent | B — CLI (+ that harness's brain) | wire the CLI/MCP into that harness |
 
 They are the **same engine**: Approach A is the engine with a brain attached; Approach B is
-the engine alone. And in both, the LLM is never mokata's — it's the harness's. That's the
-local-first guarantee: mokata holds no credentials and phones nothing home.
+the engine alone. And in both, the LLM is the harness's, not mokata's, so mokata holds no model credentials. What can leave
+the machine is listed in [what mokata enforces](../security.md#what-mokata-enforces-and-what-it-doesnt).
 
 ## Skills: emit (CLI) vs execute (Claude Code)
 
@@ -78,7 +77,7 @@ never drift. What differs is how the skill is *consumed*:
 | Who reasons | nobody (you/another tool act on the output) | Claude (the brain), under the same gate + hooks |
 | Result | the recipe + the rule | the work, gated |
 
-So: **same skill, two modes — emit vs execute.** The CLI hands you the recipe and enforces
-the rules; the harness's LLM performs the work. This is why a skill behaves "differently"
+So: **same skill, two modes — emit vs execute.** The CLI hands you the recipe and runs the
+checks; the harness's LLM performs the work. This is why a skill behaves "differently"
 from the CLI vs inside Claude Code without being two different things — it's one definition,
 consumed two ways.

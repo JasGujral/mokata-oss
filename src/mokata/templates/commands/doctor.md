@@ -6,8 +6,9 @@ allowed-tools: Bash, Read
 
 # mokata · /doctor
 
-Report whether mokata is healthy on THIS machine and, if not, the one fix. Read-only: nothing is
-installed, written or uploaded. Run the commands, show their output verbatim, then name the first
+Report whether mokata is healthy on THIS machine and, if not, the one fix. `mokata doctor`
+reports and prints a `fix:` line; it repairs nothing unless it is given `--fix`, which this
+command does not use. Run the commands, show their output verbatim, then name the first
 failing check's `fix:` line to the user. Do not run any fix for them.
 
 ## 1. Which route is this?
@@ -37,8 +38,9 @@ If the launcher prints `cannot run the plugin's mokata`, uv is missing: give the
 line it printed for their OS and tell them to restart Claude Code afterwards.
 
 ## Gate (check)
-Read-only diagnosis; it changes nothing and makes no network call of its own (the launcher's first
-run may let uv fetch the pinned package, which the plugin's MCP server needs anyway).
+A diagnosis: without `--fix` it repairs nothing, and it makes no call to the release server. On a
+team-connected repo it probes the shared database you configured, and the launcher's first run may
+let uv fetch the pinned package, which the plugin's MCP server needs anyway.
 
 ## Standalone
 This command runs on its own — no upstream pipeline phase is required. It applies only its own gate above, and never silently skips a gate of a phase you did run.

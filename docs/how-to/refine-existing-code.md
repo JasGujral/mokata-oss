@@ -34,14 +34,14 @@ guidance it does the full in-depth review and tells you up front what's in and o
 4. **Offers 2–3 coherent directions** where they genuinely differ, so you choose *scope*,
    not just yes/no.
 
-## The hard gate, then the existing flow
+## Approval, then the existing flow
 
-`refine` will **not** produce a spec until you **explicitly approve a scoped set** of
-refinements. The approved set is persisted (`approved_refinements`) and read by the
-completeness gate — then the unchanged pipeline runs:
+`refine` ends at a **scoped set of refinements that you approve**. The approved set is
+persisted (`approved_refinements`) and the completeness gate (`engine/completeness.py`) reads
+it — then the unchanged pipeline runs:
 
 ```text
-refine  → approve a scoped set        (HARD-GATE)
+refine  → approve a scoped set        (the skill's protocol stops here)
 spec    → acceptance criteria, incl. "behavior preserved" criteria
 test    → RED: characterization tests pin current behavior BEFORE any change
 develop → GREEN: the minimum change to pass
@@ -50,6 +50,6 @@ review  → spec-compliance, then quality
 
 `refine` **doesn't write the spec itself** — it hands the approved plan to the `spec` skill
 (maximum reuse). **Behavior-preserving by default:** structural/refactor changes are pinned
-by characterization tests written *before* the change, so behavior can't silently drift.
+by characterization tests written *before* the change.
 
 See [the pipeline](../concepts/pipeline.md) and [the skills catalog](../reference/skills.md).

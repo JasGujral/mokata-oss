@@ -7,11 +7,10 @@ allowed-tools: Bash, Read
 
 # mokata · exec (sequential or parallel?)
 
-Choose how a run executes: the **sequential gated flow** (the default, lowest-cost path) or
+Choose how a run executes: the **sequential flow** (the default, lowest-cost path) or
 **parallel subagents** (fresh-context isolation and/or concurrent fan-out). Parallel modes
-surface a token/cost estimate **before** running, stay under the gates + audit ledger + token
-budget, and **degrade to sequential** if the harness has no subagents. mokata never fans out
-without an explicit choice.
+surface a token/cost estimate **before** running and **degrade to sequential** if the harness
+has no subagents. Do not fan out without an explicit choice.
 
 ## How to run
 

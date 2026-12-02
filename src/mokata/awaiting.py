@@ -76,10 +76,12 @@ AMEND_FINISH_CMD = "mokata spec amend --file <your-spec.json>"
 # names a remedy must name one that works at a shell (§7g's closing rule).
 EMIT_FINISH_CMD = "mokata spec emit --file <your-spec.json>"
 
-# 0.0.29 lane G (#82-2) — the NON-OVERRIDE road to a RED the user already has. The TDD gate used to
-# name only the override; this is the command that records a failing test it can count. Spelled
-# exactly as `hints.py`'s C_NEVER_RUN remedy (pinned equal by a test; hints is not edited).
-TEST_RUN_RED_CMD = 'mokata progress test-run --failed --command "<your test command>" --test <id>'
+# 0.0.29 lane G (#82-2); 0.0.30 TR-3 — the NON-OVERRIDE road to a RED: mokata runs the test and
+# records what the runner reports. The agent's route is the MCP tool; the person's is the CLI (a
+# human act — the approval passphrase). `TEST_RUN_PERSON_CMD` is spelled exactly as `hints.py`'s
+# C_NEVER_RUN remedy (pinned equal by a test).
+TEST_RUN_RED_CMD = 'baseline(tests=["<full id>"])'
+TEST_RUN_PERSON_CMD = "mokata progress test-run <full id>"
 
 # What is TRUE and was never said: the human has done everything asked of them and the amendment is
 # still not in. Said in the human's terms, not the model's — "re-call the tool with proposal_id" is
@@ -302,8 +304,7 @@ def liveness_lines() -> List[str]:
             "same arguments to join it (never run twice).",
             "  `baseline` has no wall clock: it ends on exit, after "
             "`settings.baseline.silence_seconds` "
-            f"(default {BASELINE_SILENCE_SECONDS:g}s) with no output, or when stopped — mokata never "
-            "answers with silence, so silence is the harness, not the server.",
+            f"(default {BASELINE_SILENCE_SECONDS:g}s) with no output, or when stopped.",
         ]
     except Exception as exc:                 # informational path — never raise
         return [f"mokata liveness: budget check skipped ({exc})."]
@@ -359,9 +360,7 @@ def _seg(proposals: Sequence[Any]) -> str:
 #
 # So the channel a wait rides is decided by the GRANT state mokata itself writes at setup
 # (`harness_setup._merge_grant`):
-#   * `mcp__mokata__approve` is in `permissions.ask` -> calling it PROMPTS -> the harness raises
-#     its notification. mokata adds nothing; the channel is already there (AP-MCP, doc 85 §5 D26).
-#   * every other write tool rides the `mcp__mokata__*` allow-wildcard -> NO prompt, so NO harness
+#   * every write tool rides the `mcp__mokata__*` allow-wildcard -> NO prompt, so NO harness
 #     notification. The wait would be silent, and these are mokata's to signal: the statusline
 #     segment above + the loud `awaiting` head in the tool result.
 # An UNGRANTED repo prompts on everything (the stuck-loop `mokata setup` fixes) — every wait then
@@ -391,15 +390,11 @@ def signal_wait(root: str = ".", *, tool: str = "", proposal_id: str = "") -> Li
 
 def _rides_harness_prompt(root: str, tool: str) -> bool:
     """True when calling `tool` makes Claude Code PROMPT the human — which is the harness raising
-    its OWN notification, the channel mokata must not duplicate. Two ways in: the tool is the
-    explicitly-asked `approve` tool, or this repo has no allow-grant at all (so everything
-    prompts). Degrade-clean: an unreadable settings file reads as "no harness channel", which
+    its OWN notification, the channel mokata must not duplicate: this repo has no allow-grant at
+    all, so everything prompts. Degrade-clean: an unreadable settings file reads as "no harness channel", which
     only ever makes mokata's own signal MORE visible, never less."""
     try:
-        from .harness_paths import MCP_APPROVE_TOOL
         from .mcp_admin import grant_status
-        if MCP_APPROVE_TOOL.endswith(f"__{tool}"):
-            return True
         return not grant_status(root).permitted
     except Exception:
         return False

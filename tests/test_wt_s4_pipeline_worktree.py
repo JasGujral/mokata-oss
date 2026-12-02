@@ -131,7 +131,7 @@ class TestRunStartOffer(_Base):
             self.assertIn("branch", text.lower())
             # it names the ONE human-gated command that would act, and says it never acts itself.
             self.assertIn("mokata worktree create", text)
-            self.assertIn("never automatic", text.lower())
+            self.assertIn("nothing is created until you run it", text.lower())
 
     def test_the_offer_creates_nothing_in_the_real_repo(self):
         """NEVER-AUTO, asserted against real git: after the offer the repo is byte-identical."""
@@ -417,7 +417,8 @@ class TestProse(_Base):
     def test_the_handoff_prose_keeps_ship_unchanged_for_an_unbound_run(self):
         text = WORKTREE_MERGE_READY_HANDOFF.lower()
         self.assertIn("no binding", text)
-        self.assertIn("mokata never merges", text)
+        self.assertIn("this section does not apply", text)
+        self.assertIn("an in-chat approval does not license a merge", text)
 
     def test_crg_nav_navigation_clause_is_undisturbed(self):
         """WT.S4 LAYERS ON — it must not have overwritten CRG-NAV's clause in either file."""

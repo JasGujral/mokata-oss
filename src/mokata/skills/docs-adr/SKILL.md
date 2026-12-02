@@ -7,11 +7,10 @@ when_to_use: Engage when an approach makes an architecturally significant decisi
 > **mokata Agent Skill.** This is mokata's `docs-adr` domain knowledge, attached to the pipeline so
 > Claude engages it automatically when work makes a decision worth remembering. It is NOT a parallel
 > advisory: it enriches ship + govern, and the decision it captures is **persisted to memory + the
-> audit ledger** through the existing human-gated WriteGate — that persistence IS the governed edge.
-> mokata's non-negotiables still hold — every durable write is secret-scanned, human-approved, and
-> audited, and it adds no new gate.
+> audit ledger** through the existing `remember` tool, which stages a proposal — that persistence IS the governed edge.
+> It adds no new gate. What mokata enforces, and what it doesn't: [mokata.ai/security](https://mokata.ai/security/#what-mokata-enforces-and-what-it-doesnt).
 
-⛭ mokata docs-adr active — gate: every durable write is secret-scanned, human-approved, and audited
+⛭ mokata docs-adr active — gate: MCP write proposals are staged for your approval (record tools and CLI writes are not)
 
 # mokata · Documentation & ADRs
 
@@ -20,7 +19,7 @@ decision the next person will re-litigate — or worse, silently reverse. An **A
 Record (ADR)** is the durable answer to "why is it this way": a short document capturing one
 significant decision, the context that forced it, and the consequences it commits you to. This skill
 makes mokata treat a significant decision as governed knowledge: record it as an ADR, persist it to
-the project's typed memory + the audit ledger through the human gate, so the decision — and its
+the project's typed memory + the audit ledger through `remember`, so the decision — and its
 rationale — is walkable long after the pull request is forgotten.
 
 ## What an ADR is: one decision, its context, its consequences
@@ -66,18 +65,18 @@ skill.)
 - **ship** — when a change lands an architecturally significant decision, capture it as an ADR (Title,
   Status, Context, Decision, Consequences) so the landing carries its own rationale.
 - **govern** — the decision is not just a file: it is persisted to the project's typed memory as a
-  `decision` and written to the audit ledger through the human gate, so it is queryable and walkable
+  `decision` and written to the audit ledger through `remember`, so it is queryable and walkable
   (P7), not buried in a docs folder.
 - **memory + ledger** — the ADR's essence (the decision + its context + consequences) is recorded with
   mokata's domain-decision path — the governed edge — so approving the ADR and recording it are one
-  human-gated, audited act, never loose prose.
+  staged, audited act, never loose prose.
 
 ## Gate (write-gate)
 This skill rides **write-gate** — a BACKED mokata gate: persisting the decision (the ADR's essence) to
-memory + the ledger is a durable write, so it is secret-scanned, human-approved, and audited; approval
-cannot override a secret block. That persistence IS the governed edge — an ADR that is only a file on
+memory + the ledger goes through `remember`, which stages a proposal, scans it for secrets and
+audits it; approving it does not lift a secret block. That persistence IS the governed edge — an ADR that is only a file on
 disk is not governed; an ADR recorded through mokata's decision path is. This skill adds **no new
-gate**: it reuses the EXISTING WriteGate + audit ledger, and any change to an approved spec's decision
+gate**: it reuses the EXISTING WriteGate + audit ledger, and a change to an approved spec's decision
 scope routes through the deviation gate.
 
 ## Grounding discipline
@@ -89,7 +88,7 @@ article, adr.github.io) over memory or a blog, and CITE the URL. Flag anything y
 
 ## If this appears stuck
 
-This guidance runs inside a pipeline phase. If that phase appears stuck, or the harness stops it mid-run: run `mokata resume` (where the run stands and the gate that still applies) and `mokata approve --list` (anything waiting on a human). Nothing is lost — run state, approvals and the audit ledger are on disk — so re-invoke the phase to continue; `mokata doctor` names a hung MCP server or a hook that is not firing.
+This guidance runs inside a pipeline phase. If that phase appears stuck, or the harness stops it mid-run: run `mokata resume` (where the run stands and the gate that still applies) and `mokata approve --list` (anything waiting on a human). Run state, approvals and the audit ledger are kept on disk, so re-invoke the phase to continue; `mokata doctor` names a hung MCP server or a hook that is not firing.
 
 ## Rationalizations — stop if you catch yourself thinking any of these
 
@@ -98,7 +97,7 @@ This guidance runs inside a pipeline phase. If that phase appears stuck, or the 
 | "The decision is obvious — no need to write it down." | Obvious to you today is a mystery to the reader in a year; an ADR records the Context + Consequences so they don't re-litigate it (Nygard). |
 | "I'll just edit the old ADR to reflect the new decision." | ADRs are immutable point-in-time records; write a NEW one and mark the old **Superseded** — the trail is the reasoning (adr.github.io). |
 | "I'll record every choice as an ADR to be safe." | Over-recording buries the signal; record only the architecturally significant decisions, skip the reversible local ones. |
-| "The ADR file is committed, so it's governed." | A file on disk is not governed; persist the decision to memory + the ledger through the human gate so it is walkable and audited (P7). |
+| "The ADR file is committed, so it's governed." | A file on disk is not governed; persist the decision to memory + the ledger through `remember` so it is walkable and audited (P7). |
 | "The doc still describes the decision, so it's current." | A doc can outlive the code that made it true; let docsync reconcile it against the code — a stale decision record actively misleads. |
 
 ## Verification — confirm each before you claim this skill is done
@@ -109,7 +108,7 @@ Evidence, not "seems right" — check every box or say which is unmet and why:
 - [ ] the decision was architecturally significant (it constrains later work) — a reversible local choice was NOT force-recorded
 - [ ] it was captured with Context + Decision + Consequences (not just the decision), per the ADR structure
 - [ ] a change of course was written as a NEW record marking the old **Superseded**, not an edit to history
-- [ ] the ADR's essence was persisted to memory + the ledger (human-gated) — the governed edge — not left as a loose file
+- [ ] the ADR's essence was persisted to memory + the ledger through `remember` — the governed edge — not left as a loose file
 
 ## References — pulled in just-in-time (not loaded inline)
 
@@ -120,10 +119,10 @@ Evidence, not "seems right" — check every box or say which is unmet and why:
 **CAN**
 - classify the decision/doc surface and capture an architecturally significant decision as an ADR (Context + Decision + Consequences)
 - mark a superseded decision with a new record (immutable trail), and apply the "architecturally significant" filter honestly
-- persist the ADR's essence as a typed `decision` to memory + the ledger (human-gated) — the governed edge
+- persist the ADR's essence as a typed `decision` to memory + the ledger through `remember` — the governed edge
 
 **MUST NOT**
-- persist a decision record without the write gate (gate: write-gate)
+- persist a decision record other than through `remember`, which stages a proposal (gate: write-gate)
 - change an approved spec's decision scope beyond approval (gate: deviation)
 - edit a past ADR to rewrite history, or leave a significant decision as loose prose instead of a recorded decision (advisory)
 
@@ -131,4 +130,4 @@ Evidence, not "seems right" — check every box or say which is unmet and why:
 - the spec carrying the `docs-adr` domain (classified at brainstorm; amend-in if reached late) (advisory)
 - the memory store + audit ledger for persisting the decision — the governed edge this skill exists to feed (gate: write-gate)
 
-> Grounding: `(gate: …)` boundaries are enforced by that gate in code; `(advisory)` ones are protocol discipline this skill follows, not a hard block.
+> Grounding: `(gate: …)` boundaries name the gate that backs them; `(advisory)` ones are protocol discipline this skill follows, not a hard block. What mokata enforces, and what it doesn't: [mokata.ai/security](https://mokata.ai/security/#what-mokata-enforces-and-what-it-doesnt). Gates cited above: `write-gate` — MCP write proposals are staged for your approval (record tools and CLI writes are not); `deviation` — a plan change is shown as what, why and options, and the request and the decision go on the audit ledger.

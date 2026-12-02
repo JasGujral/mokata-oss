@@ -36,7 +36,7 @@ def evidence_commit(
 
     The first call proposes and previews every byte; a human approves with `mokata approve <id>`, then re-call with `proposal_id` to write it once. A secret in the record blocks it and names the row and field. If the run has changed since the approved preview, it is re-proposed.
 
-    Returns: `proposed` with the exact preview, then `committed` with `record`; `noop`, `blocked` or `refused` say why nothing was written.
+    Returns: `proposed` with the preview (only its head and a `preview_sha256` when over 4096 bytes; `mokata approve <id>` shows the human all of it), then `committed` with `record`; `noop`, `blocked` or `refused` say why nothing was written.
     Errors: error when the run's local ledger or evidence cannot be read whole.
     """
     from .. import approval
@@ -78,7 +78,7 @@ def evidence_commit(
             and approved.preview != plan.preview():
         return {"status": "refused", "committed": False,
                 "message": "refused: the run record's source changed since the preview that was "
-                           "approved — nothing was written; re-propose it (call again without "
+                           "approved — nothing was written; re-propose it (call again with an empty "
                            "`proposal_id`) and approve the new preview"}
     args = {"path": path, "run": res.run_id, "record_sha256": digest}
     gate = _consent(path, "evidence_commit", args, proposal_id, surface=surface)

@@ -13,6 +13,7 @@ import unittest
 from unittest import mock
 
 import _support  # noqa: F401  (puts src/ on the path)
+from _ide_pair import pair as _pair  # 0.0.30 F1: a nonce -> a viewer session
 
 
 def _wait(job, secs=60):
@@ -57,7 +58,7 @@ class ThePanelHighlights(_Repo):
     def test_rows_name_state_and_fix_and_never_go_online(self):
         with mock.patch("mokata.version.check_for_update",
                         side_effect=AssertionError("opening the panel went online")):
-            h = self.H.health(self.root, self.nav._layer(self.root))
+            h = self.H.health(self.root, lambda: self.nav._layer(self.root))
         keys = {r["key"]: r for r in h["rows"]}
         self.assertIn("mokata", keys)
         self.assertIn("command", keys["mokata"]["update"])
@@ -70,7 +71,7 @@ class ThePanelHighlights(_Repo):
         self.assertEqual(states, sorted(states, key=order.index), "worst first")
 
     def test_a_resolved_role_conflict_is_not_shown_as_a_problem(self):
-        h = self.H.health(self.root, self.nav._layer(self.root))
+        h = self.H.health(self.root, lambda: self.nav._layer(self.root))
         self.assertNotIn("doctor:role-conflict", {r["key"] for r in h["rows"]})
 
     def test_an_ide_older_than_the_installed_mokata_says_restart(self):
@@ -80,7 +81,7 @@ class ThePanelHighlights(_Repo):
         self.assertIn("restart the IDE", row["detail"])
 
     def test_nothing_offers_to_install_a_dependency(self):
-        h = self.H.health(self.root, self.nav._layer(self.root))
+        h = self.H.health(self.root, lambda: self.nav._layer(self.root))
         self.assertTrue(all(r["action"] in ("", "rebuild-graph", "rebuild-ast", "rebuild-search")
                             for r in h["rows"]))
 
@@ -169,7 +170,7 @@ class TheRoutes(_Repo):
         c = TestClient(build_app(AppState(self.root, "tok", 9999, None, demo)),
                        base_url="http://127.0.0.1:9999")
         if paired:
-            c.get("/pair?t=tok")
+            _pair(c)
         return c
 
     def test_every_health_route_needs_the_pairing(self):

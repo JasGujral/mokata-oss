@@ -478,75 +478,34 @@ class TheSetupBuildShowsProgressAndNeverLeavesAHalfIndex(unittest.TestCase):
         self.assertTrue(os.path.exists(B.db_path(self.root)))
 
 
-class SetupFullBuildsTheIndexAndSaysHowItWent(unittest.TestCase):
+class SetupFullLeavesTheBuildToTheBackground(unittest.TestCase):
+    """0.0.30 D (H1/J14) — `wire_mode` builds NO index in the foreground: full mode only marks the
+    code graph's build as due, setup starts it detached after the tour, and the meaning-search
+    index is the IDE's consented Build (never setup's)."""
     ALL = {"embeddings": lambda: True, "code-graph": lambda: True, "graph-ts": lambda: True,
            "lexical": lambda: True}
 
-    def _wire(self, mode, build, search=(True, "9 chunks from 2 files", False), rg="/x/rg"):
+    def _wire(self, mode, rg="/x/rg"):
         from mokata import adoption_modes as A
-        seen = []
-
-        def build_fn(root, out):
-            seen.append(root)
-            return build
-        with tempfile.TemporaryDirectory() as d:
+        with tempfile.TemporaryDirectory() as d, \
+                mock.patch.object(B, "build_now", side_effect=AssertionError("foreground build")), \
+                mock.patch.object(B, "ensure_building",
+                                  side_effect=AssertionError("wire_mode starts no build")):
             res = A.wire_mode(
                 d, mode, out=_silent, present=self.ALL, warm_fn=lambda: "model2vec:m",
                 crg_command_fn=lambda: "/x/crg", graph_pinned_fn=lambda _r: False,
                 embedder_wired_fn=lambda _r: True, install_line_fn=lambda e: "LINE",
-                adopt_fn=lambda root, **k: mock.Mock(committed=True), build_index_fn=build_fn,
-                build_search_fn=lambda root, out: seen.append(("search", root)) or search,
-                rg_command_fn=lambda: rg)
-        return res, [x for x in seen if not isinstance(x, tuple)], A
-
-    def test_full_builds_and_the_table_says_built(self):
-        res, seen, A = self._wire("full", B.BuildResult(ok=True, summary="2 files", elapsed=3))
-        self.assertEqual(1, len(seen))
-        self.assertEqual(["embeddings", "meaning-index", "code-graph", "code-graph-index",
-                          "graph-ts", "lexical"], [r.key for r in res.rows])
-        self.assertTrue(res.complete)
-        table = A.render_outcome(res)
-        self.assertRegex(table, r"✓ meaning search index \(IDE\) +active \(9 chunks from 2 files\)")
-        self.assertRegex(table, r"✓ word search \(ripgrep\) +active \(ripgrep: /x/rg\)")
-        self.assertRegex(A.render_outcome(res),
-                         r"✓ code-review-graph index +active \(built: 2 files in 0:03\)")
-
-    def test_a_failed_build_is_a_row_with_its_cause_and_fix(self):
-        res, _seen, A = self._wire("full", B.BuildResult(ok=False, error="exited 2: boom"))
-        table = A.render_outcome(res)
-        self.assertFalse(res.complete)
-        self.assertIn("✗ code-review-graph index", table)
-        self.assertIn("exited 2: boom", table)
-        self.assertIn("fix: mokata graph build", table)
-
-    def test_ctrl_c_is_a_skipped_build_not_a_lost_setup(self):
-        res, _seen, A = self._wire("full", B.BuildResult(ok=False, interrupted=True,
-                                                          error="interrupted (Ctrl+C)"))
-        self.assertIn("skipped with Ctrl+C", A.render_outcome(res))
-        self.assertEqual("active", res.row("code-graph").status, "the pin stands")
-
-    def test_an_interrupted_meaning_index_says_it_resumes(self):
-        res, _seen, A = self._wire("full", B.BuildResult(ok=True), search=(
-            False, "interrupted (Ctrl+C) — what was embedded is kept and the next run resumes",
-            True))
-        row = res.row("meaning-index")
-        self.assertEqual(A.BLOCKED, row.status)
-        self.assertIn("next run resumes", row.cause)
-        self.assertIn("mokata setup claude --mode full", row.fix)
+                adopt_fn=lambda root, **k: mock.Mock(committed=True), rg_command_fn=lambda: rg)
+        return res, A
 
     def test_no_ripgrep_wheel_here_is_the_floor_said_plainly(self):
-        res, _seen, _A = self._wire("full", B.BuildResult(ok=True), rg=None)
+        # r2 M4 — restored: the row's detail is still live code (`adoption_modes`' lexical row)
+        res, _A = self._wire("full", rg=None)
         self.assertIn("pure-Python floor", res.row("lexical").detail)
 
-    def test_only_full_mode_builds(self):
-        for mode in ("memory", "seatbelt"):
-            with self.subTest(mode=mode):
-                res, seen, _A = self._wire(mode, B.BuildResult(ok=True))
-                self.assertEqual([], seen)
-                self.assertIsNone(res.row("code-graph-index"))
-
     def test_the_default_build_holds_the_repo_lock(self):
-        # setup's build and a first-use background build can never run together
+        # r2 M4 — restored: `mokata graph build` (build_now) and a background build can never run
+        # together; V15 (build_now takes no lock) reds here
         root = tempfile.mkdtemp(prefix="o13-lock-")
         self.addCleanup(shutil.rmtree, root, True)
         os.makedirs(os.path.join(root, ".mokata"))
@@ -555,8 +514,18 @@ class SetupFullBuildsTheIndexAndSaysHowItWent(unittest.TestCase):
         self.assertIsNotNone(res.busy)
         self.assertEqual("building", res.busy.state)
 
+    def test_full_marks_the_build_due_and_has_no_index_rows(self):
+        res, A = self._wire("full")
+        self.assertTrue(res.graph_build_due)
+        self.assertEqual(["embeddings", "code-graph", "graph-ts", "lexical"],
+                         [r.key for r in res.rows])
+        self.assertTrue(res.complete)
 
-# ======================================================================= (6) the directory
+    def test_memory_mode_owes_no_build(self):
+        res, _A = self._wire("memory")
+        self.assertFalse(res.graph_build_due)
+
+
 class TheIndexDirectoryIsNotSource(unittest.TestCase):
 
     def test_mokatas_walks_skip_it(self):

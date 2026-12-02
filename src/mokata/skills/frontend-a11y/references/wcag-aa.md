@@ -65,7 +65,7 @@ required attributes are **UNVERIFIED** until read against the cited APG page).
 
 A design system is the set of accessible conventions a project has adopted — component patterns, the
 accessible-name approach, the focus style, the contrast tokens. mokata stores an adopted convention
-as a typed `best-practice` memory item through the human-gated write path and records it to the
+as a typed `best-practice` memory item through the `remember` tool, which stages a proposal, and records it to the
 audit ledger under the `domain` kind, so the develop/review phases surface it for the symbols in
 play and the next component follows the same accessible pattern instead of re-introducing the same
 a11y defect. The a11y checklist is a **review instrument** run at the AA bar, not a hard gate that

@@ -16,7 +16,7 @@ Claude Code sign-in — **no API key** — and mokata gets its own environment, 
 
 ```bash
 uv tool install "mokata[full]"     # mokata + everything full mode uses (or: pipx install "mokata[full]")
-mokata setup claude --mode full    # detects + wires it all, installs nothing — runs `mokata init` too if needed
+mokata setup claude --mode full    # detects + wires it all — runs `mokata init` too if needed
 # restart Claude Code, then:
 mokata doctor
 ```
@@ -43,10 +43,9 @@ The plugin's commands are namespaced (`/mokata:<name>`); its MCP server starts t
 
 You now have the workflow commands — `/brainstorm`, `/refine`, `/spec`,
 `/test`, `/develop`, `/review`, `/debug`, `/optimize`, `/bug` — plus the SessionStart briefing
-and two blocking guards on Claude's own file writes, all automatic: the **secret-guard** (a
-secret-bearing write is blocked outright — never overridable) and the **gate-guard** (inside an
-active run, an implementation write that skips the spec or the failing test, or strays outside the
-spec's scope, is blocked — overridable, with a reason, on the ledger). Hooks are on by default;
+and two blocking guards on Claude's own file writes: the **secret-guard** (it
+blocks a write that carries a secret, and `mokata gate override` does not lift it) and the **gate-guard** (overridable, with a reason, on the ledger;
+[what the hooks enforce, and when](security.md#what-claude-code-hooks-enforce-and-when)). Hooks are on by default;
 `mokata setup claude --no-hooks` opts out. Full guide: [Use mokata without the plugin](how-to/use-without-plugin.md).
 
 A typical run: `/brainstorm` → approve an approach → `/spec` (blocked until acceptance
@@ -117,10 +116,10 @@ mokata init --mode full       # everything the spine can wire → profile full
 `memory` and `full` also **offer** the optional local embeddings model for semantic recall when
 run interactively; `seatbelt` never does. See [Getting started](getting-started.md).
 
-This is a **human-gated** write: `init` shows exactly what it will create
+`init` shows exactly what it will create
 (`.mokata/manifest.json` + `.mokata/constitution.md`) and which tools it detected, then
-waits for your confirmation. Use `--yes` for non-interactive setup, `--force` to
-overwrite an existing config.
+asks for your confirmation at a terminal. Use `--yes` for non-interactive setup (a shell the agent
+drives can pass it too), `--force` to overwrite an existing config.
 
 Verify the stack:
 
@@ -150,28 +149,26 @@ Every capability is a standalone command — no full-pipeline prerequisite:
 mokata skills                  # browse the catalog (cheap; details on demand)
 mokata skills test             # reveal one skill's prompt + gate
 mokata run review              # run a skill standalone
-mokata enter completeness_gate # enter the pipeline at a phase; only that phase's gates apply
+mokata enter completeness_gate # enter the pipeline at a phase
 ```
 
 ## 5. Knowledge, memory, governance
 
 ```bash
 mokata query callers myFunction   # structural query (graph if present, else grep floor)
-mokata memory                     # active memory + self-healing proposals (read-only)
+mokata memory                     # active memory + self-healing proposals
 mokata rules                      # 4-tier rules and their line budgets
 mokata audit                      # the append-only audit ledger
-mokata gate status                # what the run-state gates enforce here (read-only)
+mokata gate status                # what the run-state gates enforce here
 mokata approve                    # writes waiting on you; `mokata approve <id>` mints the approval
 ```
 
 Memory is **on by default** (standard/full). It heals by *surfacing* contradictions and
-stale facts as an old → new diff for you to approve, edit, or reject — never a silent
-rewrite. Every durable memory write is human-gated — and the gate is *yours*: the agent
-proposes a write and gets back a proposal id; **you** run `mokata approve <id>` in your own
-terminal to mint the approval, which is single-use and content-hashed (change an argument and
-the id no longer matches). A model cannot approve its own write: by default there is no approve
-tool or slash command for it to reach — and the in-chat MCP approve tool that can be **opted
-into** (default-OFF) still forces a human prompt on every call.
+stale facts as an old → new diff for you to approve, edit, or reject. A proposal's approval is
+single-use and content-hashed (change an argument and the id no longer matches); you mint it with
+`mokata approve <id>` in your own terminal, typing your **approval passphrase** (set once with
+`mokata approve --set-passphrase`). What stages a proposal, what writes directly and what leaves the
+machine is on one page: [what mokata enforces, and what it doesn't](security.md#what-mokata-enforces-and-what-it-doesnt).
 
 ## 6. Choose an execution mode, then run end-to-end
 
@@ -184,13 +181,13 @@ mokata playbook                # drive the full v1 story through the real pipeli
 `mokata playbook` runs the complete flow — brainstorm → completeness gate (blocked until
 ACs map to tests) → tests → RED-before-GREEN implement → review — with the knowledge and
 memory layers active, and prints PASS/FAIL per checkpoint. Parallel degrades to the
-sequential flow when no subagent harness is available — never a hard failure.
+sequential flow when no subagent harness is available, rather than failing.
 
 ## What you get
 
 - A committed, reviewable `.mokata/` config (manifest + constitution).
-- A spec that cannot ship incomplete (every acceptance criterion mapped to a test).
-- A full audit trail of every gate decision and tool call.
-- Local-first by default — the `minimal` profile performs zero network egress.
+- A spec whose acceptance criteria are each mapped to a test before it is emitted.
+- An audit ledger of gate decisions (`mokata audit`).
+- No telemetry; what can reach the network is listed on [one page](security.md#what-leaves-the-machine).
 
-**Go deeper:** [The Complete Guide](tutorials/mokata-complete-guide.md) is a hands-on, feature-by-feature tour of every command, gate, and layer — with a downloadable PDF.
+**Go deeper:** [The Complete Guide](tutorials/mokata-complete-guide.md) is a hands-on, feature-by-feature tour of the commands, gates, and layers — with a downloadable PDF.

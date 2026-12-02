@@ -24,7 +24,6 @@ import unittest
 from pathlib import Path
 
 import _support  # noqa: F401  (puts src/ on the path)
-from mokata.govern.domain_gates import DOMAIN_GATE_IDS  # 0.0.25 Lane D2
 
 from mokata.agent_skills import CURATED_SKILLS, skill_markdown
 from mokata.skills import command_markdown, get_skill
@@ -69,8 +68,8 @@ class TestDevelopAskAmendLoop(unittest.TestCase):
                       "the loop must ask exactly ONE question, not a wall")
         self.assertIn("amend the spec", low)
         self.assertIn("re-map", low)
-        # the amend is HUMAN-GATED and the re-map keeps every AC mapped to a test
-        self.assertIn("human-gated", low)
+        # the amend stages a proposal and the re-map keeps every AC mapped to a test
+        self.assertIn("stages a proposal", low)
         for token in ("acceptance criterion", "maps to a test"):
             self.assertIn(token, low, f"the re-map step must keep {token!r}")
 
@@ -146,17 +145,12 @@ class TestComposesWithExistingGates(unittest.TestCase):
         self.assertIn("spec-persisted", cited)
 
     def test_gate_registry_is_unchanged(self):
-        # No gate was added or altered by this stage — the backed set is exactly the SK.S1 eight.
-        self.assertEqual(
-            sorted(g for g, r in sc.GATES.items() if r.backed and g not in DOMAIN_GATE_IDS),
-            # PH-GATE.S0 (0.0.14) backed `approach-approval`; this stage still adds no gate.
-            # 0.0.17 stage 5 moved the SET without changing its SIZE: `self-protect` was
-            # added (it enforces at `WriteGate.submit` layer 0 and was missing from the
-            # table doc 85 §4 has listed it in since 2026-07-26) and `ship-readiness` was
-            # demoted to advisory (nothing executes it). Still no gate from THIS stage.
-            ["approach-approval", "completeness", "deviation", "hard-rule",
-             "no-code-without-failing-test", "secret-guard", "self-protect", "spec-persisted",
-             "write-gate"])
+        # No gate was added or altered by this stage — the backed set is exactly the ruled one.
+        # The exact backed set (minus the D2 domain gates), against the ONE ruled copy in
+        # `_support.RULED_CORE_BACKED_GATES`: a gate this stage slipped in reds here, and a ruled
+        # addition (0.0.30 J12 `git-control`) changes that one set instead of six typed lists.
+        self.assertEqual(_support.core_backed_gates(),
+                         sorted(_support.RULED_CORE_BACKED_GATES))
 
 
 class TestChangeSizingAdvisory(unittest.TestCase):

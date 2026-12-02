@@ -6,12 +6,11 @@ when_to_use: Engage when an approach touches the git workflow, a branching or me
 
 > **mokata Agent Skill.** This is mokata's `git` domain knowledge, attached to the pipeline so
 > Claude engages it automatically when work touches how a change LANDS — the commit, the branch, the
-> tag. It is NOT a parallel advisory: it enriches ship (landing), and every git action that persists
-> a durable record rides the **existing WriteGate** (secret-scan → human approval → audit) — it adds
-> no new gate. mokata's non-negotiables still hold — durable writes are **human-gated**, and the
-> commit history is treated as the audit trail it is.
+> tag. It is NOT a parallel advisory: it enriches ship (landing), and a decision it records rides the
+> **existing `remember` tool**, which stages a proposal — it adds no new gate. The
+> commit history is treated as the audit trail it is. What mokata enforces, and what it doesn't: [mokata.ai/security](https://mokata.ai/security/#what-mokata-enforces-and-what-it-doesnt).
 
-⛭ mokata git active — gate: every durable write is secret-scanned, human-approved, and audited
+⛭ mokata git active — gate: MCP write proposals are staged for your approval (record tools and CLI writes are not)
 
 # mokata · Git workflow & versioning
 
@@ -19,9 +18,8 @@ Version control is mokata's **audit trail**, not a save button. A commit is the 
 history — the thing you revert, bisect, cherry-pick, and read a year later to learn why. How work
 lands (one coherent commit vs. a grab-bag, a short-lived branch vs. a long divergence, an honest
 message vs. "wip") decides whether that history stays legible and whether a bad change can be undone
-cleanly. This skill encodes the landing discipline as named principles and rides the WriteGate that
-already governs mokata's durable writes: a git action that records something durable is secret-scanned,
-human-approved, and audited.
+cleanly. This skill encodes the landing discipline as named principles; a decision it records goes
+through `remember`, which stages a proposal for your approval.
 
 ## Atomic commits: one coherent change per commit
 A commit should be **one logically self-contained change** — it does exactly one thing, it builds and
@@ -76,21 +74,19 @@ release build), never from an ad-hoc local state.
   `git` in the spec's `domains`, so the landing strategy is a first-class, human-approved constraint.
 - **ship (landing)** — shape the change into atomic, single-concern commits with honest messages,
   integrate to a short-lived branch off trunk, and tag a release from a clean, tested revision.
-- **WriteGate on git actions** — a git action that records something durable (recording a
-  branch/commit-convention decision, a versioning decision) rides the EXISTING WriteGate:
-  secret-scan → human approval → audit. A secret in a commit is a hard block approval cannot override.
+- **WriteGate on git actions** — a decision it records (a branch/commit-convention decision, a
+  versioning decision) rides the EXISTING `remember` proposal path. In Claude Code, with the hooks
+  wired, the secret guard blocks a commit that carries a credential, and approving it does not lift
+  the block.
 - **memory + ledger** — a git-workflow decision (the adopted branching model, the commit convention,
-  a versioning rule and why) is recorded as a typed `context` entry through the human gate and written
-  to the audit ledger, so it is walkable later (P7). Record it with mokata's domain-decision path —
+  a versioning rule and why) is recorded as a typed `context` entry through `remember` (a staged
+  proposal) and written to the audit ledger, so it is walkable later (P7). Record it with mokata's domain-decision path —
   never as loose prose.
 
 ## Gate (write-gate)
-This skill rides **write-gate** — a BACKED mokata gate: every durable write is secret-scanned,
-human-approved, and audited. A git action that persists a durable record (a recorded decision, and —
-where mokata drives it — a commit that would carry a secret) goes through it; approval cannot override
-a secret block. This skill adds **no new gate**: it attaches the landing discipline to the WriteGate
-that already governs mokata's durable writes. Change-sizing stays **advisory** this release (mokata
-advises a split, it does not block on size), and any change to an approved spec's landing scope routes
+This skill rides **write-gate** — a BACKED mokata gate: MCP write proposals are staged for your approval (record tools and CLI writes are not), and the proposal is secret-scanned. A recorded decision goes through it; a git commit made with Git itself does not, and only the Claude Code secret guard (when the hooks are wired) sees a credential in it. This skill adds **no new gate**: it attaches the landing discipline to the write gate
+that already stages mokata's MCP write proposals. Change-sizing stays **advisory** this release (mokata
+advises a split, it does not block on size), and a change to an approved spec's landing scope routes
 through the deviation gate.
 
 ## Grounding discipline
@@ -102,7 +98,7 @@ CITE the URL. Flag anything you could not verify as **UNVERIFIED** rather than s
 
 ## If this appears stuck
 
-This guidance runs inside a pipeline phase. If that phase appears stuck, or the harness stops it mid-run: run `mokata resume` (where the run stands and the gate that still applies) and `mokata approve --list` (anything waiting on a human). Nothing is lost — run state, approvals and the audit ledger are on disk — so re-invoke the phase to continue; `mokata doctor` names a hung MCP server or a hook that is not firing.
+This guidance runs inside a pipeline phase. If that phase appears stuck, or the harness stops it mid-run: run `mokata resume` (where the run stands and the gate that still applies) and `mokata approve --list` (anything waiting on a human). Run state, approvals and the audit ledger are kept on disk, so re-invoke the phase to continue; `mokata doctor` names a hung MCP server or a hook that is not firing.
 
 ## Rationalizations — stop if you catch yourself thinking any of these
 
@@ -118,11 +114,11 @@ This guidance runs inside a pipeline phase. If that phase appears stuck, or the 
 
 Evidence, not "seems right" — check every box or say which is unmet and why:
 
-- [ ] each commit is one logically self-contained change that builds/passes on its own (revertable in isolation)
+- [ ] a commit is one logically self-contained change that builds and passes on its own, and can be reverted in isolation
 - [ ] each commit message has an honest imperative summary + the motivation (the why), not "wip"
 - [ ] work integrated to a short-lived branch off trunk, not a long-lived divergence (trunk-based)
 - [ ] an oversized/multi-concern change was surfaced and split per the blast-radius (change-sizing advisory)
-- [ ] any durable git decision was recorded through the WriteGate (secret-scanned, human-approved, audited); a release tag maps a SemVer version to a clean, tested revision
+- [ ] a git decision worth keeping was recorded through `remember`, which stages a secret-scanned proposal; a release tag maps a SemVer version to a clean, tested revision
 
 ## References — pulled in just-in-time (not loaded inline)
 
@@ -133,10 +129,11 @@ Evidence, not "seems right" — check every box or say which is unmet and why:
 **CAN**
 - classify the landing/git surface and shape the change into atomic, single-concern commits with honest messages
 - integrate to a short-lived branch off trunk, tag a release (SemVer) from a clean tested revision, and advise a change-split from the blast-radius
-- record a git-workflow decision as a typed `context` entry to memory + the ledger (human-gated)
+- record a git-workflow decision as a typed `context` entry to memory + the ledger through `remember`
 
 **MUST NOT**
-- persist a git-workflow decision, or drive a commit carrying a secret, without the write gate (gate: write-gate)
+- persist a git-workflow decision other than through `remember`, which stages a proposal (gate: write-gate)
+- drive a commit carrying a secret (gate: secret-guard)
 - change an approved spec's landing scope beyond approval (gate: deviation)
 - bundle unrelated concerns into one commit, land on a long-lived divergent branch, or block on change-size (advisory — sizing is advisory this release)
 
@@ -144,4 +141,4 @@ Evidence, not "seems right" — check every box or say which is unmet and why:
 - the spec carrying the `git` domain (classified at brainstorm; amend-in if reached late) (advisory)
 - the repository/graph for blast-radius-informed change-sizing — degrades to reading the diff/log, and says so (advisory)
 
-> Grounding: `(gate: …)` boundaries are enforced by that gate in code; `(advisory)` ones are protocol discipline this skill follows, not a hard block.
+> Grounding: `(gate: …)` boundaries name the gate that backs them; `(advisory)` ones are protocol discipline this skill follows, not a hard block. What mokata enforces, and what it doesn't: [mokata.ai/security](https://mokata.ai/security/#what-mokata-enforces-and-what-it-doesnt). Gates cited above: `write-gate` — MCP write proposals are staged for your approval (record tools and CLI writes are not); `secret-guard` — a write that reaches mokata's write gate or the Claude Code `secret-guard` hook with a credential in it is blocked, and approving it does not lift the block; `deviation` — a plan change is shown as what, why and options, and the request and the decision go on the audit ledger.

@@ -54,8 +54,8 @@ class TestExport(unittest.TestCase):
             store = _repo(d)
             store.remember(MemoryItem.create("api style", "REST", source="alice",
                                              author="alice"), assume_yes=True)
-            dest = os.path.join(d, ".mokata", BACKUP_DEST)
-            data = export_memory(store, dest=dest)
+            dest = os.path.join(d, ".mokata", "backups", BACKUP_DEST)
+            data = export_memory(store, dest=dest, root=d)
 
             self.assertTrue(os.path.exists(dest))
             self.assertNotIn("temp_local", dest)            # committable, not gitignored
@@ -68,7 +68,7 @@ class TestExport(unittest.TestCase):
             store = _repo(d)
             store.remember(MemoryItem.create("x", "1"), assume_yes=True)
             before = [(i.id, i.value, i.status) for i in store.backend.all()]
-            export_memory(store, dest=os.path.join(d, ".mokata", BACKUP_DEST))
+            export_memory(store, dest=os.path.join(d, ".mokata", "backups", BACKUP_DEST), root=d)
             after = [(i.id, i.value, i.status) for i in store.backend.all()]
             self.assertEqual(before, after)                 # source untouched
 
@@ -86,7 +86,7 @@ class TestExport(unittest.TestCase):
             backups = glob.glob(os.path.join(d, ".mokata", "backups", "memory-*.json"))
             self.assertEqual(len(backups), 1)
             self.assertFalse(os.path.exists(          # NOT that path either
-                os.path.join(d, ".mokata", BACKUP_DEST)))
+                os.path.join(d, ".mokata", "backups", BACKUP_DEST)))
 
 
 # --------------------------------------------------------------------------- import
@@ -170,8 +170,8 @@ class TestRoundTripAcrossRepos(unittest.TestCase):
                                                author="alice"), assume_yes=True)
             store_a.remember(MemoryItem.create("db", "postgres", source="alice"),
                              assume_yes=True)
-            share = os.path.join(a, ".mokata", BACKUP_DEST)
-            export_memory(store_a, dest=share)
+            share = os.path.join(a, ".mokata", "backups", BACKUP_DEST)
+            export_memory(store_a, dest=share, root=a)
 
             store_b = _repo(b)
             res = import_memory(store_b, load_memory_share(share), assume_yes=True)
@@ -213,8 +213,8 @@ class TestMcpMemoryShare(unittest.TestCase):
         with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
             sa = _repo(a)
             sa.remember(MemoryItem.create("w", "1", source="alice"), assume_yes=True)
-            share = os.path.join(a, ".mokata", BACKUP_DEST)
-            export_memory(sa, dest=share)
+            share = os.path.join(a, ".mokata", "backups", BACKUP_DEST)
+            export_memory(sa, dest=share, root=a)
             _repo(b)
             res = self.M.memory_import(path=b, file=share)   # no confirm
             self.assertEqual(res["status"], "proposed")

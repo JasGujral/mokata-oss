@@ -887,7 +887,7 @@ def win_shell_line(line: str, cwd: "Optional[str]" = None,
         if ch in line:
             raise _cmd_refused(line, f"uses `{ch}` (a cmd variable)",
                                "cmd expands it before it reads the command, so mokata cannot "
-                               "resolve the program; write the program and value themselves")
+                               "resolve the program; spell the program and the value out literally")
     from .exe_path import SHELL_HOSTS, path_dirs, which_for_cmd
     env_ = os.environ if env is None else env
     here = os.path.abspath(cwd or os.getcwd())

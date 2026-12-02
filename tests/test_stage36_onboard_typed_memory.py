@@ -171,7 +171,7 @@ class TestOnboardSkill(unittest.TestCase):
         skill = get_skill("onboard")
         low = skill.prompt.lower()
         self.assertIn("one focus at a time", low)
-        self.assertIn("human-gate", low)
+        self.assertIn("it asks first, or takes `--yes`", low)
         for kind in PART_KINDS:
             self.assertIn(kind, low)            # names every part it can capture
         # it processes, not stores verbatim

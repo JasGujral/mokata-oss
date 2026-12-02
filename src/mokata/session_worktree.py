@@ -100,7 +100,7 @@ def build_offer(siblings: List[Any], *, ascii_only: bool = False) -> Optional[st
     glyph = "[i]" if ascii_only else "↳"
     return (f"{glyph} another mokata session is active on this repo — {short} (phase: {phase})"
             f"{more}. A git worktree isolates your working tree so the two windows don't collide. "
-            f"Create one (human-gated, never automatic): "
+            f"Create one (it asks first): "
             f"mokata worktree create \"<what you're working on>\".")
 
 
@@ -427,7 +427,7 @@ def run_start_offer_text(surface: Any, *, ascii_only: bool = False) -> Optional[
             f"run's working tree, so a parallel run (or your own main checkout) can't collide with "
             f"it, and the run ends on a branch you can review and merge. Cost: a second checkout on "
             f"disk and a second window to work in; you switch directories to use it. This is "
-            f"human-gated and never automatic — nothing is created unless you explicitly say so: "
+            f"Nothing is created until you run it (it asks first, or takes --yes): "
             f"mokata worktree create \"<what this run is working on>\".")
 
 
@@ -470,5 +470,5 @@ def merge_ready_handoff(surface: Any, run_id: Optional[str] = None,
             f"{b.path}). Commit anything outstanding on that branch, run the full suite there "
             f"(mokata worktree test {b.path}), then land it with the gated merge into {canon}: "
             f"mokata worktree merge {b.path} — it needs the suite and review green at the branch's "
-            f"head and YOUR approval (mokata approve <id>); mokata never merges on its own, and "
+            f"head and YOUR approval (mokata approve <id>); the merge waits for that approval, and "
             f"the worktree stays until you remove it.")

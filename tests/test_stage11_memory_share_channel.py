@@ -321,7 +321,7 @@ class TestBackupSurfaceSurvives(unittest.TestCase):
             store = _repo(d)
             store.remember(MemoryItem.create("indent", "four spaces"), assume_yes=True)
             store.close()
-            dest = os.path.join(d, MOKATA_DIR, LEGACY_FILENAME)
+            dest = os.path.join(d, LEGACY_FILENAME)   # 0.0.30 D21: not in .mokata/
 
             rc, out, err = _run(["memory", "export", dest, "--path", d])
 

@@ -11,7 +11,7 @@ pip install --require-hashes -r requirements/<file>.txt
 
 | File | Installed by | Contents |
 |---|---|---|
-| `ci.txt` | `ci.yml` (test) · `release.yml` (test) | PyYAML — a **test-only** dep for the workflow-lint tests (not a mokata dependency); installed in both jsonschema matrix legs |
+| `ci.txt` | `ci.yml` (test) · `release.yml` (test) | PyYAML (workflow-lint tests) + pytest (the child runner of the test-run recording tests, 0.0.30 W5 F1) — **test-only** deps, not mokata dependencies; installed in both jsonschema matrix legs |
 | `jsonschema.txt` | `ci.yml` / `release.yml` present leg · `release.sh` preflight | the optional `[schema]` extra, pinned to the exact version mokata resolves in `uv.lock` |
 | `release-build.txt` | `release.yml` (build) | `build` (PyPA sdist/wheel) + `cyclonedx-bom` (SBOM) |
 | `docs.txt` | `docs.yml` (build) | `mkdocs` + `mkdocs-material` for the docs site |

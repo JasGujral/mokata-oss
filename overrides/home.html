@@ -6,12 +6,12 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="mokata">
   <meta property="og:title" content="mokata — the memory + seatbelt for your AI coding agent">
-  <meta property="og:description" content="Open-source, spec-driven TDD for Claude Code: RED before GREEN, gates enforced on the agent's own edits, a mandatory codebase graph, memory that can't be poisoned, and a review window for everything the agent wrote. Local-first, Apache-2.0.">
+  <meta property="og:description" content="Open-source, spec-driven TDD for Claude Code: RED before GREEN, run-state gates on the agent's own edits in Claude Code, a mandatory codebase graph, typed memory, and a review window for what the agent wrote. Apache-2.0.">
   <meta property="og:url" content="{{ config.site_url }}">
   <meta property="og:image" content="{{ config.site_url }}assets/brand/mokata-wordmark-dark.png">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="mokata — the memory + seatbelt for your AI coding agent">
-  <meta name="twitter:description" content="Spec-driven TDD, gates on native edits, a mandatory codebase graph, unpoisonable memory, a review window. Open source, local-first.">
+  <meta name="twitter:description" content="Spec-driven TDD, gates on native edits in Claude Code, a mandatory codebase graph, typed memory, a review window. Open source.">
   <meta name="twitter:image" content="{{ config.site_url }}assets/brand/mokata-wordmark-dark.png">
   <link rel="stylesheet" href="{{ 'stylesheets/home.css' | url }}">
   <style>
@@ -36,9 +36,9 @@
         <h1 class="lp-hero__title">The <em>memory + seatbelt</em><br>for your AI coding agent.</h1>
         <p class="lp-hero__sub">
           Your agent writes the code. mokata makes it prove the code is right: no implementation
-          until every acceptance criterion has a failing test, gates that block the agent's own
-          edits, a review checked back against the spec — and a record of every decision.
-          Nothing leaves your machine.
+          until a failing test is on record (in an active Claude Code run), gates that block the agent's own
+          edits, a review checked back against the spec — and a record of the gate decisions.
+          No telemetry.
         </p>
         <div class="lp-install" id="mk-install">
           <span class="lp-install__prompt">$</span>
@@ -78,7 +78,7 @@
 
     <div class="lp-wrap lp-strip">
       <div class="lp-strip__group">
-        <span class="lp-strip__label">works with</span>
+        <span class="lp-strip__label">works with (gates enforced in Claude Code only)</span>
         <span class="lp-chip">Claude Code</span><span class="lp-chip">Codex</span><span class="lp-chip">Gemini CLI</span><span class="lp-chip">Cursor</span><span class="lp-chip">Copilot</span><span class="lp-chip">Windsurf</span><span class="lp-chip">CLI &amp; CI</span>
         <a class="lp-strip__more" href="how-to/use-with-other-agents/">what's wired per agent →</a>
       </div>
@@ -95,7 +95,7 @@
     <div class="lp-wrap">
       <p class="lp-kicker">// what makes it different</p>
       <h2 class="lp-h2">A graph, a memory, and a record — <em>on your machine.</em></h2>
-      <p class="lp-lede">Six things a plain coding agent does not give you. Each one names the command that proves it; every one runs in a fresh repo with no network and no API key.</p>
+      <p class="lp-lede">Six things a plain coding agent does not give you. Each one names the command that proves it.</p>
       <div class="lp-diff__grid">
         <article class="lp-diff__card" data-d="D1" data-proof="mokata query callers process_payment" data-demo="tutorials/differentiators-in-action/#d1-query-the-codebase-by-structure">
           <span class="lp-diff__tag">D1 · understand</span>
@@ -103,16 +103,16 @@
           <p>Blast radius is answered structurally, not by grep. An embedded AST floor ships in the box, a stale graph rebuilds before it answers, and a grep-grade answer is refused as decision input.</p>
           <p class="lp-diff__proof"><span class="lp-dim">prove it:</span> <code>mokata query callers process_payment</code> · <a href="tutorials/differentiators-in-action/#d1-query-the-codebase-by-structure">see it run →</a></p>
         </article>
-        <article class="lp-diff__card" data-d="D2" data-proof="mokata memory" data-demo="tutorials/differentiators-in-action/#d2-self-healing-a-contradiction-is-surfaced-never-silently-overwritten">
+        <article class="lp-diff__card" data-d="D2" data-proof="mokata memory" data-demo="tutorials/differentiators-in-action/#d2-self-healing-a-contradiction-is-surfaced-for-you-to-decide">
           <span class="lp-diff__tag">D2 · remember</span>
           <h3>Memory that heals by asking</h3>
-          <p>Record a decision, then a contradicting one: mokata surfaces the old → new change for you to decide and overwrites nothing. No memory is written without an approval you mint.</p>
-          <p class="lp-diff__proof"><span class="lp-dim">prove it:</span> <code>mokata memory</code> · <a href="tutorials/differentiators-in-action/#d2-self-healing-a-contradiction-is-surfaced-never-silently-overwritten">see it run →</a></p>
+          <p>Record a decision, then a contradicting one: mokata surfaces the old → new change for you to decide.</p>
+          <p class="lp-diff__proof"><span class="lp-dim">prove it:</span> <code>mokata memory</code> · <a href="tutorials/differentiators-in-action/#d2-self-healing-a-contradiction-is-surfaced-for-you-to-decide">see it run →</a></p>
         </article>
         <article class="lp-diff__card" data-d="D3" data-proof="mokata memory export" data-demo="tutorials/differentiators-in-action/#d3-share-it-with-the-team-one-developers-write-seen-by-another">
           <span class="lp-diff__tag">D3 · remember</span>
           <h3>Shared with your team</h3>
-          <p>Export your approved decisions and a teammate imports them — human-gated, secret-scanned, deduplicated. Or point the whole team at a Postgres you own.</p>
+          <p>Export your approved decisions and a teammate imports them, secret-scanned and deduplicated. Or point the whole team at a Postgres you own.</p>
           <p class="lp-diff__proof"><span class="lp-dim">prove it:</span> <code>mokata memory export</code> · <a href="tutorials/differentiators-in-action/#d3-share-it-with-the-team-one-developers-write-seen-by-another">see it run →</a></p>
         </article>
         <article class="lp-diff__card" data-d="D4" data-proof="mokata onboard" data-demo="tutorials/differentiators-in-action/#d4-guided-capture-referenced-just-in-time-in-a-later-spec">
@@ -123,15 +123,15 @@
         </article>
         <article class="lp-diff__card" data-d="D11" data-proof="mokata audit" data-demo="tutorials/differentiators-in-action/#d11-the-audit-ledger-reconstructs-the-whole-run">
           <span class="lp-diff__tag">D11 · account</span>
-          <h3>Review every decision</h3>
-          <p>Every gate verdict, approval and durable write lands on one hash-chained ledger, so you can reconstruct any run: what changed, why, and who approved it.</p>
+          <h3>Review what happened</h3>
+          <p>Gate verdicts and approvals land on a hash-chained audit ledger, so you can reconstruct a run: what changed, why, and who approved it.</p>
           <p class="lp-diff__proof"><span class="lp-dim">prove it:</span> <code>mokata audit</code> · <a href="tutorials/differentiators-in-action/#d11-the-audit-ledger-reconstructs-the-whole-run">see it run →</a></p>
         </article>
-        <article class="lp-diff__card" data-d="D13" data-proof="mokata init --profile minimal --preview" data-demo="tutorials/differentiators-in-action/#d13-local-first-zero-telemetry">
+        <article class="lp-diff__card" data-d="D13" data-proof="mokata init --profile minimal --preview" data-demo="tutorials/differentiators-in-action/#d13-local-first-no-telemetry">
           <span class="lp-diff__tag">D13 · local-first</span>
-          <h3>Nothing leaves your machine</h3>
-          <p>No telemetry, no model inside and no API key. Project state lives under .mokata/ in your repo, and nothing is sent anywhere unless you wire it.</p>
-          <p class="lp-diff__proof"><span class="lp-dim">prove it:</span> <code>mokata init --profile minimal --preview</code> · <a href="tutorials/differentiators-in-action/#d13-local-first-zero-telemetry">see it run →</a></p>
+          <h3>Nothing phones home</h3>
+          <p>No telemetry, no model inside and no API key. Project state lives under .mokata/ in your repo. <a href="https://mokata.ai/security/#what-leaves-the-machine">What does reach the network, and when</a>, is listed on one page.</p>
+          <p class="lp-diff__proof"><span class="lp-dim">prove it:</span> <code>mokata init --profile minimal --preview</code> · <a href="tutorials/differentiators-in-action/#d13-local-first-no-telemetry">see it run →</a></p>
         </article>
       </div>
     </div>
@@ -144,8 +144,8 @@
       <h2 class="lp-h2">Rules files are advice. <em>Gates are code.</em></h2>
       <p class="lp-lede">
         A prompt or a rules file asks the model to behave, and you find out in review whether it
-        did. mokata moves the rules out of the prompt and into the path of the write: a hook that
-        blocks it, an approval only a human can mint, a ledger that records it.
+        did. mokata moves the rules out of the prompt and into the path of the write: in Claude Code, a hook
+        that blocks it during a run, an approval that needs a passphrase the agent does not have, a ledger that records it.
       </p>
       <div class="lp-compare" role="table" aria-label="Prompts versus mokata">
         <div class="lp-compare__row lp-compare__row--head" role="row">
@@ -156,22 +156,22 @@
         <div class="lp-compare__row" role="row">
           <span role="rowheader">A test first</span>
           <span role="cell">"Please write tests first."</span>
-          <span role="cell">No failing test, no implementation write — blocked by a hook.</span>
+          <span role="cell">During a Claude Code run, no failing test means no implementation write: a hook blocks it.</span>
         </div>
         <div class="lp-compare__row" role="row">
           <span role="rowheader">Scope</span>
           <span role="cell">Hopes the agent stays on task.</span>
-          <span role="cell">A write outside the approved spec is refused, through any tool — <code>Write</code>, <code>Edit</code> or the shell.</span>
+          <span role="cell">During a Claude Code run, a write outside the approved spec is refused by the hook — <code>Write</code> and <code>Edit</code>.</span>
         </div>
         <div class="lp-compare__row" role="row">
           <span role="rowheader">"Done"</span>
           <span role="cell">A claim in the chat.</span>
-          <span role="cell">RED before GREEN, every criterion mapped, review recorded against the spec.</span>
+          <span role="cell">RED before GREEN, every criterion mapped to a test, the review verdict on record against the spec.</span>
         </div>
         <div class="lp-compare__row" role="row">
           <span role="rowheader">Memory</span>
           <span role="cell">Whatever got written down.</span>
-          <span role="cell">No code path writes memory without your approval.</span>
+          <span role="cell"><!-- mokata:claim:TRUST-SUMMARY-H:start -->MCP write proposals are staged for your approval (record tools and CLI writes are not). What mokata enforces, and what it doesn't: <a href="https://mokata.ai/security/#what-mokata-enforces-and-what-it-doesnt">mokata.ai/security</a>.<!-- mokata:claim:TRUST-SUMMARY-H:end --></span>
         </div>
         <div class="lp-compare__row" role="row">
           <span role="rowheader">After a long session</span>
@@ -187,14 +187,14 @@
     <div class="lp-wrap">
       <p class="lp-kicker">// how it works</p>
       <h2 class="lp-h2">One run, from the idea to the merge.</h2>
-      <p class="lp-lede">Each stage has a gate. A stage you skip is a write that gets blocked, not a step that gets forgotten.</p>
+      <p class="lp-lede">Each stage has a gate. In an active Claude Code run, a stage you skip shows up as a blocked write.</p>
       <ol class="lp-steps">
         <li class="lp-step"><span class="lp-step__n">01</span><h3>Brainstorm</h3><p>Socratic questions, prior art, a pre-mortem — then you approve one approach.</p><span class="lp-step__gate">gate · approach approved</span></li>
         <li class="lp-step"><span class="lp-step__n">02</span><h3>Spec</h3><p>Acceptance criteria, each mapped to a test, persisted. A deferred item can't be built later without an amendment.</p><span class="lp-step__gate">gate · spec + completeness</span></li>
         <li class="lp-step"><span class="lp-step__n">03</span><h3>Red</h3><p>The tests fail first — proof they can catch the bug before the fix exists.</p><span class="lp-step__gate">gate · no code without a failing test</span></li>
-        <li class="lp-step"><span class="lp-step__n">04</span><h3>Green</h3><p>Implementation inside the spec's scope only. Native edits and shell writes meet the same gates.</p><span class="lp-step__gate">gate · spec scope</span></li>
+        <li class="lp-step"><span class="lp-step__n">04</span><h3>Green</h3><p>Implementation inside the spec's scope.</p><span class="lp-step__gate">gate · spec scope</span></li>
         <li class="lp-step"><span class="lp-step__n">05</span><h3>Review</h3><p>Checked back against the spec — by a fresh subagent when one is observed, and said plainly when it wasn't.</p><span class="lp-step__gate">gate · verdict on record</span></li>
-        <li class="lp-step"><span class="lp-step__n">06</span><h3>Ship</h3><p>Tests green, criteria met, review passed — then you choose how it lands. mokata never merges for you.</p><span class="lp-step__gate">gate · you decide</span></li>
+        <li class="lp-step"><span class="lp-step__n">06</span><h3>Ship</h3><p>Tests green, criteria met, review passed — then you choose how it lands.</p><span class="lp-step__gate">gate · you decide</span></li>
       </ol>
     </div>
   </section>
@@ -207,12 +207,12 @@
 
       <div class="lp-pillars">
         <article class="lp-pillar">
-          <header><span class="lp-pillar__tag">enforce</span><h3>The agent can't skip the process</h3></header>
+          <header><span class="lp-pillar__tag">enforce</span><h3>The process sits in the path of the write</h3></header>
           <ul>
-            <li><strong>Gates on native edits.</strong> Enforced by a hook on the agent's own <code>Write</code>, <code>Edit</code> and shell commands — not only on mokata's tools. A shell write meets the same verdict as a <code>Write</code>; a command mokata can't read is refused while a run is in progress.</li>
-            <li><strong>Parallel runs, kept apart.</strong> Each Claude session is bound to its own run, so two windows working on two features never police each other.</li>
-            <li><strong>Subagents under contract.</strong> A read-only explorer stays read-only, nesting is capped, and every subagent hands back a structured report.</li>
-            <li><strong>Survives compaction.</strong> After <code>/compact</code> the gate state is re-stated from the record, so a long session can't forget it.</li>
+            <li><strong>Gates on native edits.</strong> In Claude Code, during an active run, a hook checks the agent's own <code>Write</code>, <code>Edit</code> and shell commands — not only mokata's tools. A shell write whose destination mokata can read meets the same verdict as a <code>Write</code>; a command mokata can't read is refused while a run is in progress.</li>
+            <li><strong>Parallel runs, kept apart.</strong> Each Claude session is bound to its own run, so two windows working on two features do not police each other.</li>
+            <li><strong>Subagents under contract.</strong> Nesting is capped, and subagents hand back a structured report.</li>
+            <li><strong>Survives compaction.</strong> After <code>/compact</code> the gate state is re-stated from the record, so a long session keeps it.</li>
           </ul>
         </article>
 
@@ -220,27 +220,27 @@
           <header><span class="lp-pillar__tag">understand</span><h3>Know what the change touches</h3></header>
           <ul>
             <li><strong>A mandatory codebase graph.</strong> Blast radius answered structurally, not by grep. An embedded AST floor ships in the box; a stale graph rebuilds before it answers; a degraded answer is refused as decision input.</li>
-            <li><strong>The review window.</strong> <code>mokata ide</code> shows what each session wrote, the diff at any point in time, branch-to-branch and PR comparisons — read-only, localhost, paired.</li>
+            <li><strong>The review window.</strong> <code>mokata ide</code> shows what each session wrote, the diff at any point in time, branch-to-branch and PR comparisons — localhost and paired; what it can write is listed in its own note.</li>
             <li><strong>Live context.</strong> The briefing carries the repo's current state and the run's working set, inside one context budget you control.</li>
           </ul>
         </article>
 
         <article class="lp-pillar">
-          <header><span class="lp-pillar__tag">remember</span><h3>Memory you can trust</h3></header>
+          <header><span class="lp-pillar__tag">remember</span><h3>Memory that asks</h3></header>
           <ul>
-            <li><strong>Can't be poisoned.</strong> Typed memory — rules, guardrails, decisions — and no code path that writes it without a human-minted approval.</li>
-            <li><strong>Session notes you approve.</strong> At the end of a session mokata drafts a note from the record; it's kept only if you accept it.</li>
+            <li><strong>Proposals wait for you.</strong> Typed memory — rules, guardrails, decisions. The <code>remember</code> tool stages a proposal, and nothing commits until you approve it with <code>mokata approve</code>.</li>
+            <li><strong>Session notes you approve.</strong> At the end of a session mokata drafts a note from the record; it becomes a memory only when you accept it.</li>
             <li><strong>Ages without losing anything.</strong> Bi-temporal validity: archiving closes a window instead of deleting a row.</li>
-            <li><strong>Retrieval that tells the truth.</strong> Ranked in the database (FTS5 / tsvector), semantic on consent, and <code>mokata doctor</code> says which engine is ranking.</li>
+            <li><strong>Retrieval that says how it ranked.</strong> Ranked in the database (FTS5 / tsvector), semantic once you approve the model download, and <code>mokata doctor</code> says which engine is ranking.</li>
           </ul>
         </article>
 
         <article class="lp-pillar">
-          <header><span class="lp-pillar__tag">account</span><h3>Every decision on the record</h3></header>
+          <header><span class="lp-pillar__tag">account</span><h3>Decisions on the record</h3></header>
           <ul>
-            <li><strong>A typed event stream.</strong> Every gate verdict, approval and durable write — reconstruct any run: what changed, why, and who approved it.</li>
+            <li><strong>A typed event stream.</strong> Gate verdicts and approvals are recorded, so you can reconstruct a run: what changed, why, and who approved it.</li>
             <li><strong>Review you can measure.</strong> How many problems were caught in the loop and how many only at review, per run.</li>
-            <li><strong>Waiting is legible.</strong> Every call is bounded; a gated write says <em>AWAITING APPROVAL</em> instead of going silent.</li>
+            <li><strong>Waiting is legible.</strong> Calls are bounded; a write waiting on you says <em>AWAITING APPROVAL</em> instead of going silent.</li>
             <li><strong>Token governance.</strong> One context budget, JIT retrieval, handback caps, output density on by default.</li>
           </ul>
         </article>
@@ -254,8 +254,8 @@
       <div class="lp-ide__head">
         <div>
           <p class="lp-kicker">// new · mokata ide</p>
-          <h2 class="lp-h2">A window onto everything your agent wrote.</h2>
-          <p class="lp-lede">Agents write faster than anyone can read a terminal. <code>mokata ide</code> is where you check their work: what each session changed, when, and how it compares — on your machine, read-only, opened from inside the session with <code>/mokata:review-window</code>.</p>
+          <h2 class="lp-h2">A window onto what your agent wrote.</h2>
+          <p class="lp-lede">Agents write faster than anyone can read a terminal. <code>mokata ide</code> is where you check their work: what each session changed, when, and how it compares — on your machine, opened from inside the session with <code>/mokata:review-window</code>.</p>
         </div>
         <div class="lp-cta lp-ide__cta">
           <a class="lp-btn lp-btn--primary" href="how-to/review-agent-work/">Review what your agent wrote →</a>
@@ -281,7 +281,7 @@
         <div class="lp-ide__tile">
           <span class="lp-ide__icon">◷</span>
           <h3>Any point in time</h3>
-          <p>mokata snapshots every write. Pick one to see it, or pick two and diff any two moments of the session.</p>
+          <p>mokata snapshots each native Write and Edit (not Bash writes, and not files over 1 MB). Pick one to see it, or pick two and diff any two moments of the session.</p>
         </div>
         <div class="lp-ide__tile">
           <span class="lp-ide__icon">⇄</span>
@@ -290,8 +290,8 @@
         </div>
         <div class="lp-ide__tile">
           <span class="lp-ide__icon">⛨</span>
-          <h3>Private by construction</h3>
-          <p>Loopback only, a one-time pairing link, Host and Origin checks, and nothing read outside the repository. It never writes your code.</p>
+          <h3>Loopback and paired</h3>
+          <p>It serves on loopback, behind a one-time pairing link and Host and Origin checks. What the window can write is listed in its own &ldquo;What can this window write?&rdquo; note.</p>
         </div>
       </div>
     </div>
@@ -342,8 +342,8 @@
         <div class="lp-stat"><span class="lp-stat__n">30</span><span class="lp-stat__l">Agent Skills<br><em>16 curated · 14 domain</em></span></div>
         <div class="lp-stat"><span class="lp-stat__n">40</span><span class="lp-stat__l">slash commands<br><em>wired into Claude Code</em></span></div>
         <div class="lp-stat"><span class="lp-stat__n">73</span><span class="lp-stat__l">CLI subcommands<br><em>harness-independent</em></span></div>
-        <div class="lp-stat"><span class="lp-stat__n">74</span><span class="lp-stat__l">MCP tools<br><em>47 read · 26 write · 1 approve</em></span></div>
-        <div class="lp-stat"><span class="lp-stat__n">15</span><span class="lp-stat__l">backed gates<br><em>6 enforced on native writes</em></span></div>
+        <div class="lp-stat"><span class="lp-stat__n">73</span><span class="lp-stat__l">MCP tools<br><em>46 read · 27 write</em></span></div>
+        <div class="lp-stat"><span class="lp-stat__n">16</span><span class="lp-stat__l">backed gates<br><em>6 enforced on native writes</em></span></div>
         <div class="lp-stat"><span class="lp-stat__n">1</span><span class="lp-stat__l">runtime dependency<br><em>the MCP SDK</em></span></div>
       </div>
     </div>
@@ -365,9 +365,9 @@
             <li class="lp-track__item lp-track__item--now"><span class="lp-pill lp-pill--now">shipped</span><div><strong>Criterion → test → code, drawn</strong><p>The Proof screen: every acceptance criterion, its tests with their RED-then-GREEN history, and the code they reach. A criterion with no test, or a change no test reaches, is flagged.</p></div></li>
             <li class="lp-track__item lp-track__item--now"><span class="lp-pill lp-pill--now">shipped</span><div><strong>Read a change your way</strong><p>Split or unified diff with intra-line marks, image diff, high-contrast themes, opt-in Vim navigation, next-step hints, and a change explainer whose every claim cites a fact or a line.</p></div></li>
             <li class="lp-track__item"><span class="lp-pill lp-pill--design">in design</span><div><strong>Blast-radius map</strong><p>The changed symbol at the centre, rings by hop, covering tests on the outside — untested paths flagged before you approve.</p></div></li>
-            <li class="lp-track__item"><span class="lp-pill lp-pill--design">in design</span><div><strong>Review and approve in the window</strong><p>Findings per hunk, tied to the criterion they serve, and human-minted approvals without going back to the terminal.</p></div></li>
-            <li class="lp-track__item"><span class="lp-pill lp-pill--design">in design</span><div><strong>Session browser and replay</strong><p>Every agent session — what it read and wrote, which gates fired, what it cost — replayable, with a marker on any session that is waiting for you.</p></div></li>
-            <li class="lp-track__item"><span class="lp-pill lp-pill--explore">exploring</span><div><strong>Quick edits, still gated</strong><p>Small human fixes on agent output, written through the same human-write channel: secret scan, conflict check, ledger entry.</p></div></li>
+            <li class="lp-track__item"><span class="lp-pill lp-pill--design">in design</span><div><strong>Review and decide in the window</strong><p>Findings per hunk, tied to the criterion they serve, with the decision taken in the window instead of the terminal.</p></div></li>
+            <li class="lp-track__item"><span class="lp-pill lp-pill--design">in design</span><div><strong>Session browser and replay</strong><p>Replay a session: what it read and wrote, which checks fired, what it cost; a session that is waiting for you carries a marker.</p></div></li>
+            <li class="lp-track__item"><span class="lp-pill lp-pill--explore">exploring</span><div><strong>Quick edits in the window</strong><p>Small human fixes on agent output, written through the same human-write channel: secret scan, conflict check, ledger entry.</p></div></li>
           </ol>
         </div>
 
@@ -375,8 +375,8 @@
           <h3 class="lp-track__title"><span class="lp-track__mark lp-track__mark--dim"></span>the engine</h3>
           <ol class="lp-track__list">
             <li class="lp-track__item"><span class="lp-pill lp-pill--next">next</span><div><strong>Cheaper long sessions</strong><p>A context prefix that stays byte-stable across turns, so the harness's prompt cache keeps paying off.</p></div></li>
-            <li class="lp-track__item lp-track__item--now"><span class="lp-pill lp-pill--now">shipped</span><div><strong>Worktree and session management</strong><p>Each Claude session works in its own git worktree by default; <code>mokata worktree list</code> joins worktrees to their sessions, and <code>clean</code>/<code>remove</code> tidy them — previewed and human-gated.</p></div></li>
-            <li class="lp-track__item"><span class="lp-pill lp-pill--design">in design</span><div><strong>Clearer output, never stuck</strong><p>Every command answers with what happened and what to do next, and nothing waits without saying why.</p></div></li>
+            <li class="lp-track__item lp-track__item--now"><span class="lp-pill lp-pill--now">shipped</span><div><strong>Worktree and session management</strong><p>Each Claude session works in its own git worktree by default; <code>mokata worktree list</code> joins worktrees to their sessions, and <code>clean</code>/<code>remove</code> tidy them.</p></div></li>
+            <li class="lp-track__item"><span class="lp-pill lp-pill--design">in design</span><div><strong>Clearer output</strong><p>Every command answers with what happened and what to do next.</p></div></li>
             <li class="lp-track__item"><span class="lp-pill lp-pill--explore">pending</span><div><strong>One-click plugin install</strong><p>mokata in the Claude Code plugin directory, once approved. The pip-first path works today.</p></div></li>
           </ol>
         </div>
@@ -394,10 +394,10 @@
       </div>
       <div class="lp-faq__list">
         <details open><summary>Does mokata call a model or need an API key?</summary><p>No. mokata never calls a model — the brain is always the agent you already run. There is no model and no API key inside mokata.</p></details>
-        <details><summary>Does my code leave my machine?</summary><p>No, unless you wire something that sends it. State lives under <code>.mokata/</code> in your repository; team mode and sharing are opt-in, and they pass the same secret scan as every write.</p></details>
-        <details><summary>What happens when a gate blocks something I want?</summary><p>The block says why and what to do: approve an approach, amend the spec, add the failing test. A run-state gate can be overridden with a reason, and the override is recorded. Security blocks — a secret in the content, a write outside your workspace — cannot be overridden.</p></details>
+        <details><summary>Does my code leave my machine?</summary><p>mokata sends no telemetry, and project state lives under <code>.mokata/</code> in your repository. A few things you ask for or wire do reach the network; <a href="https://mokata.ai/security/#what-leaves-the-machine">they are listed on one page</a>.</p></details>
+        <details><summary>What happens when a gate blocks something I want?</summary><p>The block says why and what to do: approve an approach, amend the spec, add the failing test. A run-state gate can be overridden with a reason, and the override is recorded. The secret guard's block cannot be overridden.</p></details>
         <details><summary>Do I have to adopt the whole pipeline?</summary><p>No. <code>mokata init --mode seatbelt</code> gives you the gates and the graph; add memory later, or turn everything on with <code>--mode full</code>.</p></details>
-        <details><summary>Which agents does it work with?</summary><p>The full set — gates on native edits, subagent contracts, the review window per session — is Claude Code. Codex, Cursor, Copilot, Windsurf and Gemini CLI get mokata's commands, context and MCP server, and mokata says plainly what degrades.</p></details>
+        <details><summary>Which agents does it work with?</summary><p>The full set — gates on native edits, subagent contracts, the review window per session — is Claude Code. Codex, Cursor, Copilot, Windsurf, Gemini CLI, Aider and Cowork are advisory: they get mokata's commands and context, no hook runs there so a native edit is not blocked or scanned, and the MCP server is wired for Cursor and Gemini CLI and a manual step for the rest.</p></details>
       </div>
     </div>
   </section>
@@ -412,7 +412,7 @@
         <button class="lp-install__copy" type="button" aria-label="Copy install command"
                 onclick="navigator.clipboard&&navigator.clipboard.writeText('pip install mokata && mokata setup claude').then(()=>{this.textContent='copied';setTimeout(()=>{this.textContent='copy'},1600)})">copy</button>
       </div>
-      <p class="lp-band__meta">Apache-2.0 · pure Python ≥ 3.12 · one runtime dependency · nothing leaves your machine</p>
+      <p class="lp-band__meta">Apache-2.0 · pure Python ≥ 3.12 · one runtime dependency · no telemetry</p>
     </div>
   </section>
 

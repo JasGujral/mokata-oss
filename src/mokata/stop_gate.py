@@ -19,7 +19,7 @@ model's text"; never a repo walk, so the cost does not grow with a multi-million
   (a) owed = red − green is empty (`tdd_phase__<run>`);
   (b) every acceptance criterion of the emitted spec has a mapped test (`test_runs`: the map seeded
       at emit + extended by recorded runs) and at least one of them is recorded GREEN;
-  (c) the last recorded suite run (`mokata progress test-run`) PASSED and is not OLDER than the
+  (c) the last recorded suite run (observed by mokata, `test_runs.observe`) PASSED and is not OLDER than the
       run's last write (`working_set.last_write_at`, stamped at hook time);
   (d) once the run is in review, a review verdict is recorded (`review_record`).
 
@@ -209,9 +209,10 @@ def missing_evidence(root: str, run_id: str, facts: Optional[LogFacts] = None) -
 
 
 def record_hint() -> str:
-    return ("Record the evidence as it happens: `mokata progress test-run --passed|--failed "
-            "--command \"<the command you ran>\" --test tests/test_x.py::TestX::test_y --ac <AC>=tests/test_x.py::TestX::test_y` "
-            "(each test by its FULL id path::Class::test)")
+    return ("Put the evidence on record by running the tests through mokata: "
+            "`baseline(tests=[\"tests/test_x.py::TestX::test_y\"])` (or, in your terminal, "
+            "`mokata progress test-run tests/test_x.py::TestX::test_y --ac <AC>=tests/test_x.py::TestX::test_y`) "
+            "— each test by its FULL id path::Class::test")
 
 
 # ------------------------------------------------------------------------------------ the counter

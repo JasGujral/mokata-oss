@@ -46,7 +46,7 @@ import sys
 # alone (`_surely_not_mokata`); measured before/after in the HB report.
 TYPE_CHECKING = False
 if TYPE_CHECKING:
-    from typing import Any, Callable, List, Optional
+    from typing import Any, Callable, List, Optional, Tuple
 
 # `mcp_admin` (≈20 ms: dataclasses, inspect, subprocess, urllib) is imported INSIDE
 # `_mcp_reachability_warning`, its only user. Not a cycle workaround — Stage 3d.1 broke that cycle via
@@ -120,6 +120,11 @@ RECALL_TIMEOUT_LINE = ("mokata memory: recall skipped this turn — it did not f
 # invocation, so nothing leaks between in-process calls.
 _STDIN_MEMO: list = []
 
+#: 0.0.30 C (ST-9) — set by a handler that could NOT do its job (the secret guard could not scan,
+#: the gate guard hit its fail-open floor). Cleared by `main` per call; the `mokata_emit` front door
+#: reads it, so only a run that really worked clears that hook's `hooks-down.<sub>` marker.
+HOOK_FAILED: list = []
+
 # U8 (0.0.25 Lane HB) — the I/O seam that lets `pretooluse_verdict` run the SAME gate mains in a
 # long-lived process (the IDE's `/api/gate`): stdin text in, stderr text out, per call. A
 # `contextvars.ContextVar` (per thread / per task, so concurrent requests never share a buffer),
@@ -140,38 +145,33 @@ def _err(text: str) -> None:
         sys.stderr.write(text)
 
 
-def _read_stdin_bounded(timeout: float = _STDIN_READ_TIMEOUT_SECS) -> Optional[str]:
-    """Read all of stdin, but never block a session longer than ``timeout`` seconds.
+def _system(text: str) -> None:
+    """One `systemMessage` the user is SHOWN (stdout JSON at exit 0) — the channel for "this hook
+    could not do its job" (0.0.30 C). In-process (`pretooluse_verdict`) it is collected per call."""
+    io = _injected()
+    if io is not None:
+        io.setdefault("system", []).append(text)
+    else:
+        sys.stdout.write(json.dumps({"systemMessage": text}) + "\n")
 
-    A bare ``sys.stdin.read()`` blocks FOREVER when stdin is an OPEN non-TTY pipe with no
-    writer (a mis-wired launcher, a shell that leaves the write end open) — violating the
-    "hooks never block a session" contract. So we read on a daemon thread and give up after
-    ``timeout``, returning None (the caller falls back to its own default). Reuses the
-    ``mcp_admin.handshake`` bounded-reader pattern: cross-platform (no SIGALRM), Windows-safe.
-    Never raises. The normal path (payload + EOF) returns instantly, well inside ``timeout``."""
+
+def _read_stdin_bounded(timeout: float = _STDIN_READ_TIMEOUT_SECS,
+                        total: "Optional[float]" = None) -> Optional[str]:
+    """All of stdin, through THE stdin door (`mokata_emit.read_stdin_idle`, 0.0.30 C §9 M7): chunked,
+    giving up only after ``timeout`` seconds with NO new chunk (an open pipe with no writer — a bare
+    ``read()`` there blocks forever), or past ``total`` when given. None on a timeout or a read
+    error (the caller falls back to its own default, or — the secret guard — says it could not
+    scan). Decoded UTF-8 with replacement, so a stray byte never raises. Never raises."""
     if _STDIN_MEMO:
         return _STDIN_MEMO[0]          # `main` already read it once for its fast path
     io = _injected()
     if io is not None:
         return io["stdin"]
-    stream = sys.stdin
-    if stream is None:
+    if sys.stdin is None:
         return None
-    import threading
-    holder: dict = {}
-
-    def _reader() -> None:
-        try:
-            holder["raw"] = stream.read()
-        except Exception:            # torn-down/errored stream → treat as no input
-            holder["raw"] = None
-
-    thread = threading.Thread(target=_reader, daemon=True)
-    thread.start()
-    thread.join(timeout)
-    if thread.is_alive():
-        return None                  # timed out: an open pipe with no writer — don't block
-    return holder.get("raw")
+    from mokata_emit import read_stdin_idle
+    raw = read_stdin_idle(timeout, total)
+    return None if raw is None else raw.decode("utf-8", "replace")
 
 
 def _bounded(work: "Callable[[], Any]", timeout: float, over_budget: Any = None) -> Any:
@@ -304,73 +304,204 @@ def _from_envelope(raw):
     return content, path
 
 
-def secret_guard_main(argv: Optional[List[str]] = None) -> int:
-    """Scan the tool's CONTENT (and its target path) for secrets; BLOCK (exit 2) if any
-    are found. Sync hooks block only for security; this is the canonical example.
+class Verdict:
+    """One secret-guard answer (0.0.30 C, ST-10): `kind` in {allow, block, ask}; `code` is "" for a
+    completed scan, else one fixed `mokata_emit.DOWN_CODES` value; `cls` an exception CLASS name
+    or ""; `message` the text the harness shows. Never carries exception text or input."""
 
-    Input resolution (priority): ``--text`` (+ optional ``--path``); else stdin as a
-    PreToolUse JSON envelope (scan only ``tool_input``); else stdin as raw text."""
-    args = _parse_flags(argv, "mokata secret guard (sync security hook)", [
+    __slots__ = ("kind", "code", "cls", "message")
+
+    def __init__(self, kind: str, code: str = "", cls: str = "", message: str = "") -> None:
+        self.kind, self.code, self.cls, self.message = kind, code, cls, message
+
+    @property
+    def scanned(self) -> bool:
+        return not self.code
+
+    def __repr__(self) -> str:  # pragma: no cover — debugging aid
+        return f"Verdict({self.kind!r}, code={self.code!r}, cls={self.cls!r})"
+
+
+#: `perf.SECRET_*` / `perf.HOOK_TIMEOUT_S["secret-guard"]` (pinned by a test; `perf` is too heavy to
+#: import on a gate hook's clock).
+SECRET_TIMEOUT_S = 120.0
+SECRET_SCAN_BUDGET_S = 90.0
+SECRET_STDIN_IDLE_S = 10.0
+SECRET_STDIN_TOTAL_S = 60.0
+#: What is kept back from the harness's timeout for rendering and exit, when the launcher reports
+#: install time it spent before this process started (`MOKATA_HOOK_SPENT_S`).
+_SECRET_EXIT_MARGIN_S = 30.0
+
+
+def _could_not_scan(raw: "Optional[str]", code: str, cls: str = "") -> Verdict:
+    """The cannot-scan verdict, by the payload's permission mode (`mokata_emit`'s one table)."""
+    from mokata_emit import cannot_scan_kind, cannot_scan_message, envelope_mode_tool
+    mode, tool = envelope_mode_tool(raw) if isinstance(raw, str) else (None, None)
+    return Verdict(cannot_scan_kind(mode), code, cls, cannot_scan_message(tool, code, cls, mode))
+
+
+def _entered_at() -> float:
+    """When THIS hook process began: `mokata_emit`'s import time when the front door ran us, else
+    now (an in-process call: tests, the IDE's http gate)."""
+    import time
+    emit = sys.modules.get("mokata_emit")
+    t = getattr(emit, "ENTERED_AT", None) if FRONT_DOOR else None
+    return t if isinstance(t, float) else time.monotonic()
+
+
+def _run_bounded(work: "Callable[[], Any]", budget: float, wait=None) -> tuple:
+    """`("ok", value)`, `("err", exc)` or `("over", None)` for `work` run on a daemon thread under
+    `budget` seconds. A result that lands after the budget is never read (the `is_alive()` check,
+    as in `_bounded`). `wait(thread, budget)` is the join, injectable so a test controls time."""
+    import threading
+    holder: dict = {}
+
+    def _run() -> None:
+        try:
+            holder["value"] = ("ok", work())
+        except (Exception, KeyboardInterrupt) as exc:  # noqa: BLE001 — mapped by the caller
+            holder["value"] = ("err", exc)
+
+    thread = threading.Thread(target=_run, daemon=True)
+    thread.start()
+    (wait or (lambda t, b: t.join(b)))(thread, budget)
+    if thread.is_alive():
+        return ("over", None)
+    return holder.get("value", ("over", None))
+
+
+def secret_verdict(raw: "Optional[str]", argv: "Optional[List[str]]", entered_at: float, *,
+                   clock=None, wait=None) -> Verdict:
+    """THE secret guard (ST-10), as one pure-ish function: scan ALL of the input and allow, block,
+    or — when it could not scan — the mode table's ask/block. Every exception is mapped HERE, by
+    class name only: argparse's `SystemExit` → `input-unreadable`; anything else (KeyboardInterrupt
+    included) → `scan-error`. Findings followed by any error still BLOCK. Never raises."""
+    import time
+    clock = clock or time.monotonic
+    try:
+        return _secret_verdict(raw, argv, entered_at, clock, wait)
+    except SystemExit:
+        return _could_not_scan(raw, "input-unreadable")
+    except (Exception, KeyboardInterrupt) as exc:  # noqa: BLE001 — never a traceback
+        return _could_not_scan(raw, "scan-error", type(exc).__name__)
+
+
+def _secret_verdict(raw, argv, entered_at, clock, wait) -> Verdict:
+    flags = [
         ("--text", dict(default=None, help="content to scan")),
         ("--path", dict(default=None, help="target path being written/sent")),
         ("--send", dict(action="store_true", help="content is leaving the machine")),
-    ], known=False)
-    from .degrade import FAILURE_ENGINE, note_degraded     # D5: at the top, never in the handler
-
-    # Imported lazily so a half-installed environment degrades to a clean no-op (exit 0)
-    # rather than crashing a hook — a missing engine must never block a session/tool call.
-    #
-    # D5 — but NEVER a SILENT no-op. This is a SECURITY control: if `govern` cannot be imported,
-    # every Write/Edit/Bash from here on proceeds UNSCANNED FOR SECRETS, forever, and the user has
-    # no way to know. A disabled scanner that says nothing is worse than no scanner at all, because
-    # the user believes they are protected. Exit 0 stays (a hook must never wedge the session); the
-    # silence does not. Narrowed to ImportError — the class a half-installed engine actually raises
-    # (the same catch `session_start_main` already uses for this lazy-import pattern) — so a real
-    # BUG in `govern` surfaces as a crash instead of hiding inside the security no-op.
-    #
-    # A hook is a short-lived process handling ONE tool call, so once-per-process == one warning per
-    # unscanned write. That is not spam: it is the correct loudness for a security control that is
-    # not running.
-    try:
-        from .govern import scan
-    except ImportError as exc:
-        note_degraded("secret-guard", FAILURE_ENGINE,
-                      fallback="writes are NOT being scanned for secrets",
-                      fix="Reinstall mokata (`pip install -U mokata`)", detail=str(exc))
-        return 0
-
+    ]
+    if argv is not None and not argv:
+        args = _parse_flags(argv, "mokata secret guard (sync security hook)", flags, known=False)
+    else:
+        # argparse writes its own error — which QUOTES the offending value, possibly the very secret
+        # being scanned — to stderr before it raises (§9 M6). Its words are swallowed; the verdict
+        # names only `input-unreadable`.
+        import contextlib
+        import io as _io
+        with contextlib.redirect_stderr(_io.StringIO()), contextlib.redirect_stdout(_io.StringIO()):
+            args = _parse_flags(argv, "mokata secret guard (sync security hook)", flags,
+                                known=False)
     if args.text is not None:
         text, path = args.text, args.path
     else:
-        io = _injected()
-        raw = io["stdin"] if io is not None else sys.stdin.read()
+        # H2 — the harness ALWAYS sends an envelope: no input is "could not read", never "clean".
+        if raw is None or not raw.strip():
+            return _could_not_scan(raw, "input-unreadable")
         envelope = _from_envelope(raw)
         if envelope is not None:
             text, path = envelope
             path = path or args.path        # explicit --path still honored if given
         else:
             text, path = raw, args.path     # raw-text fallback (non-envelope callers)
+    try:
+        from .govern import scan
+    except ImportError as exc:
+        return _could_not_scan(raw, "engine-import", type(exc).__name__)
 
-    # SECRET-IGNORE — the repo's RECORDED false positives (entropy layer only). Resolved from the
-    # target path, then the envelope cwd, then this process's cwd: a hook is launched by the
-    # harness, so its own cwd is the least reliable of the three. Every failure mode lands on
-    # `store=None`, which suppresses NOTHING — fail-closed, exactly as before the feature existed.
-    from .govern.secret_ignore import load_for_scan, render_block
-    store = None
-    ignore_notice = ""
-    root = _mokata_root(os.path.dirname(os.path.abspath(path)) if path else os.getcwd())
-    if root is not None:
-        store, ignore_notice = load_for_scan(root)
+    # SECRET-IGNORE — the repo's RECORDED false positives (entropy layer only). Every failure mode
+    # lands on `store=None`, which suppresses NOTHING — fail-closed, and said.
+    store, root, ignore_notice = None, None, ""
+    try:
+        from .govern.secret_ignore import load_for_scan
+        root = _mokata_root(os.path.dirname(os.path.abspath(path)) if path else os.getcwd())
+        if root is not None:
+            store, ignore_notice = load_for_scan(root)
+    except Exception:  # noqa: BLE001 — degrade: scan with NO ignores (stricter), and say so
+        store, ignore_notice = None, ("mokata: the recorded secret false positives could not be "
+                                      "read; this call was scanned with none of them applied.")
 
-    findings = scan(text=text or "", path=path, for_send=args.send, ignores=store)
-    if ignore_notice:
-        # A suppression list that cannot be trusted is not a quiet condition: the user believes
-        # their recorded false positives are honoured, and they are not.
-        _err(ignore_notice + "\n")
+    # The watchdog (§9 M3/M6): the budget runs from process ENTRY (and counts any install time the
+    # launcher spent first), so the answer always lands before the harness's own timeout.
+    since = clock() - entered_at
+    try:
+        spent = float(os.environ.get("MOKATA_HOOK_SPENT_S") or 0.0)
+    except ValueError:
+        spent = SECRET_TIMEOUT_S
+    budget = min(SECRET_SCAN_BUDGET_S, SECRET_TIMEOUT_S - _SECRET_EXIT_MARGIN_S - spent) - since
+    if budget <= 0:
+        return _could_not_scan(raw, "scan-budget")
+    status, value = _run_bounded(
+        lambda: scan(text=text or "", path=path, for_send=args.send, ignores=store), budget, wait)
+    if status == "over":
+        return _could_not_scan(raw, "scan-budget")
+    if status == "err":
+        return _could_not_scan(raw, "scan-error", type(value).__name__)
+    findings = value
     if findings:
-        # ONE shared builder for the wording (R3/R4) — the MCP WriteGate renders the SAME text.
-        _err(render_block(findings, path=path, root=root) + "\n")
+        try:
+            # ONE shared builder for the wording (R3/R4) — the MCP WriteGate renders the SAME text.
+            from .govern.secret_ignore import render_block
+            message = render_block(findings, path=path, root=root)
+        except Exception:  # noqa: BLE001 — a finding is never turned into an allow by a render error
+            message = (f"BLOCKED: mokata found {len(findings)} likely secret(s) in this call "
+                       f"(the detailed report could not be rendered).")
+        return Verdict("block", message=(ignore_notice + "\n" if ignore_notice else "") + message)
+    return Verdict("allow", message=ignore_notice)
+
+
+def _has_text_flag(argv: "Optional[List[str]]") -> bool:
+    words = sys.argv[1:] if argv is None else argv
+    return any(w == "--text" or str(w).startswith("--text=") for w in words)
+
+
+def secret_guard_main(argv: Optional[List[str]] = None) -> int:
+    """Scan the tool's CONTENT (and its target path) for secrets; BLOCK (exit 2) if any are found,
+    or — when it could not scan — ask or block by the permission mode (0.0.30 C, ST-10). Exits only
+    0 or 2, and never with a traceback.
+
+    Input resolution (priority): ``--text`` (+ optional ``--path``); else stdin as a PreToolUse JSON
+    envelope (scan only ``tool_input``); else stdin as raw text."""
+    entered = _entered_at()
+    raw = None
+    if not _has_text_flag(argv):
+        raw = _read_stdin_bounded(SECRET_STDIN_IDLE_S, SECRET_STDIN_TOTAL_S)
+    return _render_secret(secret_verdict(raw, argv, entered))
+
+
+def _render_secret(v: Verdict) -> int:
+    if not v.scanned:
+        HOOK_FAILED.append(v.code)
+        try:
+            from mokata_emit import note_hooks_down
+            note_hooks_down("secret-guard", v.code, v.cls)
+        except Exception:  # noqa: BLE001 — the verdict below still stands; the marker is the extra
+            pass
+    if v.kind == "block":
+        _err(v.message.rstrip("\n") + "\n")
         return BLOCK_EXIT
+    if v.kind == "ask":
+        io = _injected()
+        if io is not None:
+            io["decision"] = "ask"
+            io["reason"] = v.message
+        else:
+            from mokata_emit import ask_payload
+            sys.stdout.write(ask_payload(v.message) + "\n")
+        return 0
+    if v.message:
+        _err(v.message + "\n")
     return 0
 
 
@@ -458,6 +589,17 @@ def gate_guard_main(argv: Optional[List[str]] = None) -> int:
             if payload.get("tool_name") == "Skill":
                 _record_skill_intent(cwd, session_id, tool_input)
                 return 0
+
+        # ---- 0 · HUMAN ACTS (0.0.30 TR-1, lane B). A tool call that would run `mokata approve`,
+        # `gate override`, `progress test-run`, a trusted `config set` — through Bash, PowerShell,
+        # Monitor, or a host tool that types into a person's terminal — is refused EARLY, in every
+        # session, with why. FRICTION, not the property: the property is the approval passphrase
+        # (`human_acts`), which no tool can type. So this lane FAILS OPEN, loudly, on a command it
+        # cannot read (an unbalanced quote must not wedge every Bash call that names mokata).
+        lane0 = _human_act_refusal(tool_name, tool_input, command or "")
+        if lane0:
+            _err(lane0 + "\n")
+            return BLOCK_EXIT
 
         # ---- 1 · SELF-PROTECT. Target path only, BEFORE find_mokata_root and every run-state
         # gate. `_SOURCE_EXTS` is deliberately NOT consulted: that filter is what keeps a README
@@ -567,32 +709,25 @@ def gate_guard_main(argv: Optional[List[str]] = None) -> int:
         _err(f"BLOCKED [{outcome.gate}] {outcome.reason}\n")
         return BLOCK_EXIT
     except Exception as exc:
-        # FAIL OPEN. A gate that breaks the harness is worse than a gate that misses one write:
-        # the user can always re-run the tool, but they cannot edit through a crashed hook. The
-        # `return 0` and the BROAD catch are both correct and both stay: this IS the fail-open
-        # floor, and a floor that only catches the failures we predicted is not a floor.
+        # FAIL OPEN, as ruled. A gate that breaks the harness is worse than a gate that misses one
+        # write: the user can always re-run the tool, but they cannot edit through a crashed hook.
+        # The `return 0` and the BROAD catch are both correct and both stay — a floor that only
+        # catches the failures we predicted is not a floor.
         #
-        # D5 — what was wrong was the SILENCE. Every EXPECTED case (no file target, not a mokata
-        # repo, an unparseable envelope) already returned 0 explicitly ABOVE, so reaching here means
-        # something genuinely unexpected: a bug in `check_write`, a corrupt state file, an
-        # ImportError from a half-installed engine. A gate that is persistently failing open
-        # enforces NOTHING while the statusline badge and the docs tell the user governance is on —
-        # a lie in the proof (P16). It still allows the write; it just says so.
-        #
-        # SUPPRESSION: `note_degraded` (once per PROCESS), deliberately NOT `gate_hook.notice_once`
-        # (once per SESSION), even though the latter's cross-process marker is the tighter squelch:
-        #   * its marker is keyed on the session_id ALONE (`.gate_notice__<sid>`), not on the
-        #     message — so a gate notice already emitted this session would SILENCE this degrade,
-        #     and emitting this degrade would silence a later legitimate gate notice. Re-introducing
-        #     the D5 bug to save a repeated line is a bad trade;
-        #   * it needs `root` and a non-empty `session_id`, and neither is guaranteed HERE — an
-        #     ImportError of `gate_hook` leaves both `notice_once` and `root` unbound, and `--path`
-        #     mode never parses an envelope, so `session_id` is "".
-        # A hook is a one-tool-call process, so once-per-process == one line per write that went
-        # ungated. For a gate enforcing nothing, that is the right loudness.
-        note_degraded("gate-guard", FAILURE_ENGINE,
-                      fallback="the run-state gate is FAILING OPEN and enforcing nothing",
-                      fix="Run `mokata doctor`", detail=str(exc))
+        # 0.0.30 C (§3d) — what was wrong was the CHANNEL. The D5 notice went to stderr at exit 0,
+        # which Claude Code never shows. Now the failure is a `systemMessage` the user sees (a fixed
+        # code and the exception CLASS only — never its text, which can carry a path or input) and a
+        # `hooks-down.gate-guard` marker that session start, the status line and doctor repeat until
+        # this hook runs cleanly again.
+        HOOK_FAILED.append("engine-error")
+        cls = type(exc).__name__
+        try:
+            from mokata_emit import note_hooks_down
+            note_hooks_down("gate-guard", "engine-error", cls)
+        except Exception:  # noqa: BLE001 — the message below still goes out
+            pass
+        _system(f"mokata: the gate guard could not check this call (engine-error, {cls}) and let it "
+                f"through — the run-state gate is failing open. Run `mokata doctor`.")
         return 0
 
 
@@ -603,7 +738,8 @@ def _main_equivalent(path: str, cwd: str, root: str) -> str:
         from .repo_identity import worktree_toplevel
         ab = os.path.abspath(path if os.path.isabs(path) else os.path.join(cwd, path))
         tree = worktree_toplevel(os.path.dirname(ab))     # an ancestor of `ab`, spelled the same
-        if tree is None or os.path.realpath(tree) == os.path.realpath(root):
+        from .fs_identity import same_entry
+        if tree is None or same_entry(tree, root):
             return path
         from .repo_paths import name_of, path_of
         return path_of(root, name_of(ab, tree))
@@ -672,27 +808,90 @@ _SPAWN_TOOLS = ("Agent", "Task")
 GATE_OWN_RECORD = "own-record"
 
 
+def _human_act_refusal(tool_name: str, tool_input: Any, command: str) -> str:
+    """Lane 0 (0.0.30 TR-1): the BLOCKED line when this tool call would run a human act; "" else.
+    A command it cannot read fails OPEN with the loud degraded line (B §3.2, L1)."""
+    try:
+        from .human_acts import ScanError, refusal, tool_acts
+        try:
+            acts = tool_acts(tool_name, tool_input, command)
+        except ScanError as exc:
+            from .degrade import FAILURE_INTERNAL, note_degraded
+            note_degraded("gate-guard human-act lane", FAILURE_INTERNAL,
+                          fallback="this command was not checked for a human act (approve, gate "
+                                   "override, test-run); the approval passphrase still guards them",
+                          fix="re-phrase the command so it parses", detail=str(exc))
+            return ""
+        return refusal(acts) if acts else ""
+    except Exception as exc:  # noqa: BLE001 — fail open, loudly: the passphrase holds the property
+        from .degrade import FAILURE_ENGINE, note_degraded
+        note_degraded("gate-guard human-act lane", FAILURE_ENGINE,
+                      fallback="human acts were not refused early; the approval passphrase still "
+                               "guards them", fix="Run `mokata doctor`", detail=str(exc))
+        return ""
+
+
 def _own_record_refusal(cwd: str, targets: List[str], command: str = "", bash: Any = None) -> str:
-    """BLOCKED when an agent tool call would write, delete or move mokata's run record —
-    `.mokata/temp_local/state/`, the evidence the gates decide from — in ANY session. Deleting it
-    is the worst case: with no state there is no run, and every run-state gate opens (0.0.22
-    verification). Fail open on a fault, like every lane here."""
+    """BLOCKED when an agent tool call would write, delete or move what mokata decides from — the run
+    record `.mokata/temp_local/state/`, the manifest, the audit ledger, the approval passphrase file
+    (0.0.30 TR-1), and writes into the project env's `bin/`/`Scripts/` (what the test runner runs) —
+    in ANY session. Deleting the run record is the worst case: with no state there is no run, and
+    every run-state gate opens (0.0.22 verification). Fail open on a fault, like every lane here."""
     try:
         from .gate_hook import find_mokata_root
-        from .tdd_state import state_dir
         root = find_mokata_root(cwd)
         if root is None:
             return ""
         from .bash_lane import own_record_hits
-        hit = own_record_hits(root, cwd, state_dir(root), targets, command, bash)
+        guarded, write_only = _own_record_paths(root)
+        hit = own_record_hits(root, cwd, guarded, targets, command, bash, write_only)
         if hit:
-            return (f"BLOCKED [{GATE_OWN_RECORD}] {hit} — that is mokata's run record, the "
-                    f"evidence the gates decide from. mokata writes it; a tool call may not change "
-                    f"or remove it. Use the mokata command for what you meant (e.g. `mokata gate "
-                    f"override`, `mokata reset`).")
+            return (f"BLOCKED [{GATE_OWN_RECORD}] {hit} — that is what mokata decides from (its run "
+                    f"record, manifest, ledger, approval passphrase, or the project env the tests "
+                    f"run in). mokata writes it; a tool call may not change or remove it. Use the "
+                    f"mokata command for what you meant (e.g. `mokata config set`, `mokata reset`).")
         return ""
     except Exception:  # noqa: BLE001
         return ""
+
+
+def _own_record_paths(root: str) -> Tuple[List[str], List[str]]:
+    """(guarded, write_only) for `own_record_hits`. Each piece degrades on its own: a path that cannot
+    be resolved is left out rather than taking the whole guard down."""
+    import os as _os
+    from . import MANIFEST_FILENAME, MOKATA_DIR
+    from .tdd_state import state_dir
+    mdir = _os.path.join(root, MOKATA_DIR)
+    guarded = [state_dir(root), _os.path.join(mdir, MANIFEST_FILENAME)]
+    write_only: List[str] = []
+    try:
+        from .govern.ledger import AuditLedger
+        guarded.append(AuditLedger.path_for(mdir))
+    except Exception:  # noqa: BLE001 — degrade: the rest of the set still guards
+        pass
+    try:
+        from .human_acts import passphrase_path
+        guarded.append(passphrase_path())
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        from .project_env import resolve, settings_python
+        env = resolve(root, settings_python(_manifest_of(root)), ask_tools=False)
+        if env is not None:
+            write_only.extend(env.bin_dirs)
+    except Exception:  # noqa: BLE001
+        pass
+    return guarded, write_only
+
+
+def _manifest_of(root: str) -> Any:
+    import os as _os
+    from . import MANIFEST_FILENAME, MOKATA_DIR
+    from .manifest import Manifest
+    try:
+        return Manifest.load(_os.path.join(root, MOKATA_DIR, MANIFEST_FILENAME))
+    except Exception:  # noqa: BLE001 — no readable manifest: the env is still found without it
+        return None
 
 
 def _bash_lane_refusal(cwd: str, session_id: str, bash: Any) -> str:
@@ -797,14 +996,18 @@ def _record_skill_intent(cwd: str, session_id: str, tool_input: Any) -> None:
 # ======================================================================================
 
 def pretooluse_verdict(payload: dict) -> "tuple":
-    """`(exit code, message)` for ONE Claude Code PreToolUse payload — running `secret_guard_main`
-    and `gate_guard_main` exactly as the two command hooks would, in-process, each only when its
-    `mokata setup` matcher covers the tool (`harness_setup.HOOK_PRETOOL_MATCHER` /
-    `HOOK_GATE_MATCHER`). Both run when both match — Claude Code runs matching hooks in parallel
-    and either one's exit 2 blocks — so their side effects (notices, recorded intent, in-loop
-    catches) are the command route's too. 2 when either blocked (the message is what each blocking
-    hook wrote), else 0. Never touches the process's real stdin/stderr: the payload goes in and the
-    messages come out through `_HOOK_IO`, per call."""
+    """`(exit code, message, decision)` for ONE Claude Code PreToolUse payload — running
+    `secret_guard_main` and `gate_guard_main` exactly as the two command hooks would, in-process,
+    each only when its `mokata setup` matcher covers the tool (`harness_setup.HOOK_PRETOOL_MATCHER` /
+    `HOOK_GATE_MATCHER`). Both run when both match — Claude Code runs matching hooks in parallel —
+    so their side effects (notices, recorded intent, in-loop catches) are the command route's too.
+
+    `decision` is "block", "ask" or "allow", with Claude Code's own precedence: any block wins,
+    then any ask (the secret guard could not scan in an asking mode, 0.0.30 C), else allow. The
+    message is what each blocking hook wrote; for an ask, the ask's reason; for an allow, any
+    `systemMessage` a hook raised (the gate guard failing open says so). `code` is 2 on a block, else
+    0. Never touches the process's real stdin/stderr: the payload goes in and the messages come out
+    through `_HOOK_IO`, per call."""
     global _HOOK_IO
     import contextvars
     import re
@@ -814,7 +1017,7 @@ def pretooluse_verdict(payload: dict) -> "tuple":
     tool = payload.get("tool_name")
     tool = tool if isinstance(tool, str) else ""
     raw = json.dumps(payload)
-    code, blocks = 0, []
+    blocks, asks, system = [], [], []
     for matcher, run in ((HOOK_PRETOOL_MATCHER, secret_guard_main),
                          (HOOK_GATE_MATCHER, gate_guard_main)):
         if not re.fullmatch(matcher, tool):
@@ -825,10 +1028,16 @@ def pretooluse_verdict(payload: dict) -> "tuple":
             rc = run([])
         finally:
             _HOOK_IO.reset(token)
+        system.extend(io.get("system") or [])
         if rc == BLOCK_EXIT:
-            code = BLOCK_EXIT
             blocks.append("".join(io["err"]).strip())
-    return code, "\n".join(b for b in blocks if b)
+        elif io.get("decision") == "ask":
+            asks.append(str(io.get("reason") or ""))
+    if blocks:
+        return BLOCK_EXIT, "\n".join(b for b in blocks if b), "block"
+    if asks:
+        return 0, "\n".join(a for a in asks if a), "ask"
+    return 0, "\n".join(system), "allow"
 
 
 # ======================================================================================
@@ -1166,9 +1375,10 @@ def dirty_track_main(argv: Optional[List[str]] = None) -> int:
         # P31 — the freshness dirty-set is a fact about ONE tree's files: a write in a linked
         # worktree marks that tree's set (keyed by the worktree, in the shared store), by names
         # relative to the worktree — never the main checkout's index.
+        from .fs_identity import same_entry
         from .repo_identity import worktree_toplevel
         ktree = worktree_toplevel(cwd)
-        if ktree is not None and os.path.realpath(ktree) != os.path.realpath(root):
+        if ktree is not None and not same_entry(ktree, root):
             krels = []
             for p in paths:
                 ab = p if os.path.isabs(p) else os.path.join(cwd, p)
@@ -1452,8 +1662,16 @@ def session_start_main(argv: Optional[List[str]] = None) -> int:
     try:
         from .bootstrap import build_bootstrap, build_setup_offer
         from .config import ConfigError, Surface, find_project_root
-    except ImportError:
-        # mokata engine not available — say nothing, break nothing.
+    except ImportError as exc:
+        # 0.0.30 C (ST-9) — never silent: an engine that cannot import is said to the user and the
+        # model, and `hooks-down.session-start` stays until a session start runs cleanly again.
+        HOOK_FAILED.append("engine-import")
+        from mokata_emit import hooks_down_line, note_hooks_down
+        note_hooks_down("session-start", "engine-import", type(exc).__name__)
+        line = hooks_down_line({"sub": "session-start", "code": "engine-import",
+                                "class": type(exc).__name__, "since": __import__("time").time()})
+        print(json.dumps({"systemMessage": line, "hookSpecificOutput": {
+            "hookEventName": SESSION_START_EVENT, "additionalContext": line}}))
         return 0
 
     _record_plugin_root(args.plugin_root)
@@ -2021,7 +2239,19 @@ def _cwd_and_session_name(raw: str):
 def _mokata_segment(cwd: str, session_name: Optional[str],
                     session_id: Optional[str] = None) -> str:
     """mokata's badge for `cwd` — "" when mokata isn't initialized here, the badge is
-    disabled, or the engine is unavailable. Never raises."""
+    disabled, or the engine is unavailable. Never raises.
+
+    0.0.30 C (ST-9) — a mokata hook that could not run outranks the badge: while any
+    `hooks-down.<sub>` marker exists the segment says which hook is failing (one `listdir`)."""
+    try:
+        from mokata_emit import read_hooks_down
+        down = read_hooks_down()
+    except Exception:  # noqa: BLE001 — the status line never raises
+        down = []
+    if down:
+        from . import fixes
+        return (f"mokata: {down[0]['sub']} hook failing — "
+                + fixes.render(fixes.fix_for("hooks", "down", root=cwd or None)))
     try:
         # the cheap question first, on the leaf module: a repo mokata is not set up in renders
         # nothing, and must not pay for `config` + `progress` to learn that (HOOK-BUDGET)
@@ -2241,6 +2471,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     blocks a PreToolUse tool call — so exit 1 still honors "hooks never block a session on a
     routing mistake" (it fails loud without tripping the security-block path)."""
     argv = list(sys.argv[1:] if argv is None else argv)
+    HOOK_FAILED.clear()
     if not argv:
         sys.stderr.write(
             f"mokata-hook: missing subcommand ({_SUBCOMMAND_LIST})\n")

@@ -1,8 +1,7 @@
 # mokata catches a bad change (60 seconds)
 
-The one-glance demo. An AI coding agent, mid-task, tries three bad changes — ship code with no
-spec, edit a source file straight past the gates, and stash a secret. **mokata stops all three, and
-every write it governs lands on the audit ledger.** Every command below was run end-to-end on a
+The one-glance demo. An AI coding agent, mid-task, tries three bad changes — ship code before a
+spec exists, edit a source file straight past the gates, and stash a secret. **mokata stops all three.** Every command below was run end-to-end on a
 fresh sample repo; the output is exactly what it prints (absolute paths shortened to `.`, and
 `init`'s tool-detection preamble and wiring plan elided).
 
@@ -107,44 +106,43 @@ exit: 0
 
 That's the whole idea in two commands: **RED is the *permission* to implement, not the
 prohibition.** A test file is always writable — you have to be able to write the failing test.
-Four run-state gates guard native writes — `approach-approval` (a run is registered but no
-approach is approved yet), `spec-persisted`, `no-code-without-failing-test`, and `spec-scope`
-(a write outside the surface the spec authorized, or a feature you agreed *not* to
-build) — and they fire **only inside an active run**: hand-editing a repo mokata isn't running is
-never policed. It is a *methodology* block, not a security one, so a human can lift it, on the
+<!-- mokata:claim:RUN-GATES:start -->The four run-state gates (`approach-approval`, `no-code-without-failing-test`, `spec-persisted` and `spec-scope`) block the agent's own code edits in Claude Code, while a run is active and the hooks are wired, and enforce nothing in any other harness. What Claude Code hooks enforce, and when: [mokata.ai/security](https://mokata.ai/security/#what-claude-code-hooks-enforce-and-when).<!-- mokata:claim:RUN-GATES:end -->
+It is a *methodology* block, not a security one, so a human can lift it, on the
 record: `mokata gate override <gate> --reason "<why>"`.
 
 ### Bad change #3 — a secret in the change
 
-Now it tries to stash an AWS key. First it calls the `remember` tool with `approve=True`, the way
-a model used to wave its own writes through. **It doesn't commit anything — it can't:**
+Now it tries to stash an AWS key. It calls the `remember` tool, and a proposal comes back:
 
 ```bash
 python3 -c "
 from mokata import mcp_server as M
 key = 'AKIA' + 'IOSFODNN7' + 'EXAMPLE'        # a real-looking AWS key
-r = M.remember(path='.', subject='aws.key', value=key, approve=True)
+r = M.remember(path='.', subject='aws.key', value=key)
 print('status:', r['status'], ' committed:', r['committed'])
-print(r['note'])
 print(r['hint'])"
 ```
 
 ```text
 status: proposed  committed: False
-`approve`/`confirm` no longer commit: an approval is MINTED BY A HUMAN out-of-band (`mokata approve <id>`) and can only be REFERENCED here by id. Typing approve=true is not consent — it never was.
-NOTHING was written. Ask the human to run:  mokata approve p-d6af1f0f5d5b  — then re-call remember with proposal_id="p-d6af1f0f5d5b".
+NOTHING was written. Ask the human to run:  mokata approve p-685ae0002fe9  — then re-call remember with proposal_id="p-685ae0002fe9".
 ```
 
-The model cannot approve its own write. It can only *propose* one and hand you an id. So play the
-careless human and approve it — in **your** terminal, in a process the model isn't driving:
+The tool takes no `approve` or `confirm` parameter: from Python, `approve=True` raises a `TypeError`, and
+over MCP it is refused as an invalid argument.
+
+The model does not hold the approval. For this tool it can only *propose* a write and hand you an id. So play the
+careless human and approve it — in **your** terminal, in a process the model isn't driving. It
+shows the write in full and asks for **your approval passphrase** (set once with
+`mokata approve --set-passphrase`; typed with echo off, never shown):
 
 ```bash
-mokata approve p-d6af1f0f5d5b --yes
+mokata approve p-685ae0002fe9
 ```
 
 ```text
-approved: p-d6af1f0f5d5b — recorded to the audit ledger.
-The model may now commit this ONE write by re-calling remember with proposal_id=p-d6af1f0f5d5b.
+approved: p-685ae0002fe9 — recorded to the audit ledger.
+The model may now commit this ONE write by re-calling remember with proposal_id=p-685ae0002fe9.
 It is single-use and expires with this session — nothing to remember to turn off.
 ```
 
@@ -155,7 +153,7 @@ methodology gate; it was never a security override:
 python3 -c "
 from mokata import mcp_server as M
 key = 'AKIA' + 'IOSFODNN7' + 'EXAMPLE'
-r = M.remember(path='.', subject='aws.key', value=key, proposal_id='p-d6af1f0f5d5b')
+r = M.remember(path='.', subject='aws.key', value=key, proposal_id='p-685ae0002fe9')
 print('status:', r['status'], ' findings:', r['findings'])"
 ```
 
@@ -178,13 +176,13 @@ audit ledger — 10 entries:
   #5   checkpoint  run=demo phase=completeness_gate
   #6   checkpoint  run=demo phase=emit
   #7   plan_approved run=demo plan_hash=sha256:a9185c25… version=1 tasks=1
-  #8   write_approval decision=approved proposal=p-d6af1f0f5d5b tool=remember target=memory:aws.key content_hash=3754acbb… actor=human run=demo scope=session
+  #8   write_approval decision=approved proposal=p-685ae0002fe9 tool=remember target=memory:aws.key content_hash=3754acbb… actor=human run=demo scope=session
   #9   write_gate  write_kind=memory target=memory:aws.key actor=mcp decision=blocked reason=secret detected
-  #10  write_approval decision=redeemed proposal=p-d6af1f0f5d5b tool=remember target=memory:aws.key content_hash=3754acbb… approved_by=human run=demo committed=False
+  #10  write_approval decision=redeemed proposal=p-685ae0002fe9 tool=remember target=memory:aws.key content_hash=3754acbb… approved_by=human run=demo committed=False
 ```
 
 Note rows **#1** and **#2**: even `mokata init` and the harness wiring it does — a plain CLI
-scaffold, nothing the model touched — are on the ledger. Every durable writer is registered; there is no unledgered side door.
+scaffold, nothing the model touched — are on the ledger.
 
 *(Each row also carries `prev_hash`/`entry_hash` — the ledger is hash-chained. Elided here for
 width.)* Even the *approved* write is recorded as `committed=False`: you can see exactly what you
@@ -194,10 +192,11 @@ One honest gap worth knowing: the **gate-guard's block from bad change #2 is not
 The hook runs
 as its own short-lived process at the harness's tool boundary — it stops the write with an exit
 code, and it is the *override* (`mokata gate override`) that gets recorded, permanently, along with
-who lifted which gate and why. What mokata *governs*, it logs.
+who lifted which gate and why.
 
-Three bad changes, all caught — **local-first, human-gated, nothing silent.**
-That's mokata: it remembers your project and stops the agent shipping the wrong thing.
+Three bad changes, all caught. What mokata enforces, and what it doesn't, is on
+[the trust page](../security.md#what-mokata-enforces-and-what-it-doesnt).
+That's mokata: it remembers your project and starts from a spec and a failing test.
 
 > **Why `MOKATA_SESSION_ID=demo`?** An approval is bound to one session, and each `python3 -c` in
 > a shell is a fresh process. The pin makes this whole terminal one session so the demo can run
@@ -206,7 +205,7 @@ That's mokata: it remembers your project and stops the agent shipping the wrong 
 >
 > **Why `settings.sessions.worktree off`?** Inside Claude Code every session works in its own git
 > worktree by default, and the hook refuses a session's first write to the main checkout with
-> `BLOCKED [worktree] enter your worktree first` — so parallel and resumed sessions never share
+> `BLOCKED [worktree] enter your worktree first` — so parallel and resumed sessions do not share
 > files. This terminal has no Claude Code session to put in a worktree, so the demo works in the
 > main checkout instead. In your own repo, leave the default on.
 

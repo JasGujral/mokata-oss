@@ -26,6 +26,7 @@ import unittest
 from unittest import mock
 
 import _support  # noqa: F401
+import _tr_support as OBS  # noqa: E402  (0.0.30 TR-3: an OBSERVED red opens the TDD gate)
 from _plan import (call_planned, commit_planned, emit_planned,  # noqa: F401,E402  (R2)
                    planned, sealed, with_tasks)
 from _support import mcp_commit
@@ -139,7 +140,8 @@ def _setup_run(repo, **kw):
     save_session(repo.surface, passed=PRE_EMIT_PHASES)      # the real checkpoint path
     res = mcp_commit(TW.spec_emit, **_emit_args(repo.path, **kw))
     assert res["committed"], res
-    T.record(repo.surface.state, RUN, red=["test_get_item", "test_delete_item"])
+    T.record(repo.surface.state, RUN, red=["test_get_item", "test_delete_item"],
+             observed=OBS.observed("test_get_item", "test_delete_item"))
     return res
 
 
@@ -219,7 +221,8 @@ class TestTheIncident(unittest.TestCase):
             self.assertIn("test_batch_update", still.reason)
 
             # --- 6. RED recorded → develop resumes → THE SAME WRITE PASSES --------------------
-            T.record(repo.surface.state, RUN, red=["test_batch_update"])
+            T.record(repo.surface.state, RUN, red=["test_batch_update"],
+                     observed=OBS.observed("test_batch_update"))
             cp = PipelineCheckpoint(repo.surface.state, RUN)
             self.assertTrue(cp.is_complete(), "develop resumes: the re-run gates passed again")
 

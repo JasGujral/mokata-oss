@@ -249,10 +249,12 @@ class TestLateDiscoveryRoutesThroughAmendLoop(unittest.TestCase):
                         "the amend-the-spec option must be offered (human-gated)")
 
     def test_a_domain_is_never_silently_applied_or_silently_missed(self):
-        # the guard names both failure modes it exists to prevent
+        # the guard names both failure modes it exists to prevent: applying a domain the spec did not
+        # name, and missing one the develop-time graph queries reach (stop and route it through amend)
         low = dk.DOMAIN_TRIGGER_DISCIPLINE.lower()
-        self.assertIn("never silently applied", low)
-        self.assertIn("never silently missed", low)
+        self.assertIn("apply only the domains the spec names", low)
+        self.assertIn("the spec didn't capture", low)
+        self.assertIn("stop and route it through the ask", low)
 
 
 # ============================================================ 4a. memory + ledger wiring
@@ -364,9 +366,12 @@ class TestNoNewGate(unittest.TestCase):
         # and the framework's own set is asserted unchanged around them.
         lane_d2 = {"bundle-budget", "bundle-secret-scan", "dep-cooldown", "dep-vulnerability",
                    "react-lint", "route-guarded"}
-        self.assertTrue(lane_d2 <= {g for g, r in GATES.items() if r.backed})
+        # 0.0.30 lane F4 (Jas J12) added `git-control` (gate-guard lane 1a) — also not this
+        # framework's, so it is named apart the same way.
+        lane_f4 = {"git-control"}
+        self.assertTrue(lane_d2 | lane_f4 <= {g for g, r in GATES.items() if r.backed})
         self.assertEqual(
-            sorted(g for g, r in GATES.items() if r.backed and g not in lane_d2),
+            sorted(g for g, r in GATES.items() if r.backed and g not in lane_d2 | lane_f4),
             ["approach-approval", "completeness", "deviation", "hard-rule",
              "no-code-without-failing-test", "secret-guard", "self-protect", "spec-persisted",
              "write-gate"])

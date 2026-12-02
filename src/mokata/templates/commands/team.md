@@ -1,6 +1,6 @@
 ---
 name: team
-description: mokata · Zero-setup team sync — `team join` wires a new teammate (shared stack + shared memory + vault + onboard) in ONE guided command; or use the individual adopt/connect steps. Human-gated, secret-scanned; mokata hosts nothing.
+description: mokata · Zero-setup team sync — `team join` wires a new teammate (shared stack + shared memory + vault + onboard) in ONE guided command; or use the individual adopt/connect steps. Secret-scanned, asks first; mokata hosts nothing.
 argument-hint: "join <stack-or-repo> [--dsn-env MOKATA_PG_DSN] [--vault <ref>] | status | adopt <src> [--force] | connect --dsn-env <ENV> | disconnect"
 allowed-tools: Bash, Read
 ---
@@ -9,8 +9,8 @@ allowed-tools: Bash, Read
 
 A team shares one **governed stack** — the same config/guardrails, the design+spec vault, and an
 optional shared memory — so everyone works from the same brain. `team join` gets a new teammate
-there in **one guided command**; every writing step is **human-gated** and reuses mokata's
-existing primitives (nothing new to host or run).
+there in **one guided command**; each writing step asks first, or takes `--yes`, and reuses
+mokata's existing primitives (nothing new to host or run).
 
 > **Honest scope:** mokata runs **no hosted service**. "Hosted sync" means the team's **own
 > managed Postgres** (Supabase / Neon / RDS — just a DSN). mokata **never stores the DSN secret**;
@@ -22,7 +22,7 @@ The zero-to-wired path. It runs five steps **in order**, each **confirmable** an
 **degrade-clean** (a step whose source/backend/driver is absent is **skipped with a note**, never
 a blocker):
 
-1. **adopt** the governed stack (config + rules/guardrails + the vault & shared-memory *pointers*) — secret-scanned + human-gated;
+1. **adopt** the governed stack (config + rules/guardrails + the vault & shared-memory *pointers*) — secret-scanned, and it asks first;
 2. **connect** shared memory at your managed Postgres (`--dsn-env`; the DSN stays in your env, never stored) — skipped, staying on the local floor, when no DSN/driver is present;
 3. **pull** the shared design/spec vault (`--vault <repo-or-dir>`) — secret-scanned; skipped when no ref/vault is given;
 4. **onboard** the project knowledge — hands you `/mokata:onboard` (the guided capture);
@@ -38,11 +38,11 @@ It's **idempotent** (re-joining converges — no duplicate writes) and **reversi
 disconnect` undoes the shared-memory pointer; re-import a prior stack to undo config). Under the
 hood it is exactly the individual steps below — nothing new to host or run.
 
-## `team adopt <source>` — pull a teammate's stack (one gated step)
+## `team adopt <source>` — pull a teammate's stack (one step)
 
 `source` is a teammate's exported stack file (`mokata-stack.json`) or a repo/dir that holds one.
 mokata **secret-scans the shared content first** (it's untrusted — like a memory import / vault
-pull), then **human-gates** applying it as your config. Idempotent (re-adopting the same stack
+pull), then asks before applying it as your config (or takes `--yes`). Idempotent (re-adopting the same stack
 changes nothing) and reversible (an audited config write).
 
 ```bash
@@ -61,20 +61,20 @@ only the env-var *name*; the DSN secret never enters the manifest.
 ```bash
 export MOKATA_PG_DSN='postgresql://…@your-managed-host/db'   # your env, never committed
 pip install 'mokata[postgres]'                               # the optional driver
-mokata team connect --dsn-env MOKATA_PG_DSN                  # gated; wires memory + sessions
+mokata team connect --dsn-env MOKATA_PG_DSN                  # asks first; wires memory + sessions
 ```
 
 **Degrade-clean:** no driver or no DSN exported → mokata says so clearly and falls back to the
 local SQLite memory floor + the local session transport until you install the driver / export the
 DSN. `mokata team disconnect` reverses it.
 
-## `team status` (read-only)
+## `team status`
 
 Shows whether you're local-only or pointed at a managed Postgres (and whether it's active).
 
 ## Who can set a guardrail?
 
 mokata doesn't add its own auth — it leans on the **repo's and the database's** access control.
-Anyone who can commit the `.mokata/` config (or write the shared DB) can change a guardrail; every
-write is **attributed** (provenance records *who added what*) and **audited** in the ledger. Use
-your Git host's branch protection / DB grants for who-can-write; mokata records and governs.
+Anyone who can commit the `.mokata/` config (or write the shared DB) can change a guardrail; a
+write through mokata's write gate leaves a row on the audit ledger. Use
+your Git host's branch protection / DB grants for who-can-write.

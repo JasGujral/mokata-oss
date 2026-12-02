@@ -336,7 +336,8 @@ def graph_node(root: str, d: Definition) -> None:
         if got is None:
             d.graph_why = "the code graph does not index this file"
             return
-        with open(os.path.join(root, *d.path.split("/")), "rb") as fh:
+        from .diffs import contained_fh
+        with contained_fh(root, d.path) as fh:
             digest = N.file_digest(fh.read())
         if got.get("file_hash") and got["file_hash"] != digest:
             d.graph_why = ("the code graph indexed an older version of this file (lines may have "
@@ -748,6 +749,7 @@ def fill_snippets(code_root: str, rows: List[List[Any]], name: str) -> None:
     """Snippets for rows a graph or a server returned without one: grouped by file, each file read
     ONCE, in path order, block by block (a huge line is never read whole)."""
     from ..knowledge.cancel import checkpoint
+    from .diffs import contained_fh
     by_file: Dict[str, List[List[Any]]] = {}
     for r in rows:
         if not r[6]:
@@ -760,7 +762,7 @@ def fill_snippets(code_root: str, rows: List[List[Any]], name: str) -> None:
             want.setdefault(int(r[1]), []).append(r)
         last = max(want)
         try:
-            fh = open(os.path.join(code_root, *rel.split("/")), "rb")
+            fh = contained_fh(code_root, rel)
         except OSError:
             continue
         with fh:
@@ -921,7 +923,7 @@ def _lsp_usages(root: str, code_root: str, d: Definition, host: Any) -> Dict[str
     except L.ServerGone as exc:
         return {"lsp": {"state": "crashed", "server": srv.name, "note": str(exc)[:200]}}
     locs = res if isinstance(res, list) else []
-    cache = L._Lines()
+    cache = L._Lines(code_root)
     rows = []
     skipped = 0
     for x in locs:
@@ -994,9 +996,10 @@ def _clean(text: str, root: str) -> str:
 def read_lines(root: str, rel: str, lo: int, hi: int) -> str:
     """Lines lo..hi of a repo file, streamed (the viewer's numbering; each keeps its own EOL)."""
     from ..knowledge.cancel import checkpoint
+    from .diffs import contained_fh
     out: List[str] = []
     dec = codecs.getincrementaldecoder("utf-8")("replace")
-    with open(os.path.join(root, *rel.split("/")), "rb") as fh:
+    with contained_fh(root, rel) as fh:
         ln = 1
         for raw in iter(lambda: fh.readline(_block()), b""):
             if ln > hi:
@@ -1182,7 +1185,8 @@ def pem_state_before(root: str, rel: str, lo: int) -> Any:
     walk = KeyWalk(hold=PEM_HOLD_LINES)
     dec = codecs.getincrementaldecoder("utf-8")("replace")
     after: List[str] = []
-    with open(os.path.join(root, *rel.split("/")), "rb") as fh:
+    from .diffs import contained_fh
+    with contained_fh(root, rel) as fh:
         ln = 1
         for raw in iter(lambda: fh.readline(_block()), b""):
             if ln >= lo:
@@ -1264,7 +1268,7 @@ def redact_text(text: str, path: str, *, inside: Any = False,
     from ..govern.secrets import KEY_FIRM, KEY_TOLERANT, scan
     findings = scan(text, path=path or None)
     if any(f.layer == "path" for f in findings):
-        raise RefRefused(f"{path} is a sensitive location — its text is never sent")
+        raise RefRefused(f"{path} is a sensitive location — its text was not sent")
     if not text:
         return text, 0
     pieces = text.splitlines(keepends=True)
@@ -1365,7 +1369,7 @@ def copy_context(root: str, code_root: str, rel: str, lo: int, hi: int,
     made: List[SpillWriter] = []
     try:
         if _sensitive(rel):
-            raise RefRefused(f"{rel} is a sensitive location — its text is never copied")
+            raise RefRefused(f"{rel} is a sensitive location — its text was not copied")
         say(0, "", "reading the selection")
         sel = read_lines(code_root, rel, lo, hi)
         # V1: a selection that starts INSIDE a private key (its BEGIN above line lo) is key

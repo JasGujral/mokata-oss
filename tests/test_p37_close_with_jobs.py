@@ -254,7 +254,10 @@ def build_app(state, features=None):
     print("JOB-STARTED", flush=True)
     return app
 S.build_app = build_app
-sys.exit(S.serve({root!r}, port=0, idle_secs=None, token="t"))
+# 0.0.30 F1: `serve` takes no credential (it mints its own control token), so the old `token=`
+# argument is gone. `say=True` prints "serving at" the moment uvicorn is LISTENING — after its
+# signal handlers are in — which is the event the test waits on before it sends SIGTERM.
+sys.exit(S.serve({root!r}, port=0, idle_secs=None, say=True))
 '''
 
 
@@ -271,23 +274,45 @@ class SigtermContinuesInTheBackground(unittest.TestCase):
         p = subprocess.Popen([sys.executable, "-c", DRIVER.format(src=SRC, root=root)],
                              env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                              stderr=subprocess.STDOUT, text=True)
-        lines = []
+        # The driver's output is read on a thread, so a server that never says "serving at" is a
+        # LACK OF PROGRESS (no line for NO_PROGRESS_S) the test reports, never a blocked readline.
+        import queue
+        NO_PROGRESS_S = 60
+        q, lines, EOF = queue.Queue(), [], object()
+
+        def pump():
+            for ln in p.stdout:
+                q.put(ln)
+            q.put(EOF)
+        reader = threading.Thread(target=pump, daemon=True)
+        reader.start()
+
+        def drain_until(pred):
+            while True:
+                try:
+                    ln = q.get(timeout=NO_PROGRESS_S)
+                except queue.Empty:
+                    return False                          # no output at all for NO_PROGRESS_S
+                if ln is EOF:
+                    return False
+                lines.append(ln)
+                if pred(ln):
+                    return True
         try:
-            t0 = time.monotonic()
-            while time.monotonic() - t0 < 60:
-                line = p.stdout.readline()
-                if not line:
-                    break
-                lines.append(line)
-                if "JOB-STARTED" in line:
-                    break
-            time.sleep(2.0)                              # uvicorn is serving (the job runs)
+            # No wall-clock guess at "uvicorn is up": the server SAYS so once it is listening,
+            # with its signal handlers in (the job was started in build_app, before that).
+            up = drain_until(lambda ln: "serving at" in ln)
+            self.assertTrue(up and any("JOB-STARTED" in ln for ln in lines),
+                            "".join(lines)[-2000:])
             p.send_signal(signal.SIGTERM)
-            out, _ = p.communicate(timeout=60)
+            drain_until(lambda ln: False)                 # everything it prints until it exits
+            p.wait(timeout=NO_PROGRESS_S)
         finally:
             if p.poll() is None:
                 p.kill()
-        lines.append(out)
+                p.wait()
+            reader.join(NO_PROGRESS_S)
+            p.stdout.close()
         text = "".join(lines)
         self.assertIn("continue in the background", text, text[-2000:])
         rec = _wait_record(root, "done")

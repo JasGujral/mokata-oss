@@ -325,13 +325,12 @@ class PlantedOffenderTest(unittest.TestCase):
         total = self.facts["mcp_tools"].value
         write = self.facts["mcp_write"].value
         read = self.facts["mcp_read"].value
-        approve = self.facts["mcp_approve"].value
-        self.assertEqual(total, read + write + approve,
+        self.assertEqual(total, read + write,
                          "the split no longer partitions the registry — this fixture's arithmetic "
                          "is part of the claim it plants, so reword the sentence, not the sum")
         offender = ("exposes **%d tools** — **%d read** (`progress`, `lanes`,\n"
-                    "`watch`, `govern`, …), **%d write**, and **%d approve** — reachable in chat.\n"
-                    % (total, read, write - 1, approve))
+                    "`watch`, `govern`, …), and **%d write** — reachable in chat.\n"
+                    % (total, read, write - 1))
         findings = pc.grade("x.md", offender, self.facts)
         self.assertEqual(1, len(findings), findings)
         self.assertIn("states mcp_write = %d, the code derives %d" % (write - 1, write),

@@ -35,6 +35,14 @@ name: CodeQL
 # comment does not explain it. (`SAST-SCORE-REGRESSION`, doc 84; the per-check differ that
 # would have caught the original drop is `scripts/scorecard_delta.py`.)
 
+# 0.0.30 - A RED HERE NOW MEANS SOMETHING. The pack is `security-extended` (not
+# `security-and-quality`) and `.github/codeql/codeql-config.yml` leaves out `tests/`, `bench/` and
+# `scripts/`, so the check reports a new SECURITY finding in shipped code and nothing else. Style
+# and maintainability (cyclic imports, unused imports, empty excepts) are owned by the test suite
+# and the invariant pack, not by this scan; they were ~3,700 open alerts that made every release
+# PR read "598 new alerts" whatever it changed. `release.sh` reads this check by its name,
+# `CodeQL` (the job `Analyze (python)` stays green while alerts fire), and refuses a cut on it.
+
 on:
   push:
     branches: [main, master]
@@ -68,7 +76,8 @@ jobs:
         uses: github/codeql-action/init@5595ccaf912efad79be6eef63a5619ff05969be3 # v4.37.6
         with:
           languages: python
-          queries: security-and-quality
+          queries: security-extended
+          config-file: ./.github/codeql/codeql-config.yml
       - name: Perform CodeQL analysis
         uses: github/codeql-action/analyze@5595ccaf912efad79be6eef63a5619ff05969be3 # v4.37.6
         with:

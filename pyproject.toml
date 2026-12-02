@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mokata"
-version = "0.0.29"
-description = "The memory + seatbelt for your AI coding agent. Spec-driven TDD for Claude Code — knowledge-aware, human-gated, local-first."
+version = "0.0.30"
+description = "The memory + seatbelt for your AI coding agent. Spec-driven TDD for Claude Code with a codebase knowledge graph and persistent memory."
 readme = "README.md"
 # PY-FLOOR-3.12 (0.0.26 L12, Jas 2026-10-22: "we can force mokata to support 3.12 and onwards").
 # Every CI leg runs 3.12; 3.10/3.11 had become a promise only a weekly job kept, and the code carried
@@ -45,7 +45,7 @@ dependencies = ['mcp>=1.30,<2']
 [project.optional-dependencies]
 # Optional upgrades. Absence is detected and degraded over, never fatal.
 schema = ["jsonschema>=4.0"]
-# `mokata ide` (0.0.22 E2, ADR doc 85 §1b) — the read-only review window. All three already arrive
+# `mokata ide` (0.0.22 E2, ADR doc 85 §1b) — the review window (it edits nothing unless you confirm it). All three already arrive
 # with the `mcp` dependency (mcp 1.2 requires these floors); they are DECLARED here so mokata never
 # leans on a transitive. Without them `mokata ide` prints this install line.
 # 0.0.26 O5 — `pywinpty` (MIT, ConPTY) backs the embedded terminal on Windows ONLY; elsewhere the
@@ -96,7 +96,7 @@ embeddings = ["model2vec>=0.3", "numpy>=1.24"]
 graph-ts = ["tree-sitter>=0.23", "tree-sitter-typescript>=0.23"]
 # 0.0.26 L1 (`FULL-INSTALLS-EVERYTHING-IN-ONE-GO`, Jas 2026-10-21: "install everything at one
 # go"). `--mode full` in ONE install line: the INSTALLER fetches every full-mode package at install
-# time, so `mokata setup claude --mode full` only detects and wires — it never rebuilds the env it
+# time, so `mokata setup claude --mode full` installs no package (it wires, and may download the semantic model) — it never rebuilds the env it
 # is running from (the Windows `mokata.exe` self-lock that left Jas's run "PARTIALLY wired").
 #   = embeddings + graph-ts + code-review-graph + ide.
 # `ide` is in because the IDE companion preview is launch scope (doc 113 Lane P) and costs nothing

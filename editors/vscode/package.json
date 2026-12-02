@@ -1,7 +1,7 @@
 {
   "name": "mokata-vscode",
   "displayName": "mokata",
-  "description": "Read-only editor presence for mokata: stage badge, run progress & lanes, memory health, and gate verdicts — surfaced inline. A thin client over the mokata CLI; durable writes stay human-gated in the terminal.",
+  "description": "Editor presence for mokata: stage badge, run progress & lanes, memory health, and gate verdicts — surfaced inline. A thin client over the mokata CLI.",
   "version": "0.0.1",
   "publisher": "mostack",
   "license": "Apache-2.0",
@@ -22,8 +22,7 @@
     "mokata",
     "governance",
     "memory",
-    "tdd",
-    "read-only"
+    "tdd"
   ],
   "main": "./out/extension.js",
   "activationEvents": [
@@ -66,7 +65,7 @@
         "id": "mokata.chat",
         "name": "mokata",
         "fullName": "mokata",
-        "description": "Read-only mokata in chat: status, progress/lanes, memory & health, and why a gate blocked. Proposes (never runs) any command that would write.",
+        "description": "mokata in chat: status, progress/lanes, memory & health, and why a gate blocked. Shows the command for a write and leaves running it to you.",
         "isSticky": true,
         "commands": [
           {
@@ -121,7 +120,7 @@
         "mokata.enable": {
           "type": "boolean",
           "default": true,
-          "description": "Enable the mokata status bar badge and panel (opt-in; turn off to hide mokata in this editor). The extension is read-only — it never writes."
+          "description": "Enable the mokata status bar badge and panel (opt-in; turn off to hide mokata in this editor). Its one write is .vscode/mcp.json, after you confirm."
         },
         "mokata.cliPath": {
           "type": "string",

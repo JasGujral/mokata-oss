@@ -139,8 +139,6 @@ def derived_facts(root):
              kinds.get("read", ())),
         Fact("mcp_write", len(kinds.get("write", ())), "mcp.registry.TOOLS .kind == 'write'",
              kinds.get("write", ())),
-        Fact("mcp_approve", len(kinds.get("approve", ())), "mcp.registry.TOOLS .kind == 'approve'",
-             kinds.get("approve", ())),
         Fact("backed_gates", len(backed), "skill_contracts.GATES where backed=True", backed),
         Fact("domain_gates", len(domain_gates),
              "skill_contracts.GATES where backed and enforcement_point is govern/domain_gates.py",
@@ -177,7 +175,7 @@ def gate_vocabulary():
 #: history. Declared here with the reason rather than silently skipped (doc 85 §7j).
 HISTORICAL_FILES = (
     "CHANGELOG.md",
-    "docs/changelog.md",
+    "docs/releases.md",
 )
 
 #: Directories that carry no prose claims and would only add noise.
@@ -339,11 +337,12 @@ CLAIM_PATTERNS = (
 #: a claim about `registry.TOOLS`, which is how a guard earns the reputation that gets it skipped.
 SPLIT_PATTERNS = (
     # `[^0-9]*?` between the legs, not `[·,]\s*`: the split is written three ways in the tree —
-    # "40 read · 20 write · 1 approve", "40 read, 20 write and 1 opt-in approve", and with a
+    # "40 read · 20 write", "40 read, 20 write", and with a
     # parenthetical listing example tools between the first two legs. Forbidding digits in the
     # gaps keeps it from ever bridging to an unrelated number.
-    (("mcp_read", "mcp_write", "mcp_approve"), re.compile(
-        r"(\d+)\s+read\b[^0-9]*?(\d+)\s+write\b[^0-9]*?(\d+)\s+(?:opt-in\s+)?approve", re.I)),
+    # 0.0.30 J5: the third leg (`N approve`) is gone with the in-chat approve tool.
+    (("mcp_read", "mcp_write"), re.compile(
+        r"(\d+)\s+read\b[^0-9]*?(\d+)\s+write\b", re.I)),
 )
 
 #: `mcp_tools` is the one anchor loose enough to catch an unrelated "N tools". It only counts on a

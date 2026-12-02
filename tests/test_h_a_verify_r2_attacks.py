@@ -95,11 +95,11 @@ class AgentShellMarkers(_Weak):
         self.assertEqual(before, self._snapshot())
 
     def test_empty_marker_applies_nothing(self):
-        # An empty marker is not an agent's shell (`prompt.agent_shell`) — and still nothing applies,
-        # because the gate is the terminal, not the environment.
-        from mokata.prompt import agent_shell
-        self.assertEqual("", agent_shell({"CLAUDECODE": ""}))
-        self.assertEqual("CLAUDECODE", agent_shell({"CLAUDECODE": "0"}))
+        # An empty marker is not an agent's shell (`human_acts.agent_origin`) — and still nothing
+        # applies, because the gate is the terminal, not the environment.
+        from mokata.human_acts import agent_origin
+        self.assertEqual("", agent_origin({"CLAUDECODE": ""}, lookup=False))
+        self.assertEqual("CLAUDECODE is set", agent_origin({"CLAUDECODE": "0"}, lookup=False))
         B_, _ = self._weak()
         before = self._snapshot()
         r = self._cli(env_extra={"CLAUDECODE": ""})

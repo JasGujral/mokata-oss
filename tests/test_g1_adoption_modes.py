@@ -206,11 +206,6 @@ class _Spy:
         return self.ret
 
 
-def _crg_built():
-    from mokata.knowledge.crg_build import BuildResult
-    return BuildResult(ok=True, summary="1 files")
-
-
 class TestG1Consent(unittest.TestCase):
     """0.0.26 L1: no mode's setup installs or asks — memory/full DETECT and WIRE what the
     installer fetched; seatbelt never enters the step."""
@@ -222,9 +217,6 @@ class TestG1Consent(unittest.TestCase):
         base = dict(out=lambda _s: None, present=self._ALL, warm_fn=lambda: "model2vec:m",
                     crg_command_fn=lambda: "/bin/crg", graph_pinned_fn=lambda _r: False,
                     embedder_wired_fn=lambda _r: False, install_line_fn=lambda e: "LINE",
-                    # O13: the builds are graded in test_o13
-                    build_index_fn=lambda root, out: _crg_built(),
-                    build_search_fn=lambda root, out: (True, "built", False),
                     rg_command_fn=lambda: "/bin/rg")
         base.update(kw)
         with tempfile.TemporaryDirectory() as d:
@@ -242,8 +234,10 @@ class TestG1Consent(unittest.TestCase):
         res = self._wire("full", wire_embedder_fn=lambda root, **k: True,
                          adopt_fn=lambda root, **kw: adopted.append(kw) or
                          mock.Mock(committed=True))
-        self.assertEqual(["embeddings", "meaning-index", "code-graph", "code-graph-index",
-                          "graph-ts", "lexical"], [r.key for r in res.rows])
+        # 0.0.30 D (H1/J14): no foreground index rows — the graph build is started after the tour
+        self.assertEqual(["embeddings", "code-graph", "graph-ts", "lexical"],
+                         [r.key for r in res.rows])
+        self.assertTrue(res.graph_build_due)
         self.assertEqual(len(adopted), 1, "full mode pins the graph")
         self.assertTrue(res.complete)
 

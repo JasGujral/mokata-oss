@@ -22,8 +22,9 @@ Verify a downloaded artifact:
 gh attestation verify mokata-X.Y.Z-py3-none-any.whl --repo JasGujral/mokata-oss
 ```
 
-Least-privilege: only the `build` job holds `id-token: write` + `attestations: write`; the
-workflow default is `contents: read`, and only the publish job gets `contents: write`.
+Least-privilege: the workflow default is `contents: read`; the `build` job adds `id-token: write` +
+`attestations: write`, the `pypi` job adds `id-token: write`, and only the `github-release` job gets
+`contents: write`.
 
 ## 2. Signed artifacts — cosign (keyless)
 

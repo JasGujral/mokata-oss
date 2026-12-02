@@ -26,6 +26,7 @@ import time
 import unittest
 
 import _support  # noqa: F401  (puts src/ on the path)
+from _ide_pair import pair as _pair  # 0.0.30 F1: a nonce -> a viewer session
 from _plan import (call_planned, commit_planned, emit_planned,  # noqa: F401,E402  (R2)
                    planned, sealed, with_tasks)
 
@@ -192,7 +193,8 @@ class SavedPlanFilesAreReadable(_Repo):
             s.record_design_fit(a.name, DesignFitVerdict(a.name, FITS, [], rationale="fits"))
         s.assess_prior_art(layer=None)
         s.approve("jas", "flat")
-        persist_approach(s, _store(self.root, SPEC_RUN), plans_dir=Surface.load(self.root).plans_dir)
+        persist_approach(s, _store(self.root, SPEC_RUN), plans_dir=Surface.load(self.root).plans_dir,
+                         root=self.root)
         [row] = P.saved_plans(self.root)["plans"]
         text = P.saved_plan(self.root, row["slug"], row["where"])["text"]
         self.assertIn("add shipping to checkout", text)
@@ -239,7 +241,7 @@ class TheRoutesAreGuardedAndAnswer(_Repo):
         c = TestClient(build_app(AppState(self.root, "tok", 9999, None, False)),
                        base_url="http://127.0.0.1:9999")
         if paired:
-            c.get("/pair?t=tok")
+            _pair(c)
         return c
 
     def test_unpaired_requests_are_refused(self):
@@ -265,7 +267,7 @@ class TheRoutesAreGuardedAndAnswer(_Repo):
         from mokata.ide.server import AppState, build_app
         c = TestClient(build_app(AppState(self.root, "tok", 9999, None, True)),
                        base_url="http://127.0.0.1:9999")
-        c.get("/pair?t=tok")
+        _pair(c)
         got = c.get("/api/saved-plans").json()
         self.assertTrue(got["sample"])
         self.assertIn("SAMPLE", c.get("/api/saved-plan?plan=sample-parser-fix&where=internal")

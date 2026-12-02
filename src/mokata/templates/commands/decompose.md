@@ -11,10 +11,10 @@ The fan-out *engine* already exists (isolation, two-stage review, the parallel-v
 ask, the cost estimate). What this adds is **splitting the approved work into the tasks it
 runs**: from the emitted spec's acceptance criteria it proposes **one independent subtask per
 AC**, infers **dependencies** (subtasks that touch the same symbol/file are kept ordered), and
-recommends sequential vs parallel. The split is **read-only until you confirm it** — and it
-**never silently parallelizes** work that might be dependent.
+recommends sequential vs parallel. `mokata decompose` only prints the split until you pass
+`--run`, and work that might be dependent is kept in declared order.
 
-## 1. See the proposed split (read-only)
+## 1. See the proposed split
 
 **Prefer the MCP tool** (server `mokata`): call the **`decompose`** tool → render its `block`
 (the legible split + dependency plan). It returns `subtasks`, `dependency_count`,
@@ -26,12 +26,12 @@ recommends sequential vs parallel. The split is **read-only until you confirm it
 ```bash
 PY="$(command -v python3 || command -v python)"
 mokata() { PYTHONPATH="$ROOT/src" "$PY" -m mokata "$@"; }   # skip when a `mokata` CLI is on PATH
-mokata decompose --path .          # show the read-only split
+mokata decompose --path .          # show the split
 ```
 
 If there's no emitted spec with ACs, it says so — run `/mokata:spec` first.
 
-## 2. Confirm and run (human-gated)
+## 2. Confirm and run
 
 Present the split to the user and let them **confirm, edit, or reject**. Nothing fans out
 until they confirm. On approval, `--run` drives the **existing** flow — it surfaces the cost
@@ -39,7 +39,7 @@ estimate, asks parallel-vs-sequential (default **sequential**), then runs with i
 two-stage review, degrading to sequential when subagents are unavailable:
 
 ```bash
-mokata decompose --run --path .     # gated confirm → resolve mode → run_tasks
+mokata decompose --run --path .     # confirm (or --yes) → resolve mode → run_tasks
 ```
 
 If dependencies are present (or independence is unverified because no code graph is wired),

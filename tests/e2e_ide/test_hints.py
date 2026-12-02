@@ -40,16 +40,14 @@ def _seed(repo):
                     ac_map={"AC-1": [TEST]}, at=time.time() - 600)
     SI.on_start(repo, SID, "startup", repo, t=time.time() - 30, proc=None)
     run_intent.bind_registered(repo, SID, RUN)
+    # the test the run names must EXIST in the tree: since 0.0.30 TR-3 an id that names a file with no
+    # such test in it is not-run whatever the exit code, so the IDE re-run recorded nothing (W5 F6)
+    H._write(repo, "tests/test_text.py", "def test_shout():\n    assert 'a'.upper() == 'A'\n")
     # the project's test command, for the IDE re-run job (step 2c): a runner that passes
     with open(os.path.join(repo, "runner.py"), "w", encoding="utf-8") as fh:
         fh.write("import sys\nprint('running', sys.argv[1], flush=True)\n")
-    man = os.path.join(repo, ".mokata", "manifest.json")
-    with open(man, encoding="utf-8") as fh:
-        data = json.load(fh)
-    data.setdefault("settings", {}).setdefault("baseline", {})["test_command"] = \
-        '"%s" runner.py' % sys.executable
-    with open(man, "w", encoding="utf-8") as fh:
-        json.dump(data, fh)
+    H.edit_manifest(repo, lambda data: data.setdefault("settings", {}).setdefault(
+        "baseline", {}).update(test_command='"%s" runner.py' % sys.executable))
 
 
 def _write_and_push(repo, body):
@@ -71,15 +69,18 @@ def _hint_reqs(requests):
     return [u for _m, u in requests if "/api/hints" in u]
 
 
-class EachCardSaysItsDerivedNextStep(H.IdeFlow):
-    FIXTURE = "shop"
+def _seeded(base):
+    """0.0.30 G1 (D12): the repo is seeded BEFORE the server starts and the page loads. Seeding
+    after `page.goto` raced the page's load reads (the health chip, the review view's impact)
+    against the manifest rewrite — the stray 409. The steps whose subject is a LIVE change still
+    write during the flow, through the harness door."""
+    repo = H.make_repo("shop", base)
+    _seed(repo)
+    return repo
 
-    @classmethod
-    def setUpClass(cls):
-        super().setUpClass()
-        if cls.no_browser:
-            return
-        _seed(cls.repo)
+
+class EachCardSaysItsDerivedNextStep(H.IdeFlow):
+    FIXTURE = staticmethod(_seeded)
 
     def card(self):
         return self.page.locator("#s1-card .ap-card", has_text=SID[:8]).first
@@ -210,9 +211,10 @@ class EachCardSaysItsDerivedNextStep(H.IdeFlow):
         from mokata.events import emit
         from mokata.events.schema import GateDecision
         from mokata.tdd_state import state_dir
-        with open(os.path.join(state_dir(self.repo), f"emitted_spec__{RUN}.json"), "w",
-                  encoding="utf-8") as fh:
-            fh.write("{torn")
+        # the torn CONTENT is this step's subject; the write itself is whole (the door)
+        state = os.path.relpath(state_dir(self.repo), os.path.join(self.repo, ".mokata"))
+        H.write_mokata(self.repo, state.replace(os.sep, "/") + f"/emitted_spec__{RUN}.json",
+                       "{torn")
         emit(self.repo, GateDecision(gate="write_gate", decision="allowed", subject="shop/text.py"),
              session_id=SID, run_id=RUN)
         self.text_until("#s1-card", "unknown —", "the card to say unknown")
@@ -251,26 +253,24 @@ def _seed_chain(repo):
     SI.on_start(repo, PRED, "startup", repo, t=now - 600, proc=None)
     run_intent.bind_registered(repo, PRED, CHAIN_RUN)
     SI.on_end(repo, PRED, "logout", t=now - 500)
-    tr = os.path.join(repo, ".mokata", "temp_local", "e2e-transcript.jsonl")
-    os.makedirs(os.path.dirname(tr), exist_ok=True)
-    with open(tr, "w", encoding="utf-8") as fh:
-        fh.write(json.dumps({"sessionId": PRED, "type": "user"}) + "\n")
-        fh.write(json.dumps({"sessionId": HEAD, "type": "user"}) + "\n")
+    tr = H.write_mokata(repo, "temp_local/e2e-transcript.jsonl",
+                        json.dumps({"sessionId": PRED, "type": "user"}) + "\n"
+                        + json.dumps({"sessionId": HEAD, "type": "user"}) + "\n")
     SI.on_start(repo, HEAD, "resume", repo, transcript_path=tr, t=now - 60, proc=None)
     run_intent.bind_registered(repo, HEAD, CHAIN_RUN)
+
+
+def _chain_seeded(base):
+    """Seeded before the server and the page exist (0.0.30 G1, as `_seeded`)."""
+    repo = H.make_repo("shop", base)
+    _seed_chain(repo)
+    return repo
 
 
 class AResumedChainIsShownOnce(H.IdeFlow):
     """AC16 — a resumed chain is ONE run: one row in the Sessions list, one card, one "Next:"
     line, whichever of its sessions is picked."""
-    FIXTURE = "shop"
-
-    @classmethod
-    def setUpClass(cls):
-        super().setUpClass()
-        if cls.no_browser:
-            return
-        _seed_chain(cls.repo)
+    FIXTURE = staticmethod(_chain_seeded)
 
     def shown_once(self, why):
         p = self.page

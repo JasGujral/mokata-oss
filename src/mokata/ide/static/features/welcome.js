@@ -54,7 +54,7 @@
     const acts = el("div", "wl-acts");
     if (r.fix) {
       const c = el("code", "hp-fix wl-fix", r.fix);
-      c.title = "run this in a terminal — the IDE never installs anything";
+      c.title = "run this in a terminal";
       acts.append(el("span", "small dim", "fix:"), c, copyBtn(r.fix));
     }
     if (r.action && r.state !== "building") {
@@ -110,7 +110,7 @@
     ul.dataset.rows = "1";
     for (const r of d.capabilities || []) ul.append(row(r));
     v.append(ul);
-    v.append(el("p", "small dim wl-foot", "Costs are estimates from this repo's file count. Nothing runs until you confirm; every build is a job you can cancel from the jobs chip."));
+    v.append(el("p", "small dim wl-foot", "Costs are estimates from this repo's file count. A build starts when you confirm it, and runs as a job you can cancel from the jobs chip."));
   }
 
   async function load() {

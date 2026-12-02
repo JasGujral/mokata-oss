@@ -212,9 +212,23 @@ def harvest(root: str, session_id: Any, event: str,
         record = {"session_id": sid, "run_id": rid, "subject": subject, "value": note,
                   "digest": digest, "state": PENDING, "event": event, "at": time.time(),
                   "last_message": last_message if isinstance(last_message, str) else None}
-        if isinstance(prior, dict) and prior.get("decided_digest"):
-            record["decided_digest"] = prior["decided_digest"]
-        store.write(_key(sid), record)
+        # 0.0.30 C (ST-8) — the write goes through the key's door and re-checks the decided digest
+        # under its lock (a decision landing between the read above and here is never undone).
+        from .state import UNCHANGED
+        box = {"wrote": False}
+
+        def _draft(cur: Any) -> Any:
+            cur = cur if isinstance(cur, dict) else {}
+            if cur.get("state") in (ACCEPTED, REJECTED) and cur.get("decided_digest") == digest:
+                return UNCHANGED
+            rec = dict(record)
+            if cur.get("decided_digest"):
+                rec["decided_digest"] = cur["decided_digest"]
+            box["wrote"] = True
+            return rec
+        store.update(_key(sid), _draft, default=None)
+        if not box["wrote"]:
+            return None
         return Draft(sid, rid, subject, note, PENDING, record["at"])
     except Exception as exc:  # noqa: BLE001 — a harvest never costs the human their turn
         _say_degraded(exc)
@@ -271,8 +285,15 @@ def decide(root: str, draft_id: str, accept: bool, *, confirm: Any = None,
         state, msg = ACCEPTED, f"saved as episodic memory: {rec['subject']}"
     else:
         state, msg = REJECTED, f"dropped the note for {rec['subject']}"
-    rec.update({"state": state, "decided_digest": rec.get("digest"), "decided_at": time.time()})
-    store.write(_key(sid), rec)
+    # 0.0.30 C (ST-8) — the decision lands through the door, on the record AS IT IS NOW: a draft
+    # decided by another process meanwhile is not decided twice; an unreadable one is set aside.
+    decided = {"state": state, "decided_digest": rec.get("digest"), "decided_at": time.time()}
+
+    def _decide(cur: Any) -> Dict[str, Any]:
+        if not isinstance(cur, dict) or cur.get("state") != PENDING:
+            raise HarvestError(f"the note `{draft_id}` was decided elsewhere meanwhile")
+        return dict(cur, **decided)
+    store.update(_key(sid), _decide, default=None)
     try:
         from .govern.ledger import AuditLedger
         AuditLedger.from_mokata_dir(os.path.join(root, ".mokata")).record(
@@ -288,8 +309,8 @@ def briefing_line(root: str) -> Optional[str]:
     if not n:
         return None
     return (f"mokata: {n} session note(s) from earlier sessions are waiting for your review — "
-            f"`mokata memory harvest` (accept saves one as episodic memory; nothing is saved "
-            f"until you do)")
+            f"`mokata memory harvest` (accepting one saves it as episodic "
+            f"memory)")
 
 
 def _say_degraded(exc: BaseException) -> None:

@@ -35,28 +35,29 @@ UNKNOWN = "unknown"
 #: `_semantic_engine` prefixes the id with it, and `resolve_stack` strips it into `model_pending`.
 MODEL_NOT_DOWNLOADED = "not-downloaded:"
 def _not_downloaded_note() -> str:
-    from ..adoption_modes import setup_command_for
-    return (f"switched on; the model is not downloaded yet — mokata never fetches it unasked; "
-            f"`{setup_command_for('full')}` fetches it (~30 MB from huggingface.co) after you "
-            f"approve its plan; keyword ranking meanwhile")
+    from .. import fixes
+    return ("switched on; the model is not downloaded yet — mokata never fetches it unasked; "
+            "keyword ranking meanwhile; it is fetched by "
+            + fixes.render(fixes.fix_for("meaning", "model-not-local", mode="full")))
 
 # What each engine is honestly worth — the labels doctor prints next to the name, so nobody has to
 # read the source to learn that "semantic (hashing)" isn't semantic.
 _SEMANTIC_NOTE = {
-    "hashing": "token-hash overlap, NOT meaning — install mokata[embeddings] for real semantics",
+    "hashing": "token-hash overlap, NOT meaning — the embeddings extra gives real semantics",
     SEMANTIC_OFF: "no embedder configured — ranking is lexical only",
-    UNKNOWN: "the configured embedder could not be resolved — run `mokata doctor` in the repo",
+    UNKNOWN: "the configured embedder could not be resolved — the repo's doctor names why",
 }
-_HASHING_MODEL_NOT_LOADED = (
-    "token-hash overlap, NOT meaning — mokata[embeddings] IS installed but its model has not "
-    "loaded; `mokata setup claude --mode full` fetches it (~30 MB from huggingface.co) once that "
-    "host is reachable")
+def _hashing_model_not_loaded() -> str:
+    from .. import fixes
+    return ("token-hash overlap, NOT meaning — mokata[embeddings] IS installed but its model has "
+            "not loaded; once huggingface.co is reachable it is fetched by "
+            + fixes.render(fixes.fix_for("meaning", "model-unfetchable", mode="full")))
 
 
 def _off_but_installed() -> str:
-    from ..adoption_modes import setup_command_for   # 0.0.26 L8: the route's own command
-    return ("model2vec IS installed but the semantic tier is not switched on in this repo — run "
-            f"`{setup_command_for('full')}` (or `--mode memory`), which wires and warms it")
+    from .. import fixes                             # 0.0.30 D: the route's own command
+    return ("model2vec IS installed but the semantic tier is not switched on in this repo; it is "
+            "wired and warmed by " + fixes.render(fixes.fix_for("embedder", "not-wired", mode="full")))
 
 
 def _model2vec_installed() -> bool:
@@ -109,7 +110,7 @@ class RetrievalStack:
             # 0.0.25 `DOCTOR-HASHING-NOTE-WRONG-FIX`: the package IS installed and only its model
             # could not load (first-use download). "install mokata[embeddings]" sends the user to
             # re-install something they have; the fix is reaching huggingface.co once.
-            sem_note = _HASHING_MODEL_NOT_LOADED
+            sem_note = _hashing_model_not_loaded()
         return ["retrieval stack",
                 f"  {bullet} semantic: {self.semantic}" + (f"  ({sem_note})" if sem_note else ""),
                 *self._lexical_lines(bullet)]

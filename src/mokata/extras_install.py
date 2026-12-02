@@ -265,8 +265,9 @@ def offer_embeddings(root: str, **kwargs: Any) -> OfferResult:
         except ModelUnavailable:
             return False
 
-    question = ("Install mokata's semantic memory model (~30MB, runs locally, no API key)? "
-                "Without it, recall uses token-hash matching instead of meaning. [y/N] ")
+    from .fixes import MODEL_SIZE
+    question = (f"Install mokata's semantic memory model ({MODEL_SIZE}, runs locally, no API "
+                "key)? Without it, recall uses token-hash matching instead of meaning. [y/N] ")
     kwargs.setdefault("already", _usable)
     kwargs.setdefault("verify", _usable)
     kwargs.setdefault("decline_note",

@@ -4,7 +4,15 @@ One server per repo. `open_or_focus(root, session)`:
   * a live server answers on the recorded port → tell it to focus `session` (its run, its files,
     its timeline) and open the browser on it. No second server.
   * none answers → start one as a child process (it exits after its idle timeout, never a daemon),
-    wait for it to come up, and open the browser on the pairing link.
+    wait for it to come up, and open the browser on a pairing page.
+
+0.0.30 F1 (`IDE-PAIR-TOKEN-IN-ARGV`) — no credential is ever on a command line, in a URL left in
+history, or in what this module returns. The record's CONTROL token asks the server for a one-time
+pairing NONCE; the browser launcher is handed a private (0600) `file://` page (its argv holds a temp
+path, no secret) that POSTs it. `Launched.line()` names the window's address and nothing else, so
+the review-window hook can hand it to a model. `Launched.say()` — at a person's terminal only —
+prints a SEPARATE one-time link for when the browser cannot open the page (Snap/Flatpak browsers,
+a macOS folder prompt you declined, WSL); a link gives a viewer, never the terminal.
 
 Called from the terminal (`mokata ide`) and from inside a Claude session (`/mokata:review-window`, through
 the UserPromptSubmit hook — the one place that knows WHICH session asked, so parallel sessions in
@@ -20,8 +28,8 @@ import sys
 import time
 import urllib.error
 import urllib.request
-from dataclasses import dataclass
-from typing import Callable, Optional
+from dataclasses import dataclass, field
+from typing import Any, Callable, Dict, Optional
 
 from ..quiet_spawn import detached
 from .server import TOKEN_HEADER, read_record
@@ -29,22 +37,48 @@ from .server import TOKEN_HEADER, read_record
 START_TIMEOUT = 8.0
 LOCK_SLACK = 12.0
 
+FALLBACK_LINE = ("If your browser shows an error or a blank page (Snap/Flatpak browsers, a macOS "
+                 "folder-access prompt, WSL), open this one-time link instead: {link}")
+NO_TERMINAL_LINE = ("To pair a browser by hand, run `mokata ide` in your own terminal — it prints "
+                    "a one-time link there.")
+
 
 @dataclass(frozen=True)
 class Launched:
-    url: str
+    base_url: str          # http://127.0.0.1:<port>/ — never a credential
     started: bool          # True: a new server; False: an open one was re-focused
     demo: bool
-    browser_opened: bool = False   # a browser accepted the link (False: print it, nobody saw it)
+    browser_opened: bool = False   # a browser ACCEPTED the page (never "the person saw it")
+    #: Mints a fresh one-time http link (the person's terminal fallback). Not data: not compared,
+    #: not printed by repr.
+    link: Optional[Callable[[], Optional[str]]] = field(default=None, repr=False, compare=False)
 
     def line(self) -> str:
+        """The window's address — safe for a model's context (no credential, ever)."""
         how = "opened" if self.started else "re-focused"
         sample = " (SAMPLE data)" if self.demo else ""
-        return f"mokata ide {how}{sample}: {self.url}"
+        tail = "" if self.browser_opened else \
+            " — if no window appeared, run `mokata ide` in your own terminal"
+        return f"mokata ide {how}{sample}: {self.base_url}{tail}"
+
+    def say(self, out: Any = None) -> None:
+        """`line()`, and — ONLY when `out` is a person's terminal — a separate one-time link for
+        when the browser cannot open the pairing page. The link is printed, not detected: whether a
+        browser shows a page is not something this process can see."""
+        from ..prompt import real_terminal
+        out = sys.stdout if out is None else out
+        print(self.line(), file=out, flush=True)
+        if real_terminal(out):
+            got = self.link() if self.link is not None else None
+            if got:
+                print(FALLBACK_LINE.format(link=got), file=out, flush=True)
+                return
+        print(NO_TERMINAL_LINE, file=out, flush=True)
 
 
 def _call(port: int, token: str, path: str, body: Optional[dict] = None,
           timeout: float = 2.0) -> Optional[dict]:
+    """A call with the record's CONTROL token (header only) — the four control routes."""
     req = urllib.request.Request(
         f"http://127.0.0.1:{port}{path}", method="POST" if body is not None else "GET",
         data=json.dumps(body).encode() if body is not None else None,
@@ -69,24 +103,43 @@ def running(root: str) -> Optional[dict]:
     if not rec:
         return None
     pong = _call(int(rec.get("port") or 0), str(rec.get("token") or ""), "/api/ping")
-    return rec if pong and pong.get("ok") and os.path.realpath(str(pong.get("root"))) == \
-        os.path.realpath(root) else None
+    if not pong or not pong.get("ok"):
+        return None
+    from ..fs_identity import same_entry
+    return rec if same_entry(str(pong.get("root")), root) else None
 
 
-def pair_url(rec: dict, focus: Optional[str], target: Optional[tuple] = None,
-             screen: Optional[str] = None) -> str:
-    """The pairing link. `target` = (repo-relative path, line, col|None) opens the window on that
-    file at that line and column (0.0.27 P11, `mokata ide path:line:col`). `screen` lands the page
-    that follows THIS link on that screen, once (WATCH-FOLD: `mokata watch` → `sessions`; the
-    server hands the follower a single-use landing cookie, so no other tab takes it)."""
-    from urllib.parse import quote
-    url = f"http://127.0.0.1:{rec['port']}/pair?t={rec['token']}"
-    url += f"&focus={focus}" if focus else ""
-    url += f"&screen={quote(screen, safe='')}" if screen else ""
+def link_targets(focus: Optional[str], target: Optional[tuple] = None,
+                 screen: Optional[str] = None) -> Dict[str, Any]:
+    """A pairing link's targets. `target` = (repo-relative path, line, col|None) opens the window
+    on that file at that line and column (0.0.27 P11, `mokata ide path:line:col`). `screen` lands
+    the page that follows THIS link on that screen, once (WATCH-FOLD: `mokata watch` → `sessions`).
+    They ride the nonce on the server — never a URL (ST-14 has nothing left to encode)."""
+    out: Dict[str, Any] = {}
+    if focus:
+        out["focus"] = focus
+    if screen:
+        out["screen"] = screen
     if target:
         path, line, col = target
-        url += f"&open={quote(path, safe='/')}&line={int(line)}&col={int(col or 0)}"
-    return url
+        out.update(open=path, line=int(line), col=int(col or 0))
+    return out
+
+
+def pair_link(rec: dict, targets: Dict[str, Any], *, file: bool) -> Optional[str]:
+    """A fresh one-time link from the running server (CONTROL token): a private (0600) `file://` page
+    (`file=True`, for a browser launcher) or an http link (a person's terminal). None: no answer."""
+    got = _call(int(rec.get("port") or 0), str(rec.get("token") or ""), "/api/pair-link",
+                {**targets, "file": bool(file)})
+    link = got.get("link") if isinstance(got, dict) else None
+    return link if isinstance(link, str) and link else None
+
+
+def _launched(rec: dict, started: bool, demo: bool, targets: Dict[str, Any],
+              browser: bool) -> Launched:
+    base = f"http://127.0.0.1:{int(rec['port'])}/"
+    return Launched(base, started, demo, _open(rec, targets, browser),
+                    link=lambda: pair_link(rec, targets, file=False))
 
 
 def open_or_focus(root: str, session: Optional[str] = None, demo: bool = False,
@@ -119,8 +172,7 @@ def _open_or_focus(root: str, session: Optional[str], demo: bool, browser: bool,
         # workspace); only a session that asked re-points it.
         if session:
             _call(int(rec["port"]), str(rec["token"]), "/api/focus", {"session": session})
-        url = pair_url(rec, session, target, screen)
-        return Launched(url, False, demo, _open(url, browser))
+        return _launched(rec, False, demo, link_targets(session, target, screen), browser)
     old_pid = _pinged_pid(rec) if rec else 0
     if old_pid:
         # ONE server per repo: the running one is the other mode (demo vs real) — stop it, so the
@@ -151,8 +203,7 @@ def _open_or_focus(root: str, session: Optional[str], demo: bool, browser: bool,
     while time.time() < deadline:
         rec = running(root)
         if rec and bool(rec.get("demo")) == demo and int(rec.get("pid") or 0) != old_pid:
-            url = pair_url(rec, session, target, screen)
-            return Launched(url, True, demo, _open(url, browser))
+            return _launched(rec, True, demo, link_targets(session, target, screen), browser)
         time.sleep(0.15)
     raise RuntimeError("mokata ide did not start within "
                        f"{START_TIMEOUT:g}s — run `mokata ide --foreground` to see why")
@@ -330,16 +381,21 @@ def headless(environ: Optional[dict] = None, platform: Optional[str] = None) -> 
     return not any(env.get(k) for k in ("DISPLAY", "WAYLAND_DISPLAY", "BROWSER"))
 
 
-def _open(url: str, browser: bool) -> bool:
-    """Hand the link to a browser. False when none took it (asked not to, headless, or refused) —
-    the caller prints the link either way and never waits on a browser."""
+def _open(rec: dict, targets: Dict[str, Any], browser: bool) -> bool:
+    """Hand the browser a private (0600) `file://` pairing PAGE — never a URL with a secret: the
+    launcher's argv (`BROWSER`, `xdg-open`, `os.startfile`, a freshly started browser's command
+    line) holds a temp path. False when none took it (asked not to, headless, no page, refused);
+    the caller never waits on a browser, and False is never read as "nobody saw it"."""
     if not browser or headless():
+        return False
+    uri = pair_link(rec, targets, file=True)
+    if not uri:
         return False
     try:
         import webbrowser
-        return bool(webbrowser.open(url, new=2))
-    except Exception:  # noqa: BLE001 — the URL is printed either way
+        return bool(webbrowser.open(uri, new=2))
+    except Exception:  # noqa: BLE001 — `say` prints the person's fallback either way
         return False
 
 
-__all__ = ["Launched", "running", "pair_url", "open_or_focus", "headless"]
+__all__ = ["Launched", "running", "link_targets", "pair_link", "open_or_focus", "headless"]

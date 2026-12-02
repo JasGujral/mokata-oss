@@ -7,9 +7,9 @@ when_to_use: Engage when mokata's per-turn routing or `spec show` names `fronten
 > **mokata Agent Skill.** This is mokata's `frontend-security` domain knowledge. mokata LOADS it
 > when the approved spec routes both a React web surface and a security surface — never on a prompt
 > keyword. It specialises the `security` skill for the browser/server-rendering boundary and feeds
-> the secret-guard that already runs on every write. Durable writes are **human-gated**.
+> the secret-guard that already runs on writes that reach it. What mokata enforces, and what it doesn't: [mokata.ai/security](https://mokata.ai/security/#what-mokata-enforces-and-what-it-doesnt).
 
-⛭ mokata frontend-security active — gate: secrets hard-block a write or egress; human approval cannot override
+⛭ mokata frontend-security active — gate: a write that reaches mokata's write gate or the Claude Code `secret-guard` hook with a credential in it is blocked, and approving it does not lift the block
 
 # mokata · Frontend security (React web)
 
@@ -49,7 +49,7 @@ skill on purpose: read the advisory or the cited page for the project's versions
 
 ## If this appears stuck
 
-This guidance runs inside a pipeline phase. If that phase appears stuck, or the harness stops it mid-run: run `mokata resume` (where the run stands and the gate that still applies) and `mokata approve --list` (anything waiting on a human). Nothing is lost — run state, approvals and the audit ledger are on disk — so re-invoke the phase to continue; `mokata doctor` names a hung MCP server or a hook that is not firing.
+This guidance runs inside a pipeline phase. If that phase appears stuck, or the harness stops it mid-run: run `mokata resume` (where the run stands and the gate that still applies) and `mokata approve --list` (anything waiting on a human). Run state, approvals and the audit ledger are kept on disk, so re-invoke the phase to continue; `mokata doctor` names a hung MCP server or a hook that is not firing.
 
 ## Rationalizations — stop if you catch yourself thinking any of these
 
@@ -81,16 +81,16 @@ Evidence, not "seems right" — check every box or say which is unmet and why:
 **CAN**
 - audit the change against the checklist in order, authorization first, and reproduce each finding
 - fix the smallest thing on request, then prove the reproduction is now refused
-- record an adopted security constraint as a HARD `guardrail` to memory + the ledger (human-gated)
+- record an adopted security constraint as a HARD `guardrail` to memory + the ledger through `remember`
 
 **MUST NOT**
 - write a secret into code, config, a client-exposed variable, or egress (gate: secret-guard)
 - override a hard security rule the project adopted (gate: hard-rule)
-- persist a security decision without the write gate (gate: write-gate)
+- persist a security decision other than through `remember`, which stages a proposal (gate: write-gate)
 - claim a bundle-scan or dependency-audit gate passed when none is backed for this project (advisory)
 
 **DEPENDS ON**
 - the spec carrying `frontend-security` (routed when `frontend-react` and `security` are both in play) (advisory)
 - the production build output for the secrets check — degrades to reading the env config, and says so (advisory)
 
-> Grounding: `(gate: …)` boundaries are enforced by that gate in code; `(advisory)` ones are protocol discipline this skill follows, not a hard block.
+> Grounding: `(gate: …)` boundaries name the gate that backs them; `(advisory)` ones are protocol discipline this skill follows, not a hard block. What mokata enforces, and what it doesn't: [mokata.ai/security](https://mokata.ai/security/#what-mokata-enforces-and-what-it-doesnt). Gates cited above: `secret-guard` — a write that reaches mokata's write gate or the Claude Code `secret-guard` hook with a credential in it is blocked, and approving it does not lift the block; `hard-rule` — a hard governance rule in scope blocks the write, and there is no runtime override; `write-gate` — MCP write proposals are staged for your approval (record tools and CLI writes are not).

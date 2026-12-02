@@ -61,12 +61,6 @@ def version_out_of_range(v: str) -> str:
     return ""
 
 
-#: The fix a user reads when mokata's environment has no usable code-review-graph.
-INSTALL_HINT = ("install `mokata[full]` (or add code-review-graph to the environment mokata runs "
-                "from: `uv tool install --reinstall 'mokata[full]'` / `pipx inject mokata "
-                "code-review-graph`)")
-
-
 @dataclass
 class CrgResolution:
     """The answer to "which code-review-graph does mokata run?".
@@ -102,7 +96,9 @@ class CrgResolution:
         if self.outside:
             parts.append(f"found code-review-graph on PATH outside mokata's environment "
                          f"({self.outside}) — it is NOT used")
-        return "; ".join(parts) + f". Fix: {INSTALL_HINT}."
+        from . import fixes
+        return "; ".join(parts) + ". Fix: " + fixes.render(
+            fixes.fix_for("code-graph", "not-installed")) + "."
 
 
 def _site_dirs() -> list:

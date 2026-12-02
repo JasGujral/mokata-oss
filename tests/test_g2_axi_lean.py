@@ -52,7 +52,7 @@ class TestTheStub(unittest.TestCase):
 
 
 class TestTheLeanSurface(unittest.TestCase):
-    def test_lean_never_moves_a_write_or_approve_off_mcp(self):
+    def test_lean_never_moves_a_write_off_mcp(self):
         kinds = dict(mokata_tool_kinds())
         disallowed = {t[len("mcp__mokata__"):] for t in lean_disallowed_tools()}
         self.assertTrue(disallowed)
@@ -60,7 +60,8 @@ class TestTheLeanSurface(unittest.TestCase):
         kept = {n for n, k in kinds.items() if k in KEPT_KINDS}
         self.assertTrue(kept)
         self.assertFalse(kept & disallowed)
-        self.assertIn("approve", kept)
+        self.assertEqual({k for n, k in kinds.items() if n in kept}, {"write"})
+        self.assertNotIn("approve", kinds)          # 0.0.30 J5: there is no MCP approve tool
 
     def test_lean_list_tracks_the_registry(self):
         reads = [n for n, k in mokata_tool_kinds() if k == "read"]

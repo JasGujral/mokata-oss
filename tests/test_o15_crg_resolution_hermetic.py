@@ -102,7 +102,9 @@ class TheProductRunsOnlyItsOwnCodeReviewGraph(_Dirs):
         self.assertIn("outside mokata's environment", said)
         self.assertIn(_nc(outside), _nc(said))
         self.assertIn("NOT used", said)
-        self.assertIn("mokata[full]", said)
+        # 0.0.30 D (FR-4): the fix is the door's ONE install line for this environment, with its cost
+        from mokata import fixes
+        self.assertIn("Fix: " + fixes.render(fixes.fix_for("code-graph", "not-installed")), said)
 
     def test_R_with_full_the_in_env_copy_wins_even_when_another_is_ahead_on_PATH(self):
         _fake(self.outside_bin)

@@ -239,7 +239,10 @@ class TestPluginMcpRegistration(unittest.TestCase):
 @needs_sh
 class TestShimFailsLoud(unittest.TestCase):
     def test_unresolvable_shim_exits_1_and_names_the_remedy(self):
-        res = _run_wired(f'"{SHIM}"', _stripped_env(), extra="secret-guard")
+        # 0.0.30 C (ST-9 rung 4): exit 1 + the remedy is the contract for every hook EXCEPT the
+        # secret guard, which now answers with the cannot-scan verdict (next test) — exit 1 there
+        # was the fail-open D5 named.
+        res = _run_wired(f'"{SHIM}"', _stripped_env(), extra="gate-guard")
         self.assertEqual(res.returncode, MISCONFIG_EXIT,
                          f"a dead gate must exit 1, not {res.returncode} (stderr: {res.stderr})")
         self.assertIn("NOT firing", res.stderr)
@@ -248,12 +251,21 @@ class TestShimFailsLoud(unittest.TestCase):
                          "the failure must be ONE line")
 
     def test_misconfiguration_never_uses_the_security_block_code(self):
-        # exit 2 is reserved for a real secret. A misconfigured launcher must never claim it.
-        res = _run_wired(f'"{SHIM}"', _stripped_env(), extra="secret-guard")
+        # A misconfigured launcher never blocks a hook that is not a security control.
+        res = _run_wired(f'"{SHIM}"', _stripped_env(), extra="gate-guard")
         self.assertNotEqual(res.returncode, BLOCK_EXIT)
         res = _run_wired(f'"{SHIM}"', _stripped_env())          # no subcommand at all
         self.assertEqual(res.returncode, MISCONFIG_EXIT)
         self.assertIn("mokata setup claude", res.stderr)
+
+    def test_an_unresolvable_secret_guard_answers_cannot_scan_never_exit_1(self):
+        # 0.0.30 C (ST-9/ST-10, J3): no runtime → the cannot-scan verdict. With no readable
+        # permission mode the verdict is a block (exit 2) naming the fixed code, on ONE line.
+        res = _run_wired(f'"{SHIM}"', _stripped_env(), extra="secret-guard")
+        self.assertEqual(res.returncode, BLOCK_EXIT, res.stderr)
+        self.assertIn("could not scan", res.stderr)
+        self.assertIn("(no-runtime)", res.stderr)
+        self.assertEqual(len(res.stderr.strip().splitlines()), 1)
 
     def test_windows_shim_declares_the_same_contract(self):
         txt = SHIM_CMD.read_text(encoding="utf-8")
@@ -475,9 +487,12 @@ class TestHookResolveRegression(unittest.TestCase):
 
         # (c) and when nothing at all resolves, the new shape is LOUD (exit 1 + the remedy)
         #     rather than silently absent.
+        #     0.0.30 C: for the secret guard, LOUD is the cannot-scan verdict (block, exit 2,
+        #     a fixed code) — never exit 1, which Claude Code treats as a non-blocking error.
         dead = _run_wired(wired, _stripped_env(), extra=secret)
-        self.assertEqual(dead.returncode, MISCONFIG_EXIT, dead.stderr)
-        self.assertIn("mokata setup claude", dead.stderr)
+        self.assertEqual(dead.returncode, BLOCK_EXIT, dead.stderr)
+        self.assertIn("could not scan", dead.stderr)
+        self.assertIn("mokata doctor", dead.stderr)
 
     def test_clean_content_still_passes_through_the_shim(self):
         # The negative: a healthy run on a resolvable path adds no noise and no new exit code.

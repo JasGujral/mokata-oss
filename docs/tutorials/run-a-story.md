@@ -53,8 +53,7 @@ windows on one repo never clobber each other). Check it:
 mokata brainstorm --status
 ```
 
-From this moment the run is **active**, and inside Claude Code the run-state gates start
-enforcing on the agent's *native* `Write`/`Edit` too — see step 6.
+From this moment the run is **active** — see step 6 for what that changes.
 
 ## 4. Drive the whole pipeline
 
@@ -97,20 +96,17 @@ and they're the ones you'll actually feel in Claude Code:
 
 ```bash
 mokata gate status   # the run-state gates enforcing on the agent's NATIVE Write/Edit
-mokata approve       # every durable write waiting for a human-minted approval
+mokata approve       # the pending write proposals
 ```
 
-- **The run-state gates** (`approach-approval`, `spec-persisted`, `no-code-without-failing-test`,
-  `spec-scope`) are
-  enforced by a `PreToolUse` hook, so the agent can't skip mokata's tools and just edit the file:
-  the write is refused with `BLOCKED [<gate>] <reason>` and exit code 2. Test files are always
-  writable, and they only fire inside an active run. It's a *methodology* block, so you can lift
+- **The run-state gates.** <!-- mokata:claim:RUN-GATES:start -->The four run-state gates (`approach-approval`, `no-code-without-failing-test`, `spec-persisted` and `spec-scope`) block the agent's own code edits in Claude Code, while a run is active and the hooks are wired, and enforce nothing in any other harness. What Claude Code hooks enforce, and when: [mokata.ai/security](https://mokata.ai/security/#what-claude-code-hooks-enforce-and-when).<!-- mokata:claim:RUN-GATES:end --> A refused write prints `BLOCKED [<gate>] <reason>` and exits 2. Test files are always
+  writable. It's a *methodology* block, so you can lift
   one on the record: `mokata gate override <gate> --reason "<why>"` (session-scoped, ledgered),
   and `mokata gate clear` to enforce again.
-- **Approvals are minted by you, not the model.** A write tool hands back a `proposal_id` and
-  writes nothing; you run `mokata approve <id>` in your own terminal; the model then re-calls the
+- **Approvals are minted by you, not the model.** An MCP write tool that stages a proposal hands
+  back a `proposal_id` and commits nothing (only the proposal record is stored); you run `mokata approve <id>` in your own terminal; the model then re-calls the
   same tool with that id and it commits **once**. `approve=true` on a tool call commits nothing —
-  it never was consent. (A secret is still hard-blocked even in an approved write.)
+  it never was consent. (A secret in the content still blocks an approved write.)
 
 ## 7. Inspect everything
 

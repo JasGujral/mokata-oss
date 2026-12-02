@@ -39,7 +39,7 @@ def cmd_rules(args: argparse.Namespace) -> int:
     ledger = AuditLedger.from_mokata_dir(surface.mokata_dir)
     proposals = learn_from_ledger(ledger)
     if proposals:
-        print("\nRule proposals (recurring corrections — human-gated, not auto-added):")
+        print("\nRule proposals (recurring corrections — shown here, never added to your rules by this command):")
         for p in proposals:
             print(f"  - {p.proposed_rule} [{p.rationale}]")
     return 0
@@ -189,7 +189,7 @@ def _cmd_audit_consent(args: argparse.Namespace) -> int:
         on = has_standing_consent(surface.manifest.data)
         print("standing audit-publish consent: "
               + ("GRANTED (revoke: `mokata audit --consent revoke`)." if on
-                 else "not granted — batched publish stays per-batch human-gated "
+                 else "not granted — each batched publish asks first "
                       "(grant: `mokata audit --consent grant`)."))
         return 0
     ledger = AuditLedger.from_mokata_dir(surface.mokata_dir)
@@ -219,16 +219,16 @@ def register(sub, common):
                               "(default 50)")
     p_audit.add_argument("--team", action="store_true",
                          help="Stage 71: the team-wide who-did-what/why over the SHARED log "
-                              "(spans all actors; read-only; NO telemetry). Needs sharing on")
+                              "(spans all actors; reads the shared log). Needs sharing on")
     p_audit.add_argument("--share", action="store_true",
                          help="Stage 71: publish your NEW local entries to the team's SHARED log "
-                              "(opt-in; human-gated + secret-scanned; append-only, per-actor)")
+                              "(opt-in; asks first, secret-scanned; append-only, per-actor)")
     p_audit.add_argument("--yes", action="store_true",
                          help="non-interactive; approve a --share publish (still secret-scanned)")
     p_audit.add_argument("--consent", choices=("show", "grant", "revoke"), default=None,
                          help="TM.S4: the standing audit-publish consent (doc 48 C5/P-10) — show "
-                              "| grant | revoke (human-gated + ledgered; revocable; never weakens "
-                              "the per-publish secret-scan gate)")
+                              "| grant | revoke (granting asks first and is ledgered; revocable; the "
+                              "per-publish secret scan still runs)")
     # Stage 71a — scope the --team read over a shared backend (default: the current project only).
     p_audit.add_argument("--all", action="store_true",
                          help="with --team: span ALL projects on the shared log (default: this one)")
@@ -246,7 +246,7 @@ def register(sub, common):
 
     p_bench = sub.add_parser(
         "bench", parents=[common],
-        help="measure wall-clock latency of the hot paths vs their budget (read-only)",
+        help="measure wall-clock latency of the hot paths vs their budget (touches only mokata's own cache)",
     )
     p_bench.add_argument("--repeat", type=int, default=None,
                          help="samples per op (median reported; default 7)")

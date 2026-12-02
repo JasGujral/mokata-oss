@@ -77,6 +77,7 @@ class TestToolsWriteAggregatorShim(unittest.TestCase):
             "worktree_clean",  # WT.S3 (0.0.23 E3) — APPENDED, same discipline
             "worktree_remove",
             "worktree_merge",  # 0.0.27 P21 — APPENDED, same discipline
+            "vault_pull",      # 0.0.30 D21 — moved from the read tools (a dest is a write)
         ])
 
     def test_spec_emit_amend_are_attributes_even_though_not_in_all(self):

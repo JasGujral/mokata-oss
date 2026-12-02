@@ -40,7 +40,7 @@ export MOKATA_SESSION_ID=sample     # see the note below
 ```
 
 > The memory demos below reach mokata two ways from a plain terminal: through the **MCP tools**
-> (`mcp_server`) exactly as the agent does — those are the ones that must earn a human-minted
+> (`mcp_server`) exactly as the agent does — those are the ones that stage a proposal for your
 > approval — and through the **Python API** (`MemoryStore`), which is the *human's* own surface, the
 > one the CLI itself uses. Same engine, different side of the gate.
 >
@@ -98,13 +98,13 @@ code graph: floor 'ast' — no adopted graph. Adopt one with `mokata graph adopt
 
 **Graph is mandatory-by-default (0.0.14).** `graph.required` is on by default, so a *degraded*
 (grep-floor) blast radius is **refused** as a decision input — you adopt a real graph
-(`mokata graph adopt`, human-gated; the AST floor stays the fallback) or explicitly accept the
-degraded evidence for the session with `--allow-degraded` (TTY-reconfirmed, ledgered). The AST
+(`mokata graph adopt`; the AST floor stays the fallback) or explicitly accept the
+degraded evidence for the session with `--allow-degraded` (ledgered). The AST
 floor answering `degraded=False` is not a degraded state; only the *grep* floor trips the refusal.
 
 **Why it matters:** a plain agent (and superpowers) reads ad-hoc; mokata navigates by structure —
-answering structurally out of the box via the AST floor — and will not let a lexical guess
-silently drive a decision.
+answering structurally out of the box via the AST floor — and refuses a grep-floor blast radius
+as a decision input.
 
 ### D22 · Adopt an external graph (degrade-clean)
 
@@ -112,7 +112,7 @@ The `code_graph` capability is an adoption contract, not a built-in parser: poin
 graph tool and mokata routes structural queries there, under the same gates.
 
 ```bash
-mokata graph adopt code-review-graph   # human-gated; `serena` is the other adopted backend
+mokata graph adopt code-review-graph   # `serena` is the other adopted backend
 mokata graph status                    # which backend answers today
 ```
 
@@ -157,7 +157,8 @@ right now; no surveyed framework contracts freshness before answering.
 
 `approach-approval` is a **backed** gate, not advice: with a run registered but no approach
 approved, a *native* `Write`/`Edit` to an implementation file is refused with exit code 2 by the
-`gate-guard` hook — the model can't skip brainstorm by reaching past mokata's tools.
+`gate-guard` hook (in Claude Code, with the hooks wired) — a native edit does not jump past
+brainstorm.
 
 ```text
 approach-approval: brainstorm in progress — approve an approach first. payments.py is
@@ -166,7 +167,7 @@ implementation, but no approach is approved for this run yet. Explore and approv
 ```
 
 It was the ninth gate with a real enforcement mechanism behind it rather than prose. mokata backs
-**15 backed gates** today (six are the frontend/backend domain gates `mokata gate check` runs), and the `gate-guard` hook holds **4 run-state gates** on the agent's
+**16 backed gates** today (six are the frontend/backend domain gates `mokata gate check` runs), and the `gate-guard` hook holds **4 run-state gates** on the agent's
 native `Write`/`Edit` (see §4). Like the other three gates in that lane, `approach-approval` is a
 *methodology* block a human can lift on the record.
 
@@ -191,10 +192,10 @@ divergence finding.
 
 ## 2 · Memory — keep, update, share (the institutional brain)
 
-### D10 · Every memory write needs an approval the model cannot mint
+### D10 · A memory proposal needs an approval the model cannot mint
 
-The model **cannot approve its own write.** It proposes; a *human* mints the approval out-of-band,
-in their own terminal; the model may then reference it by id — once.
+For a memory write the model **does not hold the approval.** It proposes; a *human* approves out-of-band, in their own
+terminal, with a passphrase the model never sees; the model may then reference the id — once.
 
 ```bash
 python3 -c "
@@ -226,7 +227,7 @@ mokata · a durable write is waiting for your approval:
   expires  : in 14m 59s
   would write:
     mokata · propose to remember [decision] api.style = 'REST'
-    Nothing is stored unless you approve.
+    This is a preview: the item is stored when you approve it.
 
 approved: p-6d9f0e8bb43a — recorded to the audit ledger.
 The model may now commit this ONE write by re-calling remember with proposal_id=p-6d9f0e8bb43a.
@@ -260,27 +261,19 @@ this is NOT the write that was approved — the arguments changed since the huma
 that approval was already used — an approval licenses exactly one write
 ```
 
-`approve=true` / `confirm=true` are still *accepted* on every write tool (nothing breaks), but
-they **commit nothing** — the tool answers with a proposal and this note:
+`approve=true` / `confirm=true` are not parameters of a write tool: a call that carries one is
+refused as an invalid argument.
 
-```text
-`approve`/`confirm` no longer commit: an approval is MINTED BY A HUMAN out-of-band
-(`mokata approve <id>`) and can only be REFERENCED here by id. Typing approve=true is not
-consent — it never was.
-```
-
-Approve is a **terminal command by default**. An in-chat MCP approve tool (`mcp__mokata__approve`)
-exists but is **opt-in and default-OFF** (`settings.approvals.in_chat`); even when enabled, setup
-writes a `permissions.ask` entry so the harness re-prompts the human on every call — the model
-still cannot mint its own consent. (There is no approve slash command.) And even an approved write
+Approve takes **your approval passphrase** — typed with echo off in your terminal, or into the
+review window's masked field — which the model never sees, so it cannot mint its own consent.
+(There is no in-chat approve tool and no approve slash command.) And even an approved write
 is hard-blocked if it carries a secret.
 
-**Why this is the memory-poisoning defense.** A memory store an agent can write to on its own is a
-persistence layer for whatever it was told — or tricked into believing — one session, and every
-later session inherits it as fact. mokata has **no auto-writes**: nothing reaches the store without
-a human minting an approval out-of-band, bound to that exact content, usable once. Poisoning the
-project brain therefore requires a human to read the diff and say yes to it — which is the whole
-point of putting the gate on the *write*, not on the retrieval.
+**Why this is the memory-poisoning defense.** Memory that an agent could change by itself would keep
+whatever one session was told — or tricked into believing — and later sessions would inherit it as fact. Through the `remember` MCP tool, a write is staged as a proposal: an approval is minted by a human out-of-band, bound to that exact content, usable once. Poisoning the
+project brain through that tool therefore requires a human to read the diff and say yes to it — which is the whole
+point of putting the gate on the *write*, not on the retrieval. Which MCP tools stage a proposal and which write
+directly is on [the trust page](../security.md#what-mokata-enforces-and-what-it-doesnt).
 
 See the whole brain by category:
 
@@ -297,9 +290,9 @@ decision (1):
   api.style = REST
 ```
 
-### D2 · Self-healing — a contradiction is surfaced, never silently overwritten
+### D2 · Self-healing — a contradiction is surfaced for you to decide
 
-Record a decision, then a **contradicting** one. Each write runs the same
+Record a decision, then a **contradicting** one. Each of these two `remember` calls runs the same
 propose → `mokata approve <id>` → re-call-with-the-id loop from D10, so here it is as a shell
 helper (the agent does this over MCP; the loop is identical):
 
@@ -308,7 +301,7 @@ commit() {  # propose -> you approve -> commit
   ID=$(python3 -c "
 from mokata import mcp_server as M
 print(M.remember(path='.', subject='$1', value='$2')['proposal_id'])")
-  mokata approve $ID --yes >/dev/null
+  mokata approve $ID          # shows the write; type your approval passphrase
   python3 -c "
 from mokata import mcp_server as M
 print(M.remember(path='.', subject='$1', value='$2', proposal_id='$ID')['status'])"
@@ -324,7 +317,7 @@ mokata **surfaces the old→new diff** for your decision (it does not rewrite):
 self-healing — 1 item(s) need your decision (nothing changes until you act):
   (contradiction) [decision] db.engine: 'postgres' -> 'mysql'
 
-mokata · memory health: 0 stale · 1 contradictory · 1 unused — review with `mokata memory` (gated) / `mokata govern`; nothing changes until you approve.
+mokata · memory health: 0 stale · 1 contradictory · 1 unused — review with `mokata memory` / `mokata govern`.
 ```
 
 Approve the heal — the old value is superseded (kept in the record), the new one becomes active.
@@ -334,7 +327,7 @@ The heal is a durable write too, so it earns its own human-minted approval:
 ID=$(python3 -c "
 from mokata import mcp_server as M
 print(M.apply_proposal(path='.', subject='db.engine', decision='approve')['proposal_id'])")
-mokata approve $ID --yes >/dev/null
+mokata approve $ID          # shows the write; type your approval passphrase
 python3 -c "
 from mokata import mcp_server as M
 print(M.apply_proposal(path='.', subject='db.engine', decision='approve', proposal_id='$ID')['status'])"
@@ -345,11 +338,11 @@ committed
 ```
 
 **Why it matters:** a plain agent has no persistent memory; mokata's is on by default and
-*self-heals by surfacing*, so institutional knowledge never silently rots.
+*self-heals by surfacing*, so institutional knowledge does not rot unnoticed.
 
 ### D3 · Share it with the team (one developer's write, seen by another)
 
-Developer A exports their gated decisions; developer B imports them:
+Developer A exports their decisions; developer B imports them:
 
 ```bash
 # Developer A
@@ -361,7 +354,7 @@ mokata memory --kind decision
 
 ```text
 backed up 2 memory item(s) (with provenance) to ./.mokata/backups/memory-20260722T080840_369877Z.json
-memory import: 2 new of 2 item(s) — human-gated, secret-scanned, provenance-stamped. e.g. api.style, db.engine
+memory import: 2 new of 2 item(s) — each restored item is secret-scanned and provenance-stamped; the command asks before restoring, or takes --yes. e.g. api.style, db.engine
 memory import: 2 added, 0 skipped (dups), 0 conflict(s) resolved, 0 declined.
 
 decision (2):
@@ -370,8 +363,7 @@ decision (2):
 ```
 
 `export`/`import` are the **backup** surface: the default destination is a timestamped, committable
-`.mokata/backups/memory-<UTC>.json` that never clobbers a previous backup. The import is
-human-gated, dedups, and routes conflicts through the same old→new heal — and the imported content
+`.mokata/backups/memory-<UTC>.json` that never clobbers a previous backup. The import asks (or takes `--yes`), dedups, and routes conflicts through the same old→new heal — and the imported content
 is **secret-scanned** before any write. For a live shared store, point mokata at a **Postgres**
 DSN (mokata owns the schema — D17) and everyone reads/writes the same memory.
 
@@ -438,7 +430,7 @@ PY
 Only the pricing formula surfaces — the logging and retry facts are **not** loaded.
 
 **Why it matters (frugality, D12):** the project brain can grow large without bloating any run —
-mokata retrieves *only what the task touches*, never the whole corpus.
+mokata retrieves what the task needs, not the whole corpus.
 
 ### D21 · Tiered semantic retrieval — find by meaning, not just words
 
@@ -489,7 +481,7 @@ PY
 scores it 1.00 on meaning alone. (The lexical score is also 1.00 here only because bm25 normalises
 against a two-item store; the tiers are reported separately precisely so you can see which one
 earned the hit.) Degrade-clean and frugal: top-k only, and the query is the only thing embedded at
-read time — item vectors are computed once, on the gated write.
+read time — item vectors are computed once, on write.
 
 ### D23 · Team design & spec vault — push → search → pull → review
 
@@ -510,7 +502,7 @@ vault: 1 match(es) for 'idempotent ledger'
 pulled 'payments-redesign' [brainstorm v1] → <repo>/review.md  (by alice · 2026-06-27)
 ```
 
-Gated, secret-scanned, versioned (a changed re-push needs `--force`), committed to the synced
+Secret-scanned, versioned (a changed re-push needs `--force`), committed to the synced
 `.mokata/vault/`. **Why it matters:** the design record is named, searchable, and reviewable —
 not lost in chat.
 
@@ -518,7 +510,7 @@ not lost in chat.
 
 ## 3 · Spec-driven correctness
 
-### D5 · Provable completeness gate · D6 · No code without a saved spec
+### D5 · Provable completeness gate · D6 · The spec-persisted gate
 
 Run the whole story end-to-end and watch the gates fire live:
 
@@ -721,10 +713,10 @@ unrelated: ok                 # an unrelated change → no false alarm
 amend/supersede through the deviation gate and logs it. With **no** saved spec corpus at all the
 answer is `skipped` — mokata says it doesn't know, rather than clearing you.
 
-The same **deviation gate** (D9) guards every plan change: mokata *never silently deviates* — it
-stops, surfaces *what · why · options*, and logs your decision. **Why it matters:** a plain
-agent (and superpowers, which optimises for autonomous non-deviating runs) can silently break a
-previously-shipped spec; mokata asks first.
+The same **deviation gate** (D9) is how a plan change is raised: it stops, surfaces
+*what · why · options*, and logs your decision. **Why it matters:** a plain
+agent (and superpowers, which optimises for autonomous non-deviating runs) can break a
+previously-shipped spec without a prompt; the deviation gate raises it first.
 
 ---
 
@@ -748,9 +740,9 @@ A representative excerpt (your ledger reflects exactly the commands *you* ran):
   #12  playbook    step=done profile=full mode=sequential degraded=False
 ```
 
-Every gate decision, tool call, and durable write is on one append-only ledger.
+The ledger is append-only and hash-chained; `mokata audit` prints it.
 
-### D13 · Local-first, zero telemetry
+### D13 · Local-first, no telemetry
 
 ```bash
 mokata init --profile minimal --preview
@@ -765,16 +757,15 @@ Detected tools in this environment:
 Capabilities: none (engine-only profile).
 ```
 
-(`--preview` writes nothing. *Detected* is a local look at your PATH and Python environment —
-nothing is contacted.)
+(`--preview` writes nothing. *Detected* is a local look at your PATH and Python environment.)
 
-The `minimal` profile wires **no external capabilities** — zero network egress. Nothing leaves
-the machine unless you wire it; mokata ships **no telemetry** (superpowers ships optional telemetry).
+The `minimal` profile wires **no external capabilities**. What leaves the machine, and when, is
+listed on [the trust page](../security.md#what-leaves-the-machine).
 
 ### D14 · Reversible & resumable
 
 ```bash
-mokata reset --keep-config        # previews what it would remove; deletes nothing without your yes
+mokata reset --keep-config        # previews what it would remove; asks before it deletes
 mokata enter analysis             # re-enter the pipeline at any phase (resume)
 ```
 
@@ -787,8 +778,8 @@ Phases to run (each applies its own gate):
 
 ### D16 · Adopt freely, trust nothing
 
-Every MCP write tool is propose-only — even the destructive ones. Nothing an adopted tool
-does can commit without an approval a human minted:
+The destructive MCP tools stage a proposal like the rest: `reset` is one of the tools
+[the trust page](../security.md#what-mokata-enforces-and-what-it-doesnt) lists as staged.
 
 ```bash
 python3 -c "
@@ -805,9 +796,8 @@ NOTHING was written. Ask the human to run:  mokata approve p-5da515d63e87  — t
 
 On top of that, the **trust dial** (`settings.trust`, keyed by surface or by tool) can pin a tool
 or the whole MCP surface to `read-only` — a *configuration* bound that no proposal and no human
-approval can lift. Its honest ladder on the MCP surface is `read-only` ▸ write-allowed:
-`propose-only` and the default `gated-write` are the same thing there, because every MCP write
-already needs a human-minted approval.
+approval can lift. What the levels do on the MCP surface is on
+[the trust page](../security.md#the-trust-dial).
 
 ---
 
@@ -850,7 +840,7 @@ mokata skills ship
 ```
 
 ```text
-  gate: finish-is-human-landed (human) — Shipping verifies done (green tests + met ACs + passed review) and the human chooses how to land it; mokata never merges/PRs/deletes without explicit confirmation.
+  gate: finish-is-human-landed (human) — Shipping verifies done (green tests + met ACs + passed review) and the human chooses how to land it; run a merge, PR or delete only on their explicit confirmation.
 ```
 
 `/ship` blocks until the work is *actually* done (green tests + every AC met + review
@@ -899,11 +889,12 @@ mokata watch --open --run demo
 ```
 
 ```text
-mokata ide opened: http://127.0.0.1:<port>/pair?t=…&screen=sessions  — Sessions, run demo (no session has written for it yet)
+mokata watch: Sessions, run demo (no session has written for it yet)
+mokata ide opened: http://127.0.0.1:<port>/
+If your browser shows an error or a blank page (Snap/Flatpak browsers, a macOS folder-access prompt, WSL), open this one-time link instead: http://127.0.0.1:<port>/pair?n=…
 ```
 
-It's **read-only** (never writes durable state, never gates) and **local-first** (loopback only,
-paired to your browser). See [watch a run](../how-to/watch-a-run.md).
+It serves on loopback only, paired to your browser. See [watch a run](../how-to/watch-a-run.md).
 
 ---
 
@@ -928,14 +919,14 @@ budget: no savings recorded yet.
 Graph and memory retrieval are **just-in-time and budgeted**, output is kept dense, and the
 SessionStart briefing stays under a hard ~2k-token ceiling with cache-stable prefixes — so a big
 project brain costs you *more knowledge, not more tokens per run*. **Why it matters:** a plain
-agent re-reads and re-explains; mokata loads only what the task touches and accounts for it.
+agent re-reads and re-explains; mokata loads what the task needs and accounts for it.
 
 ---
 
 ## 8 · The review window — check what the agent wrote
 
-The beats above are the engine. `mokata ide` is where you *look* at what it governed: a read-only,
-localhost-only window onto each session's writes. Start it on labelled sample data, or on your repo
+The beats above are the engine. `mokata ide` is where you *look* at what it governed: a localhost-only window
+onto each session's writes. Start it on labelled sample data, or on your repo
 from inside a session with `/review-window`:
 
 ```bash
@@ -974,7 +965,7 @@ claude "/explain live"
 ```
 
 Every **next-step hint** names the recorded fact it came from (`from approvals: …`), and the command
-it offers asks for its own consent. [`tests/test_p14_next_step_hints.py`] The **change explainer**
+it offers asks its own question. [`tests/test_p14_next_step_hints.py`] The **change explainer**
 never runs a model itself: it prints the command, Claude writes the explanation on your login, and
 mokata keeps only the claims that cite a fact or a line range, shown in the window's Review tab.
 [`tests/test_p46_change_explainer.py`] Full tour: [review what your agent wrote](../how-to/review-agent-work.md).
@@ -984,7 +975,6 @@ mokata keeps only the claims that cite a fact or a line range, shown in the wind
 ## Why this beats a plain agent (and superpowers)
 
 mokata's spine — a **codebase graph**, **persistent self-healing shareable memory**, and
-**human-gated, audited governance** — is exactly what an ad-hoc agent lacks. Superpowers brings
+**an audit ledger of governance decisions** — is exactly what an ad-hoc agent lacks. Superpowers brings
 process discipline but has **no graph, no persistent or shared memory, no audit ledger**, and
-optimises for autonomous non-deviating runs; mokata optimises for *you reviewing every decision*,
-local-first, with nothing silent. Everything above is **runnable** — see it for yourself.
+optimises for autonomous non-deviating runs; mokata optimises for *you reviewing the decisions*. Everything above is **runnable** — see it for yourself.

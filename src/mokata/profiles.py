@@ -163,8 +163,8 @@ CAPABILITY_LAYERS: Dict[str, str] = {
 # profile (ADR-54: a DSN and `CREATE EXTENSION` are an explicit opt-in, never a detection).
 PROFILES: Dict[str, Dict[str, Any]] = {
     "minimal": {
-        "description": "Just the spec-driven TDD engine. No external capabilities, "
-        "zero network egress.",
+        "description": "Just the spec-driven TDD engine. No external capabilities "
+        "are wired.",
         "layers": {"engine": True, "knowledge": False, "memory": False,
                    "governance": True},
         "capabilities": {},

@@ -63,14 +63,15 @@ def _cmd_plan_show(args: argparse.Namespace) -> int:
 
 
 def _cmd_plan_export(args: argparse.Namespace) -> int:
+    from ..human_acts import ProtectedDestination
     surface = _load_surface(args.path)
     # Default destination: `plans/` at the repo root (committable copy). An explicit --to is used
     # as given (relative to the invoking cwd).
     dest_dir = args.to or os.path.join(surface.root, P.PLANS_DIRNAME)
     try:
         slug = P.resolve_slug(surface.plans_dir, args.slug)
-        res = P.export_plan(surface.plans_dir, dest_dir, slug, force=args.force)
-    except P.PlanError as exc:
+        res = P.export_plan(surface.plans_dir, dest_dir, slug, force=args.force, root=surface.root)
+    except (P.PlanError, ProtectedDestination) as exc:
         print(f"plan export: {exc}", file=sys.stderr)
         return 1
     if not res.written:

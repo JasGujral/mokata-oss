@@ -1,4 +1,4 @@
-"""`mokata ide` — open the read-only review window (0.0.22 E2), or re-focus the open one."""
+"""`mokata ide` — open the review window (0.0.22 E2), or re-focus the open one."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import argparse
 import os
 import sys
 
+from .. import claims as _claims
 from ..errors import RecordRefused
 
 
@@ -35,10 +36,6 @@ def cmd_ide(args: argparse.Namespace) -> int:
         target = (loc.path, loc.line, loc.col)
     if args.foreground:
         from ..ide.server import serve
-        print("mokata ide: serving in the foreground (Ctrl-C to stop) — the pairing link follows",
-              flush=True)
-        import secrets
-        token = secrets.token_urlsafe(24)
         port = args.port or 0
         if not port and not args.demo:
             from ..ide.bus import preferred_port
@@ -46,16 +43,13 @@ def cmd_ide(args: argparse.Namespace) -> int:
         if not port:
             from ..ide.server import free_port
             port = free_port()
-        # `flush=True` because `serve()` below never returns: the link is the one thing this mode
-        # exists to hand over, and it must not depend on a buffer being pushed out by whatever
-        # the server happens to print next. (Measured: today it does get out through a pipe
-        # either way — this is the guarantee, not a repair of a seen defect.)
-        print(f"  http://127.0.0.1:{port}/pair?t={token}"
-              + (f"&focus={args.session}" if args.session else ""), flush=True)
-        # P38: a foreground window at a human TTY may print one-time approval codes to this
+        # 0.0.30 F1: no credential is made here or passed on. The server mints its own control
+        # token and, once it is LISTENING, says its address — and a one-time link only to a
+        # person's terminal (`server.announce`).
+        # P38: a foreground window at a human TTY may print one-time workspace-trust codes to this
         # terminal (re-checked by the server; never in a detached child, never in an agent's shell).
-        return serve(root, port, args.session, args.demo, None, token, terminal=_terminal_wanted(args),
-                     approve_here=not args.demo)
+        return serve(root, port, args.session, args.demo, None, terminal=_terminal_wanted(args),
+                     approve_here=not args.demo, say=True)
     try:
         from ..ide.launch import open_or_focus
         launched = open_or_focus(root, args.session, demo=args.demo, browser=not args.no_browser,
@@ -70,21 +64,21 @@ def cmd_ide(args: argparse.Namespace) -> int:
     except RecordRefused as exc:       # 0.0.29 H4: a refused server record is named, never started over
         print(f"mokata ide: {exc.line()}", file=sys.stderr)
         return 1
-    print(launched.line())
-    _bridge_notice(root, launched.url, args.demo)
+    launched.say()
+    _bridge_notice(root, launched.base_url, args.demo)
     return 0
 
 
 def _terminal_wanted(args) -> bool:
     """0.0.25 — the embedded terminal starts processes, so it is OPT-IN (`--terminal`), offered only
-    to a human at a TTY, and never inside a Claude Code session (`prompt.agent_shell`: a window the agent
-    opened must not hand the agent a second shell). A refused request says why."""
+    to a human at a TTY, and never inside a Claude Code session (`human_acts.agent_origin`: a window
+    the agent opened must not hand the agent a second shell). A refused request says why."""
     if not getattr(args, "terminal", False):
         return False
-    from ..prompt import agent_shell      # 0.0.29 H-a: ONE agent-shell definition in src/
-    signal = agent_shell()
+    from ..human_acts import agent_origin   # 0.0.30 lane B: ONE agent test in src/
+    signal = agent_origin(lookup=False)
     if signal:
-        print(f"note: --terminal ignored — this is a Claude Code session ({signal} is set); run "
+        print(f"note: --terminal ignored — this is a Claude Code session ({signal}); run "
               "`mokata ide --terminal` from your own terminal", file=sys.stderr)
         return False
     if not _human_tty():
@@ -120,8 +114,7 @@ def _bridge_notice(root: str, url: str, demo: bool) -> None:
 def register(sub, common):
     p = sub.add_parser(
         "ide", parents=[common],
-        help="open the read-only review window (live diff, any point in time, per session, PRs); "
-             "if it is already open, re-focus it",
+        help=_claims.IDE_3_HELP,
     )
     p.add_argument("target", nargs="?", default=None, metavar="path[:line[:col]]",
                    help="open the window at this file (and line, column) inside the workspace, e.g. "

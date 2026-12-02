@@ -1668,7 +1668,7 @@ def sync(surface: Any, *, environ: Optional[dict] = None, assume_yes: bool = Fal
                 ledger.record("team_sync_conflict", journal_id=member.id, key=member.key,
                               decision=("kept-local" if decision == "approve" else "kept-remote"),
                               remote_revision=(member.remote or {}).get("revision"),
-                              reason="human-gated sync conflict resolution (P2)")
+                              reason="sync conflict resolved by a person (P2)")
 
     # re-flush the kept-local entries (now re-queued at the current remote revision).
     r2 = FlushResult()

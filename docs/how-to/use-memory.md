@@ -1,7 +1,8 @@
 # How-to: use & heal memory
 
-Memory is on by default on `standard`/`full`. It is **human-gated** and **self-healing by
-surfacing** — it never silently rewrites.
+Memory is on by default on `standard`/`full`. It is **self-healing by surfacing**: contradictions
+and stale facts are shown to you as proposals. Which memory writes ask and which write directly
+is listed in [what mokata enforces](../security.md#what-mokata-enforces-and-what-it-doesnt).
 
 ## Inspect (read-only)
 
@@ -11,29 +12,28 @@ mokata memory     # active items, read/write ratio, pending proposals + the heal
 
 When the store needs attention `mokata memory` (and the `mokata govern` view) print a
 one-line **health nudge** — `N stale · M contradictory · K unused — review with mokata memory
-/ mokata govern` — pointing at the gated review path. It is read-only and **proposal-only**:
-it never edits or prunes memory, and it's silent when the store is healthy.
+/ mokata govern` — pointing at the review path. The nudge is read-only and **proposal-only**:
+it does not edit or prune memory, and it prints nothing when the store is healthy.
 
 ## Back it up & restore it — `memory export` / `memory import`
 
 Memory is a durable asset, so it has a **backup** surface. `export` writes a committable,
-human-readable JSON file **you own**; `import` restores one through the gate.
+human-readable JSON file **you own**; `import` restores one after asking you.
 
 ```bash
 mokata memory export                       # → .mokata/backups/memory-<UTC>.json
 mokata memory export ./team-brain.json     # or name the destination
-mokata memory import ./team-brain.json     # human-gated restore (--yes to skip the prompt)
+mokata memory import ./team-brain.json     # asks first (--yes to skip the prompt)
 ```
 
 The default destination is `.mokata/backups/memory-<UTC>.json` — **not** under `temp_local/`, so
-it's committable, and it is UTC-stamped to the microsecond so successive backups **never clobber**
-each other. Export is read-only on the source and carries provenance with each item.
+it's committable, and it is UTC-stamped to the microsecond so successive backups do not overwrite
+each other. Export only reads the store and carries provenance with each item.
 
 `import` is a **restore**, not a merge-and-hope: it previews (counts + a keys-only sample), dedups,
 surfaces each new item for approval, and routes a **conflict** (same subject, different value)
-through the self-healing old→new surface — never a silent overwrite. Every restored item lands
-through the one WriteGate, secret-scanned and stamped with import provenance, so a round trip is
-content-identical.
+through the self-healing old→new surface. Every restored item is secret-scanned and stamped with
+import provenance, so a round trip is content-identical.
 
 !!! note "Backup ≠ sharing"
     This is a **backup** surface. Cross-repo/team sharing is the team Postgres store (see
@@ -71,9 +71,8 @@ failure, and it never affects doctor's exit code.
 
 ### Turning on real semantics (consented, not default-on)
 
-The embeddings tier is **opt-in**. mokata **asks before installing anything** — an extra is a real
-install that runs `pip` and may touch the network, so it goes through the same consent discipline
-as any durable change:
+The embeddings tier is **opt-in**. When mokata offers to install an extra it asks first, because an extra runs `pip` and may touch
+the network. You can also install it yourself:
 
 ```bash
 uv tool install "mokata[full]"        # or: pipx install "mokata[full]" · pip install "mokata[embeddings]"
@@ -87,11 +86,11 @@ owns mokata's environment; if the download is blocked, it names why (offline, pr
 timeout). `--mode seatbelt` structurally never touches it. The interactive onboarding wizard
 still offers the extra once — fail-closed off a TTY, a decline remembered.
 
-Changed embedder? Vectors must never silently mix, so the runtime **refuses** a mismatched index
-(the semantic tier goes off and recall falls to lexical). The way out is the gated migration:
+Changed embedder? Vectors must not mix, so the runtime **refuses** a mismatched index
+(the semantic tier goes off and recall falls to lexical). The way out is the migration:
 
 ```bash
-mokata memory reembed        # previewed (the item count + old→new embedder), then human-gated
+mokata memory reembed        # previewed (the item count + old→new embedder), then asks first
 ```
 
 ## Explainable recall — "why did this surface?"
@@ -109,9 +108,9 @@ for e in explain_recall("auth token rotation", hits):
 Inside Claude Code, `recall(query="…")` returns each hit with its `why`. The explanation is
 deterministic and read-only; one short phrase per hit, so the top-k frugality bound holds.
 
-## Record facts/decisions (gated)
+## Record facts/decisions
 
-Programmatically, every write goes through the gate:
+Programmatically, a write asks for confirmation unless you pass `assume_yes`:
 
 ```python
 from mokata.config import Surface
@@ -191,8 +190,7 @@ An **intention** is a memory of something you mean to do later. Unlike a fact, i
 - a path, which is due when a matching file changes.
 
 Over MCP you record one with `remember`, using `kind="intention"` and `due_at="2026-11-01"`,
-`when_keyword="auth"` or `when_path="src/auth"`. The write is human-gated like any other, and the
-due condition is part of what you approve.
+`when_keyword="auth"` or `when_path="src/auth"`. The proposal shows the due condition, so it is part of what you approve.
 
 There is no background process. mokata checks intentions in two places:
 
@@ -211,7 +209,7 @@ for p in store.propose_consolidations():   # merge dupes / summarize / prune
     store.apply_consolidation(p, "approve", assume_yes=True)
 ```
 
-It **never auto-applies**; both proposals and decisions are logged to the audit ledger.
+Nothing is applied until you approve a proposal, and the decisions are logged to the audit ledger.
 
 ## Episodic search (C3)
 
@@ -225,7 +223,7 @@ epi.search("which database did we choose")   # embeddings optional; lexical fall
 ## Toggle a type off
 
 Set `settings.memory.episodic: false` (etc.) in the manifest — disabling a type refuses
-its writes and never surfaces it on read. See [memory concepts](../concepts/memory.md).
+its writes and stops surfacing it on read. See [memory concepts](../concepts/memory.md).
 
 ## Change where memory is stored
 

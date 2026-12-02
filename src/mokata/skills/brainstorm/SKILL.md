@@ -1,16 +1,15 @@
 ---
 name: brainstorm
-description: mokata · Socratic pre-spec exploration — explore approaches WITH the user, one question at a time, and HARD-GATE the spec behind explicit approval. Runs standalone or as the front of mokata's pipeline.
+description: mokata · Socratic pre-spec exploration — explore approaches WITH the user, one question at a time, and stop for explicit approval before the spec. Runs standalone or as the front of mokata's pipeline.
 when_to_use: Engage when the user is exploring an approach, weighing options or trade-offs, or describing a NEW problem/feature before any implementation — i.e. thinking through *what* and *how* before code exists. Do NOT engage for direct commands, edits to existing code, or work already mid-implementation.
 ---
 
 > **mokata Agent Skill.** This is mokata's `brainstorm` capability, surfaced so Claude can engage it
 > automatically when the moment fits. It runs the SAME protocol as the `/mokata:brainstorm` command,
 > from one shared source — follow that protocol directly here; do not hand off to a parallel
-> flow. mokata's non-negotiables still hold: durable writes are **human-gated** (preview, then
-> explicit approval), and this capability's own gate is never silently skipped.
+> flow. mokata's non-negotiables still hold: MCP write proposals are staged for your approval (record tools and CLI writes are not); follow this capability's own gate.
 
-⛭ mokata brainstorm active — gate: no spec until exactly one approach is explicitly approved
+⛭ mokata brainstorm active — gate: during an active run in Claude Code, native implementation edits are blocked until exactly one approach is approved
 
 # mokata · brainstorm (pre-spec exploration)
 
@@ -25,8 +24,8 @@ it when the user is exploring (per `when_to_use` above). When it engages on its 
 
 - **Announce it** with the active-skill banner — `mokata · brainstorm (engaged)` — so the user
   always knows mokata stepped in and which skill is running.
-- **Auto-engaging only STARTS the conversation.** It does not bypass anything: the HARD-GATE
-  below still holds — no spec and no code until the user explicitly approves one approach.
+- **Auto-engaging only STARTS the conversation.** The stop below still applies: no spec and
+  no code until the user explicitly approves one approach.
 - Respect the toggle: if `settings.brainstorm.auto` is `off`, don't auto-engage; if `ask`,
   offer to brainstorm first rather than diving in. Default is `on`. It's proactive, never
   intrusive — don't hijack a direct command or work already mid-implementation.
@@ -34,8 +33,10 @@ it when the user is exploring (per `when_to_use` above). When it engages on its 
 ## The one hard gate
 
 HARD-GATE: do not draft a spec, write code, or hand off to the next phase until the user
-has explicitly approved exactly one approach. No approval, no spec. This gate cannot be
-skipped, softened, or assumed. If you are unsure whether approval was given, it was not.
+has explicitly approved exactly one approach. No approval, no spec. In Claude Code, with
+the hooks wired, native edits are also blocked during an active run until an approach is
+approved; `spec_emit` itself still accepts a standalone spec, so keeping this stop is your
+job. If you are unsure whether approval was given, it was not.
 
 ## First: register the run (so this brainstorm is TRACKED, not invisible)
 
@@ -44,8 +45,8 @@ Before you ask the first question, REGISTER the run — call the `session_save` 
 everything downstream can SEE this brainstorm. Without it, a brainstorm run conversationally
 in chat leaves no run behind — `mokata progress` reports "no run in progress", `spec` has
 nothing to attach to, and the phase gate has no state to bind on, so the whole run silently
-bypasses the pipeline. Registering is ungated (transient run-state, not a durable write) and
-idempotent — safe to call once at the start; it never resets a run already under way.
+bypasses the pipeline. `session_save` records directly, with no proposal and no approval
+prompt, and is idempotent — safe to call once at the start; it never resets a run already under way.
 
 > **If a required mokata tool call never comes back** (this `session_save`, or any
 > `mcp__mokata__*` call, appears to hang or "stick" with no result), it was most likely a
@@ -90,7 +91,7 @@ in the SAME pre-spec pass:
    drift-detect) — per approach, list the docs the change touches or invalidates and mark each
    **fresh / stale / new-doc-needed**. HIGHLIGHT the stale ones and **ASK the user to update
    them**; a stale doc left unaddressed is written into the plan as an OPEN item and carries into
-   the spec (advisory + human-gated — docsync's reconcile is previewed and approved, never silent).
+   the spec (advisory — docsync's reconcile previews the diff, then asks or takes `--yes`).
 2. **Lens 2 — architectural fit (design-fit review).** For each approach, assess how it sits in
    the architecture — module boundaries, layering, import direction, ownership — grounded in the
    knowledge layer (package/module structure, import direction) and memory (who owns what, prior
@@ -206,8 +207,8 @@ when you've recorded the anchor, updated the running synthesis, put the 2–3 ap
 table, and the moment the user approves one — CHECKPOINT the in-flight state by calling the
 `session_save` tool with the current brainstorm state (`session_save` with `brainstorm` = the
 session so far; add `passed` = the pipeline phases that have passed once a gate clears). This is
-an UNGATED LOCAL save — the user's own transient state, not a share — so it never prompts and
-never blocks. If it answers `ok:false`, tell the user what it says: with `approval_persisted:false`
+a local save recorded directly, with no proposal — the user's own transient state, not a share
+— so it never prompts and never blocks. If it answers `ok:false`, tell the user what it says: with `approval_persisted:false`
 the approval is NOT on record — follow the reply's remedy before any implementation; with
 `approval_persisted:true` the approval stands. It writes EXACTLY what
 resume reads back, so a kill −9 rehydrates the approved approach, the milestones, and the passed
@@ -232,19 +233,19 @@ When this phase spawns a subagent, spawn the **explorer** subagent with the Agen
 At the START and END of this phase, show where the run is: print the mokata run-progress
 block (the ordered phases marked done/current/pending with the `[done/total]` count and
 what's next) and a one-line banner naming what's running now — e.g. `mokata · brainstorm
-(running)` then `mokata · brainstorm (done)`. This is read-only over the persisted run-state
+(running)` then `mokata · brainstorm (done)`. The block comes from the persisted run-state
 (`mokata progress` / the `progress` MCP tool) — surface it, don't invent it. So the user
 never wonders whether mokata is running or which part.
 
 ## If this appears stuck
 
-If a step appears stuck, or the harness stops it mid-run: run `mokata resume` (where the run stands and the gate that still applies) and `mokata approve --list` (anything waiting on a human). Nothing is lost — run state, approvals and the audit ledger are on disk — so re-invoke `/mokata:brainstorm` to continue. Where the harness limits foreground time, start a long test run in the background; `mokata doctor` names a hung MCP server or a hook that is not firing.
+If a step appears stuck, or the harness stops it mid-run: run `mokata resume` (where the run stands and the gate that still applies) and `mokata approve --list` (anything waiting on a human). Run state, approvals and the audit ledger are kept on disk, so re-invoke `/mokata:brainstorm` to continue. Where the harness limits foreground time, start a long test run in the background; `mokata doctor` names a hung MCP server or a hook that is not firing.
 
 ## Rationalizations — stop if you catch yourself thinking any of these
 
 | Excuse | Reality |
 |---|---|
-| "The direction is obvious — I'll just start the spec." | No approach is approved until the human says so; the spec is gated on an explicit approval, not on your confidence. |
+| "The direction is obvious — I'll just start the spec." | No approach is approved until the human says so; wait for their explicit approval before the spec, not for your own confidence. |
 | "I'll offer one strong option to save time." | A single option is a decision in disguise — present 2–3 grounded approaches and let the human choose. |
 | "I can batch these questions into one message." | One question per turn keeps the human steering; batching buries the choice that actually matters. |
 | "I'll tighten the problem statement while I'm here." | The problem statement is the human's; restating it as your own silently drifts the brief. |
@@ -255,24 +256,24 @@ Evidence, not "seems right" — check every box or say which is unmet and why:
 
 - [ ] exactly one approach is EXPLICITLY approved before any spec work begins
 - [ ] each approach is grounded in the real code/graph, not an assumed design
-- [ ] the approved approach was persisted through the human gate
+- [ ] the approved approach was persisted
 - [ ] the human's problem statement is unchanged (not silently rewritten)
 
 ## Contract
 
 **CAN**
 - converse Socratically, one question per turn
-- query the graph, memory, and code read-only
+- query the graph, memory, and code
 - present 2–3 grounded approaches and write the design write-up
-- persist the approved approach (human-gated)
-- checkpoint each answered turn (cheap, atomic) + each coarse milestone + the approval + a passed gate so a crash can't lose them (ungated local save via the `session_save` tool; add `turn` for a per-turn autosave)
+- persist the approved approach
+- checkpoint each answered turn (cheap, atomic) + each coarse milestone + the approval + a passed gate so a crash can't lose them (the `session_save` tool records it directly, with no proposal; add `turn` for a per-turn autosave)
 
 **MUST NOT**
-- write or edit code (gate: write-gate)
+- write or edit code (advisory)
 - draft a spec or write implementation code before an approach is explicitly approved (gate: approach-approval)
 - batch questions, or rewrite the immutable problem statement (advisory)
 
 **DEPENDS ON**
 - nothing hard — graph/memory are optional (degrade to read/grep, assumptions stated) (advisory)
 
-> Grounding: `(gate: …)` boundaries are enforced by that gate in code; `(advisory)` ones are protocol discipline this skill follows, not a hard block.
+> Grounding: `(gate: …)` boundaries name the gate that backs them; `(advisory)` ones are protocol discipline this skill follows, not a hard block. What mokata enforces, and what it doesn't: [mokata.ai/security](https://mokata.ai/security/#what-mokata-enforces-and-what-it-doesnt). Gates cited above: `approach-approval` — during an active run in Claude Code, native implementation edits are blocked until exactly one approach is approved.

@@ -60,7 +60,8 @@ def cmd_docsync(args: argparse.Namespace) -> int:
         try:
             result = reconcile_doc(
                 target, facts=facts, ledger=ledger,
-                confirm=(None if args.yes else read_yes_no_prompt), assume_yes=args.yes)
+                confirm=(None if args.yes else read_yes_no_prompt), assume_yes=args.yes,
+                root=args.path)
         except OSError as exc:
             print(f"error: cannot read {target}: {exc}", file=sys.stderr)
             return 1
@@ -112,12 +113,12 @@ def register(sub, common):
     )
     p.add_argument(
         "--reconcile", action="store_true",
-        help="propose fixes, preview the diff, and write on approval (human-gated); default is "
-             "a read-only audit",
+        help="propose fixes, preview the diff, and write after you confirm; default is "
+             "an audit that writes nothing",
     )
     p.add_argument(
         "--yes", action="store_true",
-        help="approve the human-gated reconcile write non-interactively",
+        help="answer yes to the reconcile confirmation (for CI or a script)",
     )
     p.set_defaults(func=cmd_docsync)
 

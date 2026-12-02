@@ -38,7 +38,7 @@ import threading
 import time
 from typing import Any, Callable, Dict, List, Optional
 
-from .. import __version__
+from .. import __version__, fixes
 from ..errors import MokataError
 from ..knowledge.cancel import checkpoint, kill_on_cancel, report
 
@@ -93,16 +93,16 @@ def _mokata_row(root: str = ".") -> Dict[str, Any]:
     done = take_result()                                # the detached updater's report, once
     if done:
         r = _row("mokata", "mokata", OK if done.get("ok") else BROKEN, render_result(done),
-                 fix="" if done.get("ok") else (done.get("manual") or ""))
+                 fix="" if done.get("ok") or not done.get("manual") else
+                 fixes.Fix(done["manual"], fixes.COSTS["full-install"]))
     elif inst and inst != __version__:
         r = _row("mokata", "mokata", STALE,
                  f"this IDE is running {__version__}, but {inst} is installed — restart the IDE "
-                 "to use it (close it, then `mokata ide`)", fix="mokata ide")
+                 "to use it (close it, then start it again)", fix=fixes.fix_for("mokata", "restart-ide"))
     elif drift:
         r = _row("mokata", "mokata", STALE,
                  f"{__version__} · vendored commands/skills ({drift[0]['scope']}): "
-                 f"{drift[0]['summary']}", fix=plan.follow_up[0] if plan.follow_up else
-                 "mokata setup claude --skills-only")
+                 f"{drift[0]['summary']}", fix=fixes.fix_for("mokata", "skills-stale", root=root))
     else:
         r = _row("mokata", "mokata", OK, f"{__version__} · installed by {plan.installer}"
                  + (f" · keeps {plan.keeps}" if plan.keeps else ""))
@@ -133,12 +133,12 @@ def _graph_rows(root: str, layer: Any) -> List[Dict[str, Any]]:
             rows.append(_row("graph", f"code graph ({name})", STALE,
                              f"detected, unbuilt — no index for this repo yet; the first structural "
                              f"query builds it in the background (the '{floor}' floor answers "
-                             f"meanwhile)", fix=fix_line("graph", "unbuilt"),
+                             f"meanwhile)", fix=fixes.fix_for("code-graph", "unbuilt", root=root),
                              action="rebuild-graph", action_label="Build index"))
         else:
             rows.append(_row("graph", f"code graph ({name})", BROKEN,
                              f"{status.line(name)} — the '{floor}' floor answers meanwhile",
-                             fix=fix_line("graph", "failed"),
+                             fix=fixes.fix_for("code-graph", "failed", root=root),
                              action="rebuild-graph", action_label="Rebuild index"))
     elif client is not None and callable(getattr(client, "refresh", None)):
         db = os.path.join(root, ".code-review-graph", "graph.db")
@@ -163,7 +163,7 @@ def _graph_rows(root: str, layer: Any) -> List[Dict[str, Any]]:
         rows.append(_row("graph", f"code graph ({name})", OK if name == "ast" else DEGRADED,
                          "mokata's built-in Python reader" if name == "ast"
                          else f"answering from {name}",
-                         fix="" if name == "ast" else fix_line("graph", "not-wired")))
+                         fix="" if name == "ast" else fixes.fix_for("code-graph", "not-wired", root=root)))
     from ..knowledge.freshness import _ast_backends
     if _ast_backends(layer):
         rows.append(_row("ast", "built-in AST index", OK,
@@ -172,20 +172,14 @@ def _graph_rows(root: str, layer: Any) -> List[Dict[str, Any]]:
     return rows
 
 
-def fix_line(capability: str, state: str) -> str:
-    """0.0.26 P39 (R36) — the ONE fix line, doctor's (`govern.doctor.fix_line`): the search card,
-    this panel and the Welcome screen print the same string for the same state."""
-    from ..govern.doctor import fix_line as one_line
-    return one_line(capability, state)
-
-
 def _search_row(root: str) -> Dict[str, Any]:
     from . import search as SR
     st = SR.status()
     if not st.get("available"):
         return _row("search", "search by meaning", MISSING,
                     st.get("note") or "the local model is not installed",
-                    fix=st.get("install") or "")          # P39 R36: the search card's own line
+                    fix=fixes.fix_for("meaning", st.get("state") or "not-installed",
+                                      root=root))             # P39 R36: the card's own line
     # 0.0.26 O13 — built / building (with progress) / partial (resumes) / failed / none yet.
     bg = SR.build_state(root) or {}
     meta = SR._read_meta(root)
@@ -198,7 +192,7 @@ def _search_row(root: str) -> Dict[str, Any]:
                     "what is indexed so far")
     if bg.get("state") == "failed":
         return _row("search", "search by meaning", BROKEN,
-                    f"the index build failed — {bg.get('error')}", fix=fix_line("meaning", "failed"),
+                    f"the index build failed — {bg.get('error')}", fix=fixes.fix_for("meaning", "failed", root=root),
                     action="rebuild-search", action_label="Rebuild index")
     if meta.get("complete"):
         return _row("search", "search by meaning", OK,
@@ -231,7 +225,7 @@ def _setup_row() -> Dict[str, Any]:
     r = _row("setup", "mokata setup", NOT_SET_UP,
              f"mokata is not set up in this repo — run `{SETUP_COMMAND}`. Everything below still "
              "works; setup adds the governance rows and panels listed here.",
-             fix=fix_line("setup", "not-set-up"))
+             fix=fixes.fix_for("setup", "not-set-up"))
     r["lights_up"] = lights_up()
     return r
 
@@ -245,9 +239,10 @@ def _wiring_rows(root: str) -> List[Dict[str, Any]]:
         found = wiring_drift_findings(Surface.load(root))
     except Exception as exc:  # noqa: BLE001 — "could not check" is itself a row
         return [_row("wiring", "Claude Code wiring", BROKEN,
-                     f"could not check ({type(exc).__name__}: {exc})", fix="mokata doctor --wiring")]
+                     f"could not check ({type(exc).__name__}: {exc})",
+                     fix=fixes.fix_for("doctor", "check", root=root))]
     return [_row("wiring", "Claude Code wiring", STALE if f.severity == "warning" else BROKEN,
-                 f.detail, fix="mokata setup claude") for f in found
+                 f.detail, fix=fixes.fix_for("setup", "unwired", root=root)) for f in found
             if f.severity in ("warning", "error")]
 
 
@@ -260,16 +255,17 @@ def _doctor_rows(root: str) -> List[Dict[str, Any]]:
     except Exception as exc:  # noqa: BLE001 — "could not check" is itself a row, never a blank
         return [_row("doctor", "mokata doctor", BROKEN,
                      f"the checks could not run ({type(exc).__name__}: {exc})",
-                     fix="mokata doctor")]
+                     fix=fixes.fix_for("doctor", "check", root=root))]
     out = []
     for f in report.findings:
         state = _SEVERITY.get(f.severity)
         if state and f.code not in _NOT_A_PROBLEM:
             if f.code == "hooks-wiring-stale":
                 out.append(_row("wiring", "Claude Code wiring", STALE, f.detail,
-                                fix="mokata setup claude"))
+                                fix=fixes.fix_for("setup", "unwired", root=root)))
             else:
-                out.append(_row(f"doctor:{f.code}", f.code, state, f.detail, fix="mokata doctor"))
+                out.append(_row(f"doctor:{f.code}", f.code, state, f.detail,
+                                fix=fixes.fix_for("doctor", "check", root=root)))
     return out
 
 
@@ -331,7 +327,7 @@ _ROW_LABEL = {"lexical": "word search", "graph": "code graph", "search": "search
               "ast": "built-in AST index", "setup": "mokata setup"}
 
 
-def _failing_at_use(rows: List[Dict[str, Any]], jobs: Any) -> None:
+def _failing_at_use(rows: List[Dict[str, Any]], jobs: Any, skip: tuple = ()) -> None:
     """R35 — a capability is judged by what it DOES: a job of its kind that failed (and no later
     one of that kind succeeded) marks its row degraded, with the job's error and a Retry that
     re-runs that job — whatever the presence probe says. (0.0.26 P32 did this for graph views;
@@ -341,6 +337,8 @@ def _failing_at_use(rows: List[Dict[str, Any]], jobs: Any) -> None:
     for f in failing.values():
         by_cap.setdefault(f.get("capability") or "graph", []).append(f)
     for cap, fs in by_cap.items():
+        if cap in skip:
+            continue
         last = max(fs, key=lambda f: f["at"])
         why = f"{FAILING_WORDS.get(last['kind'], 'failing')}: {last['label']} failed — " \
               f"{last['error']}"[:400]
@@ -375,21 +373,43 @@ def _follow_external_build(root: str, layer: Any, jobs: Any) -> None:
     job.cancellable = False
 
 
-def health(root: str, layer: Any, *, demo: bool = False, full: bool = True,
-           jobs: Any = None) -> Dict[str, Any]:
+def _config_row(exc: MokataError) -> Dict[str, Any]:
+    """0.0.30 G1 (D12) — the ONE row a manifest that cannot be read gets: the fact, its note (first
+    line, bounded) and the command that checks it."""
+    note = (str(exc).strip().splitlines() or [type(exc).__name__])[0][:300]
+    return _row("config", "mokata configuration", BROKEN,
+                f"the manifest could not be read ({note})",
+                fix=fixes.fix_for("doctor", "check"))
+
+
+def health(root: str, layer_factory: Callable[[], Any], *, demo: bool = False,
+           full: bool = True, jobs: Any = None) -> Dict[str, Any]:
     """Every row, worst first. `full=False` is the page-load pass: version, graph, search index
     and the wiring — file reads only, no spawn. `full=True` (the panel opened) adds every
-    `mokata doctor` verdict."""
+    `mokata doctor` verdict.
+
+    `layer_factory` builds the knowledge layer, which LOADS the manifest. It is called here, inside
+    the checks, so a manifest that does not parse (a hand-edit typo; the instant an outside writer
+    truncated it) is ONE broken `config` row — never a 409 for the whole view (`/api/health`
+    declares 200 only, INT-2a). The rows that need the config (the graph built from it, the wiring,
+    the doctor) are not run beside it: they would say the same fact again in worse words."""
     if demo:
         return {"sample": True, "rows": [_row("mokata", "mokata", OK, "SAMPLE")],
                 "problems": 0, "full": full, "jobs": _maintenance(jobs)}
     from .statedir import initialized
     setup = initialized(root)
-    rows = [_mokata_row(root)] + _graph_rows(root, layer) + [_search_row(root)] \
-        + _background_rows(root)
-    _failing_at_use(rows, jobs)
+    try:
+        layer, unreadable = layer_factory(), None
+    except MokataError as exc:              # the class `server.refused` answers as 409
+        layer, unreadable = None, exc
+    rows = [_mokata_row(root)] + ([_config_row(unreadable)] if unreadable is not None
+                                  else _graph_rows(root, layer)) \
+        + [_search_row(root)] + _background_rows(root)
+    # a graph view that failed BECAUSE the config is unreadable is the config row's fact, not a
+    # second "graph failing" row beside it (the graph cannot be judged without its config)
+    _failing_at_use(rows, jobs, skip=("graph",) if unreadable is not None else ())
     _follow_external_build(root, layer, jobs)
-    if setup:
+    if setup and unreadable is None:
         rows += _doctor_rows(root) if full else _wiring_rows(root)
     order = {NOT_SET_UP: -1, BROKEN: 0, MISSING: 1, DEGRADED: 2, STALE: 3, OK: 4}
     rows.sort(key=lambda r: order.get(r["state"], 9))
@@ -409,7 +429,7 @@ def checking(root: str, *, demo: bool = False, full: bool = True,
     only a stat for `initialized` — so it answers at once on a box under any load. `problems` is 0
     because nothing has been FOUND yet; `checking` is what says the count is not final."""
     if demo:
-        return health(root, None, demo=True, full=full, jobs=jobs)
+        return health(root, lambda: None, demo=True, full=full, jobs=jobs)
     from .statedir import initialized
     setup = initialized(root)
     groups = [("mokata", "mokata"), ("graph", "code graph"), ("search", "search by meaning")]
@@ -479,7 +499,7 @@ def _rebuild_search(root: str) -> Dict[str, Any]:
     return {"ok": True, "message": f"search index rebuilt ({n} chunks) in {time.time() - t0:.0f}s"}
 
 
-def _stream(argv: List[str], label: str, buf: List[str]) -> int:
+def _stream(argv: List[str], label: str, buf: List[str], env: Optional[Dict[str, str]] = None) -> int:
     """Run one command, its output streamed into the running job for the page to poll."""
     import subprocess
     from ..quiet_spawn import spawn_jobbed
@@ -490,7 +510,7 @@ def _stream(argv: List[str], label: str, buf: List[str]) -> int:
         # backend, a uv worker), not just the leader, and the stream then reaches EOF.
         tree = spawn_jobbed(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                             stdin=subprocess.DEVNULL, text=True, encoding="utf-8",
-                            errors="replace")
+                            errors="replace", **({"env": env} if env is not None else {}))
     except OSError as exc:
         buf.append(f"could not start: {exc}")
         return 127

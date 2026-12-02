@@ -79,7 +79,7 @@ class _Merge(_Repo):
         _state(self.main).write("emitted_spec__" + run, sealed(
             {"title": f"Feature {name}", "criteria": [{"id": "AC1", "text": "it works"}]}))
         from mokata.test_runs import record_test_run
-        record_test_run(self.main, run, passed=False, ac_map={"AC1": [TID]}, source="cli")
+        record_test_run(self.main, run, passed=False, ac_map={"AC1": [TID]}, origin="cli")
         return wt
 
     def evidence(self, wt, run="R1"):
@@ -161,7 +161,7 @@ class TheEvidenceIsAtTheHead(_Merge):
         """No suite, no review, a failed review, a behind branch, a dirty worktree: each names
         itself, and the plan proposes nothing."""
         wt = self.session()
-        self.assertIn("suite-not-runner", self.codes(wt))       # only the agent's attested run
+        self.assertIn("suite-subset", self.codes(wt))           # only a run of named tests (TR-3)
         self.assertIn("ac-unproven", self.codes(wt))
         MS.run_full_suite(self.main, wt)
         self.assertIn("review-blocks", self.codes(wt))
@@ -210,14 +210,14 @@ class TheEvidenceIsAtTheHead(_Merge):
         self.assertIn("suite-elsewhere", self.codes(wt))
 
     def test_a_subset_or_attested_run_is_not_the_suite(self):
-        """`mokata progress test-run` (attested) and an IDE re-run of some tests are shown, not
-        counted: only the runner's full, unfiltered command is the suite."""
+        """`mokata progress test-run` and an IDE re-run of some tests are shown, not counted: only
+        the runner's full, unfiltered command is the suite. (0.0.30 TR-3: an ATTESTED run no longer
+        exists — every record is mokata's own runner's, `source="runner"`, so a run of named tests is
+        refused as a subset.)"""
         wt = self.session()
         self.review(wt)
         from mokata.test_runs import record_test_run
-        record_test_run(wt, "R1", passed=True, command="pytest", tests=[TID], source="cli")
-        self.assertIn("suite-not-runner", self.codes(wt))
-        record_test_run(wt, "R1", passed=True, command="pytest", tests=[TID], source="runner",
+        record_test_run(wt, "R1", passed=True, command="pytest", tests=[TID], origin="cli",
                         tree={"scope": "subset"})
         self.assertIn("suite-subset", self.codes(wt))
 

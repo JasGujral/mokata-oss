@@ -324,6 +324,12 @@ def memory_export(path: _Path = ".",
             dest = p.target
     if not dest:
         dest = default_backup_path(path)
+    from ..human_acts import ProtectedDestination, refuse_protected_dest
+    from ..memory.share import BACKUPS_DIRNAME
+    try:                                # 0.0.30 D21: never `.mokata/` or `.claude/`
+        refuse_protected_dest(dest, root=path, own=(BACKUPS_DIRNAME,))
+    except ProtectedDestination as exc:
+        raise ValidationError("file", str(exc)) from exc
     blocked = data["blocked"]
 
     args = {"path": path, "dest": dest, "items": len(data["items"])}
@@ -340,7 +346,7 @@ def memory_export(path: _Path = ".",
     # the ledger records the write with that content hashed. Per-item blocking already happened in
     # `export_memory`; this is the belt-and-suspenders on the assembled backup.
     res = _gated_write(surface.mokata_dir, "send", dest, export_payload(data),
-                       lambda: export_memory(store, dest=dest), gate,
+                       lambda: export_memory(store, dest=dest, root=path), gate,
                        _policy(path, "memory_export", human_approved=True, surface=surface))
     return {"status": res["status"], "committed": res["committed"], "dest": dest,
             "items": len(data["items"]), "blocked": len(blocked), "blocked_keys": blocked,

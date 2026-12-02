@@ -1,6 +1,6 @@
 ---
 name: menu
-description: mokata · The command palette — every /mokata command and bundled skill on one screen, with gate markers. Read-only.
+description: mokata · The command palette — every /mokata command and bundled skill on one screen, with gate markers. Prints only.
 argument-hint: ""
 allowed-tools: Bash, Read
 ---
@@ -8,8 +8,8 @@ allowed-tools: Bash, Read
 # mokata · menu (the whole surface, one screen)
 
 Show the user the **command palette**: every shipped `/mokata:` command and every bundled skill,
-each with a one-line description and a marker for whether it has a **gate**. It is **read-only** —
-it just enumerates the installed command/skill files and prints them; it writes nothing.
+each with a one-line description and a marker for whether it has a **gate**. `mokata menu`
+just enumerates the installed command/skill files and prints them; it writes nothing.
 
 ## 1. Resolve the engine
 
@@ -26,7 +26,7 @@ it just enumerates the installed command/skill files and prints them; it writes 
   mokata() { PYTHONPATH="$ROOT/src" "$PY" -m mokata "$@"; }   # skip when a `mokata` CLI is on PATH
   ```
 
-## 2. Print the palette (read-only)
+## 2. Print the palette
 
 ```bash
 mokata menu
@@ -35,7 +35,7 @@ mokata menu
 Show the output **verbatim**. It renders two grouped tables:
 
 1. **Commands** — every `/mokata:<name>` command, its one-line description, and a `✓` gate marker
-   for the ones that apply a gate (a human-approval or verifiable check).
+   for the ones that name a gate.
 2. **Skills** — the bundled skills Claude can auto-engage when the moment fits, same layout.
 
 The list is derived from the installed command/skill files, so it is always complete and never

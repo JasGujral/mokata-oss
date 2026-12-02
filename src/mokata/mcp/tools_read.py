@@ -12,7 +12,7 @@ from __future__ import annotations
 import os
 from typing import Annotated, Any, Dict, List, Literal, Optional
 
-from .. import MOKATA_DIR
+from .. import MOKATA_DIR, fixes
 from ..adapters import AdapterContract, negotiate, overlapping_capabilities
 from ..config import Surface
 from ..deprecation import RemovedChannelError
@@ -63,7 +63,7 @@ __all__ = [
     "progress_mark", "run_finish",          # 0.0.22 C1 — stage entry + ship completion, in-harness
     "working_set",                          # 0.0.22 D2 — the run's one keyed working-memory object
     "vault_list", "vault_search",
-    "vault_pull", "stacks_list", "stacks_search", "stacks_show", "plan_list", "plan_show",
+    "stacks_list", "stacks_search", "stacks_show", "plan_list", "plan_show",
 ]
 
 
@@ -125,7 +125,7 @@ def recall(path: _Path = ".",
     """Read the project's active memory: by relevance to a `query`, by exact `subject`, or everything.
 
 With `query`, returns the top matches and a short reason each one surfaced. With `subject`, exact
-matches only. With neither, every active item. Surfaces nothing disabled and writes nothing.
+matches only. With neither, every active item. Surfaces nothing disabled; writes only recall counters.
 
 Returns: `items` (memory_type, kind, subject, value), `count`, `backend`, and a `message` when empty.
 Errors: refused (invalid_input) for a `memory_type` outside persistent, decision, episodic.
@@ -186,7 +186,7 @@ def _with_degrade(store: Any, resp: Dict[str, Any]) -> Dict[str, Any]:
 def doctor(path: _Path = ".", response_format: _Format = "concise") -> Dict[str, Any]:
     """Check the project's mokata config for missing providers, broken adapters, role conflicts and bad trust dials.
 
-Call it when something seems miswired. Read-only. `concise` answers with `ok`; `detailed` adds the
+Call it when something seems miswired. Changes no project file. `concise` answers with `ok`; `detailed` adds the
 full rendered `report`.
 
 Returns: `ok` (true when nothing is wrong) and, if detailed, `report`.
@@ -309,7 +309,8 @@ Errors: fails if `path` is not a mokata repo (run `mokata init`).
         drift = wiring_drift(path)
         if drift.drifted:
             resp["wiring"] = {"stale": True, "codes": drift.codes, "reasons": drift.reasons,
-                              "where": drift.where, "fix": "mokata setup claude",
+                              "where": drift.where,
+                              "fix": fixes.fix_for("setup", "unwired", root=path),
                               "note": wiring_drift_line(drift)}
     except Exception:  # pragma: no cover - surfacing is best-effort
         # (iv) SUPPRESS-OK: an ADDITIVE, optional key, and `wiring_drift` is itself never-raise
@@ -390,7 +391,7 @@ def govern(path: _Path = ".",
     """Show the governed state: always-on rules, memory by kind, read/write ratio, pending proposals and what changed since last session.
 
 Writes a self-contained HTML dashboard under the git-ignored `temp_local/` and returns its path
-with a summary. Changes no project state; edits go through the gated `mokata memory edit`.
+with a summary. Changes no project state; edits go through `mokata memory edit`, which asks first.
 
 Returns: `path` (the HTML), `version`, `profile`, `rules`, `reads`, `writes`, `ratio`, `proposals`,
 `health`, `since_last_session`.
@@ -414,8 +415,8 @@ Errors: fails if `path` is not a mokata repo.
             "reads": view.reads, "writes": view.writes, "ratio": view.ratio,
             "proposals": len(view.proposals), "health": health, "live": bool(refresh),
             "since_last_session": since,
-            "note": "read-only view of the governed state under temp_local/; manage via the "
-                    "gated `mokata memory edit` commands."}
+            "note": "a view of the governed state written under temp_local/; change memory "
+                    "with the `mokata memory edit` command."}
 
 
 # --------------------------------------------------------------------------------------
@@ -584,15 +585,21 @@ Errors: fails if `path` is not a mokata repo.
 # Stage 56 self-contained demo.
 @_tool("tour", "read")
 def tour(path: _Path = ".") -> Dict[str, Any]:
-    """Give a short, self-contained demo of mokata: a graph query, a memory recall and a secret gate-catch.
+    """Show mokata on this repo's own code: a recently changed function and its real callers, the newest remembered decision, and a secret gate-catch.
 
-Writes nothing and is safe to call any time. Show the returned text to the user.
+Read-only; no network. One streamed pass over the source files, so a large repo takes seconds. Show the returned text to the user.
 
-Returns: `tour`, the demo text.
+Returns: `tour`, the text; `basis` ("code graph", "lexical floor", "sample" or "empty").
 Errors: none expected.
     """
-    from ..onboarding import build_tour
-    return {"tour": build_tour()}
+    from ..config import ConfigError
+    from ..tour import run_tour
+    try:
+        root = str(_surface(path).root)
+    except ConfigError:              # the tour runs before setup too: it reads, it never needs one
+        root = os.path.realpath(path)
+    res = run_tour(root)
+    return {"tour": res.text, "basis": res.basis}
 
 
 # Stage 58 — mokata as a PR check. D1d: a non-empty list with no usable entries now REFUSES instead of
@@ -638,16 +645,28 @@ Errors: refused (invalid_input) when `files` or `symbols` has no usable entries 
 def baseline(path: _Path = ".",
              cmd: Annotated[str, Field(description="Test command to run (default: the "
                                        "project's own).")] = "",
+             tests: Annotated[Optional[List[str]], Field(description="Full test ids to run through "
+                                                         "the configured test command and RECORD "
+                                                         "for the run (not with `cmd`).")] = None,
+             run: Annotated[str, Field(description="Run id to record `tests` against (default: "
+                                       "this session's run).")] = "",
              response_format: _Format = "concise") -> Dict[str, Any]:
-    """Run the test suite once and report green or red, so a later failure is attributable to your change.
+    """Run the test suite once and report green or red; with `tests`, run those tests and record what the runner reports.
 
-Writes nothing; never guesses a framework. Past the reply budget it answers `running` and runs on
-until exit or `settings.baseline.silence_seconds` of silence; re-call with the same arguments.
-`detailed` adds `report`.
+Without `tests` it writes nothing; never guesses a framework. With `tests` (full ids) each runs as the
+configured test command plus the id, and mokata records each as red, green or not-run from the runner's
+own report: this is how a failing test is put on record before code (a RED). Past the reply budget it
+answers `running` and runs on until exit or `settings.baseline.silence_seconds` of silence; the result
+is recorded when the run ends; re-call with the same arguments. `detailed` adds `report`.
 
-Returns: `ok` and, if detailed, `report`.
-Errors: refused (invalid_input) for an unknown `response_format`.
+Returns: `ok` and, if detailed, `report`; with `tests`: `tests` (id, state, note), `verdict`, `recorded`.
+Errors: refused (invalid_input) for an unknown `response_format`, or `tests` with `cmd`.
     """
+    if tests:
+        if cmd:
+            raise ValidationError("tests", "runs the configured test command — pass `tests` or "
+                                  "`cmd`, not both")
+        return _observe_tests(path, list(tests), run)
     from ..baseline import baseline_command, baseline_status, silence_seconds
     from ..config import ConfigError
     manifest = None
@@ -670,13 +689,31 @@ Errors: refused (invalid_input) for an unknown `response_format`.
                                  {"ok": result.ok, "report": LazyRender(result.render)})
 
 
+def _observe_tests(path: str, tests: List[str], run: str) -> Dict[str, Any]:
+    """0.0.30 TR-3 — the agent's route to an observed RED (`test_runs.observe`, origin `mcp`)."""
+    from ..run_resolver import resolve_run_for_process, unresolved_reason
+    from ..test_runs import ObserveError, observe
+    surface = _surface(path)
+    res = resolve_run_for_process(surface.root, run_id=run or None)
+    if not res.run_id:
+        return {"ok": False, "recorded": False,
+                "message": "not recorded — " + unresolved_reason(res)}
+    try:
+        out = observe(surface.root, res.run_id, ids=tests, origin="mcp", actor="agent:mcp")
+    except ObserveError as exc:
+        return {"ok": False, "recorded": False, "message": f"not recorded — {exc}"}
+    rows = [{"id": r.get("id"), "state": r.get("state"), "note": r.get("note", "")}
+            for r in out.get("tests", [])]
+    return {"ok": out.get("verdict") == "passed", "verdict": out.get("verdict", ""),
+            "recorded": bool(out.get("recorded")), "run": res.run_id, "tests": rows}
+
+
 @_tool("sessions", "read")
 def sessions(path: _Path = ".", limit: _Limit = DEFAULT_PAGE_LIMIT,
              offset: _Offset = 0) -> Dict[str, Any]:
     """List past and active pipeline runs: id, phases passed and the resume point.
 
-Read-only, paged from the start. Continue a run with the /mokata:resume slash; the gates still apply
-on resume.
+Read-only, paged from the start. Continue a run with the /mokata:resume slash.
 
 Returns: `sessions`, `count` (this page), `total`, `has_more`, `next_offset`; `message` when empty.
 Errors: none expected; a negative `limit` or `offset` is clamped.
@@ -788,7 +825,7 @@ def session_save(path: _Path = ".",
                  ) -> Dict[str, Any]:
     """Snapshot this session's in-flight brainstorm and run state so an interrupted session can be resumed.
 
-Saves locally with no approval (your own transient state); sharing is the gated `session_push`.
+Saves locally with no approval (your own transient state); sharing goes through `session_push`, which stages a proposal.
 Call it at each milestone, and with `turn=true` after each answer. `register=true` starts
 tracking the run. A write that did not land answers `ok: false`.
 
@@ -848,7 +885,7 @@ Errors: none expected.
     from .. import plans as P
     slugs = P.list_plans(_surface(path).plans_dir)
     return _empty_says({"count": len(slugs), "plans": slugs}, "plans",
-                       "no saved plans — a plan file is written when a brainstorm approach is "
+                       "no saved plans — `mokata playbook` writes a plan file when a brainstorm approach is "
                        "approved.")
 
 
@@ -892,7 +929,7 @@ def session_list(path: _Path = ".",
 
 Read-only, paged. With no `transport` it spans local plus shared Postgres when configured. An
 unavailable remote is skipped cleanly; a removed one answers `status: "removed"`. Pushing, pulling
-and renaming are the gated `session_push`, `session_pull`, `session_name`.
+and renaming go through `session_push`, `session_pull` and `session_name`, which stage proposals.
 
 Returns: `bundles`, `count`, `total`, `has_more`, `next_offset`, optional `removed_channel`.
 Errors: none expected; a negative `limit` or `offset` is clamped.
@@ -947,7 +984,7 @@ def config_get(path: _Path = ".", *,
                                          "`tools.sqlite.config.path`.")]) -> Dict[str, Any]:
     """Read one dotted key from the committed manifest, e.g. `tools.sqlite.config.path`.
 
-Read-only. The gated counterpart that changes a value is `config_set`.
+Read-only. The counterpart that changes a value is `config_set`, which stages a proposal.
 
 Returns: `found`, `key`, `value` (null when not found).
 Errors: refused (invalid_input) for an empty `key`; fails if the repo is not initialized (`mokata init`).
@@ -968,7 +1005,7 @@ def export_preview(path: _Path = ".",
                                               )] = "") -> Dict[str, Any]:
     """Preview the shareable stack export: the profile, capabilities and tools that would be written, and where.
 
-Writes nothing. Use the gated `export_stack` to write it.
+Writes nothing. Use `export_stack`, which stages a proposal, to write it.
 
 Returns: `dest`, `profile`, `capabilities` (count), `tools` (count), `preview` (the JSON).
 Errors: fails if `path` is not a mokata repo.
@@ -990,7 +1027,7 @@ Errors: fails if `path` is not a mokata repo.
 def decompose(path: _Path = ".", response_format: _Format = "concise") -> Dict[str, Any]:
     """Propose an independent-subtask split of the emitted spec: one subtask per acceptance criterion, with dependency edges.
 
-Read-only; nothing fans out (`mokata decompose --run` does that, with approval). Without a code
+Read-only; nothing fans out (`mokata decompose --run` does that, after asking you). Without a code
 graph the split stays unverified and sequential is recommended. `detailed` adds the rendered `block`.
 
 Returns: `subtasks`, `available`, and if detailed `block`; `available: false` with a `note` if no spec.
@@ -1369,36 +1406,6 @@ Errors: refused (invalid_input) for an empty `query`.
                     key="hits", limit=limit, offset=offset)
 
 
-# A VaultError (no such entry, corrupt artifact) propagates to the front door; an empty `name` is the caller's fault.
-@_tool("vault_pull", "read")
-def vault_pull(path: _Path = ".", *,
-               name: Annotated[str, Field(description="Artifact name, as listed by `vault_list`.")],
-               dest: Annotated[str, Field(description="File to also write the markdown to "
-                                          "(default: return it only).")] = "") -> Dict[str, Any]:
-    """Fetch one named design artifact from the vault for review, returning its markdown.
-
-Read-only on the vault; with `dest` it also writes a copy there. The stored content hash is verified,
-so a corrupted artifact is reported rather than served.
-
-Returns: `status`, `name`, `kind`, `version`, `author`, `updated_at`, `dest`, `content`.
-Errors: refused (invalid_input) for an empty `name` or one the vault cannot serve.
-    """
-    from ..vault import VaultError, vault_pull as _pull
-    if not (name or "").strip():
-        raise ValidationError("name", "is required: the artifact name from `vault_list`")
-    _surface(path)      # an uninitialized repo is refused with `mokata init`, never an error
-    try:
-        content, entry = _pull(path, name, dest=dest or None)
-    except VaultError as exc:
-        # The caller named an entry the vault cannot serve (absent, or its file gone): their
-        # argument, not a mokata fault. Fixed text — the error's own message quotes the name.
-        raise ValidationError("name", "names no entry this vault can serve; `vault_list` shows "
-                              "the names it has") from exc
-    return {"status": "ok", "name": entry.name, "kind": entry.kind,
-            "version": entry.version, "author": entry.author,
-            "updated_at": entry.updated_at, "dest": dest or None, "content": content}
-
-
 # --------------------------------------------------------------------------------------
 # Stage 70 — community stacks READ tools (list/search/show). install = the gated adopt path.
 # NO hosted marketplace: publish is over git/the vault; the index is a reviewable index.json.
@@ -1485,8 +1492,8 @@ Errors: refused (invalid_input) for an empty `name`; `error` if the catalog cann
 def consolidate_proposals(path: _Path = ".") -> Dict[str, Any]:
     """Get the drafting request for memory consolidation: clusters of past turns that want a summary.
 
-Read-only; writes and applies nothing. mokata calls no model: you write each summary from the turns
-returned, then submit it with the human-gated `consolidate` tool.
+Proposes only; applies nothing, writes only own state. mokata calls no model: you write each summary from the turns
+returned, then submit it with the `consolidate` tool, which stages a proposal.
 
 Returns: `enabled`, `instruction`, `drafting_requests`.
 Errors: none expected; `enabled: false` when memory is off in this profile.

@@ -1,0 +1,14 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_________________________________ T.test_fail __________________________________
+
+self = <tests.test_x.T testMethod=test_fail>
+
+    def test_fail(self):
+>       self.assertEqual(1, 2)
+E       AssertionError: 1 != 2
+
+tests/test_x.py:5: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_x.py::T::test_fail - AssertionError: 1 != 2
+1 failed in 0.01s

@@ -28,6 +28,7 @@ import unittest
 from unittest import mock
 
 import _support  # noqa: F401  (puts src/ on the path)
+from _ide_pair import pair as _pair  # 0.0.30 F1: a nonce -> a viewer session
 
 from mokata import session_worktrees as SW
 from mokata import tree_scope as TS
@@ -407,7 +408,7 @@ class TheIdeReadsTheFocusedSessionsWorktree(_Repo):
         self.state = AppState(self.main, "tok", 47998, None, False)
         c = TestClient(build_app(self.state), base_url="http://127.0.0.1:47998",
                        follow_redirects=False)
-        c.get("/pair?t=tok")
+        _pair(c)
         from _ide_follow import Following
         return Following(c)
 

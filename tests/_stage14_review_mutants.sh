@@ -134,9 +134,11 @@ mutant "B4 ★★ uses_graph defaults to TRUE again — an attribute-less layer 
   '        return bool(getattr(layer, "uses_graph", False))' \
   '        return bool(getattr(layer, "uses_graph", True))' "$TD"
 
+# 0.0.30 W3: re-pointed at `upgrade_notice()` — lane D moved the notice off the old constant and
+# its off-switch onto the fix door; the mutation (a remedy the notice cannot know applies) is unchanged.
 mutant "B6 ★★ the one-time notice prescribes a remedy it cannot know applies" "$G" \
-  '"do about THIS refusal is below; it depends on why the evidence is degraded. Turn' \
-  '"do about THIS refusal is below. Adopt a real code graph (`mokata graph adopt`). Turn' "$TD"
+  '"do about THIS refusal is below; it depends on why the evidence is degraded.\n"' \
+  '"do about THIS refusal is below. Adopt a real code graph (`mokata graph adopt`).\n"' "$TD"
 
 mutant "B7 ★ a refusal carries NO reason token — indistinguishable from a clean answer (§7g)" "$G" \
   '    if refused and not reasons:

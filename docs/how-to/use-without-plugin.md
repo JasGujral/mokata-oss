@@ -15,8 +15,8 @@ ships:
 Because these are plain files plus a CLI, **any agent harness** that supports custom
 commands, MCP, or shell tools can consume them directly — no marketplace install required.
 mokata supplies the structure and the tools; the **harness supplies the LLM** (the "brain").
-This runs entirely on your machine using your existing Claude Code sign-in — **no API key,
-nothing leaves your computer.**
+It uses your existing Claude Code sign-in, so mokata needs **no API key**. What can leave
+your machine is listed in [what mokata enforces](../security.md#what-mokata-enforces-and-what-it-doesnt).
 
 > **Two routes, pick one per repo.** The plugin (`/plugin marketplace add JasGujral/mokata-oss`
 > then `/plugin install mokata@mostack` — see [Install the plugin](install-plugin.md)) or
@@ -44,8 +44,8 @@ mokata setup claude
 
 (New here? Start from [Getting started](../getting-started.md) for every install route.)
 
-`mokata setup claude` is **human-gated** — it shows exactly what it will create and merge,
-then waits for your confirmation. It:
+`mokata setup claude` shows what it will create and merge, then asks for your confirmation
+(`--yes` answers the question). It:
 
 - runs `mokata init` (if the project isn't set up yet),
 - copies the slash commands into `.claude/commands/`,
@@ -72,7 +72,7 @@ mokata setup claude --no-hooks         # skip the hooks; wire only commands + MC
 mokata setup claude --yes              # non-interactive (CI / scripted)
 ```
 
-Existing `.mcp.json` / `settings.json` entries are **merged, not overwritten**, and the
+Existing `.mcp.json` / `settings.json` entries are **merged**, and the
 command is idempotent (re-running converges). To reverse everything:
 
 ```bash
@@ -115,10 +115,10 @@ claude mcp add --transport stdio --scope project mokata -- mokata-mcp
 }
 ```
 
-Every MCP write tool is **propose-first**: the call returns a `proposal_id` and writes nothing.
-A **human** mints the approval out-of-band in their own terminal — `mokata approve <id>` — and
-only then does a re-call with that `proposal_id` commit, once. Secrets remain a hard block that
-no approval lifts.
+MCP write tools that stage a proposal return a `proposal_id` and write nothing. You approve it in
+your own terminal with `mokata approve <id>`, and only then does a re-call with that `proposal_id`
+commit, once. A few record tools write directly. Both lists are in [what mokata enforces](../security.md#what-mokata-enforces-and-what-it-doesnt). A secret in the
+payload is refused even with an approval.
 
 ### 3. Enforcement — the hooks
 
@@ -143,7 +143,7 @@ absolute path; by hand the bare name works just as well:
           { "type": "command",
             "command": "mokata-hook secret-guard" }
         ] },
-      { "matcher": "Write|Edit|MultiEdit|NotebookEdit",
+      { "matcher": "Write|Edit|MultiEdit|NotebookEdit|Bash|Skill|Agent|Task|PowerShell|Monitor|mcp__.*__run_in_terminal|mcp__.*__open_terminal_tab|mcp__.*__send_keys|mcp__.*__type_text|mcp__computer-use__.*",
         "hooks": [
           { "type": "command",
             "command": "mokata-hook gate-guard" }
@@ -154,24 +154,22 @@ absolute path; by hand the bare name works just as well:
 ```
 
 **Wire both `PreToolUse` entries.** If you wire only the secret-guard you get *no run-state
-gates at all* — your spec/TDD/scope enforcement silently never fires, while everything looks
+gates at all* — your spec/TDD/scope enforcement never fires, while everything looks
 installed. The two blocks are different in kind:
 
 | hook | matcher | what it blocks | overridable? |
 |---|---|---|---|
-| `mokata-hook secret-guard` | `Write\|Edit\|MultiEdit\|Bash` | a write **or shell command** carrying a secret — a **security** block | **Never.** No approval lifts it. |
-| `mokata-hook gate-guard` | `Write\|Edit\|MultiEdit\|NotebookEdit` | a write that breaks the run's **methodology** — the four run-state gates | **Yes**, explicitly: `mokata gate override <gate> --reason "<why>"` |
+| `mokata-hook secret-guard` | `Write\|Edit\|MultiEdit\|Bash` | a write **or shell command** carrying a secret — a **security** block | **No.** `gate override` does not cover it. |
+| `mokata-hook gate-guard` | `Write`, `Edit`, `MultiEdit`, `NotebookEdit`, `Bash` and others (see `hooks/hooks.json`) | a write that breaks the run's **methodology** — the four run-state gates | **Yes**, explicitly: `mokata gate override <gate> --reason "<why>"` |
 
-Both refuse with **exit code 2** and one stderr line, `BLOCKED [<gate>] <reason>`. The
-gate-guard's four gates are `approach-approval` (the run is still in brainstorm — no approach
-approved yet), `spec-persisted` (an approach is approved but no spec is emitted),
-`no-code-without-failing-test` (a spec exists but no failing test is on record), and `spec-scope`
-(the write is outside the spec's authorized surface, spells a **deferred** marker, or a spec
-amend is in progress). They fire **only inside an active mokata run** — hand-editing a repo
-outside a run is never policed — and **test files are always writable**, because you must be
-able to write the failing test. Note the matchers **differ**: the gate-guard does not match
-`Bash`, so a `sed -i` through the shell is not policed (a known, documented hole; the
-*secret*-guard does match `Bash`).
+Both refuse with **exit code 2** and one stderr line, `BLOCKED [<gate>] <reason>`. 
+
+<!-- mokata:claim:RUN-GATES:start -->The four run-state gates (`approach-approval`, `no-code-without-failing-test`, `spec-persisted` and `spec-scope`) block the agent's own code edits in Claude Code, while a run is active and the hooks are wired, and enforce nothing in any other harness. What Claude Code hooks enforce, and when: [mokata.ai/security](https://mokata.ai/security/#what-claude-code-hooks-enforce-and-when).<!-- mokata:claim:RUN-GATES:end -->
+
+**Test files are always writable**, because you must be
+able to write the failing test. The gate-guard also reads `Bash`: a file a shell command writes that mokata can parse
+(`sed -i`, a redirection) is judged like the native write it replaces, and a command it cannot
+parse is not seen (the trust page lists those shapes).
 
 Two hooks run on `Stop`. `mokata-hook stop` drafts the session note in the background and never
 blocks. `mokata-hook stop-gate` is the **`stop-evidence`** loop gate. It runs synchronously and
@@ -211,7 +209,7 @@ resolve in a few common setups — **Windows** names the interpreter `python` or
 **GUI-launched Claude Code on macOS** runs hooks with a minimal `PATH` that often omits
 Homebrew (`/opt/homebrew/bin`), pyenv shims, or `/usr/local/bin`. The symptom was a
 non-blocking `python3: command not found` line and the SessionStart briefing / secret-guard /
-gate-guard silently not running.
+gate-guard not running.
 
 mokata now launches the hooks through the **`mokata-hook` console entry point** (the
 `session-start`, `secret-guard`, and `gate-guard` subcommands). When you `pip install` mokata, `mokata-hook`
@@ -230,9 +228,7 @@ sitting beside a resolved Python 3 → that interpreter running the packaged mod
 to your interpreter's absolute path if it still can't find one.
 
 If **nothing** resolves, the shim prints one line naming the fix and **exits 1** — a
-misconfiguration, never a silent success, because a security gate that quietly doesn't run is
-worse than no gate. Exit 1 does not block your tool call (only exit 2 does, and that stays
-reserved for a real secret). The fix it names is `mokata setup claude`, which rewires the hooks
+misconfiguration, not a success. Exit 1 does not block your tool call (only exit 2 does). The fix it names is `mokata setup claude`, which rewires the hooks
 to absolute paths. `mokata doctor` reports the same thing before you hit it: a wired hook whose
 command doesn't resolve is an error finding — *"gates are NOT firing"* — naming the exact
 command it tried.

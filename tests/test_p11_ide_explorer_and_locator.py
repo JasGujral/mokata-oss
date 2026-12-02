@@ -21,6 +21,8 @@ import unittest
 from unittest import mock
 
 import _support  # noqa: F401  (puts src/ on the path)
+from _ide_pair import pair as _pair  # 0.0.30 F1: a nonce -> a viewer session
+from _ide_pair import target_of
 
 from mokata.ide import launch, links, locator, nav
 from mokata.ide.nav import PathRefused
@@ -52,7 +54,7 @@ def _client(root):
     from mokata.ide.server import AppState, build_app
     state = AppState(root, "tok", 9999, None, False)
     c = TestClient(build_app(state), base_url="http://127.0.0.1:9999", follow_redirects=False)
-    c.get("/pair?t=tok")
+    _pair(c)
     return c
 
 
@@ -171,7 +173,7 @@ class MokataIdeOpensAtTheLocation(unittest.TestCase):
 
         def fake(root, session, **kw):
             seen.update(kw)
-            return launch.Launched("http://127.0.0.1:1/pair?t=x", True, False)
+            return launch.Launched("http://127.0.0.1:1", True, False)
         with mock.patch("mokata.ide.launch.open_or_focus", fake), \
                 contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             from mokata.cli_commands.ide import cmd_ide
@@ -201,11 +203,10 @@ class MokataIdeOpensAtTheLocation(unittest.TestCase):
         self.assertIn("outside this workspace", err)
 
     def test_the_target_rides_the_pairing_link(self):
-        rec = {"port": 8123, "token": "tok"}
-        url = launch.pair_url(rec, None, ("src/app/core.py", 2, 5))
-        self.assertTrue(url.startswith("http://127.0.0.1:8123/pair?t=tok&open=src/app/core.py"), url)
-        self.assertIn("&line=2&col=5", url)
-        self.assertEqual("http://127.0.0.1:8123/pair?t=tok", launch.pair_url(rec, None))
+        """0.0.30 F1: the target rides the NONCE (minted with it), never the link's query."""
+        self.assertEqual({"open": "src/app/core.py", "line": 2, "col": 5},
+                         launch.link_targets(None, ("src/app/core.py", 2, 5)))
+        self.assertEqual({}, launch.link_targets(None))
 
 
 class TheServerOpensTheTargetAndRefusesAnEscape(unittest.TestCase):
@@ -214,21 +215,27 @@ class TheServerOpensTheTargetAndRefusesAnEscape(unittest.TestCase):
         self.c = _client(self.root)
 
     def test_pairing_with_a_target_lands_the_page_on_that_file_line_and_column(self):
-        r = self.c.get("/pair?t=tok&open=src/app/core.py&line=2&col=5")
-        self.assertEqual(303, r.status_code)
-        self.assertEqual("/?open=src/app/core.py&line=2&col=5", r.headers["location"])
+        from _ide_pair import unpair
+        unpair(self.c)
+        r = _pair(self.c, open="src/app/core.py", line=2, col=5)
+        self.assertEqual(200, r.status_code)
+        self.assertEqual("/?open=src/app/core.py&line=2&col=5", target_of(r))
 
     def test_pairing_with_an_escaping_target_opens_nothing(self):
         for bad in ("../../etc/passwd", "/etc/passwd", "C:\\x\\y.py"):
-            r = self.c.get("/pair", params={"t": "tok", "open": bad, "line": "1"})
-            self.assertEqual("/", r.headers["location"], bad)
+            r = _pair(self.c, open=bad, line=1)
+            self.assertEqual("/", target_of(r), bad)
 
     def test_the_osc8_open_link_keeps_the_column(self):
         r = self.c.get("/open?path=src/app/core.py&line=2&col=5")
         self.assertEqual("/?open=src/app/core.py&line=2&col=5", r.headers["location"])
         r = self.c.get("/open?path=src/app/core.py&line=2")
         self.assertEqual("/?open=src/app/core.py&line=2&col=0", r.headers["location"])
-        self.assertEqual(400, self.c.get("/open?path=/etc/passwd&line=2&col=5").status_code)
+        # 0.0.30 F1 (row 7): `/open` decides nothing — the outside path gets the same redirect, and
+        # the page's `/api/file` (which contains) refuses it. No containment oracle.
+        r = self.c.get("/open?path=/etc/passwd&line=2&col=5")
+        self.assertEqual(303, r.status_code)
+        self.assertEqual(400, self.c.get("/api/file", params={"path": "/etc/passwd"}).status_code)
 
     def test_the_cli_link_builder_adds_a_column_only_with_a_line(self):
         self.assertEqual("http://127.0.0.1:5/open?path=a/b.py&line=3&col=4", links.open_url(5, "a/b.py", 3, 4))

@@ -413,14 +413,15 @@ class TheTagShardCeilingIsDerivedFromTheRecord(_Tree):
     def test_a_record_the_ceiling_no_longer_clears_reds(self):
         # 0.0.29 D3 measured Linux at 0.382 of the Windows record (was a guessed 0.5), so a 60%
         # growth now lands at 1257s x 1.2 < 26m and still CLEARS; doubling is past it at any
-        # factor this record has carried.
+        # factor this record has carried. (0.0.30 W5: the record re-based on run 45959818332 and the
+        # ceiling re-derived 26 -> 34; doubling the record still lands far past 34m.)
         grown = dict(self.record, modules={m: t * 2.0 for m, t in self.record["modules"].items()})
         why = ceiling_fault(self.release_text, grown, self.modules)
         self.assertIsNotNone(why, "the suite doubled and the tag ceiling still read CLEARS")
         self.assertIn("does not clear", why)
 
     def test_an_inflated_ceiling_reds_too(self):
-        fat = self._mutant("    timeout-minutes: 26\n", "    timeout-minutes: 45\n")
+        fat = self._mutant("    timeout-minutes: 34\n", "    timeout-minutes: 45\n")
         self.assertIn("far above", ceiling_fault(fat, self.record, self.modules))
 
     def test_the_pr_gate_grades_this_ceiling_per_shard(self):

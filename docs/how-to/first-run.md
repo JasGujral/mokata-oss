@@ -19,8 +19,9 @@ your repo:
 1. **Graph query** — ask the codebase a structural question (`mokata query callers <symbol>`)
    instead of grepping.
 2. **Memory recall** — mokata remembers your project's decisions so the agent stops re-asking.
-3. **Gate catch** — every durable write is scanned; a secret is a **hard block** approval can't
-   override. Nothing is committed.
+3. **Gate catch** — the real secret scan runs over a planted example key, shown as if the
+   agent had written it to a file in your repo; it is a **hard block** that an approval does
+   not lift. Nothing is committed.
 
 ## The guided first run — the wizard
 
@@ -32,17 +33,18 @@ Run `mokata init` interactively (or `/setup` inside Claude Code) and you get a g
 2. **mokata detects your integrations** — graph backends, memory backends, Postgres /
    vector — and shows you exactly what's installed.
 3. **You choose what to wire.** For something detected-but-not-installed, mokata **recommends**
-   the install command (e.g. `pip install 'mokata[postgres]'`) — it **never installs a
-   third-party tool for you**. Detect → recommend → run **with your approval**.
-4. **It wires what you approved** — scaffolds the config, wires the chosen integrations, and
+   the install command (e.g. `pip install 'mokata[postgres]'`) and asks before it installs an
+   extra. Detect → recommend → run **with your approval**.
+4. **It wires what you chose** — scaffolds the config, wires the chosen integrations, and
    (optionally) wires mokata into your harness (slash commands + MCP server + hooks + status
-   badge) — every durable step **human-gated**. Decline and **nothing** is written.
+   badge). The wizard shows the plan and asks you to confirm it before it writes; `--yes`
+   skips that question.
 5. **A 30-second recap** — "here's what I just did": what was detected, what got wired, the graph
    and memory now standing, the 5 starter guardrails (your constitution), and the **one next
    step**.
 
-Everything is **local-first** and **reviewable** — the config is committed plain JSON, and every
-write went through a gate you approved.
+The config is plain JSON you can commit and review. For what mokata writes, asks about and
+sends over the network, see [what mokata enforces](../security.md#what-mokata-enforces-and-what-it-doesnt).
 
 ### Non-interactive (CI / scripts)
 
@@ -87,7 +89,7 @@ useful next step for where you are.
 
 You're never locked into your first-run choices. Re-run the **same guided Q&A** any time on an
 already-set-up repo to **change what's wired** — it re-detects your tools, shows a
-current→proposed diff, and applies behind one gate:
+current→proposed diff, and asks you to confirm before it applies:
 
 ```bash
 mokata reconfigure                                   # interactive — or /reconfigure
@@ -97,8 +99,8 @@ mokata reconfigure --profile full --yes              # switch the profile
 mokata reconfigure --set tools.sqlite.config.path=mem/custom.db --yes   # switch a backend
 ```
 
-It's **idempotent** (no changes → a no-op, nothing written), **human-gated** (decline → nothing
-changes), and **reversible** (`--remove` leaves no residue — gone from the capability chain *and*
+It's **idempotent** (no changes → a no-op, nothing written), asks you to confirm
+(`--yes` skips the question; decline and nothing changes), and **reversible** (`--remove` leaves no residue — gone from the capability chain *and*
 the tools table). Like first-run, it **detects → recommends → runs with approval** — an absent
 `--add` tool is recommended, never installed. Integrations grow with your project instead of
 requiring a manual teardown.
@@ -116,8 +118,8 @@ mokata plan export [<slug>]           # copy it to a committable plans/<slug>.md
 mokata plan export <slug> --to docs   # choose the destination dir
 ```
 
-`export` is user-initiated and **never silently overwrites** an existing copy — pass `--force`
-to replace one. (Full flags: the [CLI reference](../reference/cli.md).)
+`mokata plan export` does not overwrite an existing copy unless you pass `--force`; it
+writes directly, with no prompt. (Full flags: the [CLI reference](../reference/cli.md).)
 
 ## Next
 

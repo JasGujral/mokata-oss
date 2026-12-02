@@ -1,8 +1,8 @@
 # How-to: capture your project's rules & context (the project brain)
 
 mokata can hold your project's **institutional knowledge** — its rules, guardrails,
-conventions, domain facts/formulas, and key points from reference docs — as **typed**,
-human-gated memory that the skills then **reference when relevant**. You capture it through a
+conventions, domain facts/formulas, and key points from reference docs — as **typed**
+memory that the skills then **reference when relevant**. You capture it through a
 guided conversation; the inputs are **processed**, not stored verbatim.
 
 ## The typed memory parts
@@ -11,7 +11,7 @@ Each entry carries a first-class `kind`:
 
 | kind | what it holds | how it's surfaced |
 |------|---------------|-------------------|
-| `rule` | hard rules ("no network in the parser") | **always-on** — in the briefing every run |
+| `rule` | hard rules ("keep the parser free of I/O") | **always-on** — in the briefing, up to its rules line cap |
 | `guardrail` | safety/quality constraints ("currency math uses Decimal") | **always-on** |
 | `best-practice` | recommended patterns ("tests as `test_<name>.py`") | **JIT** — when relevant |
 | `context` | domain facts/formulas ("tax_rate = 0.2") | **JIT** |
@@ -19,7 +19,7 @@ Each entry carries a first-class `kind`:
 
 (plus the existing `decision` and `episodic` memory.)
 
-## Capture it (guided, LLM-processed, gated)
+## Capture it (guided, LLM-processed)
 
 ```text
 /onboard            # in Claude Code — the guided conversation
@@ -30,12 +30,13 @@ mokata onboard             # the same protocol from the CLI
 facts/formulas? a doc to ingest?) — not a wall of questions. For each thing you say (or a
 document you paste/link) it **distils** the essential rule/fact, **assigns the right kind**,
 **normalises** the wording, and **dedups/merges** against what's already captured — routing any
-**conflict** through the self-healing old→new surface (never a silent overwrite). It then shows
-the proposed structured entries for **approve / edit / reject**, and persists the approved ones
-through the gated write (shared per your team's memory backend). Re-run it any time to add or
+**conflict** through the self-healing old→new surface. It then shows
+the proposed structured entries for **approve / edit / reject**, and saves the ones you approve
+as staged `remember` proposals (shared per your team's memory backend). Re-run it any time to add or
 update knowledge.
 
-A secret in a value is blocked at the gate even when approved — reference an env var instead.
+A secret in a value is refused by the write gate's secret scan even when you approve it —
+reference an env var instead.
 
 ## See it, by category
 
@@ -52,8 +53,8 @@ A scannable, committed/reviewable view of exactly what mokata will honour.
 mokata memory edit tax_rate --value 0.25 [--kind context] [--yes]
 ```
 
-Human-gated and routed through **self-healing**: the old value is **superseded** (kept in the
-record), the new one becomes active — surfaced, never silently overwritten.
+It asks you to confirm (`--yes` answers the question) and is routed through **self-healing**:
+the old value is **superseded** (kept in the record) and the new one becomes active.
 
 ## Auto-proposed guardrails (recurring corrections)
 
@@ -62,12 +63,12 @@ conflict — mokata notices and distils it into a guardrail-rule **proposal**. R
 `/onboard` (and `mokata rules`) surfaces these:
 
 ```
-Proposed guardrails (recurring corrections mokata noticed — human-gated, NOT auto-added):
+Proposed guardrails (recurring corrections mokata noticed — proposals, NOT auto-added):
   - Recurring correction 'write_gate:src/x.py' — consider promoting a guardrail rule. [observed 3 times …]
 ```
 
-They are **proposal-only**: approve, edit, or reject each through the normal gated capture above —
-mokata **never auto-adds a rule**.
+They are **proposal-only**: approve, edit, or reject each through the normal capture above.
+The onboard protocol does not add a rule on its own.
 
 ## How the skills use it (the payoff)
 

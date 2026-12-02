@@ -14,7 +14,7 @@ default shown. A closed set of values is listed under *Allowed*; any other value
   the tool does not have (`did_you_mean` and `accepted` name the right ones), a required argument
   missing, a value outside its allowed set, or a boolean given as anything but `true`/`false`.
   `field` names the argument and `retry_with` gives the corrected call's shape. Nothing ran. The
-  value you sent is never echoed back.
+  refusal names the field, not the value you sent, except that a refused protected destination path is named.
 - **`refused` with `reason_code: "not-initialized"`.** mokata is not set up in that repo. The
   refusal's `remedyCommand` is `mokata init`; run it in the repo root, then call again.
 - **`error`.** A real fault on mokata's side, with a hint naming its fix.
@@ -48,8 +48,8 @@ decimal text; booleans as `"true"`/`"false"`.
 
 ## Gated writes: the consent flow
 
-A tool marked *write* never writes on its first call. It returns `status: "proposed"` with a
-`proposal_id` and a preview, and nothing is written. A human approves it in their own terminal
+A tool marked *write* does not commit its change on its first call (`session_push` with `save_first` first saves your own session state locally). It returns `status: "proposed"` with a
+`proposal_id` and a preview, and the change itself is not made. A human approves it in their own terminal
 with `mokata approve <id>`; the tool is then called again with the same arguments plus that
 `proposal_id`, and the write happens once. There is no argument a model can set to approve its
 own write.
@@ -64,7 +64,7 @@ including whether the pinned release resolves.
 
 ## Tools
 
-[`apply_proposal`](#apply-proposal), [`approve`](#approve), [`audit`](#audit), [`audit_share`](#audit-share), [`baseline`](#baseline), [`budget`](#budget), [`ci_check`](#ci-check), [`config_get`](#config-get), [`config_set`](#config-set), [`consolidate`](#consolidate), [`consolidate_proposals`](#consolidate-proposals), [`coverage`](#coverage), [`decompose`](#decompose), [`doctor`](#doctor), [`events_share`](#events-share), [`evidence_commit`](#evidence-commit), [`explain_bundle`](#explain-bundle), [`explain_commit`](#explain-commit), [`explain_save`](#explain-save), [`export_preview`](#export-preview), [`export_stack`](#export-stack), [`govern`](#govern), [`ide_open`](#ide-open), [`ide_sessions`](#ide-sessions), [`ide_status`](#ide-status), [`import_stack`](#import-stack), [`index_status`](#index-status), [`init`](#init), [`lanes`](#lanes), [`lat_check`](#lat-check), [`memory_export`](#memory-export), [`memory_import`](#memory-import), [`plan_list`](#plan-list), [`plan_show`](#plan-show), [`preview`](#preview), [`progress`](#progress), [`progress_mark`](#progress-mark), [`query`](#query), [`recall`](#recall), [`reconfigure`](#reconfigure), [`remember`](#remember), [`reset`](#reset), [`review_record`](#review-record), [`review_status`](#review-status), [`rules`](#rules), [`run_finish`](#run-finish), [`session_list`](#session-list), [`session_name`](#session-name), [`session_pull`](#session-pull), [`session_push`](#session-push), [`session_save`](#session-save), [`session_windows`](#session-windows), [`sessions`](#sessions), [`skills`](#skills), [`spec_amend`](#spec-amend), [`spec_check`](#spec-check), [`spec_emit`](#spec-emit), [`spec_show`](#spec-show), [`stacks_install`](#stacks-install), [`stacks_list`](#stacks-list), [`stacks_search`](#stacks-search), [`stacks_show`](#stacks-show), [`status`](#status), [`suggest`](#suggest), [`tour`](#tour), [`vault_list`](#vault-list), [`vault_pull`](#vault-pull), [`vault_push`](#vault-push), [`vault_search`](#vault-search), [`working_set`](#working-set), [`worktree_clean`](#worktree-clean), [`worktree_list`](#worktree-list), [`worktree_merge`](#worktree-merge), [`worktree_remove`](#worktree-remove)
+[`apply_proposal`](#apply-proposal), [`audit`](#audit), [`audit_share`](#audit-share), [`baseline`](#baseline), [`budget`](#budget), [`ci_check`](#ci-check), [`config_get`](#config-get), [`config_set`](#config-set), [`consolidate`](#consolidate), [`consolidate_proposals`](#consolidate-proposals), [`coverage`](#coverage), [`decompose`](#decompose), [`doctor`](#doctor), [`events_share`](#events-share), [`evidence_commit`](#evidence-commit), [`explain_bundle`](#explain-bundle), [`explain_commit`](#explain-commit), [`explain_save`](#explain-save), [`export_preview`](#export-preview), [`export_stack`](#export-stack), [`govern`](#govern), [`ide_open`](#ide-open), [`ide_sessions`](#ide-sessions), [`ide_status`](#ide-status), [`import_stack`](#import-stack), [`index_status`](#index-status), [`init`](#init), [`lanes`](#lanes), [`lat_check`](#lat-check), [`memory_export`](#memory-export), [`memory_import`](#memory-import), [`plan_list`](#plan-list), [`plan_show`](#plan-show), [`preview`](#preview), [`progress`](#progress), [`progress_mark`](#progress-mark), [`query`](#query), [`recall`](#recall), [`reconfigure`](#reconfigure), [`remember`](#remember), [`reset`](#reset), [`review_record`](#review-record), [`review_status`](#review-status), [`rules`](#rules), [`run_finish`](#run-finish), [`session_list`](#session-list), [`session_name`](#session-name), [`session_pull`](#session-pull), [`session_push`](#session-push), [`session_save`](#session-save), [`session_windows`](#session-windows), [`sessions`](#sessions), [`skills`](#skills), [`spec_amend`](#spec-amend), [`spec_check`](#spec-check), [`spec_emit`](#spec-emit), [`spec_show`](#spec-show), [`stacks_install`](#stacks-install), [`stacks_list`](#stacks-list), [`stacks_search`](#stacks-search), [`stacks_show`](#stacks-show), [`status`](#status), [`suggest`](#suggest), [`tour`](#tour), [`vault_list`](#vault-list), [`vault_pull`](#vault-pull), [`vault_push`](#vault-push), [`vault_search`](#vault-search), [`working_set`](#working-set), [`worktree_clean`](#worktree-clean), [`worktree_list`](#worktree-list), [`worktree_merge`](#worktree-merge), [`worktree_remove`](#worktree-remove)
 
 ### apply-proposal
 
@@ -93,26 +93,6 @@ Outcomes: "proposed" is WAITING ON A HUMAN — nothing written; relay the `await
 | `about_code` | array of string |  | null |  | Replacement code anchors for update or replace; omit to keep them. |
 
 Example: `apply_proposal({"subject": "<string>"})`
-
-### approve
-
-`approve` · approve
-
-Approve one proposed write that the human has just been shown, without leaving the chat.
-
-Off by default: it refuses until a human turns on `settings.approvals.in_chat` with `mokata config set settings.approvals.in_chat true`. It approves exactly the proposal named, never creates or redeems one, and the result echoes the full proposal so the transcript shows what was approved. Re-call the original tool with the same `proposal_id` to commit.
-
-Returns: `approved` with the proposal `render` and `ledger_seq`, `disabled` while the setting is off, or `refused` with a `reason_code`.
-Errors: refused when the proposal is unknown, already used or expired.
-
-Outcomes: "proposed" is WAITING ON A HUMAN — nothing written; relay the `awaiting` head verbatim, stop, and re-call with `proposal_id` after they approve. No result or a permission denial is HUMAN DECLINED — do not retry (`mokata approve --list` confirms). "error"/"degraded" — a real fault, with its fix. "running" — re-call with the same arguments to join it.
-
-| Parameter | Type | Required | Default | Allowed | Meaning |
-|---|---|---|---|---|---|
-| `path` | string |  | "." |  | Repo root the proposal belongs to (default: the server's working directory). |
-| `proposal_id` | string | yes |  |  | Id of ONE proposal a human has seen, from a write tool's `proposed` result. |
-
-Example: `approve({"proposal_id": "<string>"})`
 
 ### audit
 
@@ -144,7 +124,7 @@ Publish your new local audit entries to the team's shared audit log; call it to 
 
 Opt-in: off until `mokata config set settings.audit.shared true`. Reports how many entries would
 publish and writes nothing until a human approves. Append-only, per person; the log goes to the
-team's own Postgres and nothing is sent to mokata or Anthropic. A secret is blocked even when approved.
+team's own Postgres. A secret is blocked even when approved.
 
 Returns: status "proposed" (available, pending, message), then "committed" with `published`;
 "in_sync" when nothing is new; "disabled" when sharing is off; "unavailable" with no database
@@ -164,19 +144,23 @@ Example: `audit_share({})`
 
 `baseline` · read · CLI twin: `mokata baseline`
 
-Run the test suite once and report green or red, so a later failure is attributable to your change.
+Run the test suite once and report green or red; with `tests`, run those tests and record what the runner reports.
 
-Writes nothing; never guesses a framework. Past the reply budget it answers `running` and runs on
-until exit or `settings.baseline.silence_seconds` of silence; re-call with the same arguments.
-`detailed` adds `report`.
+Without `tests` it writes nothing; never guesses a framework. With `tests` (full ids) each runs as the
+configured test command plus the id, and mokata records each as red, green or not-run from the runner's
+own report: this is how a failing test is put on record before code (a RED). Past the reply budget it
+answers `running` and runs on until exit or `settings.baseline.silence_seconds` of silence; the result
+is recorded when the run ends; re-call with the same arguments. `detailed` adds `report`.
 
-Returns: `ok` and, if detailed, `report`.
-Errors: refused (invalid_input) for an unknown `response_format`.
+Returns: `ok` and, if detailed, `report`; with `tests`: `tests` (id, state, note), `verdict`, `recorded`.
+Errors: refused (invalid_input) for an unknown `response_format`, or `tests` with `cmd`.
 
 | Parameter | Type | Required | Default | Allowed | Meaning |
 |---|---|---|---|---|---|
 | `path` | string |  | "." |  | Repo root the tool operates on (default: the server's working directory). |
 | `cmd` | string |  | "" |  | Test command to run (default: the project's own). |
+| `tests` | array of string |  | null |  | Full test ids to run through the configured test command and RECORD for the run (not with `cmd`). |
+| `run` | string |  | "" |  | Run id to record `tests` against (default: this session's run). |
 | `response_format` | string |  | "concise" | concise, detailed | `concise` (default) returns the structured answer; `detailed` adds the rendered text view. |
 
 Example: `baseline({})`
@@ -226,7 +210,7 @@ Example: `ci_check({})`
 
 Read one dotted key from the committed manifest, e.g. `tools.sqlite.config.path`.
 
-Read-only. The gated counterpart that changes a value is `config_set`.
+Read-only. The counterpart that changes a value is `config_set`, which stages a proposal.
 
 Returns: `found`, `key`, `value` (null when not found).
 Errors: refused (invalid_input) for an empty `key`; fails if the repo is not initialized (`mokata init`).
@@ -294,8 +278,8 @@ Example: `consolidate({"session": "<string>", "value": "<string>"})`
 
 Get the drafting request for memory consolidation: clusters of past turns that want a summary.
 
-Read-only; writes and applies nothing. mokata calls no model: you write each summary from the turns
-returned, then submit it with the human-gated `consolidate` tool.
+Proposes only; applies nothing, writes only own state. mokata calls no model: you write each summary from the turns
+returned, then submit it with the `consolidate` tool, which stages a proposal.
 
 Returns: `enabled`, `instruction`, `drafting_requests`.
 Errors: none expected; `enabled: false` when memory is off in this profile.
@@ -331,7 +315,7 @@ Example: `coverage({})`
 
 Propose an independent-subtask split of the emitted spec: one subtask per acceptance criterion, with dependency edges.
 
-Read-only; nothing fans out (`mokata decompose --run` does that, with approval). Without a code
+Read-only; nothing fans out (`mokata decompose --run` does that, after asking you). Without a code
 graph the split stays unverified and sequential is recommended. `detailed` adds the rendered `block`.
 
 Returns: `subtasks`, `available`, and if detailed `block`; `available: false` with a `note` if no spec.
@@ -350,7 +334,7 @@ Example: `decompose({})`
 
 Check the project's mokata config for missing providers, broken adapters, role conflicts and bad trust dials.
 
-Call it when something seems miswired. Read-only. `concise` answers with `ok`; `detailed` adds the
+Call it when something seems miswired. Changes no project file. `concise` answers with `ok`; `detailed` adds the
 full rendered `report`.
 
 Returns: `ok` (true when nothing is wrong) and, if detailed, `report`.
@@ -371,7 +355,7 @@ Publish your new local typed events to the team's shared event store; call it to
 
 Opt-in: off until `mokata config set settings.events.shared true`. Reports how many events would
 publish and writes nothing until a human approves. Append-only and idempotent; it goes to the
-team's own Postgres and nothing is sent to mokata or Anthropic. A secret is blocked even when approved.
+team's own Postgres. A secret is blocked even when approved.
 
 Returns: status "proposed" (available, pending, notify_state, notify_why), then "committed" with
 published, already_there and remaining; "in_sync" when nothing is new; "disabled" when sharing is
@@ -395,7 +379,7 @@ Save a run's ledger rows and gate evidence into `.mokata/runs/<run>/` so the pul
 
 The first call proposes and previews every byte; a human approves with `mokata approve <id>`, then re-call with `proposal_id` to write it once. A secret in the record blocks it and names the row and field. If the run has changed since the approved preview, it is re-proposed.
 
-Returns: `proposed` with the exact preview, then `committed` with `record`; `noop`, `blocked` or `refused` say why nothing was written.
+Returns: `proposed` with the preview (only its head and a `preview_sha256` when over 4096 bytes; `mokata approve <id>` shows the human all of it), then `committed` with `record`; `noop`, `blocked` or `refused` say why nothing was written.
 Errors: error when the run's local ledger or evidence cannot be read whole.
 
 Outcomes: "proposed" is WAITING ON A HUMAN — nothing written; relay the `awaiting` head verbatim, stop, and re-call with `proposal_id` after they approve. No result or a permission denial is HUMAN DECLINED — do not retry (`mokata approve --list` confirms). "error"/"degraded" — a real fault, with its fix. "running" — re-call with the same arguments to join it.
@@ -475,7 +459,7 @@ Example: `explain_save({"document": "<object or string>"})`
 
 Preview the shareable stack export: the profile, capabilities and tools that would be written, and where.
 
-Writes nothing. Use the gated `export_stack` to write it.
+Writes nothing. Use `export_stack`, which stages a proposal, to write it.
 
 Returns: `dest`, `profile`, `capabilities` (count), `tools` (count), `preview` (the JSON).
 Errors: fails if `path` is not a mokata repo.
@@ -518,7 +502,7 @@ Example: `export_stack({})`
 Show the governed state: always-on rules, memory by kind, read/write ratio, pending proposals and what changed since last session.
 
 Writes a self-contained HTML dashboard under the git-ignored `temp_local/` and returns its path
-with a summary. Changes no project state; edits go through the gated `mokata memory edit`.
+with a summary. Changes no project state; edits go through `mokata memory edit`, which asks first.
 
 Returns: `path` (the HTML), `version`, `profile`, `rules`, `reads`, `writes`, `ratio`, `proposals`,
 `health`, `since_last_session`.
@@ -555,9 +539,9 @@ Example: `ide_open({})`
 
 `ide_sessions` · read · CLI twin: `mokata ide`, `mokata watch`
 
-List every Claude Code session that wrote in this repo, with the ones waiting on a human first.
+List the Claude Code sessions that ran in this repo, including read-only ones, a page at a time, with the ones waiting on a human first.
 
-Each row has its status (live, ended or past), writes, gates fired and blocked, token spend and ledger links. `needs_you` is the attention queue sorted by risk: pending approvals, an unresolved gate block, a secret block. Read-only.
+Each row has its status (live, ended or past), writes, gates fired and blocked, token spend and ledger links. `needs_you` is the attention queue sorted by risk: pending approvals, an unresolved gate block, a secret block. Changes no project file.
 
 Returns: a page of `sessions` plus `needs_you`, `waiting` and `risk_formula`.
 Errors: none; an empty repo returns an empty list with a message.
@@ -868,7 +852,7 @@ Example: `query({"target": "<string>"})`
 Read the project's active memory: by relevance to a `query`, by exact `subject`, or everything.
 
 With `query`, returns the top matches and a short reason each one surfaced. With `subject`, exact
-matches only. With neither, every active item. Surfaces nothing disabled and writes nothing.
+matches only. With neither, every active item. Surfaces nothing disabled; writes only recall counters.
 
 Returns: `items` (memory_type, kind, subject, value), `count`, `backend`, and a `message` when empty.
 Errors: refused (invalid_input) for a `memory_type` outside persistent, decision, episodic.
@@ -889,7 +873,7 @@ Example: `recall({})`
 Change what is wired on an already-initialized repo: switch profile, add or remove integrations.
 
 Returns the current-to-proposed diff and writes nothing until a human approves. Removing an
-integration leaves no residue; an integration that is absent is recommended, never installed.
+integration drops it from its capability chain and removes its tool entry from the manifest; an integration that is absent is recommended, never installed.
 
 Returns: status "proposed" (diff, added, removed, profile, recommended), then "committed";
 "unchanged" when the setup already matches; "uninitialized" when the repo has no mokata yet
@@ -1058,7 +1042,7 @@ List the tagged, shareable session bundles: tag, author, resume point and transp
 
 Read-only, paged. With no `transport` it spans local plus shared Postgres when configured. An
 unavailable remote is skipped cleanly; a removed one answers `status: "removed"`. Pushing, pulling
-and renaming are the gated `session_push`, `session_pull`, `session_name`.
+and renaming go through `session_push`, `session_pull` and `session_name`, which stage proposals.
 
 Returns: `bundles`, `count`, `total`, `has_more`, `next_offset`, optional `removed_channel`.
 Errors: none expected; a negative `limit` or `offset` is clamped.
@@ -1126,7 +1110,7 @@ Example: `session_pull({"tag": "<string>"})`
 
 Share the current session as a secret-scanned bundle under a tag, so another machine or teammate can pull it.
 
-Nothing is written until a human approves; a secret anywhere in the bundle blocks it even then. A changed bundle under an existing tag needs `force`. Sharing an unfinished session needs `allow_in_progress` (or use `requirements_only`).
+The tool stages a proposal and the bundle is written when a human approves it; a secret anywhere in the bundle blocks it even then. A changed bundle under an existing tag needs `force`. Sharing an unfinished session needs `allow_in_progress` (or use `requirements_only`).
 
 Returns: `proposed` with a `proposal_id`, then `committed` with `tag`; `empty`, `unchanged`, `conflict`, `in_progress` or `unavailable` explain why nothing was written.
 Errors: refused (invalid_input) when `tag` is not a simple name.
@@ -1154,7 +1138,7 @@ Example: `session_push({"tag": "<string>"})`
 
 Snapshot this session's in-flight brainstorm and run state so an interrupted session can be resumed.
 
-Saves locally with no approval (your own transient state); sharing is the gated `session_push`.
+Saves locally with no approval (your own transient state); sharing goes through `session_push`, which stages a proposal.
 Call it at each milestone, and with `turn=true` after each answer. `register=true` starts
 tracking the run. A write that did not land answers `ok: false`.
 
@@ -1199,8 +1183,7 @@ Example: `session_windows({})`
 
 List past and active pipeline runs: id, phases passed and the resume point.
 
-Read-only, paged from the start. Continue a run with the /mokata:resume slash; the gates still apply
-on resume.
+Read-only, paged from the start. Continue a run with the /mokata:resume slash.
 
 Returns: `sessions`, `count` (this page), `total`, `has_more`, `next_offset`; `message` when empty.
 Errors: none expected; a negative `limit` or `offset` is clamped.
@@ -1270,7 +1253,7 @@ Example: `spec_amend({"reason": "<string>"})`
 
 Check a change's touched symbols and files against saved specs and decisions before making it.
 
-Give `symbols`, `files` and/or `text`. If the change would affect a saved spec or decision, the conflict is surfaced as a proposal that a human confirms with `mokata approve <id>`; re-call with that `proposal_id` to record the amend or supersede. No saved specs gives `skipped`; without a code graph the check falls back to file overlap and says so.
+Give `symbols`, `files` and/or `text`. If the change would affect a saved spec or decision, the conflict is surfaced as a proposal that a human confirms with `mokata approve <id>`; re-call with that `proposal_id` to record the amend or supersede. The result is `skipped` when no spec is on file; if the code graph is missing the check falls back to file overlap and says so.
 
 Returns: `ok`, `skipped`, or `blocked` with the `conflicts` and a `proposal_id`; `confirmed` once approved.
 Errors: refused (invalid_input) when a comma-list holds only separators.
@@ -1296,7 +1279,7 @@ Emit the spec for this run: record acceptance criteria, their tests and the task
 
 Call it once the approach is agreed and before any implementation. Every criterion needs a test (`tests[].ac_ids`) and a task (`tasks[].ac_ids`); each task scope must sit inside `scope.authorized`. A `ui` criterion also needs all five `states`. Re-emitting supersedes the earlier version, unless work is already in flight; then use `spec_amend`. To commit after a human approves, call again with `proposal_id` ALONE: the approved payload is committed exactly as approved (re-sending it is optional; a payload that differs is refused as `content-changed`).
 
-Returns: `proposed` with a `proposal_id` (nothing written yet), then `committed` with `version` and `ac_count`; or `blocked` naming the gate that refused.
+Returns: `proposed` with a `proposal_id` (the spec itself is not written yet), then `committed` with `version` and `ac_count`; or `blocked` naming the gate that refused.
 Errors: refused (invalid_input) when the payload is malformed, a required field is missing with no `proposal_id`, or a bare `proposal_id` has no saved payload.
 
 Outcomes: "proposed" is WAITING ON A HUMAN — nothing written; relay the `awaiting` head verbatim, stop, and re-call with `proposal_id` after they approve. No result or a permission denial is HUMAN DECLINED — do not retry (`mokata approve --list` confirms). "error"/"degraded" — a real fault, with its fix. "running" — re-call with the same arguments to join it.
@@ -1479,11 +1462,11 @@ Example: `suggest({})`
 
 `tour` · read · CLI twin: `mokata tour`
 
-Give a short, self-contained demo of mokata: a graph query, a memory recall and a secret gate-catch.
+Show mokata on this repo's own code: a recently changed function and its real callers, the newest remembered decision, and a secret gate-catch.
 
-Writes nothing and is safe to call any time. Show the returned text to the user.
+Read-only; no network. One streamed pass over the source files, so a large repo takes seconds. Show the returned text to the user.
 
-Returns: `tour`, the demo text.
+Returns: `tour`, the text; `basis` ("code graph", "lexical floor", "sample" or "empty").
 Errors: none expected.
 
 | Parameter | Type | Required | Default | Allowed | Meaning |
@@ -1513,21 +1496,27 @@ Example: `vault_list({})`
 
 ### vault-pull
 
-`vault_pull` · read · CLI twin: `mokata vault`
+`vault_pull` · write · CLI twin: `mokata vault`
 
 Fetch one named design artifact from the vault for review, returning its markdown.
 
-Read-only on the vault; with `dest` it also writes a copy there. The stored content hash is verified,
-so a corrupted artifact is reported rather than served.
+The stored content hash is verified, so a corrupted artifact is reported rather than served.
+With `dest` it also writes a copy there — a write: it reports what would happen and writes
+nothing until a human approves, and a `dest` inside `.mokata/` or `.claude/` is refused.
 
-Returns: `status`, `name`, `kind`, `version`, `author`, `updated_at`, `dest`, `content`.
-Errors: refused (invalid_input) for an empty `name` or one the vault cannot serve.
+Returns: `status` "ok" with `name`, `kind`, `version`, `author`, `updated_at`, `content`; with
+`dest`, status "proposed" and then "committed".
+Errors: refused (invalid_input) for an empty `name`, one the vault cannot serve, or a protected
+`dest`.
+
+Outcomes: "proposed" is WAITING ON A HUMAN — nothing written; relay the `awaiting` head verbatim, stop, and re-call with `proposal_id` after they approve. No result or a permission denial is HUMAN DECLINED — do not retry (`mokata approve --list` confirms). "error"/"degraded" — a real fault, with its fix. "running" — re-call with the same arguments to join it.
 
 | Parameter | Type | Required | Default | Allowed | Meaning |
 |---|---|---|---|---|---|
 | `path` | string |  | "." |  | Repo root the tool operates on (default: the server's working directory). |
 | `name` | string | yes |  |  | Artifact name, as listed by `vault_list`. |
 | `dest` | string |  | "" |  | File to also write the markdown to (default: return it only). |
+| `proposal_id` | string |  | "" |  | Id of a proposal a human approved with `mokata approve <id>`; omit on the first call. |
 
 Example: `vault_pull({"name": "<string>"})`
 

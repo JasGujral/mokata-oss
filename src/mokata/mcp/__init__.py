@@ -16,13 +16,13 @@ Two safety rules are non-negotiable:
     stacks_install, and the Stage 55a/55b
     human-gated session_push/session_pull/session_name — gated on EVERY transport) are ALWAYS
     human-gated, with an approval THE MODEL CANNOT MINT (SI.3). They are PROPOSE-ONLY: a call
-    returns the staged change plus a `proposal_id`, and writes nothing. The write commits only
+    returns the staged change plus a `proposal_id`, and commits nothing (it records only the proposal itself). The write commits only
     when a HUMAN mints an approval out-of-band (`mokata approve <id>` — a separate process, a
-    TTY re-confirm) and the model re-calls referencing that `proposal_id`; the approval is
+    terminal or review-window passphrase prompt) and the model re-calls referencing that `proposal_id`; the approval is
     content-hashed, single-use, session-scoped and TTL-bounded, so what was approved is what
     commits. The commit still goes through the universal WriteGate (secrets are a hard block
-    that approval cannot override) and is recorded in the audit ledger. An MCP call NEVER
-    writes silently — and never writes on its own say-so either: there is no consent flag a model
+    that approval cannot override) and is recorded in the audit ledger. An MCP tool of kind `write` stages a
+    proposal and does not write on its own say-so: there is no consent flag a model
     can type (the `approve`/`confirm` booleans were deleted pre-1.0, 0.0.28 I2), because a flag the
     model types itself was never a human gate. See `approval.py`.
     They live in `tools_write`.

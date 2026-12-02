@@ -4,7 +4,7 @@ Extracted from `mcp/tools_write.py` (PRE-SIMP, release 0.0.15) so the write tool
 modules while the consent machinery lives ONCE, here, and every domain tool routes through it. These
 five helpers plus `_gated_write` are the ONLY way a durable MCP write reaches the WriteGate under a
 verified, human-minted approval: there is deliberately no argument a model could pass to reach
-GRANTED — the only way in is a record a human wrote, from a terminal, in another process.
+GRANTED — the only way in is a record a human wrote with the approval passphrase, at a terminal or in the review window, in another process.
 
     1. the model calls the tool                  -> status "proposed" + a proposal_id. Nothing writes.
     2. the HUMAN runs `mokata approve <id>`      -> a separate process, a TTY re-confirm, ledgered.
@@ -303,7 +303,7 @@ def _propose(path: str, tool: str, args: Dict[str, Any], payload: Dict[str, Any]
 
     MCP-R.D2 (B-AMEND-STUCK) — the result LEADS with the shared `awaiting_block`: the proposal-id,
     what this wait blocks, and the exact commands out of it, spliced in BEFORE `status` and before
-    any payload detail. This is the ONE place that head is built, so all nineteen propose sites
+    any payload detail. This is where that head is built for the `_propose` sites (the gated merge calls `awaiting_block` itself), so the propose sites
     inherit the identical shape and no tool can write its own wording. The bug it fixes was never
     missing data — `spec_amend` already returned every field a stuck user needed — it was that the
     data arrived buried, so a healthy WAIT read as a HANG (P16).

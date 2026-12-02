@@ -154,3 +154,89 @@ _mk_find_uvx() {
     IFS=$_mk_oldifs
     return 1
 }
+
+# ============================================================ 0.0.30 C — fail loud (ST-9, ST-10)
+# The launcher's twins of `mokata_emit`'s doors, in BUILTINS only (rung 4 runs with no runtime at
+# all). A test grades every literal here against `mokata_emit`: the subcommand allowlist, the
+# cannot-scan mode table, and the message template.
+
+# Where markers live: ${CLAUDE_PLUGIN_DATA} (Claude Code creates it for every plugin hook). No data
+# dir → no marker: creating a directory would need `mkdir`, an external binary.
+_mk_note_down() {      # $1 subcommand, $2 code — writes hooks-down.<sub> ONLY if absent
+    _mk_down=${CLAUDE_PLUGIN_DATA:-}
+    [ -n "$_mk_down" ] && [ -d "$_mk_down" ] || return 1
+    case $1 in
+        secret-guard|gate-guard|subagent-stop|stop-gate|dirty-track|run-bind|stop|session-end|pre-compact|session-start|user-prompt-submit|subagent-start) _mk_dsub=$1 ;;
+        *) return 1 ;;
+    esac
+    case $2 in
+        no-runtime|uv-failed) _mk_dcode=$2 ;;
+        *) _mk_dcode=engine-error ;;
+    esac
+    _mk_dfile="$_mk_down/hooks-down.$_mk_dsub"
+    [ -e "$_mk_dfile" ] && return 0
+    ( set -C; printf '{"sub": "%s", "code": "%s", "class": ""}\n' "$_mk_dsub" "$_mk_dcode" > "$_mk_dfile" ) 2>/dev/null
+    return 0
+}
+
+# The secret guard could not scan (`mokata_emit.render_cannot_scan`). The mode is taken ONLY from
+# the text before the first "tool_input" (Claude Code writes `permission_mode` first; tool content
+# could forge one later — §9 M7). Unknown mode → block. Exits 0 (ask) or 2 (block); never allows.
+_mk_secret_verdict() { # $1 code
+    _mk_line=""
+    IFS= read -r _mk_line || :
+    _mk_pre=${_mk_line%%\"tool_input\"*}
+    _mk_mode=""
+    for _mk_m in default acceptEdits plan auto dontAsk bypassPermissions; do
+        case $_mk_pre in
+            *"\"permission_mode\":\"$_mk_m\""*|*"\"permission_mode\": \"$_mk_m\""*) _mk_mode=$_mk_m; break ;;
+        esac
+    done
+    _mk_tool="tool call"
+    for _mk_t in Write Edit MultiEdit NotebookEdit Bash; do
+        case $_mk_pre in
+            *"\"tool_name\":\"$_mk_t\""*|*"\"tool_name\": \"$_mk_t\""*) _mk_tool=$_mk_t; break ;;
+        esac
+    done
+    case $_mk_mode in
+        default|auto|plan)
+            _mk_msg="mokata could not scan this $_mk_tool for secrets ($1). Approve it only if you are sure it holds no secret. Fix: \`mokata doctor\`."
+            printf '%s\n' "{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"ask\", \"permissionDecisionReason\": \"$_mk_msg\"}}"
+            exit 0 ;;
+    esac
+    [ -n "$_mk_mode" ] || _mk_mode=current
+    printf '%s\n' "mokata could not scan this $_mk_tool for secrets ($1). It is blocked because the $_mk_mode permission mode cannot ask you: press Shift+Tab to the default mode to approve one unscanned write. Fix: \`mokata doctor\`." >&2
+    exit 2
+}
+
+_mk_say() {            # $1 fixed text (no double quotes, no backslashes) — SessionStart, user AND model
+    printf '%s\n' "{\"systemMessage\": \"$1\", \"hookSpecificOutput\": {\"hookEventName\": \"SessionStart\", \"additionalContext\": \"$1\"}}"
+}
+
+_mk_say_no_runtime() {
+    _mk_say "mokata's hooks are not running: found neither a Python 3.12+ nor uv (no-runtime). Secret scanning and the run-state gates are off. Fix: install uv (https://docs.astral.sh/uv/getting-started/installation/) or Python 3.12+, then restart Claude Code."
+}
+
+_mk_say_installing() {
+    _mk_say "mokata is installing (first run): secret scanning and gates start when /mcp shows mokata connected. If the mokata MCP server is disabled, run  uvx --python '>=3.12' --from 'mokata[full]==$_mk_version' mokata --version  once in a terminal."
+}
+
+# Rung 3's child (never `exec`): uv's own exit codes cannot block; mokata's own block (73) does.
+_mk_uv_run() {
+    MOKATA_LAUNCHED_VIA=uvx MOKATA_HOOK_SPENT_S=${_mk_spent:-0} "$_mk_uvx" --offline --python ">=3.12" --from "$_mk_from" python -m mokata_emit "$@"
+    _mk_rc=$?
+    case $_mk_rc in
+        0) exit 0 ;;
+        73) exit 2 ;;
+        74) exit 1 ;;
+    esac
+    _mk_note_down "$1" uv-failed
+    case $1 in
+        secret-guard) _mk_secret_verdict uv-failed ;;
+        session-start)
+            _mk_say "mokata's session-start hook could not run through uv (uv-failed). Fix: run mokata doctor."
+            exit 0 ;;
+    esac
+    echo "mokata: the $1 hook could not run through uv (uv-failed). Fix: run \`mokata doctor\`." >&2
+    exit 1
+}

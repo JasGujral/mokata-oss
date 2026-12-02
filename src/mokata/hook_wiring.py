@@ -450,6 +450,7 @@ DRIFT_DEAD = "dead"                 # the command does not resolve — the gate 
 DRIFT_SHELL_FORM = "shell-form"     # a command string, not exec form (pre-HOOK-SHELL-AGNOSTIC)
 DRIFT_MISSING = "missing"           # an event/subcommand this mokata wires is not wired here
 DRIFT_MATCHER = "matcher"           # wired, resolves, fires — against the wrong tool set
+DRIFT_DENY = "deny"                 # the allow-grant is here but the human-act deny set is not (TR-1)
 
 
 @dataclass
@@ -542,6 +543,32 @@ def _drift_items(hooks: List[WiredHook]) -> List[tuple]:
     return items
 
 
+def _deny_items(where: str) -> List[tuple]:
+    """0.0.30 TR-1: a surface that carries mokata's allow-grant must carry the human-act deny set
+    `_merge_grant` writes with it. Without the grant (`setup --no-grant`) nothing is expected, so
+    nothing is reported. Unreadable → no verdict here (doctor's `hooks-unverifiable` owns it)."""
+    from . import human_acts
+    from .harness_paths import MCP_TOOL_PERMISSION
+
+    try:
+        data = json.loads(Path(where).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    perms = data.get("permissions") if isinstance(data, dict) else None
+    if not isinstance(perms, dict):
+        return []
+    allow = perms.get("allow") if isinstance(perms.get("allow"), list) else []
+    if MCP_TOOL_PERMISSION not in allow:
+        return []
+    deny = perms.get("deny") if isinstance(perms.get("deny"), list) else []
+    missing = [r for r in human_acts.deny_rules() if r not in deny]
+    if not missing:
+        return []
+    return [(DRIFT_DENY,
+             f"the deny rules that refuse mokata's human acts from the agent are missing "
+             f"({len(missing)} of {len(human_acts.deny_rules())})")]
+
+
 def wiring_drift(root: str = ".", home: Optional[str] = None) -> WiringDrift:
     """THE single source of "is the harness wiring stale". READ-ONLY and never raises.
 
@@ -562,7 +589,7 @@ def wiring_drift(root: str = ".", home: Optional[str] = None) -> WiringDrift:
         if not surfaces:
             return WiringDrift(checked=False)
         for (surface, where), hooks in surfaces.items():
-            items = _drift_items(hooks)
+            items = _drift_items(hooks) + _deny_items(where)
             if items:
                 return WiringDrift(items=items, where=where, surface=surface)
         return WiringDrift()

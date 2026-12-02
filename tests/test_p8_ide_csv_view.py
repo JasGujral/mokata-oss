@@ -17,6 +17,7 @@ import tempfile
 import unittest
 
 import _support  # noqa: F401
+from _ide_pair import pair as _ide_pair  # 0.0.30 F1: a nonce -> a viewer session
 
 from mokata.ide import contract as C
 from mokata.ide import tableview as T
@@ -209,7 +210,7 @@ class Routes(Fresh):
         from mokata.ide.server import AppState, build_app
         c = TestClient(build_app(AppState(self.d, TOKEN, PORT, None, False)), base_url=BASE,
                        follow_redirects=False)
-        c.get(f"/pair?t={TOKEN}")
+        _ide_pair(c)
         return c
 
     def test_routes_answer_their_contract_shapes(self):

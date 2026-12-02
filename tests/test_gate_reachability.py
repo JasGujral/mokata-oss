@@ -124,6 +124,9 @@ GATE_ENFORCERS = {
     # `WriteGate.submit` and layer 1 of the gate-guard hook, so it runs FIRST on every durable
     # write; stage 4 measured it REACHABLE before it was in any registry at all.
     "self-protect": ("selfprotect.py", "check_target"),
+    # 0.0.30 F4 (J12) — `git_control.refusal` is the callable that returns the BLOCKED line (or ""
+    # for a write a person approved); `hits` only decides whether the call is in scope.
+    "git-control": ("git_control.py", "refusal"),
     # 0.0.25 Lane D2 — the six frontend/backend DOMAIN gates. One module enforces all six; each
     # gate's refusing callable is its own `check_*` (the function whose FAIL state the Sentinel
     # turns into exit 1), reached from `mokata gate check` -> `run_domain_gate`, which calls each by
@@ -367,7 +370,11 @@ class TestTheEntryPointDerivationIsGrounded(unittest.TestCase):
         for rule in GR.ENTRY_RULES:
             name = rule.split(" — ")[0]
             self.assertGreater(found.get(name, 0), 0, f"rung '{name}' derived nothing")
-        self.assertEqual(found["console-script"], 3, "pyproject declares three console scripts")
+        # pyproject declares three console scripts; two enter the package at their own target and
+        # the third (`mokata-hook = mokata_emit:main`, outside the package) enters it at the four
+        # functions its front door calls into (0.0.30 W1 — see `_front_door_delegates`).
+        self.assertEqual(found["console-script"], 6,
+                         "three console scripts: cli + mcp + the hook front door's four delegates")
         self.assertGreater(found["cli-subcommand"], 50)
         self.assertEqual(found["hook-subcommand"], len(GR._dict_values_named(
             ast.parse(_read(os.path.join(SRC, "hook_cli.py"))),
@@ -380,7 +387,7 @@ class TestTheEntryPointDerivationIsGrounded(unittest.TestCase):
         (`_tool("spec_check", "write")(spec_check)`), so the 20 that were missing were the WRITE
         tools, i.e. exactly the ones the gates sit behind. "Every rung finds something" passed that
         whole time; only comparing against the registry itself catches it."""
-        from mokata.mcp import tools_approve, tools_read, tools_write  # noqa: F401  (registers)
+        from mokata.mcp import tools_read, tools_write  # noqa: F401  (registers)
         from mokata.mcp.registry import TOOLS
         derived = sum(1 for r in _live_entries().values() if r == "mcp-tool")
         self.assertEqual(derived, len(TOOLS),
@@ -408,12 +415,19 @@ class TestTheEntryPointDerivationIsGrounded(unittest.TestCase):
 
     def test_the_console_scripts_come_from_pyproject_not_from_a_list_here(self):
         scripts = GR.read_console_scripts(PYPROJECT)
+        # 0.0.30 W1: the front door's delegates are followed through its own helpers (lane C moved
+        # the engine import from `main` into `_run_engine`, and `hook_cli.main` silently left the
+        # closure) — so `run-bind`'s and the drainer's package entries are here too.
         self.assertEqual(sorted(scripts),
-                         [("cli.py", "main"), ("hook_cli.py", "main"), ("mcp_server.py", "main")])
+                         [("cli.py", "main"), ("hook_cli.py", "main"),
+                          ("hook_cli.py", "run_with_stdin"), ("mcp_server.py", "main"),
+                          ("quiet_spawn.py", "detached"), ("run_intent.py", "bind_from_hook")])
         raw = _read(PYPROJECT)
         self.assertIn("[project.scripts]", raw)
-        for _rel, fn in scripts:
-            self.assertIn(f":{fn}\"", raw)
+        # the three targets pyproject itself names; every other site above is a delegate of the
+        # out-of-package one, read from its source, not from here
+        for target in ("mokata.cli:main", "mokata.mcp_server:main", "mokata_emit:main"):
+            self.assertIn(f'"{target}"', raw)
 
     def test_a_re_exported_console_script_is_followed_to_its_definition(self):
         """`mokata-mcp = "mokata.mcp_server:main"` and `mcp_server.py` defines no `main` — it

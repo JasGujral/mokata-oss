@@ -33,7 +33,6 @@ import tempfile
 import unittest
 
 import _support  # noqa: F401
-from mokata.govern.domain_gates import DOMAIN_GATE_IDS  # 0.0.25 Lane D2
 
 from mokata.brainstorm import (Approach, BrainstormGateError, BrainstormSession,
                                DesignFitVerdict)
@@ -374,8 +373,8 @@ class ApproveSeam(_Base):
         # point in the registry, and this deliberately has none.
         from mokata import skill_contracts as sc
         self.assertNotIn(G.GATE_ID, sc.GATES)
-        backed = sorted(k for k, v in sc.GATES.items() if getattr(v, "backed", False)
-                        and k not in DOMAIN_GATE_IDS)   # 0.0.25 Lane D2: pinned in test_d2_domain_gates
+        # 0.0.25 Lane D2's domain gates are excluded (pinned in test_d2_domain_gates).
+        backed = _support.core_backed_gates()
         # The exact set, frozen — a count would let one addition hide one removal, and in 0.0.17
         # stage 5 exactly that happened: `self-protect` was ADDED and `ship-readiness` REMOVED in
         # the same stage, so the count stayed 9 while the set changed twice. This assertion is why
@@ -387,10 +386,9 @@ class ApproveSeam(_Base):
         # trust dial, the secret scan and the human gate, and measured REACHABLE — a gate that runs
         # first on every durable write is backed by any definition, so its absence from the table
         # claiming to enumerate backed gates was the defect, not a second registry.
-        self.assertEqual(
-            ["approach-approval", "completeness", "deviation", "hard-rule",
-             "no-code-without-failing-test", "secret-guard", "self-protect",
-             "spec-persisted", "write-gate"], backed)
+        #   The ruled set is typed ONCE, in `_support.RULED_CORE_BACKED_GATES` (0.0.30 W2): the
+        # ruled `git-control` addition (J12) had to be re-typed in six pins, and every copy reds.
+        self.assertEqual(sorted(_support.RULED_CORE_BACKED_GATES), backed)
 
     def test_its_id_is_distinct_from_the_memory_handle_half(self):
         from mokata.govern.stale_ref_gate import GATE_ID as MEMORY_HALF

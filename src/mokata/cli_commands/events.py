@@ -49,7 +49,7 @@ def _cmd_events_status(args: argparse.Namespace) -> int:
     local = store_for_root(args.path).count()
     print(f"events · local store: {local} event(s) recorded")
     if not TE.shared_enabled(data):
-        print("events · publishing to the team store: OFF (local-first default)")
+        print("events · publishing to the team store: OFF (the default)")
         print("  turn it on: `mokata config set settings.events.shared true`")
         return 0
     available, pending, env_name, msg = TE.pending_publish(args.path, surface)
@@ -92,7 +92,7 @@ def register(sub, common):
     )
     p_events.add_argument("--share", action="store_true",
                           help="publish new local events to the team's shared store "
-                               "(human-gated + secret-scanned; opt-in via settings.events.shared)")
+                               "(asks first, secret-scanned; opt-in via settings.events.shared)")
     p_events.add_argument("--yes", action="store_true",
                           help="non-interactive; approve a --share publish (still secret-scanned)")
     p_events.set_defaults(func=cmd_events)

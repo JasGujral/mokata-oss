@@ -153,7 +153,7 @@
       ul.append(li);
     }
     box.append(ul);
-    box.append(el("p", "small dim", st.read_only + ": the bridge sends only hover, definition, references, symbols and the call hierarchy; it never sends a rename, a code action, formatting or a command."));
+    box.append(el("p", "small dim", st.read_only + ": the bridge's questions are only hover, definition, references, symbols and the call hierarchy (plus the start-up handshake and open/close notices); it never sends a rename, a code action, formatting or a command."));
   }
 
   async function start(language) {

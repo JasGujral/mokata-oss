@@ -285,11 +285,9 @@ def vault_pull(root: str, name: str, dest: Optional[str] = None) -> Tuple[str, V
                 f"serve it. Nothing was written and the stored file is untouched at "
                 f"{_artifact_path(root, name)}; re-push it from its source to repair the entry.")
     if dest is not None:
-        parent = os.path.dirname(dest)
-        if parent:
-            os.makedirs(parent, exist_ok=True)
-        with open(dest, "w", encoding="utf-8") as fh:
-            fh.write(content)
+        # 0.0.30 D21/D22: `dest` is the caller's path — refused, then replaced over the name
+        from .human_acts import write_caller_path
+        write_caller_path(dest, content, root=root)
     return content, entry
 
 

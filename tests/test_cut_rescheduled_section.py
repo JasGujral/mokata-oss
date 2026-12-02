@@ -19,10 +19,12 @@ import unittest
 
 import _support  # noqa: F401  (path fix: puts src/ on sys.path)
 
-from _rescheduled import rescheduled_faults, section_items, section_lines
+from _rescheduled import (rescheduled_faults, section_items, section_lines,
+                          unaccounted_keyed_promises)
 
 from mokata import __version__
-from mokata.disclosure import PUBLISHED_COMMITMENTS, PublishedCommitment
+from mokata.disclosure import PUBLISHED_COMMITMENTS, Claim, PublishedCommitment, scheduling_claims
+from mokata.packaging import _changelog_index, shipped_claim_sources
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 NOTES = ("CHANGELOG.md", "RELEASE_NOTES.md")
@@ -89,6 +91,29 @@ class TestTheRuleCanActuallyFire(unittest.TestCase):
         self.assertTrue(any("lists no items" in f for f in empty), empty)
         self.assertNotEqual(missing, empty)
 
+    def test_a_release_that_slipped_nothing_owes_no_section(self):
+        """0.0.30: its one published promise HELD. An absent section is then correct; demanding one
+        would force an empty heading or an invented promise. Absence still reds when one MOVED."""
+        held_only = (_commitment("Pairing token", "0.0.30", "0.0.30", status="HELD"),)
+        notes = "## Known limitations\n\n- nothing\n"
+        self.assertEqual(rescheduled_faults(notes, held_only, "0.0.30"), [])
+        self.assertEqual(rescheduled_faults(notes, (), "0.0.30"), [])
+        slipped = (_commitment("Pairing token", "0.0.30", "0.0.31"),)
+        self.assertTrue(any("section at all" in f
+                            for f in rescheduled_faults(notes, slipped, "0.0.30")))
+
+    def test_a_keyed_promise_the_entry_never_names_is_unaccounted(self):
+        """The keyed half: a promise published for this release, silent in its own entry, reds;
+        named as delivered or re-scheduled, it passes; a promise the entry MAKES is not owed."""
+        owed = Claim(where="CHANGELOG.md", line=9, target="0.0.30", pattern="scheduled-for",
+                     text="t", key="IDE-PAIR-TOKEN-IN-ARGV", section="0.0.29")
+        made = Claim(where="CHANGELOG.md", line=2, target="0.0.30", pattern="scheduled-for",
+                     text="t", key="NEW-THING", section="0.0.30")
+        self.assertEqual(unaccounted_keyed_promises((owed, made), "0.0.30", "### Fixed\n- other\n"),
+                         ["IDE-PAIR-TOKEN-IN-ARGV"])
+        self.assertEqual(unaccounted_keyed_promises(
+            (owed, made), "0.0.30", "- token off argv (`IDE-PAIR-TOKEN-IN-ARGV`); delivered."), [])
+
     def test_a_commitment_published_for_a_LATER_release_is_not_accounted_here(self):
         """The promises this cut MAKES name 0.0.20 and have not moved. Reading them as `held`
         commitments of 0.0.19 would convict the section for listing the items it re-schedules."""
@@ -117,6 +142,13 @@ class TestTheLiveNotes(unittest.TestCase):
             with self.subTest(rel):
                 self.assertEqual(rescheduled_faults(read(rel), PUBLISHED_COMMITMENTS, __version__),
                                  [], rel)
+
+    def test_every_keyed_promise_for_this_release_is_named_in_its_entry(self):
+        claims = scheduling_claims(shipped_claim_sources(ROOT))
+        self.assertTrue(claims, "the derived population is EMPTY")
+        entry = (_changelog_index(read("CHANGELOG.md")).get(__version__) or (None, ""))[1]
+        self.assertTrue(entry, "no CHANGELOG entry for %s" % __version__)
+        self.assertEqual(unaccounted_keyed_promises(claims, __version__, entry), [])
 
     def test_the_section_lists_one_item_per_slip(self):
         published = [c for c in PUBLISHED_COMMITMENTS if c.promised_for == __version__]

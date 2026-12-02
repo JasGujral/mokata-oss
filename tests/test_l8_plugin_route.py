@@ -160,7 +160,7 @@ class TheHookShimRunsThePinnedVersion(unittest.TestCase):
         res = _run(SHIM, ["stop", "--via-plugin"], _env(MOKATA_UV_DIRS=_sh_path(d)))
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertEqual(res.stdout.strip(),
-                         f"UVX --python >=3.12 --from mokata[full]=={__version__} python -m mokata_emit "
+                         f"UVX --offline --python >=3.12 --from mokata[full]=={__version__} python -m mokata_emit "
                          f"stop --via-plugin")
 
     def test_nothing_resolves_is_loud_and_names_uv(self):
@@ -274,7 +274,9 @@ class DoctorReportsThePluginRoute(unittest.TestCase):
         rep = PR.plugin_route_report(self._plugin(pin="mokata==0.0.1"), env=env, uvx=None)
         bad = {c.label: c for c in rep.checks if not c.ok}
         self.assertEqual(set(bad), set(c.label for c in rep.checks))
-        self.assertIn("install uv", bad["uv found"].fix)
+        # 0.0.30 D (FR-4): the fix door names this OS's one uv installer, its cost, the restart
+        self.assertIn("astral.sh/uv/install", bad["uv found"].fix.command)
+        self.assertTrue(bad["uv found"].fix.restart)
         self.assertIn("mokata==0.0.1", bad["version match"].detail)
         self.assertIn("not running now", bad["MCP server running"].detail)
         self.assertFalse(rep.ok)
@@ -327,7 +329,7 @@ class ThePluginRouteReachesTheFullEndState(unittest.TestCase):
                              "the plugin IS the wiring")
         self.assertFalse(os.path.exists(os.path.join(repo, ".mcp.json")))
         self.assertEqual(seen["mode"], "full")
-        self.assertEqual(seen["rerun"], AM.plugin_setup_command("full"))
+        self.assertEqual(seen["rerun"], "/mokata:setup full")
 
     def test_setup_plugin_needs_a_mode(self):
         from mokata.cli import main
@@ -354,7 +356,8 @@ class EveryFixLineNamesTheRoutesOwnCommand(unittest.TestCase):
             self.assertEqual(AM.setup_command_for("full"), "mokata setup claude --mode full")
         for var in ("CLAUDE_PLUGIN_ROOT", "MOKATA_VIA_PLUGIN"):
             with mock.patch.dict(os.environ, {**clean, var: "1"}, clear=True):
-                self.assertEqual(AM.setup_command_for("full"), AM.plugin_setup_command("full"))
+                # 0.0.30 D (FR-1): the person types the slash command; it runs the pinned env
+                self.assertEqual(AM.setup_command_for("full"), "/mokata:setup full")
 
     @needs_sh
     def test_the_launcher_marks_its_process_as_the_plugin_route(self):

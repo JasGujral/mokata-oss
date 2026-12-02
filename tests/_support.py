@@ -180,6 +180,14 @@ import atexit as _atexit  # noqa: E402
 _atexit.register(shutil.rmtree, TEST_CACHE_HOME, True)
 os.environ["XDG_CACHE_HOME"] = TEST_CACHE_HOME
 
+# --- 0.0.30 C (ST-9): NO TEST WRITES OR READS THE REAL `hooks-down.<sub>` MARKERS ------------------
+# A marker's fallback home is the spool's base (`~/.mokata`). A test that drove a hook's failure
+# path without isolating it left a REAL `~/.mokata/hooks-down.gate-guard` behind, and every later
+# status line on that machine then said the gate guard was failing (`test_b_badge_session_scope`
+# went red on the developer's machine only). The spool, and so the marker fallback, is per-process.
+os.environ["MOKATA_HOOK_SPOOL"] = os.path.join(TEST_CACHE_HOME, "mokata-home", "hook-spool")
+os.environ.pop("CLAUDE_PLUGIN_DATA", None)
+
 
 def real_crg(testcase):
     """Opt THIS test into the environment's real code-review-graph resolution (MOKATA_CRG unset
@@ -239,6 +247,31 @@ _subprocess.Popen.__init__ = _guarded_popen_init
 
 WATCHDOG_S = float(os.environ.get("MOKATA_TEST_WATCHDOG_S", "900") or 0)
 
+# --- 0.0.30 W5 round 2 (M-3) `A-HANG-IS-A-61-MINUTE-JOB-CANCEL`: the watchdog above only DUMPS. A test
+# that deadlocked (a Windows `close()` waiting on a reader that never returns) was dumped every 15
+# minutes until the job's 61-minute ceiling cancelled it - a cancel names nothing, and the shard's
+# modules were never seen green. The HARD bound ends the process: the test's id, its age and every
+# thread's stack on the real stderr, then exit 1, so a hang is a named red after
+# `MOKATA_TEST_HARD_BOUND_S` (default 1200 s - the slowest recorded MODULE is 528 s) and not a
+# cancelled job. 0 turns it off. A daemon thread, not a signal: it must fire on Windows too.
+HARD_BOUND_S = float(os.environ.get("MOKATA_TEST_HARD_BOUND_S", "1200") or 0)
+
+
+import threading as _threading
+_Timer = _threading.Timer       # captured now: a test that patches `threading.Timer` must not blind it
+
+
+def _hard_bound_fired(test_id, seconds):
+    stream = sys.__stderr__ or sys.stderr
+    try:
+        stream.write(f"\nHARD-BOUND: {test_id} ran longer than {seconds:g} s and was ended: a hang is a "
+                     f"red, not a cancelled job. Every thread's stack follows.\n")
+        stream.flush()
+        _faulthandler.dump_traceback(file=stream, all_threads=True)
+        stream.flush()
+    finally:
+        os._exit(1)
+
 
 # --- 0.0.29 wave-1 bookend `TEST-LEAVES-THE-LIFELINE-ARMED`: the process lifeline (lane B,
 # `quiet_spawn.enable_lifeline`) is process-global by design — `mokata-mcp` arms it once. A test
@@ -288,7 +321,7 @@ def _forget_trees_added_since(before):
 
 def _install_watchdog():
     import unittest
-    if getattr(unittest.TestCase.run, "_mokata_watchdog", False) or WATCHDOG_S <= 0:
+    if getattr(unittest.TestCase.run, "_mokata_watchdog", False) or (WATCHDOG_S <= 0 and HARD_BOUND_S <= 0):
         return
     real_run = unittest.TestCase.run
 
@@ -303,9 +336,16 @@ def _install_watchdog():
                 armed = False
         lifeline_before = _lifeline_armed()
         live_before = _live_trees()
+        hard = None
+        if HARD_BOUND_S > 0:
+            hard = _Timer(HARD_BOUND_S, _hard_bound_fired, (self.id(), HARD_BOUND_S))
+            hard.daemon = True
+            hard.start()
         try:
             return real_run(self, result)
         finally:
+            if hard is not None:
+                hard.cancel()
             if armed:
                 _faulthandler.cancel_dump_traceback_later()
             if not lifeline_before:
@@ -1192,3 +1232,38 @@ def crg_present_failing(testcase):
     the recorded 2.3.9 MCP error (`isError: true`). The layer must degrade loudly, never read it
     as a zero."""
     return _crg_present(testcase, index_built=True, reply=lambda _a: CRG_NOT_A_PROJECT_RESULT)
+
+
+# --- the RULED membership of the backed-gate set (0.0.30 W2) ----------------------------------
+# Six "this stage added no gate" pins (`test_dk_s{1..4}`, `test_h6_code_anchor_gate`,
+# `test_sk_s3_ask_amend`) each hand-typed this list, so ONE legitimate, ruled addition
+# (`git-control`, Jas J12 at 0.0.30 lane F) went red six times over. The pins keep their intent —
+# the registry's backed set is EXACTLY the ruled one, so a gate a stage slips in reds every one of
+# them — but the ruled set is typed here, once.
+#
+# Adding a member is a RULING, not an edit: the standing references' backed-gate membership
+# paragraph names who ruled it, `test_gate_reachability.GATE_ENFORCERS` must give it a reachable
+# enforcer, and THIS set changes in the same commit. The 0.0.25 D2 domain gates are excluded
+# (`govern.domain_gates.DOMAIN_GATE_IDS`, pinned in `test_d2_domain_gates`), exactly as each pin
+# always excluded them.
+RULED_CORE_BACKED_GATES = frozenset({
+    "approach-approval",            # PH-GATE.S0, 0.0.14
+    "completeness",
+    "deviation",
+    "git-control",                  # 0.0.30 lane F, Jas J12 (GIT-CONTROL-UNDOCUMENTED)
+    "hard-rule",
+    "no-code-without-failing-test",
+    "secret-guard",
+    "self-protect",                 # 0.0.17 stage 5 (WriteGate.submit layer 0)
+    "spec-persisted",
+    "write-gate",
+})
+
+
+def core_backed_gates():
+    """The registry's backed gates minus the D2 domain gates, sorted — what every pin compares to
+    `sorted(RULED_CORE_BACKED_GATES)`. Imported lazily: every test module imports `_support`."""
+    from mokata.govern.domain_gates import DOMAIN_GATE_IDS
+    from mokata.skill_contracts import GATES
+    return sorted(g for g, r in GATES.items()
+                  if getattr(r, "backed", False) and g not in DOMAIN_GATE_IDS)

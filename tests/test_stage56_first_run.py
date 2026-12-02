@@ -228,14 +228,24 @@ class TestWizard(unittest.TestCase):
 
 # ============================================================ /mokata:tour (read-only demo)
 class TestTour(unittest.TestCase):
+    """0.0.30 D (FR-3): the tour runs on THIS repository (`mokata.tour`); the canned sample is only
+    what an empty repository gets. Its real-result grading is `test_d_tour_real_result`."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.d = tmp.name
+
     def test_tour_shows_three_demos(self):
-        text = OB.build_tour()
-        self.assertIn("Graph query", text)
-        self.assertIn("Memory recall", text)
-        self.assertIn("Gate catch", text)
+        from mokata import tour
+        text = tour.build_tour(self.d)
+        self.assertIn("1) Callers", text)
+        self.assertIn("2) Recall", text)
+        self.assertIn("3) Gate", text)
 
     def test_tour_gate_demo_is_a_real_secret_catch(self):
-        text = OB.build_tour()
+        from mokata import tour
+        text = tour.build_tour(self.d)
         # the gate-catch demo runs a REAL secret scan over a sample line → a real block verdict
         self.assertIn("blocked", text.lower())
 
@@ -252,14 +262,16 @@ class TestTour(unittest.TestCase):
                 sys.stdout = so
             self.assertEqual(rc, 0)
             self.assertEqual(sorted(os.listdir(d)), before, "tour wrote to the repo")
-            self.assertIn("Memory recall", out.getvalue())
+            self.assertIn("2) Recall", out.getvalue())
 
     def test_tour_is_a_read_mcp_tool(self):
         from mokata import mcp_server as M
         self.assertIn("tour", M.read_tool_names())
-        res = M.tour()
+        with tempfile.TemporaryDirectory() as d:
+            res = M.tour(path=d)
         self.assertIn("tour", res)
-        self.assertIn("Graph query", res["tour"])
+        self.assertIn("1) Callers", res["tour"])
+        self.assertIn("basis", res)
 
 
 # ============================================================ surfaces + parity

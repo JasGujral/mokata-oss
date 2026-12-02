@@ -32,6 +32,7 @@ import unittest
 from unittest import mock
 
 import _support  # noqa: F401  (puts src/ on the path)
+from _ide_pair import pair as _pair  # 0.0.30 F1: a nonce -> a viewer session
 
 from mokata.ide import terminal as TM
 from mokata.init import init_repo
@@ -132,19 +133,41 @@ class _OnWindows(unittest.TestCase):
                                          "claude": lambda r: ["claude.exe"] + (
                                              ["--resume", r] if r else [])}
         self.c = TestClient(build_app(self.state), base_url="http://127.0.0.1:9999")
-        self.assertEqual(200, self.c.get("/pair?t=tok").status_code)
+        self.assertEqual(200, _pair(self.c).status_code)
+        # 0.0.30 F1b (J17): the person's approval passphrase opens a terminal — set in a TEMP
+        # config home; `post` types it on every open and keeps each terminal's handle.
+        import _tr_support as TR
+        home_cm = TR.temp_home()
+        home = home_cm.__enter__()
+        self.addCleanup(home_cm.__exit__, None, None, None)
+        TR.set_pass(home)
+        self.passphrase = TR.PASS
+        self.handles = {}
 
     def tearDown(self):
         self.state.terminals.close_all()
         self._t.cleanup()
 
+    def _handle(self, body):
+        h = self.handles.get((body or {}).get("id"))
+        return {"X-Mokata-Terminal": h} if h else {}
+
     def post(self, path, body):
-        return self.c.post(path, json=body, headers=ORIGIN)
+        headers = dict(ORIGIN)
+        if path == "/api/term/open":
+            body = dict(body, passphrase=self.passphrase)
+        elif path.startswith("/api/term/"):
+            headers.update(self._handle(body))
+        r = self.c.post(path, json=body, headers=headers)
+        if path == "/api/term/open" and r.status_code == 200:
+            self.handles[r.json()["id"]] = r.json()["handle"]
+        return r
 
     def read_until(self, tid, marker, after=0, timeout=5.0):
         got, end = b"", time.time() + timeout
         while time.time() < end:
-            r = self.c.get("/api/term/out", params={"id": tid, "after": after, "wait": 1}).json()
+            r = self.c.get("/api/term/out", params={"id": tid, "after": after, "wait": 1},
+                           headers=self._handle({"id": tid})).json()
             got += base64.b64decode(r["data"])
             after = r["next"]
             if marker.encode("utf-8") in got:

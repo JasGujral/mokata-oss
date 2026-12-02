@@ -35,6 +35,7 @@ from pathlib import Path
 from unittest import mock
 
 import _support  # noqa: F401  (puts src/ on the path)
+from _ide_pair import session_headers  # 0.0.30 F1
 
 from mokata import approval
 from mokata.events import emit
@@ -252,7 +253,12 @@ class TheServerRoutesAreGuardedAndContained(_Repo):
         super().setUp()
         _edit(self.d, "src/a.py", "a = 2\n", "S1", "R1")
         self.c, self.state = _client(self.d)
-        self.tok = {"X-Mokata-Token": "tok"}
+        # 0.0.30 F1: a paired page's credentials, sent per request (the client keeps only the
+        # cookie, so a request without them is an unpaired one)
+        from _ide_pair import SESSION_HEADER, pair
+        pair(self.c)
+        secret = self.c.headers.pop(SESSION_HEADER)
+        self.tok = {SESSION_HEADER: secret, "Origin": "http://127.0.0.1:9999"}
 
     def tearDown(self):
         self.c.close()
@@ -310,12 +316,14 @@ class TheServerRoutesAreGuardedAndContained(_Repo):
             c.close()
 
     def test_the_sample_server_labels_every_answer(self):
+        from _ide_pair import pair
         c, _ = _client(self.d, demo=True)
+        pair(c)
         try:
             for path in ("/api/sessions",):
-                body = c.get(path, headers=self.tok).json()
+                body = c.get(path).json()
                 self.assertTrue(body["sample"], path)
-            sb = c.get("/api/sessions", headers=self.tok).json()
+            sb = c.get("/api/sessions").json()
             self.assertEqual(1, sb["waiting"], "the SAMPLE shows what a waiting session looks like")
         finally:
             c.close()
@@ -389,7 +397,8 @@ class _SSE:
         self.q: "queue.Queue" = queue.Queue()
         self.conn = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
         self.conn.request("GET", "/api/events", headers={
-            "Host": f"127.0.0.1:{port}", "X-Mokata-Token": token, "Accept": "text/event-stream"})
+            "Host": f"127.0.0.1:{port}", **session_headers(port, token),
+            "Accept": "text/event-stream"})
         self.resp = self.conn.getresponse()
         threading.Thread(target=self._read, daemon=True).start()
 

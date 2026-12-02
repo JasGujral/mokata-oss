@@ -1,48 +1,39 @@
 ---
 name: tour
-description: mokata · A 60-second read-only demo — a graph query, a memory recall, and a gate catch. Writes nothing.
+description: mokata · A 60-second read-only demo — a graph query (a recently changed function and its real callers), a memory recall, and a gate catch, on your own code. Writes nothing.
 argument-hint: ""
 allowed-tools: Bash, Read
 ---
 
-# mokata · tour (see it work in 60 seconds)
+# mokata · tour (mokata on this repo's own code)
 
-You are giving the user a short, **read-only** demo of what mokata does — the **memory + seatbelt
-for their AI coding agent**. It writes **nothing** to their repo: the memory recall runs in an
-in-memory store and the gate-catch only *scans* a sample line. Safe to run anytime.
+You are showing the user what mokata does on **their** code. It is **read-only** and offline: it
+picks a function changed recently in this repo, shows who calls it, shows the newest decision
+mokata remembers, and shows the secret gate catching a planted example key. Nothing is written.
 
-## 1. Resolve the engine
+## 1. Run it
 
-`${CLAUDE_PLUGIN_ROOT}` is NOT expanded inside command bodies, so discover the bundled engine:
+On the plugin route (`cat ~/.mokata/plugin-root` → `ROOT`), run with the Bash tool's `timeout` set
+to `600000` (one streamed pass over the source files; seconds on most repos):
 
-- Read the cached plugin root: `cat ~/.mokata/plugin-root` → `ROOT`. If missing/empty, search the
-  Claude Code plugins directory for a `mokata` plugin containing `src/mokata/__init__.py`. (If a
-  `mokata` CLI is on PATH, use it directly.)
-- Define the engine as a shell FUNCTION on the **absolute interpreter** — arguments then reach
-  it as separate words, never re-parsed by `eval` (pass user or repo text single-quoted):
+```bash
+MOKATA_VIA_PLUGIN=1 sh "$ROOT/src/mokata/hooks/mokata-launch" tour --path .
+```
 
-  ```bash
-  PY="$(command -v python3 || command -v python)"
-  mokata() { PYTHONPATH="$ROOT/src" "$PY" -m mokata "$@"; }   # skip when a `mokata` CLI is on PATH
-  ```
-
-## 2. Run the tour (read-only)
+With a `mokata` CLI on PATH instead:
 
 ```bash
 mokata tour --path .
 ```
 
-Show the output **verbatim**. It walks three things on a tiny sample:
+The same tour is the read-only `tour` MCP tool.
 
-1. **Graph query** — ask the codebase a structural question (`mokata query callers <symbol>`)
-   instead of grepping.
-2. **Memory recall** — mokata remembers your project's decisions, so the agent stops re-asking.
-3. **Gate catch** — every durable write is scanned; a secret is a HARD block approval can't
-   override. Nothing is committed.
+## 2. Show it
 
-(The same demo is available as the read-only `tour` MCP tool.)
+Show the output **verbatim**. Each part says what it is based on: the code graph when its index is
+built, otherwise the lexical floor (and what builds the graph). Do not restate it as more certain
+than its label.
 
 ## 3. Next step
 
-After the demo, point the user at the real thing: `/mokata:setup` (or `mokata init`) to wire
-mokata into THIS repo, then `/mokata:brainstorm` to start their first governed change.
+`/mokata:brainstorm` starts the first governed change.

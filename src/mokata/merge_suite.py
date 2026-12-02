@@ -82,13 +82,22 @@ def run_full_suite(root: str, target: str, *, environ: Optional[Dict[str, str]] 
     if head is None:
         raise SuiteError(why or "the test command could not be resolved")
     argv = [*head, *cmd["argv"][1:]]
-    out = {"tail": bytearray(), "bytes": 0}
+    out = {"tail": bytearray(), "bytes": 0, "part": b""}
+    # 0.0.30 TR-3: the runner's own count of what ran, read line by line (bounded memory)
+    from .test_ids import ReportScan, runner_of
+    runner = runner_of(cmd["argv"])
+    scan = ReportScan(runner, ()) if runner else None
 
     def take(chunk: bytes) -> None:
         out["bytes"] += len(chunk)
         out["tail"].extend(chunk)
         if len(out["tail"]) > OUTPUT_TAIL:
             del out["tail"][:len(out["tail"]) - OUTPUT_TAIL]
+        if scan is not None:
+            *done, rest = (out["part"] + chunk).split(b"\n")
+            for ln in done:
+                scan.feed(ln.decode("utf-8", "replace"))
+            out["part"] = rest if len(rest) <= OUTPUT_TAIL else b""
 
     def tick() -> None:
         report(note="running the full suite", partial={
@@ -116,18 +125,31 @@ def run_full_suite(root: str, target: str, *, environ: Optional[Dict[str, str]] 
         # result the merge can count.
         raise SuiteError(f"the suite exited {rc}, but {ended.why}; the run is not counted — end "
                          f"those processes (or reboot) and run the suite again")
+    if scan is not None and out["part"]:
+        scan.feed(out["part"].decode("utf-8", "replace"))
+    if rc is None or rc < 0:
+        # TR-3: a run ended by a signal (an agent's `kill`, a crash) is not a result either way
+        raise SuiteError(f"the suite was ended by a signal ({rc}) before it finished; the run is "
+                         f"not counted — run the suite again")
     after = tree_stamp(wt)
     tree = {"scope": "full", "worktree": wt,
             "head_before": before.get("head"), "head_after": after.get("head"),
             "clean_before": before.get("clean"), "clean_after": after.get("clean"),
             "base": after.get("base")}
-    passed = rc == 0
-    greens = _mapped_existing(wt, main, runs[0]) if passed else []
+    # GREEN is rc 0 AND, for a runner mokata reads, a report of at least one test run (pytest
+    # rc 5 / unittest "Ran 0 tests" is not a passing suite); a runner with no parser: exit code.
+    ran_none = scan is not None and not scan.ran
+    passed = rc == 0                      # the runner's word for the run; with no test reported it
+    greens = _mapped_existing(wt, main, runs[0]) if passed and not ran_none else []  # not-all-ran
     from .knowledge.cancel import commit
     with commit("the suite run"):            # 0.0.29 R-B1: a Ctrl-C here waits for the record
         record_test_run(wt, runs[0], passed=passed, command=cmd["text"],
-                        results={t: True for t in greens} or None, source="runner",
-                        actor=ide_actor(), exit_code=rc, tree=tree, at=time.time())
+                        results={t: True for t in greens} or None, origin="merge",
+                        actor=ide_actor(), exit_code=rc, tree=tree, at=time.time(),
+                        basis={t: "report" if scan is not None else "exit-code" for t in greens},
+                        not_run={"(suite)": "the runner reported no test run"} if rc == 0 and
+                        ran_none else None)
+    passed = passed and not ran_none
     return {"passed": passed, "exit_code": rc, "command": cmd["text"], "tree": tree,
             "run": runs[0], "greened": greens, "output": out["tail"].decode("utf-8", "replace"),
             "output_bytes": out["bytes"], "recorded": True}

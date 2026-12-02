@@ -89,6 +89,9 @@
          },
          "reason": {
           "type": "string"
+         },
+         "passphrase": {
+          "type": "object"
          }
         }
        }
@@ -113,52 +116,6 @@
    ]
   },
   {
-   "path": "/api/approvals/code",
-   "method": "POST",
-   "kind": "action",
-   "params": {
-    "body": {
-     "id": "proposal id",
-     "decision": "approve | reject"
-    }
-   },
-   "responses": {
-    "400": {
-     "media": "json",
-     "schema": {
-      "$ref": "#/schemas/Error"
-     }
-    },
-    "409": {
-     "media": "json",
-     "schema": {
-      "$ref": "#/schemas/Error"
-     }
-    }
-   },
-   "probes": [
-    {
-     "body": {},
-     "status": 400
-    },
-    {
-     "body": {
-      "id": "p-000000000000",
-      "decision": "approve"
-     },
-     "status": 409
-    },
-    {
-     "body": {
-      "id": "p-000000000000",
-      "decision": "approve"
-     },
-     "status": 409,
-     "demo": true
-    }
-   ]
-  },
-  {
    "path": "/api/approvals/decide",
    "method": "POST",
    "kind": "action",
@@ -166,7 +123,7 @@
     "body": {
      "id": "proposal id",
      "decision": "approve | reject",
-     "code": "the one-time code printed in the server's terminal"
+     "passphrase": "the approval passphrase, typed into the masked field (never echoed, never logged)"
     }
    },
    "responses": {
@@ -177,6 +134,24 @@
      }
     },
     "409": {
+     "media": "json",
+     "schema": {
+      "$ref": "#/schemas/Error"
+     }
+    },
+    "403": {
+     "media": "json",
+     "schema": {
+      "$ref": "#/schemas/Error"
+     }
+    },
+    "423": {
+     "media": "json",
+     "schema": {
+      "$ref": "#/schemas/Error"
+     }
+    },
+    "429": {
      "media": "json",
      "schema": {
       "$ref": "#/schemas/Error"
@@ -194,7 +169,7 @@
      "body": {
       "id": "p-000000000000",
       "decision": "reject",
-      "code": "ABCD-EFGH"
+      "passphrase": "not-the-passphrase"
      },
      "status": 409
     },
@@ -202,10 +177,37 @@
      "body": {
       "id": "p-000000000000",
       "decision": "approve",
-      "code": "x"
+      "passphrase": "x"
      },
      "status": 409,
      "demo": true
+    },
+    {
+     "person": "passphrase-set",
+     "body": {
+      "id": "{proposal}",
+      "decision": "reject",
+      "passphrase": "not-the-passphrase"
+     },
+     "status": 403
+    },
+    {
+     "person": "passphrase-locked",
+     "body": {
+      "id": "{proposal}",
+      "decision": "reject",
+      "passphrase": "not-the-passphrase"
+     },
+     "status": 423
+    },
+    {
+     "person": "window-budget-spent",
+     "body": {
+      "id": "{proposal}",
+      "decision": "reject",
+      "passphrase": "not-the-passphrase"
+     },
+     "status": 429
     }
    ]
   }

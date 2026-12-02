@@ -99,7 +99,7 @@ class AnEditorOpensAtPathLineCol(H.IdeFlow):
 
     def test_1_the_launch_link_opens_the_file_at_the_line_and_column(self):
         p = self.page
-        p.goto(self.server.url + "&open=pkg/core/engine/run.py&line=2&col=4")
+        H.pair(p, self.server, open="pkg/core/engine/run.py", line=2, col=4)   # 0.0.30 F1: the target rides the nonce
         self.until("!!(window.MK && MK.nav && MK.nav.path === 'pkg/core/engine/run.py'"
                    " && MK.nav.line === 2 && MK.nav.col === 4)", "run.py at 2:4")
         p.wait_for_selector("#code .cl.here .lt.at-col")
@@ -137,7 +137,7 @@ class AnEditorOpensAtPathLineCol(H.IdeFlow):
 
     def test_5_a_launch_link_that_escapes_opens_nothing(self):
         p = self.page
-        p.goto(self.server.url + "&open=../../etc/passwd&line=1")
+        H.pair(p, self.server, open="../../etc/passwd", line=1)
         self.until("!!(window.MK && MK.nav && MK.ui && MK.ui.restored)", "the page to settle on its saved view")
         self.assertFalse([u for _m, u in self.requests if "passwd" in u and "/api/file" in u],
                          "the escaping target was read")
@@ -173,10 +173,11 @@ SLOW_TREE = """() => { const of = window.fetch;
 #: A GATE on the folder listings, so a flow decides when each answer lands instead of racing a
 #: timer: every `/api/tree?dir=` request is recorded in `__gate.asked` and HELD until the flow
 #: releases it (`__gate.release(dir)`, or `__gate.openAll()`), unless its dir is in `__gate.pass`.
-#: A dir in `__gate.fail` fails at once, as a dropped connection does; a path in `__gate.drop` is
+#: A dir in `__gate.fail` fails at once, as a dropped connection does; a dir in `__gate.failHeld`
+#: is held like any other and FAILS when released (so a flow can make a failure land LAST); a path in `__gate.drop` is
 #: left out of every answer, as if it had just been deleted on disk.
 GATE = """() => { if (window.__gate) return; const of = window.fetch;
-  const g = window.__gate = { held: [], asked: [], pass: new Set(), fail: new Set(), drop: new Set(), open: false, inflight: 0 };
+  const g = window.__gate = { held: [], asked: [], pass: new Set(), fail: new Set(), failHeld: new Set(), drop: new Set(), open: false, inflight: 0 };
   g.release = (d) => { const keep = []; for (const h of g.held) { if (d === undefined || h.dir === d) h.go(); else keep.push(h); } g.held = keep; };
   g.openAll = () => { g.open = true; g.release(); };
   window.fetch = (u, o) => { const s = String(u); if (!s.includes('/api/tree')) return of(u, o);
@@ -184,6 +185,8 @@ GATE = """() => { if (window.__gate) return; const of = window.fetch;
     const dir = sp.get('dir') || ''; g.asked.push(dir);
     if (g.fail.has(dir)) return Promise.reject(new TypeError('Failed to fetch (gated)'));
     g.inflight++;
+    if (g.failHeld.has(dir)) return (g.open ? Promise.resolve() : new Promise((r) => g.held.push({ dir, go: r })))
+      .then(() => Promise.reject(new TypeError('Failed to fetch (gated, held)'))).finally(() => { g.inflight--; });
     const go = (g.open || g.pass.has(dir)) ? Promise.resolve() : new Promise((r) => g.held.push({ dir, go: r }));
     const answer = () => of(u, o).then((r) => !g.drop.size ? r : r.json().then((j) => {
       j.entries = (j.entries || []).filter((e) => !g.drop.has(e.path));
@@ -191,9 +194,13 @@ GATE = """() => { if (window.__gate) return; const of = window.fetch;
     return go.then(answer).finally(() => { g.inflight--; }); }; }"""
 
 
-#: Nothing listing: the gate has nothing in flight and the listing pool is empty.
-IDLE = ("window.__gate.inflight === 0 && !!MK.nav.pool && MK.nav.pool.running === 0 && "
-        "MK.nav.pool.queue.length === 0")
+#: Nothing listing: the gate has nothing in flight and the listing pool is empty — the STATE.
+SETTLED = ("window.__gate.inflight === 0 && !!MK.nav.pool && MK.nav.pool.running === 0 && "
+           "MK.nav.pool.queue.length === 0")
+#: ...AND PAINTED (0.0.30 G2, `E2E-EXPLORER-TEST16-RACE`): the pool's last listing schedules its
+#: render (>= 80 ms later), so SETTLED alone is true while the rows it implies are not drawn yet.
+#: A step that reads the DOM after IDLE reads what the state says.
+IDLE = SETTLED + " && !MK.nav.renderPending()"
 
 
 class TheExplorerHoldsAtScale(H.IdeFlow):
@@ -205,7 +212,7 @@ class TheExplorerHoldsAtScale(H.IdeFlow):
         """A new page, its saved view restored (that restore reopens folders, so it must have
         landed BEFORE Collapse all), then every folder closed. Waits on state, never on a clock."""
         p = self.page
-        p.goto(self.server.url)
+        p.goto(self.server.url)                     # this context is paired already
         self.until("!!(window.MK && MK.ui && MK.ui.restored)", "the page to restore its saved view")
         self.go("navigate")
         p.wait_for_selector("#tree .tree-row.dir")
@@ -562,9 +569,31 @@ class TheExplorerHoldsAtScale(H.IdeFlow):
         p = self.page
         self.open_levels(2)
         p.evaluate(GATE)
-        p.evaluate("() => { window.__gate.open = true; window.__gate.fail.add('t0/m0'); }")
-        p.evaluate("async () => { await MK.loadTree(true); }")
-        self.until(IDLE + " && !!MK.nav.dirErr['t0/m0']", "t0/m0's refresh to fail")
+        # THE WINDOW, forced (G2): the failing listing is made to land LAST — every other listing
+        # of the refresh is released and drawn first, then t0/m0's failure is released — and in
+        # ONE task, the instant it has SETTLED, the retry row is not painted yet and a render is
+        # pending: what an IDLE without the paint term let test_16 read (red 3/3 with tracing
+        # snapshots on, 0029 D §5.2). Ordered by the gate, not by timing: when the failure landed
+        # FIRST, a slow browser could paint the retry row before the others settled.
+        seen = p.evaluate("""async () => { const g = window.__gate; g.open = false; g.failHeld.add('t0/m0');
+            const tick = () => new Promise((r) => setTimeout(r, 0));
+            const settled = () => %s;
+            const onlyLast = () => g.inflight === 1 && g.held.length === 1 && g.held[0].dir === 't0/m0'
+                && MK.nav.pool.queue.length === 0 && MK.nav.pool.running === 1;
+            MK.loadTree(true);
+            for (let i = 0; !onlyLast(); i++) {
+                if (i > 20000) return { stuck: { inflight: g.inflight, held: g.held.map((h) => h.dir),
+                    running: MK.nav.pool.running, queued: MK.nav.pool.queue.length } };
+                for (const h of g.held.filter((x) => x.dir !== 't0/m0')) g.release(h.dir);
+                await tick(); }
+            while (MK.nav.renderPending()) await tick();
+            g.open = true; g.release('t0/m0');
+            while (!(settled() && MK.nav.dirErr['t0/m0'])) await tick();
+            return { settled: settled(), painted: !!document.querySelector("#tree [data-rid='x|t0/m0']"),
+                     pending: MK.nav.renderPending() }; }""" % SETTLED)
+        self.assertEqual({"settled": True, "painted": False, "pending": True}, seen,
+                         "the window the old IDLE read in: settled, not painted, render pending")
+        self.until(IDLE + " && !!MK.nav.dirErr['t0/m0']", "t0/m0's refresh to fail and be painted")
         self.assertIsNotNone(self.row_top("x|t0/m0"), "a failed refresh shows no retry row")
         self.assertIn("could not list", p.locator("#tree [data-rid='x|t0/m0']").text_content())
         self.assertEqual(0, p.locator("#tree [data-rid='d|t0/m0/l0']").count(), "the failed folder's old rows are still shown")

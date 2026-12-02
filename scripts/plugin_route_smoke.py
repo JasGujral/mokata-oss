@@ -16,7 +16,7 @@ them, with nothing mokata-specific installed on the machine beforehand:
   4. doctor — `mokata-launch doctor --plugin` must report every check healthy while the server runs;
   5. (`--full-mode`) the one-line install's END STATE, on the plugin route: in a repo with Python and
      TypeScript, `mokata-launch setup claude --mode full --plugin --yes` must wire every row active
-     (no ✗, never "PARTIALLY wired"), `doctor` must report code-review-graph as the live graph,
+     (setup's final wiring-verdict line says ok), `doctor` must report code-review-graph as the live graph,
      model2vec as the semantic tier and no `graph-ts-absent` (install-e2e.yml's own assertions),
      no `.claude/` copy of the wiring is written, and the next SessionStart owes nothing.
 
@@ -43,12 +43,47 @@ import threading
 import time
 
 FAKE_SECRET = "AKIAIOSFODNN7EXAMPLE"   # AWS's documented example key: a real secret SHAPE
-FIRST_RUN_TIMEOUT = 900                 # seconds: a cold uv cache fetches ~100 packages
+#: setup's ONE wiring verdict line (`mokata.adoption_modes.WIRING_VERDICT_PREFIX`, pinned equal by
+#: tests/test_w5_setup_wiring_verdict.py; this script ships and imports nothing from mokata).
+WIRING_VERDICT_PREFIX = "mokata-setup-wiring:"
+FIRST_RUN_TIMEOUT = 900
+#: What `doctor` says once the code graph's index is built. Setup STARTS that build in the background and
+#: never awaits it (0.0.30 D), so right after setup doctor honestly says `building`.
+LIVE_GRAPH = "code graph active (code-review-graph)"
+GRAPH_BUILD_BOUND_S = 300.0             # the fixture is two files; a cold runner is slow, never minutes slow                 # seconds: a cold uv cache fetches ~100 packages
 
 
 def _fail(step: str, detail: str) -> int:
     print(f"FAIL [{step}] {detail}", flush=True)
     return 1
+
+
+def wiring_failure(returncode: int, out: str):
+    """None when setup wired every row, else why not. Reads ONLY the final verdict line setup
+    prints from its wiring rows - never a glyph in the free text, which the tour's gate demo
+    ("✗ write-secret blocked") also writes (0.0.30 W5 F2)."""
+    import re
+    if returncode != 0:
+        return f"exit {returncode}"
+    found = re.findall(rf"^{re.escape(WIRING_VERDICT_PREFIX)} (ok|incomplete)[ \t]*\r?$", out, re.M)
+    if not found:
+        return "setup printed no wiring verdict line"
+    if found[-1] != "ok":
+        return f"the wiring verdict is {found[-1]}"
+    return None
+
+
+def wait_for_live_graph(doctor, bound_s: float = GRAPH_BUILD_BOUND_S, poll_s: float = 5.0,
+                        sleep=time.sleep, clock=time.monotonic) -> str:
+    """Run `doctor()` (it returns its output) until it reports the live graph, at most `bound_s`
+    seconds; returns the LAST output either way. An asynchronous end state is waited for, never read at
+    one instant (0.0.30 W5 F2: right after setup the build is honestly still `building`)."""
+    deadline = clock() + bound_s
+    out = doctor()
+    while LIVE_GRAPH not in out and clock() < deadline:
+        sleep(poll_s)
+        out = doctor()
+    return out
 
 
 def _substitute(value: str, root: str, data: str) -> str:
@@ -124,16 +159,19 @@ def _full_mode(bash, launcher, start_cmd, env, repo) -> int:
                          env=env, cwd=repo, timeout=900)
     out = res.stdout + res.stderr
     print(out, flush=True)
-    if res.returncode != 0 or "✗ " in out or "PARTIALLY wired" in out:
-        return _fail("full-mode", f"setup --plugin did not wire every row (exit {res.returncode})")
+    why = wiring_failure(res.returncode, out)
+    if why:
+        return _fail("full-mode", f"setup --plugin did not wire every row ({why})")
     dup = _duplicate_wiring(repo)
     if dup:
         return _fail("full-mode", "setup --plugin wrote a second copy of the harness wiring: " + dup)
-    res = subprocess.run([bash, launcher, "doctor", "--path", "."], capture_output=True,
-                         text=True, encoding="utf-8", env=env, cwd=repo, timeout=900)
-    out = res.stdout + res.stderr
+    def doctor() -> str:
+        res = subprocess.run([bash, launcher, "doctor", "--path", "."], capture_output=True,
+                             text=True, encoding="utf-8", env=env, cwd=repo, timeout=900)
+        return res.stdout + res.stderr
+    out = wait_for_live_graph(doctor)
     print(out, flush=True)
-    for want in ("code graph active (code-review-graph)", "semantic: model2vec"):
+    for want in (LIVE_GRAPH, "semantic: model2vec"):
         if want not in out:
             return _fail("full-mode", f"doctor does not report `{want}`")
     if "graph-ts-absent" in out:

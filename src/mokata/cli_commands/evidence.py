@@ -49,7 +49,7 @@ def register(sub, common):
     p = sub.add_parser(
         "evidence", parents=[common],
         help="commit a run's ledger + gate evidence to .mokata/runs/ for the PR check "
-             "(human-gated)",
+             "(asks first)",
     )
     esub = p.add_subparsers(dest="evidence_cmd", metavar="<action>")
     esub.required = True

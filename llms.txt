@@ -2,14 +2,12 @@
 
 > The memory + seatbelt for your AI coding agent. mokata is an open-source, spec-driven TDD
 > framework for AI coding agents (Claude Code and other harnesses): knowledge-aware, self-healing
-> memory, human-gated writes, local-first. It remembers your project and stops the agent shipping
-> the wrong thing. This file tells an AI agent how to use mokata in this repository.
+> memory. It remembers your project and starts from a spec and a failing test. This file tells an AI agent how to use mokata in this repository.
 
 If you are an AI agent working in a repo that uses mokata, prefer mokata's commands over ad-hoc
-edits for anything that touches project memory, specs, or governance. Nothing durable is written
-without a human gate, and every gated write lands on an audit ledger. mokata is local-first and
-zero-config by default (a single SQLite-backed store); "team mode" points the same flows at one
-shared Postgres.
+edits when a change touches project memory, specs, or governance. mokata is zero-config by
+default (a single SQLite-backed store); "team mode" points the same flows at one shared Postgres.
+MCP write proposals are staged for your approval (record tools and CLI writes are not). What mokata enforces, and what it doesn't: https://mokata.ai/security/#what-mokata-enforces-and-what-it-doesnt
 
 ## Core commands
 
@@ -22,31 +20,30 @@ shared Postgres.
 - `mokata status` — where things are; `mokata doctor` — check the environment / prereqs.
 - `mokata --help` — the full command list and flags (the source of truth for options).
 
-## Durable writes: you cannot approve your own
+## Durable writes: do not approve your own
 
-A durable write is **proposed**, never self-approved. Calling a mokata write tool stages the change,
-returns a `proposal_id`, and writes nothing. Only a human can mint the approval, in their own
-terminal, in a process you are not driving:
+You must not run `mokata approve`, `mokata gate override` or `mokata progress test-run` yourself, and
+you must not change the settings the gates trust (`mokata config set settings.baseline.test_command`,
+`settings.python`). Approving takes the user's approval passphrase, which you do not have. Calling a
+mokata MCP write tool that stages a proposal returns a `proposal_id` and commits nothing (only the proposal record is stored) until the
+human mints the approval in their own terminal, in a process you are not driving:
 
 1. You call the write tool → you get back a `proposal_id` (e.g. `p-3f9a2c11b4de`). Nothing is written.
-2. You ask the user to run `mokata approve <proposal_id>` out-of-band (there is no approve
-   slash command; an in-chat MCP approve tool exists but is opt-in, default-OFF, and prompts
-   the human on every call).
+2. You ask the user to run `mokata approve <proposal_id>` out-of-band. Approving takes their
+   approval passphrase, typed at their own terminal or into the review window's masked field;
+   there is no approve MCP tool and no approve slash command, and you cannot supply it.
 3. You re-call the SAME tool with `proposal_id=<id>` → the write commits **once**, and the approval
    is burned.
 
-Passing `approve=true` / `confirm=true` is still accepted for schema stability but **commits
-nothing** — typing consent is not consent. An approval is single-use, content-hashed (change an
+There is no `approve` or `confirm` argument to pass: an approval is minted by the human
+with `mokata approve <id>`. An approval is single-use, content-hashed (change an
 argument and the id changes), session-scoped, and expires in 15 minutes.
 
 ## Run-state gates: writing code before the spec is BLOCKED
 
-Inside an active mokata run, a PreToolUse hook blocks native `Write`/`Edit` to implementation files
-(exit 2, with the reason on stderr) under four gates: `approach-approval` (the run is still in
-brainstorm — no approach approved yet), `spec-persisted` (an approach is approved but no spec is
-emitted), `no-code-without-failing-test` (no failing test is on record), and `spec-scope` (the write
-is outside the spec's authorized surface, spells a deferred marker, or a spec amend is in
-progress). **Test files are always writable** — write the failing test first; RED is the permission
+The four run-state gates (`approach-approval`, `no-code-without-failing-test`, `spec-persisted` and `spec-scope`) block the agent's own code edits in Claude Code, while a run is active and the hooks are wired, and enforce nothing in any other harness. What Claude Code hooks enforce, and when: https://mokata.ai/security/#what-claude-code-hooks-enforce-and-when
+
+**Test files are always writable** — write the failing test first; RED is the permission
 to implement. Do not work around a block: approve an approach (`/brainstorm`), emit the spec
 (`/spec`), write the failing test (`/test`), or ask the user to override it explicitly (`mokata gate
 override <gate> --reason "<why>"` — ledgered, session-scoped, and a human's call, not yours).
@@ -63,8 +60,8 @@ nothing and never stores your DSN; it reads `$MOKATA_PG_DSN` from the environmen
   `.env.example`), then `export MOKATA_PG_DSN=…` and `mokata team init`.
 - `mokata team status` — team readiness + connection health.
 - `mokata mode set team` / `mokata mode set local` — switch modes (local is the zero-config default).
-- `mokata sync` — flush + reconcile the team write journal; conflicts are always human-gated,
-  never silently last-writer-wins. If the DB is unreachable you keep working locally and sync
+- `mokata sync` — flush + reconcile the team write journal; conflicts are reconciled through the human gate,
+  not last-writer-wins. If the DB is unreachable you keep working locally and sync
   reconciles later — same write path, nothing lost.
 
 The schema is owned and created only by `mokata team init` (runtime never runs DDL). The
@@ -72,9 +69,10 @@ The schema is owned and created only by `mokata team init` (runtime never runs D
 
 ## Principles to respect
 
-- Human-gated writes: never bypass a mokata gate to force a durable write.
-- Local-first, no telemetry: mokata sends nothing out; credentials stay in your environment.
-- Secrets never persist: a detected secret hard-blocks the write.
+- Do not bypass a mokata gate to force a durable write.
+- No telemetry. What can reach the network, and when, is listed at
+  https://mokata.ai/security/#what-leaves-the-machine. Credentials stay in your environment.
+- Secrets: the secret guard blocks a write that carries a detected secret; do not work around it.
 
 ## Documentation
 

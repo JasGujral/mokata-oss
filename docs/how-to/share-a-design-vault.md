@@ -10,7 +10,7 @@ under a name; a teammate searches, pulls, and reviews it.
 
 The vault lives at **`.mokata/vault/`** in the repo root — a **committed/synced** artifact
 store that travels with the repo, **not** under `temp_local/`. No service is required
-(local-first). Each entry is `<name>.md` plus a record in `index.json` carrying provenance
+(the vault is files in your repo). Each entry is `<name>.md` plus a record in `index.json` carrying provenance
 (author, source, kind, timestamps) and a content hash.
 
 !!! info "The design vault is supported — it was the vault *transport* that was removed"
@@ -25,26 +25,26 @@ store that travels with the repo, **not** under `temp_local/`. No service is req
     design artifacts need nothing: `mokata vault list / search / pull / push` all work as
     documented below.
 
-## Push a brainstorm or spec (human-gated)
+## Push a brainstorm or spec
 
 ```bash
 mokata vault push payments-redesign ./notes/payments-plan.md
 # optionally: --kind brainstorm|spec   --author alice
 ```
 
-Pushing is a **durable write**, so it goes through the universal gate: a **secret** in the
-artifact is a hard block (approval can't override it), then your explicit approval, then the
-write — recorded in the audit ledger. The artifact kind is inferred from the name/file
+Pushing is a **durable write**: a **secret** in the artifact is refused by the secret scan
+(an approval does not lift it), and then `mokata vault push` asks you to confirm (`--yes`
+answers the question). The artifact kind is inferred from the name/file
 (`spec` if it looks like a spec, else `brainstorm`) unless you pass `--kind`.
 
-### Never a silent clobber
+### Re-pushing a name
 
-Re-pushing the same name is safe and explicit:
+Re-pushing the same name:
 
 - **identical content** → a no-op (reported, nothing written);
 - **changed content** → **refused** unless you pass `--force`;
 - **`--force`** → the entry is **versioned** (v1 → v2), keeping the prior version's metadata
-  (hash, author, timestamp) in its history, so a change is always auditable.
+  (hash, author, timestamp) in its history, so a change can be audited.
 
 ```bash
 mokata vault push payments-redesign ./notes/payments-plan-v2.md --force
@@ -57,14 +57,14 @@ mokata vault list                          # name · kind · version · author �
 mokata vault search "idempotent ledger"    # ranks name + title + body matches (quote multi-word)
 ```
 
-## Pull and review (read-only)
+## Pull and review
 
 ```bash
 mokata vault pull payments-redesign                      # → ./payments-redesign.md
 mokata vault pull payments-redesign --dest ./review.md   # or name the destination
 ```
 
-`pull` writes the **exact** content to a file for review and verifies the stored content hash,
+`pull` writes the **exact** content to the file you name and verifies the stored content hash,
 so a corrupted artifact is caught rather than served. Provenance is preserved across a sync,
 so a teammate sees who pushed it and when.
 
@@ -79,9 +79,9 @@ The same flow is one step from the slash commands `mokata setup claude` wires:
 /vault list
 ```
 
-The MCP tools mirror the CLI: `vault_list` / `vault_search` / `vault_pull` are read-only, and
-`vault_push` is **propose-only** — it returns a `proposal_id` and writes nothing until *you* approve
-it out-of-band with `mokata approve <id>` — bare `mokata approve` lists what's waiting (consistent
-with `memory_export` / `memory_import`; `approve=true` on the tool call commits nothing).
+The MCP tools mirror the CLI: `vault_list` / `vault_search` are read-only, `vault_pull` returns the
+artifact and, given a `dest`, proposes writing it there (a `dest` inside `.mokata/` or `.claude/` is
+refused), and `vault_push` returns a `proposal_id` and writes nothing until you approve it with
+`mokata approve <id>`; bare `mokata approve` lists what is waiting.
 
 See also [use & heal memory](use-memory.md) and [share a stack](share-a-stack.md).

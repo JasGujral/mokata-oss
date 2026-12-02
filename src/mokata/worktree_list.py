@@ -71,7 +71,7 @@ NOT_A_GIT_REPO = ("not a git repository — `mokata worktree list` reads git's o
 GIT_UNAVAILABLE = ("git could not list this repo's worktrees (is git installed, and is this repo "
                    "healthy?). Nothing was changed.")
 NO_WORKTREES = ("no worktrees — this repo has only its main checkout. Create one with "
-                "`mokata worktree create \"<what you're working on>\"` (human-gated).")
+                "`mokata worktree create \"<what you're working on>\"` (it asks first).")
 MERGED_SKIPPED = ("merged-check skipped: this repo's default branch could not be determined "
                   "(no `origin/HEAD`, and no local `main` or `master`), so no worktree is "
                   "claimed to be merged")

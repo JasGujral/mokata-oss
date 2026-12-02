@@ -348,10 +348,14 @@ class TestNoTelemetry(unittest.TestCase):
 
     def test_honest_copy_says_no_telemetry(self):
         note = TA.honest_note()
-        self.assertIn("NO telemetry", note)
-        self.assertIn("never phones", note)
-        self.assertIn("Anthropic", note)
+        # The note says where the shared log lives; "no telemetry" is a universal claim and is now said
+        # once, on the generated trust page, which this test checks reads the same.
+        self.assertIn("YOUR team's own storage", note)
+        self.assertIn("your managed Postgres", note)
         self.assertIn("never stores the DSN secret", note)
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, "docs", "security.md"), encoding="utf-8") as fh:
+            self.assertIn("mokata sends no telemetry", fh.read())
 
 
 # ================================================================= who-did-what read spans the log

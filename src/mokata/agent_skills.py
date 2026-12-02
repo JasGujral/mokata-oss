@@ -25,6 +25,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Optional
+from .claims import STG_P
 from .errors import MokataError
 
 
@@ -75,9 +76,8 @@ _SKILL_BANNER = (
     "command,\n"
     "> from one shared source — follow that protocol directly here; do not hand off to a "
     "parallel\n"
-    "> flow. mokata's non-negotiables still hold: durable writes are **human-gated** (preview, "
-    "then\n"
-    "> explicit approval), and this capability's own gate is never silently skipped."
+    "> flow. mokata's non-negotiables still hold: " + STG_P + "; follow this capability's own "
+    "gate."
 )
 
 
@@ -90,7 +90,7 @@ _RESILIENCE = (
     RESILIENCE_HEADING + "\n\n"
     "If a step appears stuck, or the harness stops it mid-run: run `mokata resume` (where the run "
     "stands and the gate that still applies) and `mokata approve --list` (anything waiting on a "
-    "human). Nothing is lost — run state, approvals and the audit ledger are on disk — so "
+    "human). Run state, approvals and the audit ledger are kept on disk, so "
     "re-invoke `/mokata:{name}` to continue. Where the harness limits foreground time, start a "
     "long test run in the background; `mokata doctor` names a hung MCP server or a hook that is "
     "not firing."

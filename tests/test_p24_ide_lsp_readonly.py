@@ -39,6 +39,7 @@ import unittest
 from unittest import mock
 
 import _support  # noqa: F401  (puts src/ on the path)
+from _ide_pair import pair as _pair  # 0.0.30 F1: a nonce -> a viewer session
 
 from test_p0_ide_api_contract import BASE, ORIGIN, PORT, TOKEN, fixture, _write
 
@@ -190,7 +191,10 @@ class UntrustedMeansNoProcess(_Repo):
         try:
             with mock.patch.object(L.Server, "start") as popen:
                 for kind in F.KINDS:
-                    r = c.get(f"/api/lsp/{kind}?path=src/app/core.py&line=8&col=16")
+                    # `lsp_get`, as a page reads: on a loaded runner the graph answer can outlast
+                    # the 0.3 s sync window and come back as a job handle (202; mirror run
+                    # 45969727868, macOS). Following the handle starts no server either.
+                    r = lsp_get(c, f"/api/lsp/{kind}?path=src/app/core.py&line=8&col=16")
                     self.assertEqual(200, r.status_code, r.text)
                     body = r.json()
                     self.assertIn(body["source"], ("graph", "none"))
@@ -239,7 +243,7 @@ def boot(root, tty=False, demo=False):
         state.approve_tty = (True, "")
     app = build_app(state)
     page = TestClient(app, base_url=BASE, follow_redirects=False)
-    page.get(f"/pair?t={TOKEN}")
+    _pair(page)
     return page, state
 
 
@@ -586,7 +590,7 @@ class DefinitionAndReferencesRoundTrip(_Repo):
         res = srv.request("textDocument/references", {
             "textDocument": {"uri": uri}, "position": {"line": 4, "character": L.utf16_col(line, col)},
             "context": {"includeDeclaration": True}})
-        got = sorted((x["line"], x["col"]) for x in (L.location(self.repo, r, L._Lines()) for r in res))
+        got = sorted((x["line"], x["col"]) for x in (L.location(self.repo, r, L._Lines(self.repo)) for r in res))
         self.assertEqual([(2, 5), (5, 5), (5, 18)], got)
         self.assertEqual(L.char_col(line, L.utf16_col(line, col)), col)
 
@@ -595,7 +599,7 @@ class DefinitionAndReferencesRoundTrip(_Repo):
         `outside: true` — the page cannot open it, but the answer is honest."""
         loc = {"uri": L.to_uri(os.path.join(self.d, "elsewhere.py")),
                "range": {"start": {"line": 3, "character": 2}, "end": {"line": 3, "character": 5}}}
-        got = L.location(self.repo, loc, L._Lines())
+        got = L.location(self.repo, loc, L._Lines(self.repo))
         self.assertTrue(got["outside"])
         self.assertEqual(4, got["line"])
         self.assertTrue(os.path.isabs(got["path"]))
@@ -1377,14 +1381,14 @@ class NothingOutsideTheWorkspaceIsRead(_Repo):
             fh.write("TOP-SECRET-LINE\n")
         rng = {"start": {"line": 0, "character": 0}, "end": {"line": 0, "character": 1}}
         for uri in (L.to_uri(secret), L.to_uri(self.repo) + "/../outside_secret.txt", "file:///etc/hostname"):
-            got = L.location(self.repo, {"uri": uri, "range": rng}, L._Lines())
+            got = L.location(self.repo, {"uri": uri, "range": rng}, L._Lines(self.repo))
             self.assertTrue(got["outside"], uri)
             self.assertEqual("", got["snippet"], uri)
         self.assertIsNone(L.from_uri("file://evilhost/share/x.py"))
-        got = L.location(self.repo, {"uri": "file://evilhost/share/x.py", "range": rng}, L._Lines())
+        got = L.location(self.repo, {"uri": "file://evilhost/share/x.py", "range": rng}, L._Lines(self.repo))
         self.assertEqual(("", True, ""), (got["path"], got["outside"], got["snippet"]))
         inside = L.location(self.repo, {"uri": L.to_uri(os.path.join(self.repo, "src", "app", "core.py")),
-                                        "range": rng}, L._Lines())
+                                        "range": rng}, L._Lines(self.repo))
         self.assertEqual(("src/app/core.py", False, "def parse(text):"),
                          (inside["path"], inside["outside"], inside["snippet"]))
 
@@ -1579,7 +1583,7 @@ class FileUrisAsRealServersSpellThem(unittest.TestCase):
         if os.name == "nt":
             self.assertRegex(uri, r"^file:///[a-z]%3A/", "the fake must emit the real servers' spelling")
         got = L.location(root, {"uri": uri, "range": {"start": {"line": 0, "character": 4},
-                                                      "end": {"line": 0, "character": 9}}}, L._Lines())
+                                                      "end": {"line": 0, "character": 9}}}, L._Lines(root))
         self.assertEqual(("src/a.py", False, "def parse(t):"),
                          (got["path"], got["outside"], got["snippet"]), uri)
 

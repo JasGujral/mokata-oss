@@ -6,10 +6,11 @@ which on a multi-million-line tree is seconds to minutes. This module is where t
   * the AC→test map is seeded at EMIT from the tests the completeness gate mapped (`seed_ac_map` —
     the CLI `emit_spec` and the MCP emit both call it once the gate passes), and extended whenever a
     test run names an AC (`--ac AC-1=test_id`);
-  * a test RUN is recorded with `mokata progress test-run --passed|--failed --command "<cmd>"
-    [--test <id>]… [--ac <AC>=<id>]…`: it stamps the last suite run (when, passed?, what command) and
-    records the named tests RED (failed) or GREEN (passed) in the run's TDD record
-    (`tdd_state.record`), which is also what licenses implementation under the TDD gate.
+  * a test RUN is recorded only by mokata's own runner (0.0.30 TR-3, `observe`): the agent's MCP
+    `baseline(tests=[…])`, a person's `mokata progress test-run <id>…` (passphrase), the IDE's
+    Re-run, or the merge's full suite. It stamps the last suite run and records each test RED or
+    GREEN by the runner's own report; a report-based RED is the TDD record's `observed`, which is
+    what licenses implementation under the TDD gate.
 
 One per-run key, `test_runs__<run_id>`, in the run's state dir (gitignored temp_local, the tier of
 `tdd_phase__`): run-tracking, UNGATED. Written by `StateStore.update` (locked, atomic). Read by the
@@ -24,6 +25,7 @@ import os
 import time
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
+from .errors import MokataError, StateUnreadable
 from .state import StateStore
 from .tdd_state import state_dir
 
@@ -225,12 +227,12 @@ def parse_ac_pairs(pairs: Iterable[str]) -> Dict[str, List[str]]:
     return out
 
 
-#: Who recorded a test run — PROVENANCE, so an IDE re-run (a human pressed Re-run; 0.0.26 P7,
-#: ruled 2026-10-28) counts as evidence yet is always told apart from a run recorded through
-#: `mokata progress test-run` (the agent's channel, or a human at the CLI).
-#: 0.0.27 P21: "runner" — mokata's own full-suite runner (`merge_suite`), the only source the gated
-#: merge counts: the configured command, unfiltered, with the tree stamped before and after.
-SOURCES = ("cli", "ide", "runner")
+#: Who recorded a test run. 0.0.30 TR-3: ONLY mokata's own runner — no command or tool records a
+#: result from someone's say-so (`--passed/--failed` are deleted). Where the run was asked for is the
+#: `origin` (`ORIGINS`): a person at the CLI, the agent's MCP `baseline(tests=…)`, the IDE's Re-run, or
+#: the merge's full suite. The gated merge counts `scope == "full"` runs (`merge_gate`).
+SOURCES = ("runner",)
+ORIGINS = ("cli", "mcp", "ide", "merge")
 
 
 def full_ids(root: str, run_id: str, ids: Iterable[str],
@@ -309,12 +311,14 @@ def _stamps_and_targets(root: str, ids: Iterable[str]
 def record_test_run(root: str, run_id: str, *, passed: bool, command: str = "",
                     tests: Iterable[str] = (), ac_map: Optional[Dict[str, List[str]]] = None,
                     at: Optional[float] = None, results: Optional[Dict[str, bool]] = None,
-                    source: str = "cli", actor: str = "",
+                    origin: str = "cli", actor: str = "",
                     exit_code: Optional[int] = None,
                     reported: Iterable[str] = (),
                     tree: Optional[Dict[str, Any]] = None,
                     not_run: Optional[Dict[str, str]] = None,
-                    complete: bool = True) -> Dict[str, Any]:
+                    complete: bool = True,
+                    basis: Optional[Dict[str, str]] = None,
+                    rcs: Optional[Dict[str, Optional[int]]] = None) -> Dict[str, Any]:
     """Record one test run for `run_id`: the last suite run, the named tests RED (failed) or GREEN
     (passed) in the TDD record, and any AC→test pairs. Returns the stored `last_suite`.
 
@@ -328,17 +332,27 @@ def record_test_run(root: str, run_id: str, *, passed: bool, command: str = "",
     0.0.28 D: the run's `verdict` (`verdict_of`) replaces the old `passed` bool. `passed` is the
     runner's own word for the run (exit 0); `not_run` ({test: why}) names tests that never ran (not an
     outcome: never RED, never GREEN); `complete=False` is a run that was cancelled part-way. Stored
-    with `reason` (unless passed) and the `failed` / `not_run` id lists."""
+    with `reason` (unless passed) and the `failed` / `not_run` id lists.
+
+    0.0.30 TR-3: every record is mokata's own runner's (`source="runner"`); `origin` says where the
+    run was asked for. `basis` ({test: "report"|"exit-code"}) is how each outcome was known and `rcs`
+    each test's exit code: a RED whose basis is the runner's REPORT is written to the TDD record's
+    `observed` — the only thing the TDD gate opens on. Called only by `observe` and the merge suite
+    (and tests); there is no route from a person's or an agent's say-so to here."""
     if not run_id:
         raise ValueError("no run to record the test run against — name it with --run")
-    if source not in SOURCES:
-        raise ValueError(f"source must be one of {', '.join(SOURCES)}")
+    if origin not in ORIGINS:
+        raise ValueError(f"origin must be one of {', '.join(ORIGINS)}")
+    basis = dict(basis or {})
+    rcs = dict(rcs or {})
     named = list(tests) + [t for v in (ac_map or {}).values() for t in (v or ())] + \
         list((results or {}).keys())
     full = full_ids(root, run_id, named, reported)
     tests = [full.get(t, t) for t in tests]
     ac_map = {ac: [full.get(t, t) for t in (v or ())] for ac, v in (ac_map or {}).items()}
     results = {full.get(t, t): v for t, v in (results or {}).items()} or None
+    basis = {full.get(t, t): b for t, b in basis.items()}
+    rcs = {full.get(t, t): c for t, c in rcs.items()}
     ids = _ids(tests)
     pairs = _map(ac_map or {})
     for linked in pairs.values():
@@ -354,7 +368,12 @@ def record_test_run(root: str, run_id: str, *, passed: bool, command: str = "",
         ok = _ids(t for t, v in results.items() if v)
         bad = _ids(t for t, v in results.items() if not v)
         ids = sorted(set(ids) | set(ok) | set(bad))
-        record(store, run_id, green=typed_too(ok), red=typed_too(bad))
+        when_obs = time.time() if at is None else at
+        seen = {t: {"at": when_obs, "rc": rcs.get(t), "origin": origin, "basis": basis[t]}
+                for t in bad if basis.get(t) == "report"}
+        # the typed spelling observes too, so a gate asked about `test_x` finds the full id's RED
+        seen.update({o: seen[f] for o, f in full.items() if f in seen and o not in seen})
+        record(store, run_id, green=typed_too(ok), red=typed_too(bad), observed=seen)
     elif ids:
         record(store, run_id, **({"green": typed_too(ids)} if passed else {"red": typed_too(ids)}))
     when = time.time() if at is None else at
@@ -367,7 +386,8 @@ def record_test_run(root: str, run_id: str, *, passed: bool, command: str = "",
     suite = {"at": when, "verdict": verdict, "reason": _reason(verdict, failed, skipped, exit_code),
              "failed": failed, "not_run": sorted(skipped),
              "command": (command or "").strip()[:ID_CHARS], "tests": ids,
-             "source": source, "actor": (actor or "")[:ID_CHARS],
+             "source": "runner", "origin": origin, "actor": (actor or "")[:ID_CHARS],
+             "basis": {t: basis[t] for t in sorted(basis) if t in set(ids)},
              "exit_code": exit_code if isinstance(exit_code, int) else None}
     if isinstance(tree, dict):
         suite["tree"] = dict(tree)
@@ -394,6 +414,107 @@ def record_test_run(root: str, run_id: str, *, passed: bool, command: str = "",
 
     store.update(key(run_id), _mutate, default=None)
     return suite
+
+
+def record_ac_map(root: str, run_id: str, ac_map: Dict[str, List[str]]) -> None:
+    """Map acceptance criteria to tests in the run's record (`--ac AC=<id>` after an observed run).
+    A mapping is not an outcome: it records nothing RED or GREEN."""
+    pairs = _map(ac_map)
+    if not run_id or not pairs:
+        return
+
+    def _mutate(cur: Any) -> Dict[str, Any]:
+        cur = dict(cur) if isinstance(cur, dict) else {}
+        merged = _map(cur.get("ac_tests"))
+        for ac, linked in pairs.items():
+            merged[ac] = _ids(merged.get(ac, []) + linked)
+        cur.update(run_id=run_id, ac_tests=merged)
+        return cur
+
+    StateStore(state_dir(root)).update(key(run_id), _mutate, default=None)
+
+
+class ObserveError(MokataError, ValueError):
+    """The tests cannot be observed as asked (no runnable test command, no run); the message names
+    the way on. A HARD error (D5): nothing is recorded and nothing falls back."""
+
+
+#: 0.0.30 F5 (PROOF-SYMLINK-REPOINT) — the not-run note of a test whose file, conftest chain or the
+#: runner's config changed between the spawn and the runner's return.
+CHANGED_MID_RUN = "the test or its config changed while it ran"
+
+
+def _entry(root: str, rel: str) -> Optional[Tuple[int, int, int, int]]:
+    """The directory ENTRY at `rel` (links not followed): a re-pointed link is a new entry even when
+    it is pointed back, and an edit undone is still a new mtime."""
+    try:
+        st = os.lstat(os.path.join(root, *rel.split("/")))
+    except (OSError, ValueError):
+        return None
+    return (st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
+
+
+def _run_bracket(root: str, ids: Iterable[str]) -> Dict[str, Any]:
+    """0.0.30 F5 — per test id, what must be unchanged between mokata spawning the runner and the
+    runner returning: the stamp and target an outcome binds (`_stamps_and_targets`), plus the entry
+    of the test file as typed, its real file, every conftest.py on either path and the runner's
+    config files (`test_ids.RUNNER_CONFIGS`). Taken before the spawn and again after."""
+    from .test_ids import RUNNER_CONFIGS, TARGET_STATES, conftests_of, raw_path_of
+    ids = [t for t in ids if raw_path_of(t)]
+    stamps, targets = _stamps_and_targets(root, ids)
+    out: Dict[str, Any] = {}
+    for tid in ids:
+        raw, tgt = raw_path_of(tid), targets.get(tid, "")
+        files = [raw] + conftests_of(raw) + list(RUNNER_CONFIGS)
+        if tgt and tgt not in TARGET_STATES:
+            files += [tgt] + conftests_of(tgt)
+        out[tid] = (stamps.get(tid), tgt, tuple((f, _entry(root, f)) for f in files))
+    return out
+
+
+def observe(root: str, run_id: str, *, ids: Optional[Iterable[str]] = None, origin: str,
+            actor: str = "", target: Optional[str] = None,
+            environ: Optional[Dict[str, str]] = None,
+            on_test: Optional[Any] = None) -> Dict[str, Any]:
+    """THE one observed door (0.0.30 TR-3, B §3.3): mokata RUNS the tests and records what the
+    runner REPORTS — never a caller's word, never a caller's command.
+
+    `ids` given: each runs as `<the configured settings.baseline.test_command> <id>` (no shell; a
+    command with shell syntax is not runnable, said), classified by the runner's own report
+    (`test_ids.classify`) and recorded (`record_test_run`, scope `tests`) — also when the run is
+    cancelled part-way (what ran is recorded; the rest is not-run). `ids=None`: the full suite in the
+    session worktree `target` (`merge_suite.run_full_suite`, scope `full`), the merge gate's door.
+    Returns the run's answer (`tests`, `verdict`, `recorded`, …). Raises ObserveError."""
+    if origin not in ORIGINS:
+        raise ObserveError(f"origin must be one of {', '.join(ORIGINS)}")
+    if ids is None:
+        from .merge_suite import run_full_suite
+        return run_full_suite(root, target or ".", environ=environ)
+    if not run_id:
+        raise ObserveError("no run to record the test run against")
+    from .ide.review_context import check_test_ids, record_rerun, run_tests, test_command
+    try:
+        wanted = check_test_ids(list(ids))
+    except ValueError as exc:            # a BadRequest names what is wrong with the id
+        raise ObserveError(str(exc)) from None
+    cmd = test_command(root)
+    if not cmd["runnable"]:
+        raise ObserveError(cmd["note"])
+    got: Dict[str, Any] = {}
+    before = _run_bracket(root, wanted)
+
+    def done(res: List[Dict[str, Any]], complete: bool) -> None:
+        # 0.0.30 F5: the same bytes and the same files at the end as at the start, or no outcome.
+        after = _run_bracket(root, wanted)
+        for r in res:
+            if r.get("state") in ("green", "red") and before.get(r["id"]) != after.get(r["id"]):
+                r.update(state="not-run", note=CHANGED_MID_RUN)
+        got["recorded"] = record_rerun(root, run_id, cmd["text"], res, complete, origin=origin,
+                                       actor=actor)
+    out = run_tests(root, cmd["argv"], wanted, on_test, environ=environ, on_done=done)
+    out["recorded"] = bool(got.get("recorded"))
+    out["run"] = run_id
+    return out
 
 
 def _reason(verdict: str, failed: List[str], not_run: Dict[str, str],
@@ -467,14 +588,17 @@ def seed_ac_map(root: str, run_id: str, tests: Iterable[Any]) -> None:
 
     try:
         StateStore(state_dir(root)).update(key(run_id), _mutate, default=None)
-    except OSError:
-        pass                    # the Stop gate then asks for the map to be recorded by test-run
+    except (OSError, StateUnreadable):
+        # The Stop gate then asks for the map to be recorded by test-run. A REFUSED record (0.0.30
+        # C) is left byte-identical with its sidecar, so doctor and the briefing say it; the spec
+        # has already landed, so the emit must not be reported as failed.
+        pass
 
 
 def mapped_tests(record: Dict[str, Any], ac: str) -> List[str]:
     return _ids(record["ac_tests"].get(ac, []) + record["planned"].get(ac, []))
 
 
-__all__ = ["SOURCES", "TEST_RUNS_PREFIX", "VERDICTS", "PASSED", "FAILED", "CANCELLED", "NOT_ALL_RAN",
+__all__ = ["SOURCES", "ORIGINS", "ObserveError", "observe", "TEST_RUNS_PREFIX", "VERDICTS", "PASSED", "FAILED", "CANCELLED", "NOT_ALL_RAN",
            "UNREADABLE_SUITE", "OLD_RECORD", "verdict_of", "suite_verdict", "key", "read_test_record", "read_test_record_strict", "parse_ac_pairs", "record_test_run",
            "record_outcome", "seed_ac_map", "mapped_tests", "full_ids", "stamps_of", "TARGET_KEYS"]

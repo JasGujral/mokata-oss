@@ -71,8 +71,8 @@ ANATOMY: Dict[str, Anatomy] = {
         skill="brainstorm",
         rationalizations=(
             _r("The direction is obvious — I'll just start the spec.",
-               "No approach is approved until the human says so; the spec is gated on an "
-               "explicit approval, not on your confidence."),
+               "No approach is approved until the human says so; wait for their explicit "
+               "approval before the spec, not for your own confidence."),
             _r("I'll offer one strong option to save time.",
                "A single option is a decision in disguise — present 2–3 grounded approaches "
                "and let the human choose."),
@@ -86,7 +86,7 @@ ANATOMY: Dict[str, Anatomy] = {
         verification=(
             "exactly one approach is EXPLICITLY approved before any spec work begins",
             "each approach is grounded in the real code/graph, not an assumed design",
-            "the approved approach was persisted through the human gate",
+            "the approved approach was persisted",
             "the human's problem statement is unchanged (not silently rewritten)",
         )),
     "spec": Anatomy(
@@ -105,7 +105,7 @@ ANATOMY: Dict[str, Anatomy] = {
             "every acceptance criterion maps to a named test (completeness gate passed)",
             "a \"Verified from code:\" list names the symbols/signatures you actually checked",
             "any approved brainstorm approach / refinement set is honoured",
-            "the spec is emitted ONLY through the human gate",
+            "the spec was emitted through `spec_emit`, which stages a proposal for approval",
         )),
     "test": Anatomy(
         skill="test",
@@ -212,13 +212,13 @@ ANATOMY: Dict[str, Anatomy] = {
         skill="refine",
         rationalizations=(
             _r("I'll just fix what I find as I review.",
-               "Refine PROPOSES; it never implements — any write is gated, and the fix belongs "
+               "Refine PROPOSES; it never implements — the fix belongs "
                "to develop after a spec."),
             _r("The scope obviously includes this too.",
                "Expanding the approved set silently is a plan change — route it through the "
                "deviation gate."),
             _r("I'll pick the refinements for them.",
-               "HARD-GATE a scoped set the HUMAN approves, not one you assumed for them."),
+               "Stop for a scoped set the HUMAN approves, not one you assumed for them."),
         ),
         verification=(
             "findings are prioritized and grounded in the real code",
@@ -292,8 +292,8 @@ ANATOMY: Dict[str, Anatomy] = {
             _r("Review basically passed — close enough.",
                "Read the persisted verdict; no record on file means STOP, not proceed."),
             _r("I'll just merge / open the PR / push to finish.",
-               "mokata never merges, PRs, or deletes on its own — the human chooses how to land it "
-               "(the gated merge lands only on their approval of exactly that merge)."),
+               "The human chooses how to land it — merge, PR, keep or discard. A "
+               "`worktree_merge` proposal lands only when they approve exactly that merge."),
         ),
         verification=(
             "the full suite is green against the confirmed baseline",
@@ -308,29 +308,30 @@ ANATOMY: Dict[str, Anatomy] = {
             _r("I'll store what they said verbatim.",
                "Distil each entry into a TYPED memory item — raw input is not a memory."),
             _r("This is clearly a rule — I'll just save it.",
-               "Every entry is human-gated before storage; clear-to-you is not approved."),
+               "Propose every entry through `remember`, which stages it for approval; "
+               "clear-to-you is not approved."),
             _r("A conflict? I'll overwrite the old one.",
                "A conflict routes through self-healing (old→new), never a silent overwrite."),
         ),
         verification=(
             "each entry is distilled and TYPED (rule / guardrail / convention / context / doc)",
-            "every write was previewed and human-approved",
+            "every entry was proposed through `remember` and approved by the human",
             "conflicts routed through the healing path, not a silent overwrite",
-            "nothing raw or unapproved was stored",
+            "nothing raw was stored",
         )),
     "govern": Anatomy(
         skill="govern",
         rationalizations=(
             _r("I'll fix this memory item straight from the view.",
-               "The view is READ-ONLY; edits go through the gated memory-edit path it surfaces."),
+               "The view edits no rule or memory; use `mokata memory edit`, which the view names."),
             _r("I'll trigger a heal to tidy things up.",
                "Self-healing writes are not driven from this view."),
             _r("No MCP tool available — I'll skip it.",
-               "Degrade to the CLI; the read-only view still renders."),
+               "Degrade to the CLI; the view still renders."),
         ),
         verification=(
-            "the view was rendered READ-ONLY (no write performed from it)",
-            "any edit was routed through the gated memory-edit path",
+            "the view was rendered without editing any rule or memory",
+            "any edit was made with `mokata memory edit`, not from the view",
             "pending self-healing proposals are surfaced for a human decision",
             "it degraded cleanly when the MCP tool was absent",
         )),
@@ -338,34 +339,36 @@ ANATOMY: Dict[str, Anatomy] = {
         skill="session",
         rationalizations=(
             _r("I'll push the bundle to sync quickly.",
-               "Every transport — push/pull/commit — is human-gated on each hop."),
+               "Push through `session_push`, which stages a proposal, or `mokata session push`, "
+               "which asks or takes `--yes`."),
             _r("It's just my own state — secrets are fine in it.",
-               "Bundles are secret-scanned; a secret hard-blocks egress and human approval "
-               "can't override it."),
+               "The whole bundle is secret-scanned on push; a secret blocks the push and "
+               "approving it does not lift the block."),
             _r("The other machine's state is stale — overwrite it.",
                "Surface the content hash and CONFIRM before overwriting another machine."),
         ),
         verification=(
             "the bundle is path-free and content-hashed",
             "the secret scan passed (no secret in the bundle)",
-            "each push/pull was human-gated",
+            "each push/pull went through `session_push` / `session_pull` or `mokata session`",
             "an overwrite was confirmed against the content hash",
         )),
     "playbook": Anatomy(
         skill="playbook",
         rationalizations=(
             _r("This seems like a good moment to run the whole flow.",
-               "Run only on an EXPLICIT request — never implicitly, it's a long multi-write "
-               "flow."),
+               "Run only on an EXPLICIT request — never implicitly, it's a long flow that "
+               "writes directly."),
             _r("The tree's a bit dirty but it'll be fine.",
                "Confirm on a dirty tree before running — uncommitted work is at risk."),
             _r("It's just an integration check — writes don't need gating.",
-               "Every durable write it performs is still human-gated."),
+               "An MCP write proposal it makes is still staged, and only your `mokata approve` "
+               "commits it."),
         ),
         verification=(
             "the run was EXPLICITLY requested by the human",
             "a dirty working tree was confirmed before starting",
-            "every durable write went through its gate",
+            "no MCP write proposal it made was approved by the agent",
             "it ran on a repo the user accepts test writes in",
         )),
     "docsync": Anatomy(
@@ -375,8 +378,8 @@ ANATOMY: Dict[str, Anatomy] = {
                "\"Reads fine\" is not checked — cross-reference every claim against the code "
                "(counts, command names, install path, symbols); drift hides in plausible prose."),
             _r("This claim is obviously stale — I'll just edit it.",
-               "A reconcile edit is a durable write — PREVIEW the diff and get explicit approval; "
-               "docsync never writes a doc silently."),
+               "A reconcile edit changes a doc — PREVIEW the diff first; "
+               "`--reconcile` then asks, or takes `--yes`."),
             _r("The number's a bit off — close enough to leave.",
                "A wrong count/command/path is a Blocking discrepancy, not a rounding error — "
                "flag it with its severity, never a silent pass."),
@@ -387,8 +390,8 @@ ANATOMY: Dict[str, Anatomy] = {
         verification=(
             "every claim was cross-referenced against the code (not read for plausibility)",
             "each discrepancy carries a severity (Blocking/Minor/Info) and names its stale section",
-            "the audit wrote NOTHING (read-only) unless a reconcile was explicitly requested",
-            "any reconcile edit was PREVIEWED as a diff and written only through the human gate",
+            "the audit edited no doc unless a reconcile was explicitly requested",
+            "any reconcile edit was PREVIEWED as a diff before it was written",
         ),
         references=(
             Reference("references/docsync-checks.md",
@@ -401,14 +404,15 @@ ANATOMY: Dict[str, Anatomy] = {
             _r("I'll set it up fresh from scratch.",
                "This is REPAIR, not first-time setup — use /mokata:setup to install."),
             _r("I'll rewrite the config file directly.",
-               "The registration rewrite is a gated config write, not a silent edit."),
+               "Use `mokata mcp install`, which writes the registration directly with no "
+               "approval prompt — tell the user what you are about to write first."),
             _r("It's fixed — no need to restart.",
                "Name the one step left: the user restarts Claude Code so it re-reads the "
                "registration."),
         ),
         verification=(
             "an existing mokata install was detected (repair, not install)",
-            "the MCP registration was re-checked and rewritten through the gated write",
+            "the MCP registration was re-checked and rewritten with `mokata mcp install`",
             "the restart step is named for the user",
             "first-time setup was NOT attempted here",
         )),

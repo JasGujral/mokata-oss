@@ -180,7 +180,12 @@
     }
     dropped.append(ul);
     frame.addEventListener("load", () => wire(frame, sc), { once: true });
-    frame.src = "/api/explain/page?id=" + encodeURIComponent(id);
+    // 0.0.30 F1: a frame cannot send the session header — it loads with a single-use ticket for
+    // exactly this URL (the route keeps its own CSP and frame-ancestors; srcdoc would lose them).
+    MK.ticketed("/api/explain/page?id=" + encodeURIComponent(id)).then((u) => {
+      if (u) frame.src = u;
+      else frame.replaceWith(el("p", "xp-error", "this page could not be loaded — the window is not paired; run `mokata ide` in your terminal"));
+    });
   }
 
   function wire(frame, sc) {
@@ -318,7 +323,7 @@
     box.append(inp, btn("Propose", "", async () => {
       const r = await MK.api("/api/explain/commit", { review: id, dest: inp.value.trim() }).catch((e) => ({ error: "unreachable", note: String(e) }));
       if (r.error) { MK.regionSay(out, "error", MK.whyFailed(r, "propose the commit")); return; }
-      out.textContent = r.status === "committed" ? "committed" : `proposed — approve it in Approvals (${r.proposal_id || ""}); nothing is written until you do`;
+      out.textContent = r.status === "committed" ? "committed" : `explain_commit staged a proposal — approve it in Approvals (${r.proposal_id || ""})`;
     }), out);
     host.append(box);
     inp.focus();
@@ -342,7 +347,7 @@
     kind.onchange = () => { range.hidden = kind.value !== "range"; };
     const go = el("button", "xp-btn xp-go", "Explain changes");
     go.type = "submit";
-    f.append(kind, range, go, el("p", "xp-fine", "Claude Code writes the page on your own login; mokata calls no model and never blocks a merge."));
+    f.append(kind, range, go, el("p", "xp-fine", "Claude Code writes the page on your own login; mokata calls no model."));
     f.onsubmit = (ev) => { ev.preventDefault(); ask(); };
     S.form = { kind, base, head: headI };
     S.note = el("p", "xp-note", "");

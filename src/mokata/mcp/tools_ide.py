@@ -175,9 +175,9 @@ def ide_sessions(
             description="Sessions per page; 0 returns all.")] = DEFAULT_PAGE_LIMIT,
         offset: Annotated[int, Field(description="Sessions to skip, for paging.")] = 0,
         ) -> Dict[str, Any]:
-    """List every Claude Code session that wrote in this repo, with the ones waiting on a human first.
+    """List the Claude Code sessions that ran in this repo, including read-only ones, a page at a time, with the ones waiting on a human first.
 
-    Each row has its status (live, ended or past), writes, gates fired and blocked, token spend and ledger links. `needs_you` is the attention queue sorted by risk: pending approvals, an unresolved gate block, a secret block. Read-only.
+    Each row has its status (live, ended or past), writes, gates fired and blocked, token spend and ledger links. `needs_you` is the attention queue sorted by risk: pending approvals, an unresolved gate block, a secret block. Changes no project file.
 
     Returns: a page of `sessions` plus `needs_you`, `waiting` and `risk_formula`.
     Errors: none; an empty repo returns an empty list with a message.

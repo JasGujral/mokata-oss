@@ -13,7 +13,7 @@ packages, ships, and re-hydrates them.
 ## What a bundle is
 
 A versioned JSON object — the bundle schema is at **v2**, and a **v1 bundle still pulls fine**
-(back-compat is kept; a bundle *newer* than the reader is **refused**, never silently downgraded)
+(a bundle *newer* than the reader is **refused**)
 — carrying:
 
 - **`state`** — the collected session keys, **machine-path-free** (absolute paths are stripped to
@@ -29,16 +29,16 @@ A versioned JSON object — the bundle schema is at **v2**, and a **v1 bundle st
 It is **deterministic**: the same `(session, tag, author, timestamp)` always produces the same
 bytes.
 
-## Saving vs sharing — where the gate sits
+## Saving vs sharing
 
-**`mokata session save` is ungated and purely local.** It snapshots the in-flight session (the
+**`mokata session save` writes locally and does not ask.** It snapshots the in-flight session (the
 brainstorm's progress, the approved approach, the run checkpoints) into your own `.mokata/` so
-`mokata resume` can continue it — nothing leaves the machine, so there is nothing to gate. The
-human gate sits at the **share** boundary: `push` and `pull`, where state crosses to (or arrives
-from) somewhere else.
+`mokata resume` can continue it; the `session_save` MCP tool writes directly as well (see
+[what mokata enforces](../security.md#what-mokata-enforces-and-what-it-doesnt)). `push` and `pull` are the **share** boundary, where state crosses to (or arrives from)
+somewhere else, and they ask.
 
 That boundary is also where mokata asks for **consent to share unfinished thinking**. A push of an
-in-progress session — a brainstorm with no approved approach — **refuses** unless you say so:
+in-progress session — a brainstorm with no approved approach — **refuses** unless you pass `--allow-in-progress`:
 
 | Flag | What it does |
 |---|---|
@@ -49,20 +49,19 @@ in-progress session — a brainstorm with no approved approach — **refuses** u
 `--save-first` is pure convenience. The other two are the two *alternative* consents: share the
 unfinished thinking, or share only what it distilled to.
 
-## The invariants (why it's safe to share)
+## What push and pull check
 
-Sharing session state means moving *untrusted, mutable* content between repos, so the bundle is held
-to the same inviolables as every other mokata write — on **both** ends of the trip:
+Sharing session state means moving *untrusted, mutable* content between repos, so each end checks it:
 
-- **Human-gated on push *and* pull** (P2). Neither end writes silently; a declined gate writes /
-  hydrates nothing.
+- **Push and pull ask you** to confirm (`--yes` answers the question). If you decline, nothing is
+  written or hydrated.
 - **Secret-scanned on push *and* pull.** The bundle is untrusted on pull, so it is re-scanned there;
-  a secret anywhere in the session is a **hard block approval cannot override**.
+  a secret anywhere in the session is refused, and an approval does not lift that.
 - **Content-hash verified on pull.** A corrupted bundle is caught, not served.
-- **Cross-codebase mismatch surfaced, never silently applied.** If the bundle's repo fingerprint
+- **Cross-codebase mismatch surfaced.** If the bundle's repo fingerprint
   differs from the target repo's, the pull *stops and surfaces it*; applying anyway is an explicit
   `--force` override.
-- **The approach approval never crosses machines.** On pull, the `approved_approach` handoff is
+- **The approach approval does not cross machines.** On pull, the `approved_approach` handoff is
   **stripped** and the brainstorm's approved flag is **cleared** — even one that *was* approved on
   the source machine hydrates as **not approved**, with `imported: approval not transferred —
   re-approve on this machine (HARD-GATE)` appended to the record. Approving an approach is *your*
@@ -70,9 +69,9 @@ to the same inviolables as every other mokata write — on **both** ends of the 
 
     Precisely, and no further: this is true of the **approach approval**. An **emitted spec crosses
     intact** — it is content the completeness gate already proved, not a pending decision — and
-    write proposals, gate overrides, and TDD red/green state are **never bundled at all**.
+    write proposals, gate overrides, and TDD red/green state are **not bundled**.
 - **Degrade-clean.** No session → a friendly no-op on push; a missing or corrupt bundle → a clean
-  error, never a crash.
+  error.
 
 ## Where it sits
 
@@ -88,12 +87,12 @@ On the local transport the bundle file lives at `.mokata/session-bundles/<tag>.j
 copy the file.
 
 > **Removed transport (removed in 0.0.18).** `vault` — the session-transport kind that stored
-> bundles under `.mokata/vault/sessions/` — has been **removed**. Nothing of yours was deleted:
+> bundles under `.mokata/vault/sessions/` — has been **removed**. Your bundles are still there:
 > those bundles are the same JSON the local transport reads, so **move them into
 > `.mokata/session-bundles/`** and `mokata session list` / `mokata session pull <tag>` picks them
-> up, still content-hash verified, human-gated and secret-scanned. `mokata session list` tells you
+> up, still content-hash verified and secret-scanned, and `pull` asks first. `mokata session list` tells you
 > if this repo still has any. ⚠ The **design vault** at `.mokata/vault/` is a different thing and
 > is **not** removed — see [share a design vault](../how-to/share-a-design-vault.md).
 
 See the [portable-sessions how-to](../how-to/portable-sessions.md) for the commands, and
-[governance & audit](governance.md) for the gate it shares with every other durable write.
+[governance & audit](governance.md) for how its gates work.

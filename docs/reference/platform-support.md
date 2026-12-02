@@ -35,11 +35,10 @@ capability: `claude` is the only harness that declares `hooks` in the
 | `aider` | — | — | ✓ | — |
 
 **What that means concretely:** on every harness *except* Claude Code the `gate-guard` is never
-wired, so the **run-state gates** (`approach-approval`, `spec-persisted`,
-`no-code-without-failing-test`, `spec-scope`) **enforce nothing** there — they degrade with a clear message rather than pretend. The `secret-guard`
+wired. <!-- mokata:claim:RUN-GATES:start -->The four run-state gates (`approach-approval`, `no-code-without-failing-test`, `spec-persisted` and `spec-scope`) block the agent's own code edits in Claude Code, while a run is active and the hooks are wired, and enforce nothing in any other harness. What Claude Code hooks enforce, and when: [mokata.ai/security](https://mokata.ai/security/#what-claude-code-hooks-enforce-and-when).<!-- mokata:claim:RUN-GATES:end --> A missing capability degrades with a clear message rather than pretending. The `secret-guard`
 is the same hook mechanism, so it too is only enforced where `hooks` is declared; mokata's other
-secret layers (the gated CLI/MCP write path) still hard-block. The engine itself is
-harness-agnostic: a missing capability degrades clearly, never a silent no-op of a gate.
+secret layers (the WriteGate's scan of a write's content) still refuse a secret. The engine itself is
+harness-agnostic: a missing capability degrades clearly and is named; a harness without hooks is `advisory`, and its native edits are not blocked by those gates.
 
 ## CI coverage
 

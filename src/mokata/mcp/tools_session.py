@@ -62,7 +62,7 @@ def session_push(
         proposal_id: Annotated[str, Field(description=_PROPOSAL)] = "") -> Dict[str, Any]:
     """Share the current session as a secret-scanned bundle under a tag, so another machine or teammate can pull it.
 
-    Nothing is written until a human approves; a secret anywhere in the bundle blocks it even then. A changed bundle under an existing tag needs `force`. Sharing an unfinished session needs `allow_in_progress` (or use `requirements_only`).
+    The tool stages a proposal and the bundle is written when a human approves it; a secret anywhere in the bundle blocks it even then. A changed bundle under an existing tag needs `force`. Sharing an unfinished session needs `allow_in_progress` (or use `requirements_only`).
 
     Returns: `proposed` with a `proposal_id`, then `committed` with `tag`; `empty`, `unchanged`, `conflict`, `in_progress` or `unavailable` explain why nothing was written.
     Errors: refused (invalid_input) when `tag` is not a simple name.

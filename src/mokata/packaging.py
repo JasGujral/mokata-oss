@@ -485,6 +485,313 @@ def read_release_notes_version(text: Optional[str]) -> Optional[str]:
     return m.group(0) if m else None
 
 
+# =====================================================================================
+# 0.0.30 lane E - the Releases page (`docs/releases.md`): shape, cap, wording, derived count
+# =====================================================================================
+RELEASES_PATH = "docs/releases.md"
+CHANGELOG_URL = "https://github.com/JasGujral/mokata-oss/blob/main/CHANGELOG.md"
+#: THE one statement of "major". The page's rule block is checked against this tuple, so the written
+#: rule and the checked rule cannot drift.
+RELEASES_MAJOR_CLASSES = (
+    "a new capability you can invoke",
+    "a breaking change",
+    "a fix for a crash, hang, data loss, wrong result or security issue",
+    "a platform gained or dropped",
+    "a change to install or upgrade",
+)
+RELEASES_NEVER_SENTENCE = ("Refactors, tests, internal tooling, CI, doc edits and low-severity fixes "
+                           "never appear here.")
+RELEASES_FIXED_TAGS = ("Crash", "Hang", "Data loss", "Wrong result", "Security", "Blocked")
+RELEASES_MAX_LINES = 15
+RELEASES_MAX_NEW = 5
+RELEASES_MAX_BULLET = 160
+RELEASES_MAX_HEADLINE_WORDS = 10
+RELEASES_LABELS = ("**New**", "**Fixed**", "**Before you upgrade**")
+
+_RELEASES_HEADING = re.compile(r"^## (\d+\.\d+\.\d+) — (\d{4}-\d{2}-\d{2})$")
+_RELEASES_FIXED_BULLET = re.compile(
+    r"^- \*\*(" + "|".join(re.escape(t) for t in RELEASES_FIXED_TAGS) + r"):\*\* \S")
+_RELEASES_LINK = re.compile(r"^\[(Full changelog(?: and \d+ known limitations?)?)\]\((\S+)\)$")
+_CHANGELOG_HEADING = re.compile(r"^## \[?(?:Unreleased\]? — )?(\d+\.\d+\.\d+)\]?")
+
+
+def releases_anchor(heading: str) -> str:
+    """GitHub's heading slug: lower-case, drop everything but letters, digits, `_`, `-` and spaces,
+    spaces to `-`. `## [0.0.30] — 2026-11-26` -> `0030--2026-11-26`."""
+    text = heading.lstrip("#").strip().lower()
+    kept = "".join(c for c in text if c.isalnum() or c in "_- ")
+    return kept.replace(" ", "-")
+
+
+def _releases_text(text: Optional[str]) -> str:
+    return (text or "").lstrip("﻿").replace("\r\n", "\n").replace("\r", "\n")
+
+
+@dataclass
+class ReleaseEntry:
+    version: str
+    date: str
+    line: int                                   # 1-based line of the `## ` heading
+    lines: List[Tuple[int, str]] = field(default_factory=list)   # (line no, text), non-blank, after heading
+    body: str = ""                               # the entry without its heading, as written
+
+
+@dataclass
+class ReleasesPage:
+    entries: List[ReleaseEntry] = field(default_factory=list)
+    failures: List[Tuple[Optional[str], int, str]] = field(default_factory=list)   # (version, line, why)
+
+    def entry(self, version: str) -> Optional[ReleaseEntry]:
+        want = _normalize_tag(version)
+        for e in self.entries:
+            if e.version == want:
+                return e
+        return None
+
+    def __getitem__(self, version: str) -> str:
+        e = self.entry(version)
+        if e is None:
+            raise KeyError(version)
+        return e.body
+
+
+def parse_releases_page(text: Optional[str]) -> ReleasesPage:
+    """One linear pass. A line starting `## ` that is not a well-formed heading is a named failure
+    (never folded into the entry above it). Matching is by regex, never by substring."""
+    page = ReleasesPage()
+    cur: Optional[ReleaseEntry] = None
+    raw: List[str] = []
+
+    def close() -> None:
+        if cur is not None:
+            cur.body = "\n".join(raw).strip("\n")
+
+    for no, line in enumerate(_releases_text(text).split("\n"), start=1):
+        if line.startswith("## "):
+            close()
+            m = _RELEASES_HEADING.match(line.rstrip())
+            if m is None:
+                page.failures.append((None, no, "a `## ` heading must read `## X.Y.Z — YYYY-MM-DD` "
+                                      "(an em dash, not a hyphen)"))
+                cur, raw = None, []
+                continue
+            cur = ReleaseEntry(version=m.group(1), date=m.group(2), line=no)
+            page.entries.append(cur)
+            raw = []
+        elif cur is not None:
+            raw.append(line.rstrip())
+            if line.strip():
+                cur.lines.append((no, line.rstrip()))
+    close()
+    return page
+
+
+def releases_entry(text: Optional[str], version: str) -> Optional[str]:
+    """The entry for `version` as the GitHub release body (the entry without its heading), or None.
+    The same parser the checker uses, so what is published is what was checked."""
+    e = parse_releases_page(text).entry(version)
+    return e.body if e is not None and e.body else None
+
+
+def releases_major_block(text: Optional[str]) -> List[str]:
+    """The bullets of the rule block above the first entry (the written classes)."""
+    out: List[str] = []
+    for line in _releases_text(text).split("\n"):
+        if line.startswith("## "):
+            break
+        if line.startswith("- "):
+            out.append(line[2:].strip().rstrip(";.").strip())
+    return out
+
+
+def _changelog_index(text: Optional[str]) -> Dict[str, Optional[Tuple[str, str]]]:
+    """`{version: (heading line, section body)}`, built once. A duplicated version maps to None."""
+    index: Dict[str, Optional[Tuple[str, str]]] = {}
+    if not text:
+        return index
+    cur: Optional[str] = None
+    head = ""
+    buf: List[str] = []
+
+    def flush() -> None:
+        if cur is not None:
+            index[cur] = None if cur in index else (head, "\n".join(buf))
+
+    for line in _releases_text(text).split("\n"):
+        if line.startswith("## "):
+            flush()
+            m = _CHANGELOG_HEADING.match(line)
+            cur, head, buf = (m.group(1) if m else None), line, []
+        else:
+            buf.append(line)
+    flush()
+    return index
+
+
+@dataclass
+class ReleasesPageReport:
+    found: bool = False
+    entries: int = 0
+    failures: List[Tuple[Optional[str], int, str]] = field(default_factory=list)
+
+    @property
+    def ok(self) -> bool:
+        return self.found and not self.failures
+
+    def render(self) -> str:
+        if not self.found:
+            return (f"  ✗ {RELEASES_PATH} is missing or unreadable — the release page "
+                    "is part of the cut")
+        out = []
+        for ver, line, why in self.failures:
+            who = f"entry {ver} " if ver else ""
+            out.append(f"  ✗ {RELEASES_PATH} {who}line {line}: {why}")
+        if not out:
+            out.append(f"    {RELEASES_PATH}: {self.entries} entries, shape and wording clean")
+        return "\n".join(out)
+
+
+def _check_releases_entry(e: ReleaseEntry, changelog: Dict[str, Optional[Tuple[str, str]]],
+                          fail) -> None:
+    from .jargon import internal_identifiers
+    lines = e.lines
+    count = 1 + len(lines)
+    if count > RELEASES_MAX_LINES:
+        fail(e.line, f"{count} lines; an entry is at most {RELEASES_MAX_LINES} (labels count)")
+    for no, text in lines:
+        for kind, match, _col in internal_identifiers(text):
+            fail(no, f"internal wording ({kind}) `{match}` does not belong on a user page")
+        if text.lstrip().startswith(("```", "~~~")):
+            fail(no, "a fenced block is not allowed in an entry")
+        if re.search(r"http://|\]\((?!https://)|\]\[", text):
+            fail(no, "links must be inline `https://` links")
+    if not lines:
+        fail(e.line, "empty entry")
+        return
+    # Rendering: a Markdown list needs a blank line before it, and a line that follows a list with no
+    # blank line becomes part of its last item. Blank lines are free in the cap, so only a bullet
+    # may sit directly under another bullet; everything else is its own block.
+    prev_no, prev_text = e.line, "## "
+    for no, text in lines:
+        if no == prev_no + 1 and not (text.startswith("- ") and prev_text.startswith("- ")) \
+                and not prev_text.startswith("## "):
+            fail(no, "put a blank line before this line (without one it renders inside the block above)")
+        prev_no, prev_text = no, text
+    # headline
+    no, head = lines[0]
+    hm = re.match(r"^\*\*(.+)\*\*$", head)
+    if hm is None:
+        fail(no, "the first line must be the bold headline")
+    else:
+        words = hm.group(1).strip().rstrip(".").split()
+        if not words or len(words) > RELEASES_MAX_HEADLINE_WORDS:
+            fail(no, f"headline is {len(words)} words; at most {RELEASES_MAX_HEADLINE_WORDS}")
+    # link line is the last line
+    lno, link = lines[-1]
+    sec = changelog.get(e.version, False)
+    expect_text, expect_url = None, None
+    if sec is False:
+        fail(lno, f"CHANGELOG.md has no section for {e.version}, so the limitation count "
+                  "cannot be derived")
+    elif sec is None:
+        fail(lno, f"CHANGELOG.md has {e.version} twice")
+    else:
+        n = len(known_limitations(sec[1]))
+        expect_text = ("Full changelog" if n == 0 else
+                       f"Full changelog and {n} known limitation{'s' if n != 1 else ''}")
+        expect_url = f"{CHANGELOG_URL}#{releases_anchor(sec[0])}"
+    lm = _RELEASES_LINK.match(link)
+    if lm is None:
+        fail(lno, "the last line must be the link line `[Full changelog and N known limitations](…)`")
+    elif expect_text is not None:
+        if lm.group(1) != expect_text:
+            fail(lno, f"link text is `{lm.group(1)}`; the CHANGELOG derives `{expect_text}`")
+        if lm.group(2) != expect_url:
+            fail(lno, f"link target is not the CHANGELOG entry (`{expect_url}`)")
+    body = lines[1:-1] if lm is not None else lines[1:]
+    # purpose, labels, bullets
+    purpose: List[str] = []
+    section: Optional[str] = None
+    seen: List[str] = []
+    bullets = {"**New**": 0, "**Fixed**": 0, "**Before you upgrade**": 0}
+    for no, text in body:
+        if text in RELEASES_LABELS:
+            if text in seen:
+                fail(no, f"{text} appears twice")
+            elif seen and RELEASES_LABELS.index(text) < RELEASES_LABELS.index(seen[-1]):
+                fail(no, "labels must read New, Fixed, Before you upgrade, in that order")
+            seen.append(text)
+            section = text
+        elif section is None:
+            # the purpose is prose: a bullet, a heading or an unknown bold label here would dodge the
+            # five-item and class-tag rules below, so each is a named failure and never "purpose"
+            if text.startswith("- "):
+                fail(no, "a bullet before the first label; put it under **New**, **Fixed** or "
+                         "**Before you upgrade**")
+            elif text.startswith("#"):
+                fail(no, "the purpose is plain sentences, not a heading")
+            elif re.match(r"^\*\*[^*]+\*\*$", text):
+                fail(no, f"{text} is not a known label (New, Fixed, Before you upgrade)")
+            else:
+                purpose.append(text)
+        elif text.startswith("- "):
+            bullets[section] += 1
+            if len(text) > RELEASES_MAX_BULLET:
+                fail(no, f"bullet is {len(text)} characters; at most {RELEASES_MAX_BULLET} on one line")
+            if section == "**Fixed**" and not _RELEASES_FIXED_BULLET.match(text):
+                fail(no, "a Fixed bullet starts with a bold class: " +
+                     ", ".join(f"**{t}:**" for t in RELEASES_FIXED_TAGS))
+        elif re.match(r"^\*\*[^*]+\*\*$", text):
+            fail(no, f"{text} is not a known label (New, Fixed, Before you upgrade)")
+        else:
+            fail(no, "a bullet is one physical line; this line continues or is not a bullet")
+    if hm is not None and not purpose:
+        fail(lines[0][0], "the purpose (one or two sentences) is missing")
+    sentences = [s for s in re.split(r"(?<=[.!?])\s+", " ".join(purpose).strip()) if s]
+    if len(sentences) > 2:
+        fail(lines[1][0], f"the purpose is {len(sentences)} sentences; at most 2")
+    for label in seen:
+        if bullets[label] == 0:
+            fail(e.line, f"{label} has no items; omit the section with its label")
+    if bullets["**New**"] > RELEASES_MAX_NEW:
+        fail(e.line, f"New has {bullets['**New**']} items; at most {RELEASES_MAX_NEW}")
+
+
+def check_releases_page(text: Optional[str], target: str,
+                        changelog_text: Optional[str]) -> ReleasesPageReport:
+    """Grade `docs/releases.md` text against the intended tag and the CHANGELOG. Pure; never raises."""
+    if text is None:
+        return ReleasesPageReport(found=False)
+    page = parse_releases_page(text)
+    rep = ReleasesPageReport(found=True, entries=len(page.entries), failures=list(page.failures))
+
+    def fail_for(version: str):
+        return lambda line, why: rep.failures.append((version, line, why))
+
+    norm = _normalize_tag(target)
+    if not page.entries:
+        rep.failures.append((None, 1, "the page has no entries"))
+    elif page.entries[0].version != norm:
+        rep.failures.append((page.entries[0].version, page.entries[0].line,
+                             f"the newest entry is {page.entries[0].version}; the tag being cut is "
+                             f"{norm or '(none given)'}"))
+    prev: Optional[ReleaseEntry] = None
+    for e in page.entries:
+        if prev is not None:
+            if tuple(map(int, e.version.split("."))) >= tuple(map(int, prev.version.split("."))):
+                rep.failures.append((e.version, e.line,
+                                     f"{e.version} is not older than {prev.version} above it"))
+            if e.date > prev.date:
+                rep.failures.append((e.version, e.line,
+                                     f"dated {e.date}, after {prev.version} ({prev.date})"))
+        prev = e
+    index = _changelog_index(changelog_text)
+    for e in page.entries:
+        _check_releases_entry(e, index, fail_for(e.version))
+    rep.failures.sort(key=lambda f: f[1])
+    return rep
+
+
 @dataclass
 class ReleaseNotesCheck:
     """Whether RELEASE_NOTES.md announces the intended tag AND discloses everything the
@@ -501,6 +808,12 @@ class ReleaseNotesCheck:
     #: whether a promise is still TRUE, and the row exists because the first passed while the second
     #: was false. `ok` below is untouched, so no verdict on anything that is not a schedule moves.
     claims: Optional["DisclosureReport"] = None
+    #: 0.0.30 lane E - the Releases page axis (`docs/releases.md`): shape, cap, wording, derived count.
+    releases_page: Optional[ReleasesPageReport] = None
+
+    @property
+    def page_ok(self) -> bool:
+        return self.releases_page is not None and self.releases_page.ok
 
     @property
     def version_ok(self) -> bool:
@@ -512,7 +825,7 @@ class ReleaseNotesCheck:
 
     @property
     def ok(self) -> bool:
-        return self.version_ok and self.disclosure_ok
+        return self.version_ok and self.disclosure_ok and self.page_ok
 
     @property
     def claims_failed(self) -> bool:
@@ -584,7 +897,9 @@ class ReleaseNotesCheck:
                          "CHANGELOG declares must be FRAMED as one, not buried in the prose")
         for idx, tok in self.missing_tokens:
             lines.append(f"  ✗ limitation #{idx}: RELEASE_NOTES.md does not carry `{tok}`")
-        if not self.ok:
+        if self.releases_page is not None:
+            lines.append(self.releases_page.render())
+        if not (self.version_ok and self.disclosure_ok):
             lines.append("  remedy: rewrite RELEASE_NOTES.md for this version carrying every fact "
                          "above. DG-7 exists because an auditor must not be the one who discovers "
                          "a measured regression.")
@@ -656,6 +971,7 @@ def check_release_notes(target: str, root: str = ".") -> ReleaseNotesCheck:
         limitation_count=len(entries),
         missing_tokens=missing,
         framing_missing=bool(entries) and "known limitation" not in haystack,
+        releases_page=check_releases_page(_read_text(root, RELEASES_PATH), norm, changelog),
         # ⭐ `plan_sources` IS NOT PASSED, AND THAT IS THE BOUNDARY, NOT AN OVERSIGHT. This leg
         # SHIPS; the planning documents do not. So every keyed claim comes back NOT_CHECKABLE here
         # — honestly, in every tree — and the resolving verdict is made by the internal gate that
