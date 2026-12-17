@@ -56,7 +56,7 @@ class TestPipelineLandingDomainSkillsShip(unittest.TestCase):
 
     def test_domain_skills_set_grew_to_include_the_pipeline_landing_batch(self):
         for name in DK_S3_SKILLS:
-            self.assertIn(name, dk.DOMAIN_SKILLS)
+            self.assertIn(name, dk.shipped_domain_skills())
         # attachment-map (registry) order: DK.S1 pair, DK.S2 verify/UI, then the DK.S3 batch.
         # Prefix-sliced (like DK.S2's [:5]) so a later batch (DK.S4) extends the set without
         # breaking this — the pipeline/landing batch stays the first seven, in order.
@@ -74,7 +74,7 @@ class TestPipelineLandingDomainSkillsShip(unittest.TestCase):
         for name in DK_S3_SKILLS:
             refs = os.path.join(_SKILLS_DIR, name, "references")
             self.assertTrue(os.path.isdir(refs), f"{name} must ship a references/ tree (SK.S2)")
-            self.assertTrue(any(f.endswith(".md") for f in os.listdir(refs)))
+            self.assertTrue(any(f.endswith(".md") for f in _support.listdir(refs, _support.SHIPS)))
 
     def test_full_anatomy_is_present_indistinguishable_from_native(self):
         # run the SK.S1/S2/S4 lints DIRECTLY on the two domain texts: Contract + ⛭ activation +

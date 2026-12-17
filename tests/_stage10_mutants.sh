@@ -196,8 +196,8 @@ EOF
 mutant "S04 a mutable docker tag counts as pinned" "$P" "$S04_OLD" "$S04_NEW" "$T"
 
 mutant "S05 the corpus walk stops after the first file" "$P" \
-  '        n for n in os.listdir(corpus_dir) if n.endswith((".yml", ".yaml"))))' \
-  '        n for n in os.listdir(corpus_dir) if n.endswith((".yml", ".yaml"))))[:1]' "$T"
+  '        if n.endswith((".yml", ".yaml"))))' \
+  '        if n.endswith((".yml", ".yaml"))))[:1]' "$T"
 
 # ★ §7g. The whole point of the fail-loud requirement: without PyYAML the sweep must not be able
 # to report a clean tree. This mutant makes it degrade the way the suite's other 17 PyYAML call

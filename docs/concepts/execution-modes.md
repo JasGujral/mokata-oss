@@ -18,12 +18,33 @@ harness without subagents degrades to sequential with a clear message.
 
 ```bash
 mokata exec                        # sequential gated flow (default, lowest cost)
-mokata exec --parallel             # parallel subagents
+mokata exec --parallel             # parallel subagents (fresh-context isolation + review)
+mokata exec --parallel --isolation # explicit isolation + two-stage review (E2/E3)
 mokata exec --parallel --fanout    # + concurrent fan-out
 ```
 
 With no choice (non-interactive), the default is **sequential**. For parallel you further
 choose **fresh-subagent isolation** and/or **concurrent fan-out** — both selectable.
+
+Run the whole pipeline in a mode:
+
+```bash
+mokata playbook              # sequential
+mokata playbook --parallel   # parallel (degrades to sequential without a harness)
+mokata playbook --parallel --fanout
+```
+
+### Save a preference (skip the prompt)
+
+You can skip the per-run prompt with a saved default in the manifest:
+
+```bash
+mokata config set settings.execution.default sequential   # always sequential, no prompt
+mokata config set settings.execution.default parallel      # always parallel (isolation)
+mokata config set settings.execution.default ask           # the default — ask each run
+```
+
+`ask` is the default. A saved `sequential` or `parallel` is used without asking again.
 
 ## Sequential gated flow
 

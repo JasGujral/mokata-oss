@@ -24,6 +24,7 @@ import _support  # noqa: F401  (puts src/ on the path)
 
 from mokata import hook_cli
 from mokata import harness_setup
+from mokata import harness_merge
 
 ROOT = Path(__file__).resolve().parents[1]
 HOOKS_JSON = ROOT / "src" / "mokata" / "hooks" / "hooks.json"
@@ -139,7 +140,7 @@ class TestSetupWriter(unittest.TestCase):
         # idempotency + unsetup rely on _is_mokata_hook matching our wired command
         for script in ("session_start.py", "secret_guard.py"):
             cmd = harness_setup._hook_command(script)
-            self.assertTrue(harness_setup._is_mokata_hook(
+            self.assertTrue(harness_merge._is_mokata_hook(
                 {"hooks": [{"type": "command", "command": cmd}]}))
 
     def test_legacy_hooks_dir_command_still_detected(self):
@@ -147,7 +148,7 @@ class TestSetupWriter(unittest.TestCase):
         # recognized so `unsetup` can clean it.
         legacy = {"hooks": [{"type": "command",
                              "command": f'"/py" "{harness_setup._hooks_dir()}/x.py"'}]}
-        self.assertTrue(harness_setup._is_mokata_hook(legacy))
+        self.assertTrue(harness_merge._is_mokata_hook(legacy))
 
 
 if __name__ == "__main__":

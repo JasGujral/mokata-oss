@@ -26,7 +26,8 @@ from mokata.memory.access import APPROVER, EDITOR, AccessPolicy
 from mokata.memory.backends import SQLiteBackend
 from mokata.memory.item import ACTIVE, PROPOSED, REJECTED as REJECTED_STATUS, SUPERSEDED, MemoryItem
 from mokata.memory.scope import PROJECT
-from mokata.memory.store import MemoryStore, ReviewResult
+from mokata.memory.store import MemoryStore
+from mokata.memory.store_types import ReviewResult
 from mokata.memory import review as R
 
 

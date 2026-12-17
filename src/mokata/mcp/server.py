@@ -12,6 +12,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from ..swallow import swallowed
 
 import functools
 import os
@@ -27,7 +28,7 @@ from .registry import SERVER_NAME, TOOLS
 from .validation import ValidationError, refusal, validate_call, validate_surface_params
 # tools_read / tools_write populate the shared TOOLS registry as an import side effect. (The
 # in-chat `approve` tool was deleted at 0.0.30, J5: no MCP tool decides a proposal.)
-from . import tools_read, tools_write  # noqa: F401
+from . import tiers, tools_read, tools_write  # noqa: F401
 
 
 # ======================================================================================
@@ -94,12 +95,14 @@ def _register_this_window(path: str) -> None:
         _registry_degraded(exc)
         return
     except Exception as exc:  # noqa: BLE001 - the contract IS broad (see docstring); it SPEAKS.
+        swallowed()
         _registry_degraded(exc)
         return
     try:
         from .. import session_registry as SR
         SR.touch(surface)
     except Exception as exc:  # noqa: BLE001 - the contract IS broad (see docstring); it SPEAKS.
+        swallowed()
         _registry_degraded(exc)
 
 
@@ -325,6 +328,7 @@ def _emit_tool_call(path: str, op: str, kind: Optional[str], result: Any,
         emit_event(path or ".", ToolCall(tool=op, surface=kind or "mcp", ok=ok),
                    duration_ms=duration_ms)
     except Exception:  # noqa: BLE001 — the observability lane never fails a tool call
+        swallowed()
         return
 
 
@@ -352,6 +356,7 @@ def _tree_scope_for(op: str, path: str) -> Any:
         from .. import tree_scope
         return tree_scope.scope_for(path)
     except Exception:  # noqa: BLE001 — no scope is the main checkout, exactly as before
+        swallowed()
         return None
 
 
@@ -769,6 +774,7 @@ def _join_or_start(op: str, kind: Optional[str], fn: Callable[..., Any], args: t
             call.cancelled = True
             call.out = _cancelled(op, call)
         except Exception as exc:                          # noqa: BLE001 - never leave a caller waiting
+            swallowed()
             call.out = _as_error(op, exc)
         finally:
             # ⚠ `perf_counter`, NOT `monotonic` (0.0.21 cut): on Windows `monotonic` ticks ~15.6 ms.
@@ -837,6 +843,7 @@ def _work(op: str, kind: Optional[str], fn: Callable[..., Any], args: tuple, kwa
         # it converts through the SAME single site as the pre-step's, ahead of R2.
         return with_remedy(refusal(bad, op))
     except Exception as exc:                              # noqa: BLE001 - R2: reclaim ANY failure
+        swallowed()
         return with_remedy(_as_error(op, exc))
     # AXI-OUT (10) — a non-success result carries the exact fixing command as `remedyCommand`.
     return with_remedy(_with_tree(_coerce(op, result), scope))   # R3 + P41
@@ -1294,7 +1301,36 @@ def _mokata_fastmcp() -> Any:
     from mcp.server.fastmcp.exceptions import ToolError
 
     class _MokataFastMCP(FastMCP):
+        def _setup_handlers(self) -> None:
+            # R4 (0.0.31): the protocol `tools/list` is the TIERED listing (core ∪ loaded groups);
+            # `list_tools()` and the tool manager keep the whole registry, every tool callable.
+            super()._setup_handlers()
+            self._mcp_server.list_tools()(self._listed_tools)
+            low, made = self._mcp_server, self._mcp_server.create_initialization_options
+
+            def _opts(notification_options=None, experimental_capabilities=None, **kw):
+                from mcp.server.lowlevel.server import NotificationOptions
+                return made(notification_options or NotificationOptions(tools_changed=True),
+                            experimental_capabilities or {}, **kw)
+            low.create_initialization_options = _opts
+
+        async def _listed_tools(self) -> Any:
+            shown = set(tiers.listed_tools())
+            return [t for t in await self.list_tools() if t.name in shown]
+
         async def call_tool(self, name: str, arguments: Dict[str, Any]) -> Any:
+            if name == "tools_load":
+                import anyio
+                out = await self._call_checked(name, arguments)
+                try:
+                    await self.get_context().session.send_tool_list_changed()
+                except (AttributeError, LookupError, ValueError, RuntimeError,
+                        anyio.ClosedResourceError, anyio.BrokenResourceError):
+                    pass                                  # no live session (an in-process call)
+                return out
+            return await self._call_checked(name, arguments)
+
+        async def _call_checked(self, name: str, arguments: Dict[str, Any]) -> Any:
             tool = self._tool_manager.get_tool(name)
             if tool is None:
                 return await super().call_tool(name, arguments)

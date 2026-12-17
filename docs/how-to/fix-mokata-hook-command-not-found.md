@@ -71,7 +71,7 @@ Almost always one of these:
   does not touch `.claude/settings.json`. If the old wiring pointed at a path that moved — a
   rebuilt virtualenv, a `pipx` reinstall, a new Python minor version — the command it names is
   now gone. `mokata update` re-wires for you after it upgrades (see
-  [the upgrade runbook](which-setup-command.md#upgrading-mokata)); a hand-run `pip install -U`
+  [the upgrade runbook](install-mokata.md#upgrading-mokata)); a hand-run `pip install -U`
   does not.
 - **You hand-edited `settings.json`,** or copied a hook line from an older doc or blog post that
   used the bare name.
@@ -94,7 +94,7 @@ If that also fails, mokata is not installed in that interpreter — see
 
 ## Related
 
-- [Which setup command do I need?](which-setup-command.md) — `init` vs `setup` vs the plugin,
+- [Which setup command do I need?](install-mokata.md#which-setup-command-do-i-need) — `init` vs `setup` vs the plugin,
   and the upgrade runbook.
 - [Use mokata without the plugin](use-without-plugin.md) — what `mokata setup claude` wires, in
   full.

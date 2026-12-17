@@ -20,6 +20,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 import os
 import time
@@ -107,6 +108,7 @@ def read_test_record(root: str, run_id: Optional[str]) -> Dict[str, Any]:
         try:
             data = StateStore(state_dir(root)).read(key(run_id))
         except Exception:  # noqa: BLE001 — a hook read never raises; empty IS no evidence
+            swallowed()
             data = None
     data = data if isinstance(data, dict) else {}
     return {"last_suite": _suite(data.get("last_suite")),

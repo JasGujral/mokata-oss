@@ -32,6 +32,7 @@ Never raises: a harvest that cannot read writes nothing, and a hook that calls i
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 import hashlib
 import os
@@ -87,6 +88,7 @@ def build_note(root: str, run_id: str, last_message: Optional[str] = None) -> st
                          f"{'approved' if pos.approach else 'not approved'} · spec "
                          f"{'emitted' if pos.spec else 'not emitted'} · {pos.red} failing test(s)")
     except Exception:  # noqa: BLE001 — each fact is optional; the note is what can be read
+        swallowed()
         pass
     try:
         from .working_set import working_set
@@ -98,6 +100,7 @@ def build_note(root: str, run_id: str, last_message: Optional[str] = None) -> st
         if ws.notes:
             lines.append("- notes: " + " | ".join(ws.notes[-3:]))
     except Exception:  # noqa: BLE001
+        swallowed()
         pass
     sd = state_dir(root)
     try:
@@ -111,6 +114,7 @@ def build_note(root: str, run_id: str, last_message: Optional[str] = None) -> st
             lines.append("- caught in the loop: " + ", ".join(
                 f"{g} ×{n}" for g, n in sorted(gates.items())))
     except Exception:  # noqa: BLE001
+        swallowed()
         pass
     try:
         from .progress_events import subagents_finished
@@ -124,6 +128,7 @@ def build_note(root: str, run_id: str, last_message: Optional[str] = None) -> st
             lines.append(f"- subagents: {len(subs)} finished (" + ", ".join(
                 f"{k} ×{n}" for k, n in sorted(kinds.items())) + ")")
     except Exception:  # noqa: BLE001
+        swallowed()
         pass
     try:
         from .config import Surface
@@ -132,6 +137,7 @@ def build_note(root: str, run_id: str, last_message: Optional[str] = None) -> st
         if gate.present:
             lines.append(f"- review: {gate.message}")
     except Exception:  # noqa: BLE001
+        swallowed()
         pass
     return _with_last_word(_bounded_note("\n".join(lines)), last_message)
 
@@ -231,6 +237,7 @@ def harvest(root: str, session_id: Any, event: str,
             return None
         return Draft(sid, rid, subject, note, PENDING, record["at"])
     except Exception as exc:  # noqa: BLE001 — a harvest never costs the human their turn
+        swallowed()
         _say_degraded(exc)
         return None
 
@@ -299,6 +306,7 @@ def decide(root: str, draft_id: str, accept: bool, *, confirm: Any = None,
         AuditLedger.from_mokata_dir(os.path.join(root, ".mokata")).record(
             "harvest_decision", decision=state, subject=rec["subject"], run_id=rec.get("run_id"))
     except Exception:  # noqa: BLE001 — the decision stands whether or not it is recorded
+        swallowed()
         pass
     return msg
 
@@ -320,6 +328,7 @@ def _say_degraded(exc: BaseException) -> None:
                       fallback="this session's note was not drafted; nothing else is affected",
                       detail=str(exc), fix="check permissions/disk under `.mokata/temp_local/`")
     except Exception:  # noqa: BLE001
+        swallowed()
         pass
 
 

@@ -49,11 +49,11 @@ shows one plan, asks one approval and ends with the same tour. Its first start d
 into uv's cache once; if `/mcp` shows mokata failed during that download, select Reconnect there.
 The plugin's commands are namespaced (`/mokata:<name>`). Its MCP server starts through `uvx`, so
 [`uv`](https://docs.astral.sh/uv/) must be on your PATH. Details:
-[Install the plugin](how-to/install-plugin.md).
+[Install the plugin](how-to/install-mokata.md#install-the-claude-code-plugin).
 
 **Uninstall.** A1: `mokata unsetup claude`, then `uv tool uninstall mokata`. A2 (two steps):
 `mokata unsetup claude` through the plugin's launcher, then `/plugin uninstall mokata@mostack` —
-[details](how-to/install-plugin.md). Unsetup lists what it leaves behind, with sizes and one
+[details](how-to/install-mokata.md#install-the-claude-code-plugin). Unsetup lists what it leaves behind, with sizes and one
 removal command each.
 
 > **Plain pip, last.** `pip install mokata` (Python 3.12+) installs the same CLI — but inside a
@@ -70,6 +70,18 @@ mokata mcp status           # expect: mokata-mcp: REGISTERED ✓ … connected �
 Then, inside Claude Code, start with `/brainstorm` (a new problem) or `/refine`
 (existing code). If the MCP tools ever stop showing up, just tell Claude "mokata mcp isn't working"
 and the `/mcp-repair` repair skill will re-register it (you'll need to restart Claude Code after).
+
+mokata runs on your existing Claude Code sign-in — **no API key** — and gets its own
+environment, never your project's. `mokata setup claude` takes `--profile` and `--scope`;
+reverse it with `mokata unsetup claude`.
+
+You now have the workflow commands — `/brainstorm`, `/refine`, `/spec`, `/test`, `/develop`,
+`/review`, `/debug`, `/optimize`, `/bug` — plus the SessionStart briefing and the two guards
+below. A typical run: `/brainstorm` → approve an approach → `/spec` (blocked until acceptance
+criteria map to tests) → `/test` → `/develop` (RED-before-GREEN) → `/review`. Working on code you
+already have? Start with [`/refine`](how-to/refine-existing-code.md) instead of `/brainstorm` —
+review → approve a scoped set → the same flow. Wiring in detail:
+[Use mokata without the plugin](how-to/use-without-plugin.md).
 
 > **Python version.** mokata requires **Python ≥ 3.12**; the MCP server ships and runs out of the
 > box on a plain `pip install mokata`.
@@ -108,7 +120,7 @@ command that proves it.
 > choice. Interactively, **no mode wires Claude Code**; that is `mokata setup claude` (Path A
 > above), which you only need once. ⚠ **With `--yes` it is different:** since 0.0.19 a
 > non-interactive `init` (with or without `--mode`) *does* wire the harness — see the note
-> under Path B. See [Which setup command do I need?](how-to/which-setup-command.md).
+> under Path B. See [Which setup command do I need?](how-to/install-mokata.md#which-setup-command-do-i-need).
 
 ```bash
 mokata init --mode seatbelt    # just the gates (and the code graph they need to be real)
@@ -146,7 +158,24 @@ Run **interactively**, `mokata init` writes `.mokata/` and stops there: it does 
 commands, Agent Skills, the MCP server, or the gate hooks to Claude Code. Path A's
 `mokata setup claude` is what does that (and runs `init` for you). Unsure which you need — or
 upgrading an existing install? See
-[Which setup command do I need?](how-to/which-setup-command.md).
+[Which setup command do I need?](how-to/install-mokata.md#which-setup-command-do-i-need).
+
+The CLI is the engine's mechanics (gates, queries, state) — it doesn't supply an LLM, so it's for
+scripting, inspection, and wiring into other harnesses rather than writing code on its own. See
+[Use mokata with other agents](how-to/use-with-other-agents.md). A CLI-only install is
+terminal-only: it does **not** put mokata inside Claude Code — why there are two ways:
+[How mokata uses an LLM: harness vs CLI](concepts/execution-model.md).
+
+`init` shows exactly what it will create (`.mokata/manifest.json` + `.mokata/constitution.md`)
+and which tools it detected, then asks for confirmation at a terminal; `--yes` skips the ask
+(see below) and `--force` overwrites an existing config. `mokata init --profile full` wires every
+graph and memory provider (each degrades to its floor). Verify the stack:
+
+```bash
+mokata validate     # the committed manifest parses + validates
+mokata status       # profile + which capability each need resolves to right now
+mokata bootstrap    # the compact SessionStart briefing (under a 2k-token budget)
+```
 
 > 🔴 **`mokata init --yes` behaves differently, and this changed in 0.0.19.** `--yes` is read
 > as consent to the whole init plan, and wiring the run-state gate is now part of that plan —
@@ -161,6 +190,45 @@ upgrading an existing install? See
 > plainly that harness wiring is **not** part of that run; with `--yes` it also shows the
 > harness plan the wiring itself renders — the commands, the Agent Skills, `.mcp.json` and
 > `.claude/settings.json`.
+
+## A first run
+
+Every capability is a standalone command — no full-pipeline prerequisite. Inside Claude Code the
+slash commands above do the same things.
+
+```bash
+mokata brainstorm              # explore the problem; no spec until you approve ONE approach
+mokata brainstorm --status     # whether an approach has been approved
+mokata skills                  # browse the catalog; `mokata skills test` reveals one skill
+mokata run review              # run a skill standalone
+mokata enter completeness_gate # enter the pipeline at a phase
+mokata playbook                # drive the full v1 story through the real pipeline (PASS/FAIL per checkpoint)
+```
+
+Brainstorm is a hard gate: the approved approach is persisted under `.mokata/temp_local/state/`
+and the completeness gate checks the spec against it later. The phases are in
+[The pipeline](concepts/pipeline.md).
+
+```bash
+mokata query callers myFunction   # structural query (graph if present, else grep floor)
+mokata memory                     # active memory + self-healing proposals
+mokata rules                      # 4-tier rules and their line budgets
+mokata audit                      # the append-only audit ledger
+mokata gate status                # what the run-state gates enforce here
+mokata exec                       # execution mode: sequential (default); `--parallel` for subagents
+```
+
+Memory is on by default (standard/full) and heals by *surfacing* contradictions and stale facts
+as an old → new diff for you to approve, edit, or reject — see [Memory](concepts/memory.md) and
+[Governance](concepts/governance.md). Execution modes, including how parallel degrades to
+sequential when no subagent harness is available: [Execution modes](concepts/execution-modes.md).
+
+What you get:
+
+- A committed, reviewable `.mokata/` config (manifest + constitution).
+- A spec whose acceptance criteria are each mapped to a test before it is emitted.
+- An audit ledger of gate decisions (`mokata audit`).
+- No telemetry; what can reach the network is listed on [one page](security.md#what-leaves-the-machine).
 
 ## Working as a team
 
@@ -211,10 +279,17 @@ pip install "mokata==<version>rc1"
 
 Once you've validated it, move back to the stable line with `pip install -U mokata`.
 
+## Editors
+
+The VS Code extension is not shipped yet: it exists from source in the repo but is not published
+or supported as a released feature. To build it yourself, see
+[`editors/vscode/README.md`](https://github.com/JasGujral/mokata-oss/blob/main/editors/vscode/README.md). Today, use Path A or B above.
+
 ## What's next
 
 - New to the workflow? Run `mokata tour` for a 60-second read-only walkthrough.
 - See the full command list in the [CLI reference](reference/cli.md).
+- Go deeper: how each layer works, starting with [the pipeline](concepts/pipeline.md).
 
 > The mokata Claude Code **plugin** installs today from mokata's own marketplace (Path A1). A
 > listing in Claude's community plugin marketplace is pending submission — until it exists, use the

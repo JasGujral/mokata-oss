@@ -17,6 +17,7 @@ import _support
 
 from mokata import claude_code_version as CC
 from mokata import harness_setup as HS
+from mokata import harness_bridge
 from mokata.config import Surface
 from mokata.govern import doctor as D
 from mokata.init import init_repo
@@ -110,9 +111,9 @@ class EverySurfaceMokataWiresIsListed(unittest.TestCase):
         return {s["id"] for s in CC.MANIFEST["surfaces"]}
 
     def test_every_hook_event_setup_wires(self):
-        for event in HS.expected_hook_wiring():
+        for event in harness_bridge.expected_hook_wiring():
             self.assertIn(f"hook.{event}", self._ids(), event)
-        for event in HS.IDE_BRIDGE_EVENTS:
+        for event in harness_bridge.IDE_BRIDGE_EVENTS:
             self.assertIn(f"hook.{event}", self._ids(), event)
         self.assertIn("hook.PreToolUse", self._ids())     # http gates
 
@@ -132,7 +133,7 @@ class EverySurfaceMokataWiresIsListed(unittest.TestCase):
     def test_every_claude_flag_mokata_spawns(self):
         # the `claude` argv mokata builds: `--version` (doctor) and `--resume` (IDE terminal)
         spawned = set()
-        for py in PKG.rglob("*.py"):
+        for py in _support.files(PKG, "*.py", _support.SHIPS):
             text = py.read_text(encoding="utf-8")
             if 'which("claude")' in text:
                 spawned |= set(re.findall(r'"(--[a-z-]+)"', text.split('which("claude")', 1)[1][:600]))
@@ -148,7 +149,7 @@ class DocsAgreeWithTheManifest(unittest.TestCase):
         # The SHIPPED docs only (O16): a dev tree's `docs/build/` and `docs/talks/` quote the
         # minimum of the release they were written for, on purpose — grading a history reds the
         # floor guard on its own records. `_internal_scope` derives the boundary from sync-public.
-        files = [ROOT / "README.md"] + [p for p in (ROOT / "docs").rglob("*.md")
+        files = [ROOT / "README.md"] + [p for p in _support.files(ROOT / "docs", "*.md", _support.SHIPS)
                                         if p.name != "releases.md"
                                         and _internal_scope.is_shipped(str(ROOT), str(p))]
         for p in files:
@@ -204,15 +205,15 @@ class TheDoctorNamesTheMissingSurface(unittest.TestCase):
         self.assertNotIn("claude-code-too-old", [f.code for f in self._codes(CC.MIN_VERSION)])
 
     def _wire_bridge(self, windows):
-        hooks = HS.ide_bridge_hooks("http://127.0.0.1:5/api/bus", "tok", self.root, windows=windows)
+        hooks = harness_bridge.ide_bridge_hooks("http://127.0.0.1:5/api/bus", "tok", self.root, windows=windows)
         p = Path(self.root) / ".claude" / HS.LOCAL_SETTINGS
         p.parent.mkdir(exist_ok=True)
         p.write_text(json.dumps({"hooks": hooks}), encoding="utf-8")
         return p
 
     def test_the_bridge_shapes_are_detected(self):
-        self.assertEqual(["hook.type.http"], HS.ide_bridge_surfaces(self._wire_bridge(False)))
-        self.assertEqual(["hook.command.args"], HS.ide_bridge_surfaces(self._wire_bridge(True)))
+        self.assertEqual(["hook.type.http"], harness_bridge.ide_bridge_surfaces(self._wire_bridge(False)))
+        self.assertEqual(["hook.command.args"], harness_bridge.ide_bridge_surfaces(self._wire_bridge(True)))
 
     def test_a_wired_bridge_on_a_too_old_claude_code_is_named(self):
         self._wire_bridge(True)

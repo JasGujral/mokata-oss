@@ -212,7 +212,7 @@ class TestOrphansWired(_Base):
                 surface.state.path(CHECKPOINT_PREFIX + S.current_run_id())))
             # the plans dir (committable, NOT temp_local) is untouched by a save
             self.assertFalse(os.path.exists(surface.plans_dir)
-                             and os.listdir(surface.plans_dir))
+                             and os.listdir(_support.fixture_root(surface.plans_dir)))
 
 
 # ===================================================================== ungated honesty

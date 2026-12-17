@@ -39,6 +39,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 import os
 import re
@@ -248,6 +249,7 @@ def _ledger(root: str, **fields: Any) -> None:
         AuditLedger.from_mokata_dir(os.path.join(root, ".mokata")).record(
             LEDGER_KIND, gate=GATE_STOP_EVIDENCE, **fields)
     except Exception:  # noqa: BLE001 — the decision is made whether or not it is counted
+        swallowed()
         pass
 
 
@@ -264,6 +266,7 @@ def block_or_release(root: str, session_id: str, run_id: str, what: str,
     try:
         n = _bump(root, session_id, run_id, continuing)
     except Exception:  # noqa: BLE001 — no counter: fall back to the harness's own one-shot flag
+        swallowed()
         n = MAX_STOP_BLOCKS + 1 if continuing else 1
     if n <= MAX_STOP_BLOCKS:
         try:
@@ -271,6 +274,7 @@ def block_or_release(root: str, session_id: str, run_id: str, what: str,
             from .tdd_state import state_dir
             record_gate_block(state_dir(root), run_id, GATE_STOP_EVIDENCE, "<stop>")
         except Exception:  # noqa: BLE001
+            swallowed()
             pass
         return Decision(True, f"mokata {GATE_STOP_EVIDENCE} ({n}/{MAX_STOP_BLOCKS}): this stop "
                               f"claims the work is done, but the run's record does not back it — "
@@ -278,6 +282,7 @@ def block_or_release(root: str, session_id: str, run_id: str, what: str,
     try:
         _reset(root, session_id)
     except Exception:  # noqa: BLE001
+        swallowed()
         pass
     _ledger(root, decision="released-unverified", run=run_id, session=session_id, why=what)
     return Decision(message=f"mokata: this stop was let through UNVERIFIED after "
@@ -318,6 +323,7 @@ def decide(root: str, payload: Dict[str, Any]) -> Decision:
             return ALLOW                # R4 asked it to stop and escalate — this IS that stop
         missing = missing_evidence(root, run_id, facts)
     except Exception as exc:  # noqa: BLE001 — could not verify ⇒ not verified (fail CLOSED)
+        swallowed()
         missing = [f"mokata could not verify the evidence ({type(exc).__name__}: {exc})"]
     if not missing:
         _reset(root, sid)
@@ -332,7 +338,7 @@ def subagent_untested(report: Any) -> str:
 
     A subagent that hands back `status: done` having changed IMPLEMENTATION files must say which
     test it ran, and that test must not have failed."""
-    if report is None or getattr(report, "status", "") != "done":
+    if report is None or getattr(report, "status", "") not in ("done", "done-with-concerns"):
         return ""
     from .gate_hook import is_implementation_path
     impl = [f for f in (getattr(report, "files", ()) or ()) if is_implementation_path(f)]

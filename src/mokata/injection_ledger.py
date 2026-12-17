@@ -33,6 +33,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 from .repo_identity import temp_local_dir as _shared_temp_local  # P31: one shared state
 import os
@@ -53,6 +54,7 @@ def _sid(session_id: Optional[str]) -> str:
         from .session import current_session_id
         return current_session_id()
     except Exception:  # noqa: BLE001 — bookkeeping must never break on identity resolution
+        swallowed()
         return "default"
 
 
@@ -79,6 +81,7 @@ def record_injected(root: str, item_ids: Iterable[str], *,
         with open(_ledger_path(root, session_id), "a", encoding="utf-8") as fh:
             fh.write(payload)
     except Exception:  # noqa: BLE001 — the async lane never fails a turn over bookkeeping
+        swallowed()
         pass
 
 

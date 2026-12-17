@@ -391,6 +391,9 @@
     const acts = el("div", "ap-acts");
     if (d.path && MK.openFile) { const b = el("button", "btn ghost small", "Open file"); b.type = "button"; b.onclick = () => MK.openFile(d.path, 1, null); acts.append(b); }
     if (d.snap && d.path && MK.pickSnapshot) { const b = el("button", "btn ghost small", "Diff this write"); b.type = "button"; b.onclick = () => MK.pickSnapshot({ id: d.snap, path: d.path }); acts.append(b); }
+    // 0.0.31 S4 (b): a stored page opens through the Explain door (its script-less frame) — the id
+    // is the sidecar's, given by the server; an unreadable page is said, never opened
+    if (i.type === "explainer" && d.review && d.state !== "unreadable" && MK.explain) { const b = el("button", "btn ghost small", "Open page"); b.type = "button"; b.onclick = () => MK.explain.open(d.review); acts.append(b); }
     if (d.command) acts.append(el("code", "ap-cmd", d.command));
     if (acts.childNodes.length) box.append(acts);
     renderRows();
@@ -537,7 +540,7 @@
     P.el.chips.setAttribute("role", "group");
     P.el.chips.setAttribute("aria-label", "show item types");
     const edge = el("span", "small dim ap-edge", "gates · approvals · tests beside every tool call");
-    edge.title = "mokata's edge over a raw agent log: governed activity (doc 109 §14)";
+    edge.title = "mokata's edge over a raw agent log: governed activity";
     tlHead.append(P.el.tlTitle, P.el.tlNote, edge, P.el.chips);
     view.append(tlHead);
     const sc = (P.el.scroll = el("div", "ap-scroll"));

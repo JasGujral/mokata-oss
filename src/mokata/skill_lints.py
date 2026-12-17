@@ -289,7 +289,7 @@ def _lint_resilience(name: str, text: str) -> List[LintFinding]:
     if RESILIENCE_HEADING not in text:
         return [LintFinding(LINT_RESILIENCE, name,
                             f"missing the `{RESILIENCE_HEADING}` section — a long or waiting step "
-                            f"must name its recovery command (UX-STUCK e)")]
+                            f"must name its recovery command")]
     section = text.split(RESILIENCE_HEADING, 1)[1].split("\n## ", 1)[0]
     if "`mokata " not in section:
         return [LintFinding(LINT_RESILIENCE, name,

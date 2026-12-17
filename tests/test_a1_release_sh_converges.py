@@ -82,6 +82,7 @@ run_public_subset_preflight() { __trace "PREFLIGHT run_public_subset_preflight";
 verify_branch_protection()    { __trace "GATE verify_branch_protection"; }
 verify_mirror_gate()          { __trace "GATE verify_mirror_gate"; printf 'main\n' > "$MIRROR_BRANCH_FILE"; }
 verify_disclosure_resolves()  { __trace "GATE verify_disclosure_resolves"; }
+verify_gain_verdict()         { __trace "GATE verify_gain_verdict"; }
 # 0.0.30 lane E: the two CodeQL reads go to GitHub, so they are stubbed like the other gates
 # (their decisions are graded in tests/test_e_codeql_gate.py).
 verify_codeql_baseline()      { __trace "GATE verify_codeql_baseline"; }
@@ -437,7 +438,8 @@ class _ReleaseHarness(_Git):
 _PREFLIGHTS = ["PREFLIGHT run_test_preflight", "PREFLIGHT run_hostile_path_preflight",
                "PREFLIGHT run_public_subset_preflight"]
 _GATES = ["GATE verify_branch_protection", "GATE verify_mirror_gate",
-          "GATE verify_disclosure_resolves", "GATE verify_codeql_baseline"]
+          "GATE verify_disclosure_resolves", "GATE verify_gain_verdict",
+          "GATE verify_codeql_baseline"]
 
 
 @unittest.skipUnless(os.path.exists(RELEASE_SH) and os.path.exists(SYNC_SH),

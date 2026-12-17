@@ -146,6 +146,16 @@ class CallersAndCallees(H.IdeFlow):
         self.assertEqual("false", first.get_attribute("aria-expanded"))
         self.not_body("the answer arrived")
 
+    #: The order THIS class's server answers in, set by the fake's sorted walk (`shop/` before
+    #: `tests/`) and its `--callers-reverse` knob. The box relays server order, so the rows show it.
+    SERVER_ORDER = ["title_slug", "test_slugify"]
+
+    def test_1b_the_rows_are_in_the_order_the_server_answered(self):
+        """Anti-vacuity for the reverse-order class (0.0.31 M0): the order the test SET is the order
+        shown. A fake that ignored its knob, or stopped sorting its walk, makes one class red."""
+        kids = self.page.locator(".p4-usages [role=treeitem][aria-level='2']")
+        self.assertEqual(self.SERVER_ORDER, kids.evaluate_all("(xs) => xs.map((x) => x.dataset.name)"))
+
     def test_2_expand_a_caller_one_more_level_and_focus_stays_on_it(self):
         """→ on title_slug expands it: its caller order_ref appears at level 3; focus stays on
         title_slug; ← collapses it and focus is still there."""
@@ -165,11 +175,20 @@ class CallersAndCallees(H.IdeFlow):
                    "focus to stay on the collapsed row")
 
     def test_3_arrows_move_and_enter_opens_the_file_at_the_callers_line(self):
+        """The arrows move between callers and back. `E2E-LSP-CALLER-ORDER-FIREFOX` (0.0.31 M0): the
+        test never assumes the position the server listed title_slug at; it reads it, presses the
+        arrow that HAS a neighbour, then the opposite one."""
         p = self.page
-        p.locator(".p4-usages [role=treeitem][data-name='title_slug']").focus()
-        self.press("ArrowDown")
-        self.press("ArrowUp")
-        self.until("document.activeElement && document.activeElement.dataset.name === 'title_slug'", "ArrowUp back")
+        row = p.locator(".p4-usages [role=treeitem][data-name='title_slug']")
+        pos, size = int(row.get_attribute("aria-posinset")), int(row.get_attribute("aria-setsize"))
+        self.assertGreater(size, 1, "title_slug has no sibling caller to move to")
+        away, back = ("ArrowDown", "ArrowUp") if pos < size else ("ArrowUp", "ArrowDown")
+        row.focus()
+        self.press(away)
+        self.until("document.activeElement && document.activeElement.dataset.name !== 'title_slug'"
+                   " && document.activeElement.getAttribute('role') === 'treeitem'", away + " to a sibling")
+        self.press(back)
+        self.until("document.activeElement && document.activeElement.dataset.name === 'title_slug'", back + " back")
         self.press("Enter")
         self.until("MK.nav.path === 'shop/text.py' && MK.nav.line === 5", "the file to open at title_slug's line")
 
@@ -332,6 +351,22 @@ class CallersAndCallees(H.IdeFlow):
         p.locator(".p4-menu [role=menuitem]", has_text="Find Callees").click()
         p.locator(".p4-usages [role=treeitem][aria-level='2'][data-name='slugify']").wait_for()
         self.assertEqual("Callees", p.locator(".p4-usages [role=tab][aria-selected=true]").text_content().strip())
+
+
+@_lsp_flow
+class CallersInReverseOrder(H.IdeFlow):
+    """The same flows with the server listing callers in REVERSE (0.0.31 M0,
+    `E2E-LSP-CALLER-ORDER-FIREFOX`): the box relays server order, so a test that assumed one order is
+    red here. Tests 1, 1b and 3 only — the rest do not move between callers."""
+    KNOBS = ("--callers-reverse",)
+    SERVER_ORDER = ["test_slugify", "title_slug"]
+
+    test_1_find_callers_from_the_palette_shows_a_tree_under_the_function = \
+        CallersAndCallees.test_1_find_callers_from_the_palette_shows_a_tree_under_the_function
+    test_1b_the_rows_are_in_the_order_the_server_answered = \
+        CallersAndCallees.test_1b_the_rows_are_in_the_order_the_server_answered
+    test_3_arrows_move_and_enter_opens_the_file_at_the_callers_line = \
+        CallersAndCallees.test_3_arrows_move_and_enter_opens_the_file_at_the_callers_line
 
 
 @_lsp_flow

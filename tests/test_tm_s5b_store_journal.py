@@ -18,6 +18,7 @@ import unittest
 import _support  # noqa: F401  (puts src/ on the path)
 
 from mokata import MANIFEST_FILENAME, MOKATA_DIR, team_journal
+from mokata import team_journal_flush
 from mokata.config import Surface
 from mokata.govern.ledger import AuditLedger
 from mokata.init import init_repo
@@ -152,7 +153,7 @@ class TestJournaledApprovalIdSurvivesToFlush(_EnvClean):
             pg = _FakeMemPg()
             ledger = AuditLedger.from_mokata_dir(surface.mokata_dir)
             healthy = team_health.HealthVerdict(team_health.HEALTHY, "reachable")
-            res = team_journal.flush(surface, health=healthy,
+            res = team_journal_flush.flush(surface, health=healthy,
                                      connect=lambda *a, **k: pg, ledger=ledger)
             self.assertEqual(res.flushed, 1)
             flush_entries = [e for e in ledger.entries() if e.get("kind") == "team_flush"]

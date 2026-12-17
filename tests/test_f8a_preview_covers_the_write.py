@@ -49,6 +49,7 @@ from unittest import mock
 import _support  # noqa: F401  (puts src/ on the path)
 
 from mokata import harness_setup                                     # noqa: E402
+from mokata import harness_apply
 from mokata.adoption_modes import profile_for_mode                   # noqa: E402
 from mokata.cli import main                                          # noqa: E402
 from mokata.cli_commands import setup as SETUP                       # noqa: E402
@@ -99,8 +100,8 @@ def declared_counts(preview_text):
 
 def written_counts(root):
     """The same two numbers, measured on disk after a real write."""
-    commands = Path(root) / ".claude" / "commands"
-    skills = Path(root) / ".claude" / "skills"
+    commands = Path(_support.fixture_root(root)) / ".claude" / "commands"
+    skills = Path(_support.fixture_root(root)) / ".claude" / "skills"
     return {
         "commands": len([p for p in commands.glob("*") if p.is_file()]) if commands.is_dir() else 0,
         "Agent Skills": len([p for p in skills.glob("*/SKILL.md")]) if skills.is_dir() else 0,
@@ -167,7 +168,7 @@ def _preview(argv, root, home):
 
 def _tree(root):
     """Every file under `root`, absolute. The measurement both halves of the comparison use."""
-    return [os.path.join(dp, f) for dp, _dn, fn in os.walk(root) for f in fn]
+    return [os.path.join(dp, f) for dp, _dn, fn in os.walk(_support.fixture_root(root)) for f in fn]
 
 
 def _args(**kw):
@@ -352,7 +353,7 @@ class TheDivergenceGuard(unittest.TestCase):
 
         def _fake(**kw):
             seen.update(kw)
-            return harness_setup.SetupResult(touched=[], plan=None)
+            return harness_apply.SetupResult(touched=[], plan=None)
 
         with mock.patch.object(SETUP, "setup_harness", _fake):
             _preview(argv, root, home)

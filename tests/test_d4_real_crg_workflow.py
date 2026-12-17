@@ -161,7 +161,6 @@ class ThePlantedCorpusIsConvicted(unittest.TestCase):
 
 class TheRealLegIsWired(unittest.TestCase):
     def test_real_crg_yml_and_the_two_modules_are_wired(self):
-        # CORPUS: THE WORKING TREE — the workflow and modules a run on this checkout uses.
         wf, src = _real()
         self.assertEqual([], wiring_faults(wf, src))
 

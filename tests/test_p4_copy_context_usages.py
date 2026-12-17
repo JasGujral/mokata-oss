@@ -248,8 +248,8 @@ class TheLexicalFloorStreams(unittest.TestCase):
     def test_parity_with_the_old_scan_on_an_ordinary_corpus(self):
         """On ordinary source (no huge line, no non-ASCII neighbour, no bare CR) the streamed scan
         returns the same rows as before: same files, lines, snippets and enclosing symbols."""
-        src = os.path.join(os.path.dirname(os.path.abspath(_support.__file__)), "..", "src",
-                           "mokata", "knowledge")
+        # TRACKED: the package's source as the index has it (a copy, so nothing walks the repo)
+        src = os.path.join(_support.corpus_snapshot(_support.SHIPS), "src", "mokata", "knowledge")
         shutil.copytree(src, os.path.join(self.d, "k"),
                         ignore=shutil.ignore_patterns("__pycache__"))
         g = GrepBackend(self.d)
@@ -453,14 +453,14 @@ class FindUsagesIsAPagedJob(_Api):
         self.assertEqual(410, r.status_code)
         self.assertIn("expired", r.json()["note"])
         spill = U.spill_dir(self.d)
-        self.assertEqual(1, len([n for n in os.listdir(spill) if n.endswith(".spill")]))
+        self.assertEqual(1, len([n for n in os.listdir(_support.fixture_root(spill)) if n.endswith(".spill")]))
         self.assertEqual(200, self.c.get("/api/usages/page",
                                          params={"id": second["id"]}).status_code)
         self.c.post("/api/usages/discard", json={"id": second["id"]},
                     headers={**ORIGIN, "x-mokata-client": "page-1"})
         self.assertEqual(410, self.c.get("/api/usages/page",
                                          params={"id": second["id"]}).status_code)
-        self.assertEqual([], [n for n in os.listdir(spill) if n.endswith(".spill")])
+        self.assertEqual([], [n for n in os.listdir(_support.fixture_root(spill)) if n.endswith(".spill")])
 
     def test_two_pages_keep_their_own_results(self):
         """Two browser tabs (two client ids) each keep their own result."""
@@ -520,7 +520,7 @@ class FindUsagesIsAPagedJob(_Api):
         # the spill then (no fixed sleep: wait for the work to have stopped)
         self.assertTrue(self.state.jobs.get(r["job"]).stopped.wait(10))
         spill = U.spill_dir(self.d)
-        self.assertEqual([], [n for n in os.listdir(spill) if n.endswith(".spill")])
+        self.assertEqual([], [n for n in os.listdir(_support.fixture_root(spill)) if n.endswith(".spill")])
 
     def test_lexical_mode_is_asked_for_and_labelled(self):
         """'Lexical scan as well' runs the word scan even where a graph could answer, and the
@@ -650,8 +650,8 @@ class CopyWithContextIsCompleteOrRefused(_Api):
     def test_a_secret_left_after_redaction_refuses_the_whole_copy(self):
         """If the re-scan still finds a secret, nothing is copied: the job fails and no spill
         remains."""
-        from mokata.govern import secrets as S
-        real = S.scan
+        from mokata.govern import secrets_scan
+        real = secrets_scan.scan
         calls = {"n": 0}
 
         def stubborn(text, *a, **k):
@@ -661,14 +661,14 @@ class CopyWithContextIsCompleteOrRefused(_Api):
                 return got + [mock.Mock(layer="signature", line=1, kind="aws-access-key")]
             return got
         h = {**ORIGIN, "x-mokata-client": "p"}
-        with mock.patch.object(S, "scan", side_effect=stubborn):
+        with mock.patch.object(secrets_scan, "scan", side_effect=stubborn):
             r = self.c.post("/api/copy-context", json={"path": "src/app/core.py", "lo": 1,
                                                        "hi": 2}, headers=h).json()
             j = _wait(self.c, r["job"])
         self.assertEqual("failed", j["state"])
         self.assertIn("still carries a secret", j["error"])
         spill = U.spill_dir(self.d)
-        self.assertEqual([], [n for n in os.listdir(spill) if n.endswith(".spill")])
+        self.assertEqual([], [n for n in os.listdir(_support.fixture_root(spill)) if n.endswith(".spill")])
 
     def test_a_sensitive_file_is_refused_and_a_sensitive_location_is_hidden(self):
         """Selecting in `.env` copies nothing, and the job fails with the reason. A radius location
@@ -979,7 +979,7 @@ class R2EachPageOwnsItsOwnResult(_Api):
         self.assertEqual(200, self._page(r2["id"]), "the newest search answers 410")
         self.assertEqual(410, self._page(r1["id"]))
         spill = U.spill_dir(self.d)
-        self.assertEqual(1, len([n for n in os.listdir(spill) if n.endswith(".spill")]))
+        self.assertEqual(1, len([n for n in os.listdir(_support.fixture_root(spill)) if n.endswith(".spill")]))
 
 
 class R2CopiedTextCannotForgeStructure(_Api):
@@ -1067,7 +1067,7 @@ class R2APageThatLeavesReleasesItsSpills(_Api):
 
     def _spills(self):
         spill = U.spill_dir(self.d)
-        return [n for n in os.listdir(spill) if n.endswith(".spill")] if os.path.isdir(spill) else []
+        return [n for n in os.listdir(_support.fixture_root(spill)) if n.endswith(".spill")] if os.path.isdir(spill) else []
 
     def test_pagehide_releases_everything_the_page_owns(self):
         for page in range(5):                                     # five reloads
@@ -1125,7 +1125,7 @@ class R2AnAnswerNobodyWaitsForIsNotKept(_Api):
             j = _wait(self.c, r["job"])
         self.assertTrue(self.state.jobs.get(r["job"]).stopped.wait(10))
         spill = U.spill_dir(self.d)
-        left = [n for n in os.listdir(spill) if n.endswith(".spill")] if os.path.isdir(spill) else []
+        left = [n for n in os.listdir(_support.fixture_root(spill)) if n.endswith(".spill")] if os.path.isdir(spill) else []
         self.assertIn(j["state"], ("done", "cancelled"))
         self.assertEqual([], left)
 

@@ -66,6 +66,34 @@ PRICING_NEW = (
 REPORT = ("from shop.cart import legacy_total\n\n\ndef summary(items):\n"
           "    return legacy_total(items)\n")
 ERRORS = "class ShopError(Exception):\n    pass\n"
+#: 0.0.31 S3 — `build_repo(d, register=True)` adds `shop/register.py` (a NEW file, so every P46
+#: per-file expectation stands): `Register.charge` moves from `self._sum` to `self._sum_checked`;
+#: `Register.refund` does not — the old way surviving beside the new, one `sib:` fact.
+REGISTER_OLD = (
+    "class Register:\n"
+    "    def _sum(self, xs):\n"
+    "        return sum(xs)\n"
+    "\n"
+    "    def charge(self, xs):\n"
+    "        return self._sum(xs)\n"
+    "\n"
+    "    def refund(self, xs):\n"
+    "        return -self._sum(xs)\n")
+REGISTER_NEW = (
+    "class Register:\n"
+    "    def _sum(self, xs):\n"
+    "        return sum(xs)\n"
+    "\n"
+    "    def _sum_checked(self, xs):\n"
+    "        if any(x < 0 for x in xs):\n"
+    "            raise ValueError(\"negative\")\n"
+    "        return sum(xs)\n"
+    "\n"
+    "    def charge(self, xs):\n"
+    "        return self._sum_checked(xs)\n"
+    "\n"
+    "    def refund(self, xs):\n"
+    "        return -self._sum(xs)\n")
 TEST_OLD = "from shop.cart import total\n\n\ndef test_total():\n    assert total([1, 2]) == 3\n"
 TEST_NEW = (TEST_OLD + "\n\ndef test_no_code():\n    from shop.pricing import apply_discount\n"
             "    assert apply_discount(10, '') == 10\n")
@@ -94,9 +122,10 @@ def line_of(text: str, needle: str) -> int:
     raise AssertionError(f"{needle!r} not in text")
 
 
-def build_repo(d: str) -> None:
+def build_repo(d: str, register: bool = False) -> None:
     """Base commit + mokata + run r1 (spec with AC-1, AC-2) bound to session S1, whose recorded
-    writes are the change above (snapshots: the session is not in a worktree)."""
+    writes are the change above (snapshots: the session is not in a worktree). `register` adds the
+    S3 `sib:` plant (`shop/register.py`)."""
     from mokata import run_intent as RI
     from mokata import test_runs as TR
     from mokata.config import Surface
@@ -113,6 +142,8 @@ def build_repo(d: str) -> None:
     write(d, "src/shop/cart.py", CART_OLD)
     write(d, "src/shop/report.py", REPORT)
     write(d, "tests/test_cart.py", TEST_OLD)
+    if register:
+        write(d, "src/shop/register.py", REGISTER_OLD)
     git(d, "add", "-A")
     git(d, "commit", "-qm", "base")
     surface = Surface.load(d)
@@ -124,8 +155,11 @@ def build_repo(d: str) -> None:
     surface.state.write("emitted_spec__r1", sealed({"title": "discounts", "criteria": crit,
                                                      "approach": "a", "domains": []}))
     RI.bind_registered(d, "S1", "r1")
-    for rel, new in (("src/shop/cart.py", CART_NEW), ("src/shop/pricing.py", PRICING_NEW),
-                     ("tests/test_cart.py", TEST_NEW)):
+    changes = [("src/shop/cart.py", CART_NEW), ("src/shop/pricing.py", PRICING_NEW),
+               ("tests/test_cart.py", TEST_NEW)]
+    if register:
+        changes.append(("src/shop/register.py", REGISTER_NEW))
+    for rel, new in changes:
         path = os.path.join(d, *rel.split("/"))
         S.capture_before_first_write(d, path, "S1", "r1")
         write(d, rel, new)

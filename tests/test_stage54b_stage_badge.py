@@ -31,6 +31,7 @@ import _support  # noqa: F401  (puts src/ on the path)
 
 from mokata import MOKATA_DIR, hook_cli, progress
 from mokata import harness_setup
+from mokata import harness_merge
 from mokata.config import Surface
 from mokata.govern import PipelineCheckpoint
 from mokata.brainstorm import Approach, BrainstormSession, save_brainstorm_progress
@@ -170,10 +171,10 @@ class TestBuildStageBadge(unittest.TestCase):
             surface = _repo(d)
             PipelineCheckpoint(surface.state, "run-a").mark_passed("brainstorm")
             state_root = surface.state.root
-            before = sorted(os.listdir(state_root))
+            before = sorted(os.listdir(_support.fixture_root(state_root)))
             first = progress.build_stage_badge(surface)
             second = progress.build_stage_badge(surface)
-            after = sorted(os.listdir(state_root))
+            after = sorted(os.listdir(_support.fixture_root(state_root)))
             self.assertEqual(first, second)        # deterministic
             self.assertEqual(before, after)        # read-only — no new state written
 
@@ -344,7 +345,7 @@ class TestSetupWiring(unittest.TestCase):
     def test_merge_statusline_default_on(self):
         with tempfile.TemporaryDirectory() as d:
             sp = Path(d) / "settings.json"
-            harness_setup._merge_statusline(sp)
+            harness_merge._merge_statusline(sp)
             data = _read_json(sp)
             cmd = data["statusLine"]["command"]
             self.assertIn("mokata-hook", cmd)
@@ -357,7 +358,7 @@ class TestSetupWiring(unittest.TestCase):
             sp.write_text(json.dumps(
                 {"statusLine": {"type": "command", "command": "my-custom-line"}}),
                 encoding="utf-8")
-            harness_setup._merge_statusline(sp)
+            harness_merge._merge_statusline(sp)
             data = _read_json(sp)
             cmd = data["statusLine"]["command"]
             self.assertIn("mokata-hook", cmd)
@@ -373,8 +374,8 @@ class TestSetupWiring(unittest.TestCase):
             sp.write_text(json.dumps(
                 {"statusLine": {"type": "command", "command": "my-custom-line"}}),
                 encoding="utf-8")
-            harness_setup._merge_statusline(sp)
-            harness_setup._merge_statusline(sp)          # run twice
+            harness_merge._merge_statusline(sp)
+            harness_merge._merge_statusline(sp)          # run twice
             data = _read_json(sp)
             wrapped = data["statusLine"][harness_setup._WRAPPED_KEY]
             self.assertEqual(wrapped["command"], "my-custom-line")   # not double-wrapped
@@ -382,7 +383,7 @@ class TestSetupWiring(unittest.TestCase):
 
     def test_apply_setup_wires_statusline(self):
         with tempfile.TemporaryDirectory() as d:
-            from mokata.harness_setup import setup_harness
+            from mokata.harness_apply import setup_harness
             setup_harness("claude", root=d, scope="project",
                           assume_yes=True, out=lambda _: None)
             data = _read_json(Path(d) / ".claude" / "settings.json")
@@ -396,7 +397,7 @@ class TestSetupWiring(unittest.TestCase):
             sp.write_text(json.dumps(
                 {"statusLine": {"type": "command", "command": "my-custom-line"}}),
                 encoding="utf-8")
-            from mokata.harness_setup import setup_harness, unsetup_harness
+            from mokata.harness_apply import setup_harness, unsetup_harness
             setup_harness("claude", root=d, scope="project",
                           assume_yes=True, out=lambda _: None)
             self.assertIn("mokata-hook", _read_json(sp)["statusLine"]["command"])
@@ -407,7 +408,7 @@ class TestSetupWiring(unittest.TestCase):
 
     def test_unsetup_removes_pure_mokata_statusline(self):
         with tempfile.TemporaryDirectory() as d:
-            from mokata.harness_setup import setup_harness, unsetup_harness
+            from mokata.harness_apply import setup_harness, unsetup_harness
             setup_harness("claude", root=d, scope="project",
                           assume_yes=True, out=lambda _: None)
             sp = Path(d) / ".claude" / "settings.json"
@@ -423,7 +424,7 @@ class TestSetupWiring(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             _repo(d)                              # pre-init so setup won't re-init
             _set_manifest_statusline(d, False)
-            from mokata.harness_setup import setup_harness
+            from mokata.harness_apply import setup_harness
             setup_harness("claude", root=d, scope="project",
                           assume_yes=True, out=lambda _: None)
             data = _read_json(Path(d) / ".claude" / "settings.json")

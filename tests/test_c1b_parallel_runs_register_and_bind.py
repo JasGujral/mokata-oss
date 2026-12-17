@@ -257,7 +257,7 @@ class TheIntentIsRecordedOnBothWaysToAskForAPipeline(unittest.TestCase):
 class TheWiringIsDerived(unittest.TestCase):
 
     def test_the_plugin_and_setup_wire_the_same_matcher_the_reader_uses(self):
-        from mokata.harness_setup import expected_hook_wiring
+        from mokata.harness_bridge import expected_hook_wiring
         wiring = expected_hook_wiring()
         post = {e["subcommand"]: e["matcher"] for e in wiring["PostToolUse"]}
         self.assertEqual(RI.REGISTER_TOOL_RE, post.get("run-bind"))

@@ -1,0 +1,34 @@
+{
+ "command": "coverage",
+ "triggers": [
+  "which capabilities are covered",
+  "where two tools overlap"
+ ],
+ "positive": [
+  "Which capabilities are covered by the tools I have installed?",
+  "Which tools are missing for the knowledge layer?",
+  "Show where two tools overlap in what they provide",
+  "Report the unmet capability gaps",
+  "Do I have a tool for every capability mokata needs"
+ ],
+ "near_miss": [
+  {
+   "prompt": "What is our test coverage percentage"
+  },
+  {
+   "prompt": "Increase line coverage of the parser module"
+  },
+  {
+   "prompt": "Which tools did mokata detect on PATH",
+   "expect": "detect"
+  },
+  {
+   "prompt": "Which tool provides the code graph",
+   "expect": "route"
+  },
+  {
+   "prompt": "Show the list of supported harnesses",
+   "expect": "harness"
+  }
+ ]
+}

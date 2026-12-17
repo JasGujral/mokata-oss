@@ -5,6 +5,12 @@
     run           run the matrix: `--agent dry` (default; no model call — what CI runs) or
                   `--agent live --yes` (your own `claude` login, headless; refused under CI)
     summarize     re-derive summary.json + RESULTS.md from a committed raw.jsonl (replay)
+    verdict       0.0.31 gain rule: grade `--suite gain` raw rows per upgrade -> verdict.json, and
+                  print one `git revert <sha>` per no-gain upgrade (`--check`: the release refusal;
+                  a no-gain upgrade the human kept is listed with its reason in exceptions.json)
+
+`--suite gain` runs `bench/ab/gain/<id>/` tasks on two arms each: `mokata` and `minus:<id>`
+(mokata installed from a throwaway worktree of HEAD with that upgrade's commit reverted).
 
 Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
@@ -17,7 +23,76 @@ import os
 import sys
 from typing import List, Optional
 
+from . import gain as G
 from . import harness as H
+
+
+def _git(repo: str, *args: str) -> str:
+    import subprocess
+    return subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True,
+                          stdin=subprocess.DEVNULL).stdout.strip()
+
+
+def still_shipped(upgrade_id: str, repo: str) -> Optional[str]:
+    """The upgrade's commit sha when it is in HEAD's history and not reverted, else None."""
+    from bench.g2.conditions import upgrade_commit
+    try:
+        sha = upgrade_commit(upgrade_id, repo)
+    except ValueError:
+        return None
+    if _git(repo, "log", "--format=%H", f"--grep=This reverts commit {sha}"):
+        return None
+    return sha
+
+
+def live_tree_problem(cwd: str, porcelain: str) -> Optional[str]:
+    """A live run measures ONE tree: the mokata arm runs `harness.TREE_SRC` (working files) and each
+    minus arm is a worktree of the cwd's committed HEAD. They agree only from the tree's root with
+    nothing uncommitted; anything else adds a delta beyond the reverted upgrade."""
+    root = os.path.dirname(H.TREE_SRC)
+    if os.path.realpath(cwd) != os.path.realpath(root):
+        return f"refused: run a live gain run from {root} (the tree it measures), not {cwd}"
+    if porcelain.strip():
+        return "refused: the tree has uncommitted changes; the minus arms would not see them — commit first"
+    return None
+
+
+def _verdict(out: str, repo: str, check: bool) -> int:
+    path = os.path.join(out, "verdict.json")
+    if check:
+        if not os.path.isfile(path):
+            print(f"refused: {path} is missing — run the gain suite and `verdict` first")
+            return 1
+        with open(path, encoding="utf-8") as fh:
+            result = json.load(fh)
+        exc_path = os.path.join(out, "exceptions.json")
+        exceptions = {}
+        if os.path.isfile(exc_path):
+            with open(exc_path, encoding="utf-8") as fh:
+                exceptions = json.load(fh)
+        shipped = [u for u in G.no_gain_ids(result) if still_shipped(u, repo)]
+        refusals, kept = G.check_shipped(result, shipped, exceptions)
+        for line in kept:
+            print(line)
+        for line in refusals:
+            uid = line.split(":", 1)[0]
+            sha = still_shipped(uid, repo)
+            print(f"refused: {line}" + (f" — git revert {sha}, or record an exception" if sha and
+                                        "still shipped" in line else ""))
+        return 1 if refusals else 0
+    rows = H.read_raw(os.path.join(out, "raw.jsonl"))
+    _tasks, upgrades = H.load_gain()
+    result = G.verdicts([vars(r) for r in rows], upgrades)
+    with open(path, "w", encoding="utf-8", newline="\n") as fh:
+        json.dump(result, fh, indent=2, sort_keys=True)
+        fh.write("\n")
+    for uid, v in result.items():
+        print(f"{uid}: {v['verdict']} — {v['reason']}")
+    for uid in G.no_gain_ids(result):
+        sha = still_shipped(uid, repo)
+        if sha:
+            print(f"git revert {sha}    # {uid}: no gain")
+    return 0
 
 
 def main(argv: Optional[List[str]] = None) -> int:
@@ -25,7 +100,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     sub = p.add_subparsers(dest="cmd", required=True)
     for name in ("plan", "check-corpus", "run"):
         sp = sub.add_parser(name)
-        sp.add_argument("--tasks", default=H.DEFAULT_TASKS_DIR)
+        sp.add_argument("--tasks", default=None)
+        sp.add_argument("--suite", choices=("ab", "gain"), default="ab")
         sp.add_argument("--only", nargs="*", default=None)
         if name in ("plan", "run"):
             sp.add_argument("--repeats", type=int, default=H.MIN_PUBLISHABLE_REPEATS)
@@ -38,7 +114,14 @@ def main(argv: Optional[List[str]] = None) -> int:
     sp = sub.add_parser("summarize")
     sp.add_argument("--raw", required=True)
     sp.add_argument("--out", default=None)
+    sp = sub.add_parser("verdict")
+    sp.add_argument("--out", required=True)
+    sp.add_argument("--repo", default=os.getcwd())
+    sp.add_argument("--check", action="store_true")
     args = p.parse_args(argv)
+
+    if args.cmd == "verdict":
+        return _verdict(args.out, args.repo, args.check)
 
     if args.cmd == "summarize":
         rows = H.read_raw(args.raw)
@@ -49,7 +132,12 @@ def main(argv: Optional[List[str]] = None) -> int:
         print(json.dumps(summary.get("overall", {}), indent=2, sort_keys=True))
         return 0
 
-    tasks = H.load_tasks(args.tasks, args.only)
+    gain = args.suite == "gain"
+    if gain:
+        tasks, _ups = H.load_gain(args.tasks or H.GAIN_DIR)
+        tasks = [t for t in tasks if not args.only or t.id in set(args.only)]
+    else:
+        tasks = H.load_tasks(args.tasks or H.DEFAULT_TASKS_DIR, args.only)
     if args.cmd == "plan":
         runs = len(tasks) * len(H.ARMS) * args.repeats
         print(f"{len(tasks)} tasks × {len(H.ARMS)} arms × {args.repeats} repeats = {runs} agent runs")
@@ -70,14 +158,23 @@ def main(argv: Optional[List[str]] = None) -> int:
         if not args.yes:
             print("refused: --agent live needs --yes (it spends your plan quota)")
             return 2
+        if gain:
+            problem = live_tree_problem(os.getcwd(), _git(os.getcwd(), "status", "--porcelain"))
+            if problem:
+                print(problem)
+                return 2
         agent = H.LiveAgent(args.claude_bin)
         if not agent.available():
             print(f"refused: `{args.claude_bin}` is not on PATH")
             return 2
     else:
         agent = H.DryAgent()
+    if gain:
+        import tempfile
+        from bench.g2 import conditions as C
+        C.MINUS_BASE.update(repo=os.getcwd(), base=tempfile.mkdtemp(prefix="ab-minus-"))
     rows = H.run_matrix(tasks, repeats=args.repeats, agent=agent, out_dir=args.out,
-                        prepare=args.agent == "live")
+                        prepare=args.agent == "live", arms_for=H.gain_arms if gain else None)
     summary = H.write_report(args.out, rows, H.make_meta(tasks, agent, args.repeats))
     print(json.dumps(summary.get("overall", {}), indent=2, sort_keys=True))
     return 0

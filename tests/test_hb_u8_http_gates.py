@@ -34,6 +34,8 @@ from unittest import mock
 import _support  # noqa: F401  (puts src/ on the path)
 
 from mokata import harness_setup as HS
+from mokata import harness_bridge
+from mokata import harness_apply
 from mokata import hook_cli
 from mokata.govern.doctor import http_gate_findings
 from mokata.ide import bus as B
@@ -232,12 +234,12 @@ class ANoUnderscoreTmpdirIsNotASecret(unittest.TestCase):
     def _darwin_name(seed: str) -> str:
         import random
         import string
-        from mokata.govern import secrets as S
+        from mokata.govern import secrets_scan
         rng = random.Random(seed)
         while True:
             n = "".join(rng.choice(string.ascii_lowercase + string.digits) for _ in range(24))
             n += "0000gn"
-            if S._scan_entropy(n):          # one the backstop blocks when bare
+            if secrets_scan._scan_entropy(n):          # one the backstop blocks when bare
                 return n
 
     def test_a_benign_call_under_the_planted_tmpdir_is_allowed(self):
@@ -258,7 +260,7 @@ class ANoUnderscoreTmpdirIsNotASecret(unittest.TestCase):
         """An unrelated high-entropy guess on a line that ALSO names the planted path is still
         flagged, can be recorded with `secret ignore`, and is then suppressed in that file only."""
         from mokata.govern import secret_ignore as SI
-        from mokata.govern import secrets as S
+        from mokata.govern import secrets_scan
         name = self._darwin_name("hb-u8-ignore")
         guess = self._darwin_name("hb-u8-guess")          # a bare guess, outside any OS slot
         with tempfile.TemporaryDirectory() as d:
@@ -268,13 +270,13 @@ class ANoUnderscoreTmpdirIsNotASecret(unittest.TestCase):
             target = os.path.join(d, "src", "p.txt")
             with open(target, "w", encoding="utf-8") as fh:
                 fh.write(line)
-            found = [f for f in S.scan(text=line, path="src/p.txt") if f.token]
+            found = [f for f in secrets_scan.scan(text=line, path="src/p.txt") if f.token]
             self.assertEqual([guess], [f.token for f in found])
             self.assertIsNotNone(SI.add_ignore(d, guess, "src/p.txt", reason="fixture",
                                                assume_yes=True, out=_silent))
             store = SI.IgnoreStore.load(d)
-            self.assertEqual([], S.scan(text=line, path="src/p.txt", ignores=store))
-            self.assertTrue(S.scan(text=line, path="src/q.txt", ignores=store))
+            self.assertEqual([], secrets_scan.scan(text=line, path="src/p.txt", ignores=store))
+            self.assertTrue(secrets_scan.scan(text=line, path="src/q.txt", ignores=store))
 
 
 # ======================================================================================
@@ -295,7 +297,7 @@ class SetupWiresTheHttpGatesOnlyWhenAsked(unittest.TestCase):
 
     def _setup(self, **kw):
         plan = HS.plan_setup("claude", root=str(self.root), home=str(self.home), **kw)
-        HS.apply_setup(plan, assume_yes=True, out=_silent)
+        harness_apply.apply_setup(plan, assume_yes=True, out=_silent)
         return plan
 
     def _local(self):
@@ -312,12 +314,12 @@ class SetupWiresTheHttpGatesOnlyWhenAsked(unittest.TestCase):
         self._setup(http_gates=True)
         rec = B.read_bridge(str(self.root.resolve()))
         (group,) = self._local()["hooks"]["PreToolUse"]
-        from mokata.human_acts import MATCHER_FRAGMENT   # 0.0.30 TR-1: lane 0 sees the human acts
+        from mokata.human_acts_scan import MATCHER_FRAGMENT   # 0.0.30 TR-1: lane 0 sees the human acts
         self.assertEqual("Write|Edit|MultiEdit|Bash|NotebookEdit|Skill|Agent|Task|" + MATCHER_FRAGMENT,
                          group["matcher"])
         (h,) = group["hooks"]
         self.assertEqual({"type": "http", "url": f"http://127.0.0.1:{rec['port']}/api/gate",
-                          "timeout": HS.HTTP_GATES_TIMEOUT_SECS,
+                          "timeout": harness_bridge.HTTP_GATES_TIMEOUT_SECS,
                           "headers": {"X-Mokata-Hook": rec["token"]}, "onFailure": "block"}, h)
         shared = json.loads((self.root / ".claude" / "settings.json").read_text(encoding="utf-8"))
         self.assertNotIn(rec["token"], json.dumps(shared))
@@ -349,7 +351,7 @@ class SetupWiresTheHttpGatesOnlyWhenAsked(unittest.TestCase):
                       json.dumps(data), "the bridge is not the gate's to remove")
         self.assertIn({"hooks": [mine]}, data["hooks"]["PreToolUse"])
         self._setup(http_gates=True)
-        HS.apply_unsetup(HS.plan_unsetup("claude", root=str(self.root), home=str(self.home)))
+        harness_apply.apply_unsetup(harness_apply.plan_unsetup("claude", root=str(self.root), home=str(self.home)))
         self.assertEqual({"hooks": {"PreToolUse": [{"hooks": [mine]}]}, "env": {"K": "v"}},
                          self._local())
 
@@ -396,12 +398,12 @@ class DoctorSaysWhatTheFlagCosts(unittest.TestCase):
         return {f.code: f.severity for f in http_gate_findings(self.surface, **kw)}
 
     def test_silent_when_not_wired(self):
-        HS.apply_setup(HS.plan_setup("claude", root=str(self.root), home=str(self.home)),
+        harness_apply.apply_setup(HS.plan_setup("claude", root=str(self.root), home=str(self.home)),
                        assume_yes=True, out=_silent)
         self.assertEqual({}, self._codes(listening=lambda _p: False, version=(2, 1, 295)))
 
     def test_on_down_and_too_old(self):
-        HS.apply_setup(HS.plan_setup("claude", root=str(self.root), home=str(self.home),
+        harness_apply.apply_setup(HS.plan_setup("claude", root=str(self.root), home=str(self.home),
                                      http_gates=True), assume_yes=True, out=_silent)
         self.assertEqual({"http-gates-on": "info"},
                          self._codes(listening=lambda _p: True, version=(2, 1, 295)))

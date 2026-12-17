@@ -8,6 +8,7 @@ WriteGate (I2); there is no parallel pipeline.
 """
 
 from __future__ import annotations
+from ..swallow import swallowed
 
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
@@ -178,6 +179,7 @@ def _mark_gate_passed(store: Any, phase: str) -> None:
         # ⛔ `exc` IS FORWARDED, NOT DISCARDED. A bare `except Exception:` here threw away the one
         # fact that says whether the FILESYSTEM refused or MOKATA'S OWN CODE raised, and the notice
         # then asserted the first — see OSS #67, where the user disproved that assertion by hand.
+        swallowed()
         from ..session_flow import note_persist_failure
         note_persist_failure("gate:" + phase, error=exc)
 

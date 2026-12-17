@@ -7,7 +7,6 @@ when the SAME paragraph cites a committed result under `bench/ab/results/`. Ever
 The scope is the product copy a reader meets: README, the docs site, the landing page, llms.txt.
 Dated records (the changelog, release notes) are claims about their own release and are not graded.
 """
-import glob
 
 import _internal_scope  # noqa: E402  (test helper, same directory)
 import os
@@ -36,8 +35,9 @@ def product_copy(root=ROOT):
     those turns a release-blocking guard into noise about history. On the public mirror the
     script is absent and every path is shipped, so the whole glob stands."""
     files = [os.path.join(root, "README.md"), os.path.join(root, "llms.txt")]
-    files += glob.glob(os.path.join(root, "docs", "**", "*.md"), recursive=True)
-    files += glob.glob(os.path.join(root, "overrides", "**", "*.html"), recursive=True)
+    files += [str(p) for p in _support.files(os.path.join(root, "docs"), "*.md", _support.SHIPS)]
+    files += [str(p) for p in _support.files(os.path.join(root, "overrides"), "*.html",
+                                             _support.SHIPS)]
     dated = ("changelog", "release")
     return sorted(f for f in files if os.path.isfile(f)
                   and not any(d in os.path.basename(f).lower() for d in dated)

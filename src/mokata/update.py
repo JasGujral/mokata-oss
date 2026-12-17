@@ -28,6 +28,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 import json
 import os
@@ -114,6 +115,7 @@ def fetch_releases(*, fetcher: Optional[Callable[[str], str]] = None,
     try:
         releases = parse_releases((fetcher or _default_fetch)(RELEASES_API))
     except Exception as exc:  # noqa: BLE001 — offline / blocked / bad JSON all mean "could not check"
+        swallowed()
         return ReleaseFeed(ok=False, error=f"{type(exc).__name__}: {exc}"[:200])
     if not releases:
         return ReleaseFeed(ok=False, error="the release feed listed no published release")
@@ -199,7 +201,7 @@ def plan_update(root: str = ".", *, check: bool = True,
         else:
             plan.offline_note = ("could not reach the release feed (offline, or blocked) — "
                                  f"{feed.error}. The line below upgrades to whatever is latest.")
-    from .harness_setup import vendored_drift
+    from .harness_apply import vendored_drift
     plan.vendored = vendored_drift(root, home=home)
     plan.follow_up = _follow_up(plan)
     return plan
@@ -389,7 +391,7 @@ def finish_update(root: str = ".", *, home: Optional[str] = None,
     commands/skills when they differ. Nothing else, and nothing where nothing was set up."""
     from types import SimpleNamespace
     from .govern.doctor import wiring_drift_findings
-    from .harness_setup import setup_harness, vendored_drift
+    from .harness_apply import setup_harness, vendored_drift
     setup = setup or setup_harness
     # Never raises (doctor's contract: a check that cannot run is itself a finding -> re-wire).
     stale_wiring = bool(wiring_drift_findings(SimpleNamespace(root=str(root)), home))

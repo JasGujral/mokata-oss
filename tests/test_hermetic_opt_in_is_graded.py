@@ -171,13 +171,10 @@ def convicted(source):
 
 
 def _test_modules(root):
-    for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = sorted(d for d in dirnames if d != "__pycache__")
-        for name in sorted(filenames):
-            if name.startswith("test_") and name.endswith(".py"):
-                path = os.path.join(dirpath, name)
-                with open(path, encoding="utf-8") as fh:
-                    yield os.path.relpath(path, root).replace(os.sep, "/"), fh.read()
+    for rel, path in _support.iter_files(root, _support.SHIPS):
+        if rel.rsplit("/", 1)[-1].startswith("test_") and rel.endswith(".py"):
+            with open(path, encoding="utf-8") as fh:
+                yield rel, fh.read()
 
 
 def ungraded_classes(root):

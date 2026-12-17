@@ -7,8 +7,9 @@ GUARDS, every one tested (doc 109 §6 — designed from px0's failures):
     (header `X-Mokata-Token`); a single-use pairing NONCE (15 min) reaches the browser through an
     owner-only `file://` page or a link printed to a person's terminal, and `POST /pair` swaps it
     for a SESSION: an HttpOnly cookie id scoped to this port plus an API secret the page sends as
-    `X-Mokata-Session`. A session is a VIEWER; only the approval passphrase opens a terminal, and
-    the handle it returns lives in the page's memory. Every compare is constant time.
+    `X-Mokata-Session`. A session is a VIEWER; the terminal is unlocked by the approval
+    passphrase (`claims` TERM-1), and the handle it returns lives in the page's memory. Every
+    compare is constant time.
   * HOST CHECKED on every request (DNS rebinding): only `127.0.0.1:<port>` / `localhost:<port>`.
   * ORIGIN CHECKED on every non-GET: a page on another origin cannot drive it.
   * CONTAINED. Every path it reads goes through `snapshots.rel_path` (realpath inside the repo).
@@ -25,6 +26,7 @@ removed on exit, so a second `/mokata:review-window` finds it and RE-FOCUSES it 
 """
 
 from __future__ import annotations
+from ..swallow import swallowed
 
 import argparse
 import asyncio
@@ -42,7 +44,7 @@ import sys
 import threading
 import time
 import traceback
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from ..errors import MokataError
 # Imported here, in the main thread, before the server can take a request - not left to the first
@@ -87,6 +89,12 @@ SESSION_MAX = 256           # paired browsers kept; the oldest is dropped (it pa
 #: whole life, every session together, no clock: this many wrong answers and the door asks B NOTHING
 #: until the server restarts. Only a right answer through the door restores it. Below B's lock.
 TERM_TRIES = 3
+#: 0.0.31 S4 (J3 + J13) — the unlock: the passphrase once per window session, dead after this long
+#: without an accepted keystroke (server clock). One home: `claims` beside TERM-1, not a setting.
+from ..claims import TERMINAL_UNLOCK_IDLE_MIN  # noqa: E402
+UNLOCK_IDLE_S = TERMINAL_UNLOCK_IDLE_MIN * 60
+UNLOCK_COOKIE_PREFIX = "mokata_ide_unlock_"   # + port; HttpOnly, Strict, Path=/api/term, no expiry
+UNLOCK_PATH = "/api/term"
 PAIR_DIR_PREFIX = "mokata-pair-"
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 STATIC_FILES = ("index.html", "theme.js", "themes.css", "registry.js", "app.js", "combo.js", "nav.js", "search.js", "graph.js",
@@ -102,13 +110,29 @@ VENDOR_FILES = ("cytoscape.min.js", "layout-base.js", "cose-base.js", "cytoscape
 RENDER_VENDOR_FILES = ("markdown-it.min.js", "mermaid.min.js")
 # The ONE document allowed to be framed (by this origin only) and to use inline styles: the
 # hidden frame Mermaid lays diagrams out in (Mermaid writes <style> and style attributes, which the
-# page's CSP refuses). It runs only this origin's scripts and may load NOTHING else: no image, font
+# page's CSP refuses). It runs only this server's scripts and may load NOTHING else: no image, font
 # or stylesheet from any origin, its own included (a diagram's CSS `url(/api/...)` must not become
 # a request carrying the pairing cookie — P7 verification F1); `data:` only. It hands back an SVG
 # string the page shows as an <img> — an image document executes nothing.
-FRAME_CSP = ("default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; "
-             "img-src data:; font-src data:; frame-ancestors 'self'; "
-             "base-uri 'none'; form-action 'none'")
+# 0.0.31 S4: the page frames it with sandbox="allow-scripts" only — an OPAQUE origin, whose `'self'`
+# is not this server in every browser, so `script-src` names this server's two hosts. Its scripts
+# are the `<script src>` tags of the frame document itself (FRAME_SCRIPTS, derived, never typed):
+# an opaque document's requests carry no SameSite cookie, so those two files are served without
+# the session (code, not data — like `/pair.js`; the Host check still applies).
+def frame_csp(port: int) -> str:
+    hosts = f"http://127.0.0.1:{port} http://localhost:{port}"
+    return (f"default-src 'none'; script-src {hosts}; style-src 'unsafe-inline'; "
+            "img-src data:; font-src data:; frame-ancestors 'self'; "
+            "base-uri 'none'; form-action 'none'")
+
+
+def _frame_scripts() -> Tuple[str, ...]:
+    with open(os.path.join(STATIC_DIR, "mermaid-frame.html"), encoding="utf-8") as fh:
+        html = re.sub(r"<!--.*?-->", "", fh.read(), flags=re.S)
+    return tuple(re.findall(r'<script src="(/static/[^"]+)"></script>', html))
+
+
+FRAME_SCRIPTS = _frame_scripts()
 # 0.0.26 P0 — a FEATURE's frontend: any `static/features/<name>.js|.css` is served and loaded by the
 # page (`index` writes its <script>/<link> tags at the markers below) — no edit to index.html.
 FEATURES_DIR = os.path.join(STATIC_DIR, "features")
@@ -235,7 +259,7 @@ PAGE_COMMANDS = ("brainstorm", "spec")
 TERMINAL_NEEDS_TTY = ("the embedded terminal is enabled only when you start `mokata ide` from your own "
                       "terminal (a TTY) — a window opened from inside a session "
                       "(/mokata:review-window) or without a TTY cannot start processes "
-                      "(doc 109 §6: the same bar as `mokata approve`)")
+                      "(the same bar as `mokata approve`)")
 TERMINAL_NOT_SAMPLE = "no terminal on SAMPLE data (`mokata ide --demo`)"
 
 
@@ -265,8 +289,12 @@ class Pairing:
       sends it as `X-Mokata-Session`); both are needed on every `/api/*` read.
     * TICKETS (`ticket` / `take_ticket`): single use, bound to one sid and one exact path + query,
       dead after `TICKET_TTL_S` — for the three loads a page makes by URL.
-    * TERMINAL HANDLES (`bind` / `terminal_of`): minted only after the approval passphrase, bound to
-      one sid and one terminal, held by the page in memory; a terminal's handles die with it.
+    * TERMINAL HANDLES (`bind` / `terminal_of`): minted only by the door (the passphrase or a live
+      unlock), bound to one sid and one terminal, held by the page in memory; a terminal's handles
+      die with it.
+    * UNLOCKS (`unlock` / `live` / `touch` / `lock_grant`, 0.0.31 S4): one per session, minted by
+      the door after the passphrase; live only for its own HttpOnly cookie, the same passphrase,
+      the same door generation, and `UNLOCK_IDLE_S` since the last accepted keystroke.
     `clock` is injected (tests move time; nothing here sleeps)."""
 
     def __init__(self, clock: Callable[[], float] = time.time) -> None:
@@ -278,6 +306,7 @@ class Pairing:
         self.tickets: "OrderedDict[str, tuple]" = OrderedDict()  # digest -> (sid, path, items, born)
         self.handles: Dict[str, tuple] = {}                      # digest -> (sid, terminal id)
         self.owners: Dict[str, str] = {}                         # terminal id -> sid
+        self.grants: Dict[str, Dict[str, Any]] = {}              # sid digest -> the unlock (S4)
 
     # ------------------------------------------------------------------ nonces
     def mint(self, targets: Dict[str, Any], page_dir: Optional[str] = None) -> str:
@@ -330,7 +359,7 @@ class Pairing:
         with self.lock:
             self.sessions[_digest(sid)] = _digest(secret)
             while len(self.sessions) > SESSION_MAX:
-                self.sessions.popitem(last=False)
+                self.grants.pop(self.sessions.popitem(last=False)[0], None)
         return sid, secret
 
     def known(self, sid: str) -> bool:
@@ -392,6 +421,51 @@ class Pairing:
                 del self.handles[k]
             self.owners.pop(tid, None)
 
+    # ------------------------------------------------------------------ the unlock (0.0.31 S4, J3 + J13)
+    def unlock(self, sid: str, created_at: Any, generation: int) -> str:
+        """A grant for this session, minted only by the door after `verify` said yes: the cookie's
+        token (its digest is kept), the passphrase's `created_at`, the door's generation, and
+        `last_input` = now. Rules: `claims` TERM-1; design S4 §3c."""
+        token = secrets.token_urlsafe(32)
+        with self.lock:
+            self.grants[_digest(sid)] = {"cookie": _digest(token), "created_at": created_at,
+                                         "gen": generation, "last_input": self.clock()}
+        return token
+
+    def live(self, sid: str, cookie: str, created_at: Any, ok: bool, generation: int) -> Optional[float]:
+        """`relocks_at` when this session's grant is live for THIS cookie, else None — and a dead
+        grant is deleted (it never comes back). `ok`/`created_at`: the passphrase's state now."""
+        if not sid or not cookie:
+            return None
+        k = _digest(sid)
+        with self.lock:
+            g = self.grants.get(k)
+            if g is None:
+                return None
+            if not hmac.compare_digest(g["cookie"], _digest(cookie)):
+                return None                              # another cookie: refused, the grant kept
+            alive = (k in self.sessions and ok and g["created_at"] == created_at
+                     and g["gen"] == generation
+                     and self.clock() - g["last_input"] < UNLOCK_IDLE_S)
+            if not alive:
+                del self.grants[k]
+                return None
+            return g["last_input"] + UNLOCK_IDLE_S
+
+    def touch(self, sid: str, grant_cookie: str) -> Optional[float]:
+        """An accepted keystroke: `last_input` = now, only if the same grant is still there."""
+        k = _digest(sid)
+        with self.lock:
+            g = self.grants.get(k)
+            if g is None or not hmac.compare_digest(g["cookie"], _digest(grant_cookie or "")):
+                return None
+            g["last_input"] = self.clock()
+            return g["last_input"] + UNLOCK_IDLE_S
+
+    def lock_grant(self, sid: str) -> None:
+        with self.lock:
+            self.grants.pop(_digest(sid), None)
+
     def close(self) -> None:
         """At exit: every pairing page goes; every credential dies with the process."""
         with self.lock:
@@ -400,6 +474,7 @@ class Pairing:
             self.tickets.clear()
             self.handles.clear()
             self.sessions.clear()
+            self.grants.clear()
         for d in dirs:
             _remove_page_dir(d)
 
@@ -531,6 +606,9 @@ class PassphraseBudget:
     def __init__(self, tries: int):
         self.tries = tries
         self.used = 0
+        #: 0.0.31 S4 — bumped each time the budget is spent: every terminal unlock minted before it
+        #: is dead for good (a later right answer restores the budget, never an old unlock).
+        self.generation = 0
         self._lock = threading.Lock()
 
     def spent(self) -> bool:
@@ -542,6 +620,8 @@ class PassphraseBudget:
             if self.used >= self.tries:
                 return False
             self.used += 1
+            if self.used >= self.tries:
+                self.generation += 1
             return True
 
     def give_back(self) -> None:
@@ -562,6 +642,7 @@ class AppState:
         self.pairing = Pairing()
         self.passphrase_door = PassphraseBudget(TERM_TRIES)   # D25: one per server, no clock
         self.cookie = f"{COOKIE_PREFIX}{port}"
+        self.unlock_cookie = f"{UNLOCK_COOKIE_PREFIX}{port}"
         self.port = port
         self.focus = focus
         self.demo = demo
@@ -815,8 +896,21 @@ def build_app(state: AppState, features: Optional[List[Any]] = None):
         token = state.hook_token_now()
         return bool(token and hmac.compare_digest(got.encode(), token.encode()))
 
+    def _grant_now(request: Request, sid: str) -> Optional[float]:
+        """0.0.31 S4 — this session's unlock, judged NOW (a thread: B's file is read): `relocks_at`
+        when live, else None. Never cached; a dead grant is deleted (`Pairing.live`)."""
+        from ..human_acts import passphrase_check
+        cookie = request.cookies.get(state.unlock_cookie) or ""
+        if not sid or not cookie:
+            return None
+        pc = passphrase_check(None, route=ROUTE_TERMINAL, root=state.root)
+        return state.pairing.live(sid, cookie, pc.created_at,
+                                  bool(pc.set and not pc.locked_until),
+                                  state.passphrase_door.generation)
+
     def guard(handler, *, auth: bool = True, hook: bool = False, control: bool = False,
-              ticket: bool = False, tier: str = "viewer", door: bool = False, pair: bool = False):
+              ticket: bool = False, tier: str = "viewer", door: bool = False, pair: bool = False,
+              kind: str = ""):
         """0.0.30 F1 — the doors, in order: Host; the hook door (`hook`); Origin on a non-GET (the
         pairing POST admits `null` or none: the nonce is its credential); then the credential:
         the control token on a `control` route, else the session — the cookie for a page or a
@@ -856,10 +950,13 @@ def build_app(state: AppState, features: Optional[List[Any]] = None):
             request.state.sid = sid
             if tier == "human" and not door:
                 tid = state.pairing.terminal_of(sid, request.headers.get(TERMINAL_HEADER, ""))
-                if tid is None:
+                if tid is None or (kind == "action" and await asyncio.to_thread(
+                        _grant_now, request, sid) is None):
+                    # S4: a human-tier ACTION (input, resize, close) needs the handle AND a live
+                    # unlock; the stream (`out`) needs the handle only — a locked program runs on.
                     return JSONResponse({"error": "TerminalLocked",
-                                         "note": "open a terminal with your approval passphrase"},
-                                        status_code=403)
+                                         "note": "the terminal is locked — type your approval "
+                                                 "passphrase"}, status_code=403)
                 request.state.terminal = tid
             state.last_seen = time.time()
             # 0.0.28 D — the request's own token: a job started while serving it is wanted by THIS
@@ -990,7 +1087,7 @@ def build_app(state: AppState, features: Optional[List[Any]] = None):
         if name == "mermaid-frame.html":
             return Response(body, media_type=_TYPES[".html"],
                             headers={"Cache-Control": "no-store", "Content-Security-Policy":
-                                     FRAME_CSP, "X-Frame-Options": "SAMEORIGIN"})
+                                     frame_csp(state.port), "X-Frame-Options": "SAMEORIGIN"})
         return Response(body, media_type=_TYPES.get(os.path.splitext(name)[1], "text/plain"),
                         headers={"Cache-Control": "no-store",
                                  "Content-Security-Policy": "default-src 'self'; "
@@ -1018,6 +1115,7 @@ def build_app(state: AppState, features: Optional[List[Any]] = None):
             except MokataError as exc:
                 return refused(state.root, exc)
             except Exception as exc:  # noqa: BLE001 — a bug: 500, traceback logged (`crashed`)
+                swallowed()
                 return crashed(request.url.path, exc)
         return handler
 
@@ -1220,6 +1318,7 @@ def build_app(state: AppState, features: Optional[List[Any]] = None):
         except MokataError as exc:
             return refused(state.root, exc)
         except Exception as exc:  # noqa: BLE001 — a bug: 500, traceback logged
+            swallowed()
             return crashed(request.url.path, exc)
 
     async def query(request: Request):
@@ -1242,6 +1341,7 @@ def build_app(state: AppState, features: Optional[List[Any]] = None):
         except MokataError as exc:   # e.g. a broken manifest — the repo's state, said as such
             return refused(state.root, exc)
         except Exception as exc:  # noqa: BLE001 — a bug: 500 + logged (was a 409)
+            swallowed()
             return crashed(request.url.path, exc)
         if not done:
             return body
@@ -1294,6 +1394,7 @@ def build_app(state: AppState, features: Optional[List[Any]] = None):
         except MokataError as exc:
             return refused(state.root, exc)
         except Exception as exc:  # noqa: BLE001 — a bug: 500, traceback logged (`crashed`)
+            swallowed()
             return crashed(request.url.path, exc)
 
     async def health_action(request: Request):
@@ -1349,6 +1450,7 @@ def build_app(state: AppState, features: Optional[List[Any]] = None):
         except MokataError as exc:
             return refused(state.root, exc)
         except Exception as exc:  # noqa: BLE001 — a bug: 500, traceback logged
+            swallowed()
             return crashed(request.url.path, exc)
 
     async def search_meaning(request: Request):
@@ -1365,6 +1467,7 @@ def build_app(state: AppState, features: Optional[List[Any]] = None):
             # 0.0.26 P36 (R18) — meaning search never answers a 500. The job that failed is in
             # Activity as FAILED with this error; the page gets a `failed` state naming it (and
             # word results beside it are untouched). The traceback is logged like any crash.
+            swallowed()
             crashed(request.url.path, exc)        # its traceback to stderr; its 500 discarded
             return JSONResponse({"sample": False, "q": q_, "kind": "meaning", "results": [],
                                  "available": False, "state": "failed",
@@ -1425,6 +1528,7 @@ def build_app(state: AppState, features: Optional[List[Any]] = None):
             out["more"]["semantic"] = ("local model" if sem.get("available") else
                                        "unavailable (" + str(sem.get("state")) + ")")
         except Exception:  # noqa: BLE001
+            swallowed()
             out["more"]["semantic"] = "unavailable"
         if state.demo:
             out["graph"] = "none (SAMPLE)"
@@ -1432,6 +1536,7 @@ def build_app(state: AppState, features: Optional[List[Any]] = None):
         try:
             out["graph"] = nav._layer(state.root).backend_name
         except Exception as exc:  # noqa: BLE001 — not a mokata repo: say so, do not 500
+            swallowed()
             out["graph"] = f"unavailable ({type(exc).__name__})"
             return out
         # 0.0.25 lane S — the graph that is ACTUALLY answering: an adopted graph whose recent
@@ -1478,7 +1583,12 @@ def build_app(state: AppState, features: Optional[List[Any]] = None):
         out = dict(state.terminals.caps())
         if out.get("available"):
             out["passphrase"] = await asyncio.to_thread(_passphrase_state)
+        out.update(_unlocked(await asyncio.to_thread(_grant_now, request, request.state.sid)))
         return JSONResponse(out)
+
+    def _unlocked(relocks_at: Optional[float]) -> Dict[str, Any]:
+        """S4 — what the page SHOWS (the server decides): the unlock and when it re-locks."""
+        return {"unlocked": relocks_at is not None, "relocks_at": relocks_at}
 
     def _term_answer(body: Dict[str, Any], status: int = 200) -> Response:
         return _no_store(JSONResponse(body, status_code=status))
@@ -1487,14 +1597,21 @@ def build_app(state: AppState, features: Optional[List[Any]] = None):
         """0.0.30 F1b (J17) — THE door from viewer to human: the person's approval passphrase,
         checked by B's `human_acts.verify` (one lock for every human act). A yes returns a terminal
         HANDLE bound to this session and that terminal, which the page keeps in memory only;
-        `attach` re-binds a live terminal this session owns (a reload asks again). The passphrase
-        is read from the JSON body only and never echoed, logged or published."""
+        `attach` re-binds a live terminal this session owns. 0.0.31 S4 (J3 + J13, `claims` TERM-1):
+        a yes also UNLOCKS this session (a grant + its HttpOnly cookie); while the unlock is live the
+        door opens with no passphrase, so a reload re-attaches while the grant is live.
+        `{"lock": true}` ends the unlock and kills nothing. The passphrase is read from the JSON
+        body only and never echoed, logged or published."""
         from ..human_acts import passphrase_check, verify
-        from .join import find
-        from .terminal import TerminalRefused
         b = await _body(request)
         text = b.pop("passphrase", None)
         sid = request.state.sid
+        if b.get("lock") is True:
+            state.pairing.lock_grant(sid)
+            resp = _term_answer({"locked": True, **_unlocked(None)})
+            resp.delete_cookie(state.unlock_cookie, path=UNLOCK_PATH, httponly=True,
+                               samesite="strict")
+            return resp
         if not state.terminals.enabled[0]:
             return _term_answer({"error": "TerminalRefused", "note": state.terminals.enabled[1]},
                                 409)
@@ -1506,9 +1623,13 @@ def build_app(state: AppState, features: Optional[List[Any]] = None):
             text = None
             return _term_answer(closed, 429)
         if not isinstance(text, str) or not text:
-            return _term_answer({"error": "PassphraseNeeded",
-                                 "note": "type your approval passphrase to open a terminal",
-                                 "passphrase": await asyncio.to_thread(_passphrase_state)}, 403)
+            relocks_at = await asyncio.to_thread(_grant_now, request, sid)
+            if relocks_at is None:
+                return _term_answer({"error": "PassphraseNeeded",
+                                     "note": "the terminal is locked — type your approval "
+                                             "passphrase to unlock it",
+                                     "passphrase": await asyncio.to_thread(_passphrase_state)}, 403)
+            return await _term_opened(b, sid, relocks_at)
         if not door.take():                 # reserved BEFORE B is asked: concurrency cannot overspend
             text = None
             return _term_answer(closed, 429)
@@ -1528,6 +1649,17 @@ def build_app(state: AppState, features: Optional[List[Any]] = None):
         if res.ok is not True:              # a counted wrong answer (or one that locked B) stays spent
             return _term_answer({"error": "PassphraseRefused", "note": res.reason,
                                  "passphrase": res.public()}, 403)
+        token = state.pairing.unlock(sid, res.created_at, door.generation)
+        resp = await _term_opened(b, sid, state.pairing.clock() + UNLOCK_IDLE_S)
+        resp.set_cookie(state.unlock_cookie, token, httponly=True, samesite="strict",
+                        path=UNLOCK_PATH)            # the unlock stands even if the open refused
+        return resp
+
+    async def _term_opened(b: Dict[str, Any], sid: str, relocks_at: float) -> Response:
+        """The door's yes — a right passphrase or a live unlock: open a terminal, or re-attach one
+        this session owns."""
+        from .join import find
+        from .terminal import TerminalRefused
         attach = b.get("attach")
         if attach is not None:
             if not isinstance(attach, str) or not state.pairing.owner_is(attach, sid):
@@ -1556,7 +1688,7 @@ def build_app(state: AppState, features: Optional[List[Any]] = None):
                 return _term_refused(exc, 500)
             state.pairing.own(term.id, sid)
         return _term_answer({"id": term.id, "program": term.program,
-                             "handle": state.pairing.bind(sid, term.id)})
+                             "handle": state.pairing.bind(sid, term.id), **_unlocked(relocks_at)})
 
     def _my_terminal(request: Request, named: Any):
         """The terminal THIS request's handle opens (a body/query id, when given, must be it)."""
@@ -1576,12 +1708,27 @@ def build_app(state: AppState, features: Optional[List[Any]] = None):
             b = None
         if not isinstance(b, dict) or not isinstance(b.get("data"), str):
             return _term_refused(BadRequest("send {id, data}"), 400)
+        sid = request.state.sid
+        data = b["data"].encode("utf-8")
+
+        def write_if_unlocked():
+            # S4: judged AGAIN right before the one pty write (a Lock, a passphrase change or the
+            # idle limit while the body was read must stop it); only an accepted write of >= 1
+            # byte moves the idle clock — and only on the grant that was live (`Pairing.touch`).
+            if _grant_now(request, sid) is None:
+                return None, None
+            n = term.write(data)
+            return n, (state.pairing.touch(sid, request.cookies.get(state.unlock_cookie) or "")
+                       if n >= 1 else _grant_now(request, sid))
         try:
             term = _my_terminal(request, b.get("id"))
-            n = await asyncio.to_thread(term.write, b["data"].encode("utf-8"))
+            n, relocks_at = await asyncio.to_thread(write_if_unlocked)
         except TerminalRefused as exc:
             return _term_refused(exc, 404)
-        return JSONResponse({"sent": n})
+        if n is None:
+            return JSONResponse({"error": "TerminalLocked", "note": "the terminal is locked — "
+                                 "type your approval passphrase"}, status_code=403)
+        return JSONResponse({"sent": n, **_unlocked(relocks_at)})
 
     async def term_resize(request: Request):
         from .terminal import TerminalRefused, _clamp
@@ -1619,6 +1766,8 @@ def build_app(state: AppState, features: Optional[List[Any]] = None):
             return _term_refused(BadRequest("after/wait must be numbers"), 400)
         out = await asyncio.to_thread(term.read, after, wait)
         out["data"] = base64.b64encode(out["data"]).decode("ascii")
+        # S4: the stream SHOWS the unlock; reading it never moves the idle clock.
+        out.update(_unlocked(await asyncio.to_thread(_grant_now, request, request.state.sid)))
         return JSONResponse(out)
 
     def join_list(_request: Request) -> Dict[str, Any]:
@@ -1761,6 +1910,12 @@ def build_app(state: AppState, features: Optional[List[Any]] = None):
     async def pair_js(_request: Request):
         return _static("pair.js")
     add("/pair.js", pair_js, "static", auth=False)
+    # 0.0.31 S4: the opaque Mermaid frame's own scripts (derived from its document), before the
+    # generic static routes that would otherwise answer them behind the session.
+    async def frame_script(request: Request):
+        return _static(request.url.path[len("/static/"):])
+    for src in FRAME_SCRIPTS:
+        add(src, frame_script, "static", auth=False)
     add("/", index, "page")
     add("/static/{name}", static, "static")
     add("/static/vendor/{name}", vendor, "static")
@@ -1842,7 +1997,7 @@ def build_app(state: AppState, features: Optional[List[Any]] = None):
                                   if s.kind == "json"
                                   else s.handler, auth=s.auth, hook=s.hook, control=s.control,
                                   ticket=s.ticket, tier=s.tier, door=s.door,
-                                  pair=s.path == "/pair"),
+                                  pair=s.path == "/pair", kind=s.kind),
                     methods=list(s.methods))
               for s in reg.specs()]
     async def _last_resort(_request: Request, _exc: Exception) -> Response:
@@ -2103,7 +2258,7 @@ def main(argv=None) -> int:
     p.add_argument("--demo", action="store_true")
     p.add_argument("--idle", type=float, default=IDLE_SECS)
     p.add_argument("--terminal", action="store_true",
-                   help="enable the embedded terminal (opened only with your approval passphrase)")
+                   help="enable the embedded terminal (unlocked only with your approval passphrase)")
     a = p.parse_args(argv)
     return serve(a.root, a.port, a.focus, a.demo, a.idle or None, a.terminal)
 

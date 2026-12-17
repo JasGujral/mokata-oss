@@ -1,0 +1,34 @@
+{
+ "command": "import",
+ "triggers": [
+  "import and apply that manifest",
+  "teammate shared a stack file"
+ ],
+ "positive": [
+  "A teammate shared a stack file; import it",
+  "Import and apply that manifest to this repo",
+  "Apply the shared stack manifest here",
+  "Validate this stack file and apply it",
+  "Import the stack file my colleague exported"
+ ],
+ "near_miss": [
+  {
+   "prompt": "Fix this Python import error"
+  },
+  {
+   "prompt": "Restore memory from the backup file",
+   "expect": "memory"
+  },
+  {
+   "prompt": "Export my manifest as a stack",
+   "expect": "export"
+  },
+  {
+   "prompt": "Install the community stack for Rails",
+   "expect": "stacks"
+  },
+  {
+   "prompt": "Import the CSV into the database"
+  }
+ ]
+}

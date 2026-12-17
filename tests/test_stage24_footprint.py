@@ -33,7 +33,7 @@ def _silent(_):
 
 def _all_paths_outside_mokata(root):
     """Every path directly under `root` that is NOT the .mokata/ dir."""
-    return [name for name in os.listdir(root) if name != MOKATA_DIR]
+    return [name for name in os.listdir(_support.fixture_root(root)) if name != MOKATA_DIR]
 
 
 class TestInitFootprint(unittest.TestCase):

@@ -51,9 +51,7 @@ def _text_opens_without_encoding(root: Path):
     """Every builtin text-mode open() and Path.read_text/write_text under `root` that
     omits encoding=. Binary opens are ignored. Returns (path, lineno)."""
     offenders = []
-    for py in sorted(root.rglob("*.py")):
-        if "__pycache__" in py.parts:
-            continue
+    for py in _support.files(root, "*.py", _support.SHIPS):
         try:
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore")  # don't surface a scanned file's own warnings

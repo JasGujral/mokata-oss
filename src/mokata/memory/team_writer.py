@@ -12,6 +12,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from ..swallow import swallowed
 
 import json
 import os
@@ -58,11 +59,13 @@ class TeamWriter:
         try:
             project = project_id(surface)
         except Exception:
+            swallowed()
             project = None
         try:
             from ..session import actor as _actor
             who = _actor()
         except Exception:
+            swallowed()
             who = "user"
         # D6 — `to_doc` (not `to_dict`): the DURABLE serializer, which refuses a doc newer than the
         # schema this build speaks. The journal is a durable write like any other — a stripped doc
@@ -138,6 +141,7 @@ class TeamWriter:
             # key, a type the model rejects) lands here, and the answer to all of them is the same:
             # this side of the conflict cannot be shown, which the caller renders honestly. Raising
             # would break a READ path — `detect_issues` — on a teammate's malformed row.
+            swallowed()
             return None
 
     def group_refusal(self, surface: Any, conflict_id: str, resolution: str) -> Optional[str]:
@@ -155,8 +159,8 @@ class TeamWriter:
         path = self._journal_path(surface)
         if not path or not os.path.exists(path):
             return None                        # no journal → no group → nothing to protect
-        from ..team_journal import (TeamJournal, duplicate_both_active_refusal,
-                                    retire_without_replace_refusal)
+        from ..team_journal import TeamJournal
+        from ..team_journal_flush import duplicate_both_active_refusal, retire_without_replace_refusal
         try:
             journal = TeamJournal(path)
             # DB.S7d — BOTH directions of the half-decided approval, asked in the order they cost:
@@ -180,7 +184,8 @@ class TeamWriter:
         path = self._journal_path(surface)
         if not path or not os.path.exists(path):
             return []
-        from ..team_journal import TeamJournal, approval_group_conflicts
+        from ..team_journal import TeamJournal
+        from ..team_journal_flush import approval_group_conflicts
         try:
             return approval_group_conflicts(TeamJournal(path), conflict_id)
         except OSError:
@@ -196,7 +201,8 @@ class TeamWriter:
         path = self._journal_path(surface)
         if not path or not os.path.exists(path):
             return None
-        from ..team_journal import TeamJournal, group_decision_refusal
+        from ..team_journal import TeamJournal
+        from ..team_journal_flush import group_decision_refusal
         try:
             return group_decision_refusal(TeamJournal(path), decisions)
         except OSError as exc:
@@ -233,4 +239,5 @@ class TeamWriter:
             # instead of silently waiting. Healthy writes drain immediately (byte-identical).
             flush_liveness.flush_with_liveness(surface, ledger=ledger)
         except Exception:  # pragma: no cover - flush is best-effort by construction
+            swallowed()
             pass

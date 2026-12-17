@@ -23,6 +23,8 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 from __future__ import annotations
 
+from ._common import add_command
+
 import argparse
 import os
 from datetime import datetime, timezone
@@ -184,9 +186,8 @@ def cmd_gate_check(args: argparse.Namespace) -> int:
 
 
 def register(sub, common):
-    p_gate = sub.add_parser(
-        "gate", parents=[common],
-        help="run-state gates: status, and the session-scoped override (P14)",
+    p_gate = add_command(sub, "gate", group="pipeline", engage='Engage when a gate blocked an edit and you want to see why, check gate status, or override a run-state gate for this session with a recorded reason', not_='to approve a proposed write (that is approve)', parents=[common],
+        help='run-state gates: show their status, or set a session-scoped override with a reason',
     )
     gsub = p_gate.add_subparsers(dest="gate_command", required=True)
 

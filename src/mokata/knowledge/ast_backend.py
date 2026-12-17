@@ -476,21 +476,23 @@ class AstBackend(GraphBackend):
         return bool(kind in SYMBOL_EDGE_KINDS and self._defs(target))
 
     # --- structure summary (GR.S4 briefing slice) ----------------------------
-    def structure(self, top_n: int = 5):
+    def structure(self, top_n: int = 5, test_roots: tuple = ()):
         """A bounded, graph-derived structure summary for the SessionStart briefing (GR.S4):
-        `(module_count, [top-N module names])`. Top modules are ranked by symbol density
-        (defs + classes) — a cheap "biggest module" proxy. Returns (0, []) on an empty index."""
+        `(module_count, outside_count, [top-N module names])`. Top modules are ranked by symbol
+        density (defs + classes) — a cheap "biggest module" proxy — over the modules OUTSIDE
+        `test_roots` only (0.0.31 X1: a test module is not the code's structure; the roots are
+        `test_roots.py`'s literal directories, never a name pattern). (0, 0, []) on an empty index."""
+        from ..test_roots import under
         self._ensure_index()
         edges = self._edges or {}
         if not edges:
-            return 0, []
-        ranked = sorted(
-            edges.items(),
-            key=lambda kv: (len(kv[1].defs) + len(kv[1].classes), kv[0]),
-            reverse=True,
-        )
+            return 0, 0, []
+        outside = [(rel, e) for rel, e in edges.items()
+                   if not under(name_of(os.path.join(self.root, rel), self.root), test_roots)]
+        ranked = sorted(outside, key=lambda kv: (len(kv[1].defs) + len(kv[1].classes), kv[0]),
+                        reverse=True)
         tops = [os.path.splitext(os.path.basename(rel))[0] for rel, _ in ranked[:max(0, top_n)]]
-        return len(edges), tops
+        return len(edges), len(outside), tops
 
     # --- incremental index ---------------------------------------------------
     def invalidate(self) -> None:

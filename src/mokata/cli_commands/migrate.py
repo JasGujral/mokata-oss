@@ -35,6 +35,8 @@ below types a release at all.
 """
 from __future__ import annotations
 
+from ._common import add_command
+
 import argparse
 import os
 import sys
@@ -76,8 +78,7 @@ def cmd_migrate(args: argparse.Namespace) -> int:
 
 
 def register(sub, common):
-    p = sub.add_parser(
-        "migrate", parents=[common],
+    p = add_command(sub, "migrate", group="setup", engage='Engage when an old notice told you to migrate a removed channel and you want to know what happened to it and where your data went', not_='for database schema migrations or moving callers off an old API (that is deprecation)', parents=[common],
         help=("what happened to a channel this release removed (it no longer migrates anything — "
               "each channel's record names where your data is and how to bring it across)"),
         description=(

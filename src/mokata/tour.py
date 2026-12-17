@@ -23,6 +23,7 @@ of a sample line), whatever repo it ran in. It now answers on the user's own cod
 NEVER: a network call, an API key, a cap on files or lines, a timeout, a write, a wait on an index.
 """
 from __future__ import annotations
+from .swallow import swallowed
 
 import os
 import re
@@ -214,6 +215,7 @@ def _graph_built(root: str) -> bool:
         from .knowledge import crg_build
         return crg_build.index_built(root)
     except Exception:                                 # noqa: BLE001 — a label, never a lost tour
+        swallowed()
         return False
 
 
@@ -228,6 +230,7 @@ def _graph_label(root: str, route: Optional[str], setup_followup: bool) -> str:
         if st.state == crg_build.BUILDING:
             return f"lexical floor — {st.line()}; the tour did not wait for it"
     except Exception:                                 # noqa: BLE001 — a label, never a lost tour
+        swallowed()
         pass
     return ("lexical floor — the code graph is not built; it is built by "
             + fixes.render(fixes.fix_for("code-graph", "unbuilt", route, root=root)))
@@ -239,6 +242,7 @@ def _graph_callers(root: str, name: str) -> Optional[Pick]:
         from .knowledge.layer import build_layer
         res = build_layer(root).query("callers", name)
     except Exception as exc:                          # noqa: BLE001 — see the D5 register
+        swallowed()
         from .degrade import FAILURE_UNREACHABLE, note_degraded
         note_degraded("code-graph", FAILURE_UNREACHABLE,
                       fallback="the tour's callers come from the lexical floor",
@@ -284,7 +288,7 @@ def _recall(root: str) -> str:
 
 
 def _gate(target: str, ascii_only: bool) -> str:
-    from .govern.secrets import scan
+    from .govern.secrets_scan import scan
     from .legibility import gate_verdict, unblock_hint
     line = f'aws_key = "{_SAMPLE_KEY}"'
     findings = scan(text=line)

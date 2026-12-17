@@ -11,6 +11,8 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 import ast
 import os
 
+import _support
+
 WRITE_CALLS = {"atomic_write_text", "atomic_write_bytes", "write_text", "write_bytes", "replace",
                "rename", "dump",
                # 0.0.30 C — the door itself and its aside primitives: a caller of these writes too
@@ -36,30 +38,33 @@ def _is_write(n: ast.Call) -> "str | None":
     return name if hit else None
 
 
+def _walk_order(item):
+    """Sort key putting a directory's files before its subdirectories, as `os.walk` yields them."""
+    parts = item[0].split("/")
+    return [(1, d) for d in parts[:-1]] + [(0, parts[-1])]
+
+
 def write_sites(root: str = SRC):
     """[(relpath, qualname, call, lineno)] for every write call site under `root`."""
     out = []
-    for dp, dn, fn in os.walk(root):
-        dn[:] = sorted(d for d in dn if d != "__pycache__")
-        for f in sorted(fn):
-            if not f.endswith(".py"):
-                continue
-            p = os.path.join(dp, f)
-            with open(p, encoding="utf-8") as fh:
-                tree = ast.parse(fh.read())
-            rel = os.path.relpath(p, root).replace(os.sep, "/")
+    # walk order (a directory's files, then its subdirectories) is what callers' lists kept
+    for rel, p in sorted(_support.iter_files(root, _support.SHIPS), key=_walk_order):
+        if not rel.endswith(".py"):
+            continue
+        with open(p, encoding="utf-8") as fh:
+            tree = ast.parse(fh.read())
 
-            def visit(node, qual):
-                for ch in ast.iter_child_nodes(node):
-                    if isinstance(ch, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-                        visit(ch, qual + [ch.name])
-                        continue
-                    if isinstance(ch, ast.Call):
-                        name = _is_write(ch)
-                        if name:
-                            out.append((rel, ".".join(qual) or "<module>", name, ch.lineno))
-                    visit(ch, qual)
-            visit(tree, [])
+        def visit(node, qual, rel=rel):
+            for ch in ast.iter_child_nodes(node):
+                if isinstance(ch, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                    visit(ch, qual + [ch.name])
+                    continue
+                if isinstance(ch, ast.Call):
+                    name = _is_write(ch)
+                    if name:
+                        out.append((rel, ".".join(qual) or "<module>", name, ch.lineno))
+                visit(ch, qual)
+        visit(tree, [])
     return out
 
 

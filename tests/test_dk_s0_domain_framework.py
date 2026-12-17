@@ -221,7 +221,7 @@ class TestDevelopReviewEngageExactly(unittest.TestCase):
         self.assertEqual(list(eng.knowledge), [])
 
     def test_unknown_domain_id_is_rejected_not_silently_dropped(self):
-        with self.assertRaises(KeyError):
+        with self.assertRaises(dk.UnknownDomain):
             dk.engage_for_spec(["not-a-domain"])
 
 
@@ -323,11 +323,14 @@ class TestCleanRoomAuthoringStandard(unittest.TestCase):
         # `git`. Later batches (DK.S4) append the rest. Assert the SHIPPED set contains each
         # landed batch and that every shipped id is a real registry domain (not a hardcoded full
         # set, so the next batch extends it for free).
+        # 0.0.31 S0: the shipped set is DERIVED from `Domain.skill` (a merged domain ships in its
+        # host), so every registry domain routes to a skill and the hand-kept set is gone.
+        shipped = dk.shipped_domain_skills()
         for did in ("api", "security", "performance", "frontend-a11y", "browser-testing",
                     "ci-cd", "git"):
-            self.assertIn(did, dk.DOMAIN_SKILLS)
-        for did in dk.DOMAIN_SKILLS:
-            self.assertIn(did, dk.DOMAIN_REGISTRY)
+            self.assertIn(did, shipped)
+        for d in dk.DOMAIN_REGISTRY.values():
+            self.assertTrue(d.skill in shipped or d.skill == "ship", d.id)
 
     def test_citation_lint_fires_on_a_domain_skill_missing_citations(self):
         from mokata import skill_lints as sl
@@ -373,8 +376,8 @@ class TestNoNewGate(unittest.TestCase):
         self.assertEqual(
             sorted(g for g, r in GATES.items() if r.backed and g not in lane_d2 | lane_f4),
             ["approach-approval", "completeness", "deviation", "hard-rule",
-             "no-code-without-failing-test", "secret-guard", "self-protect", "spec-persisted",
-             "write-gate"])
+             "no-code-without-failing-test", "secret-guard", "self-protect", "small-route",
+             "spec-persisted", "write-gate"])
 
 
 if __name__ == "__main__":

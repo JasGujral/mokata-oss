@@ -1,0 +1,34 @@
+{
+ "command": "graph",
+ "triggers": [
+  "code knowledge graph",
+  "graph backend is adopted"
+ ],
+ "positive": [
+  "Set up the code knowledge graph for this repo",
+  "Is the graph backend adopted here?",
+  "Inspect what the graph indexed",
+  "Build the code graph",
+  "Adopt code-review-graph as the graph backend"
+ ],
+ "near_miss": [
+  {
+   "prompt": "Where is the symbol Order defined",
+   "expect": "query"
+  },
+  {
+   "prompt": "Draw a bar graph of the results"
+  },
+  {
+   "prompt": "Which tool provides the code graph capability",
+   "expect": "route"
+  },
+  {
+   "prompt": "Find the stale files since the last index",
+   "expect": "index"
+  },
+  {
+   "prompt": "Plot the latency over time"
+  }
+ ]
+}

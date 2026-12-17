@@ -389,7 +389,7 @@ class G4_TheFrontDoorNeverSpoolsAPrivateFilesBytes(unittest.TestCase):
                 mock.patch.object(E, "_spawn_drainer", return_value=True), \
                 mock.patch.object(E, "_lock_fresh", return_value=False):
             self.assertEqual(0, E.main(["dirty-track", E.VIA_PLUGIN_FLAG]))
-        entries = sorted(os.listdir(self.spool))
+        entries = sorted(os.listdir(_support.fixture_root(self.spool)))
         data = b""
         for e in entries:
             with open(os.path.join(self.spool, e), "rb") as fh:

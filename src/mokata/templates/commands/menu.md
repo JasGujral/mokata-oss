@@ -3,6 +3,7 @@ name: menu
 description: mokata · The command palette — every /mokata command and bundled skill on one screen, with gate markers. Prints only.
 argument-hint: ""
 allowed-tools: Bash, Read
+group: discovery
 ---
 
 # mokata · menu (the whole surface, one screen)

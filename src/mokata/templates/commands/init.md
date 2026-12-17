@@ -3,6 +3,7 @@ name: init
 description: mokata · Initialize mokata or switch profile (minimal/standard/full) — asks first, no pip needed.
 argument-hint: "[profile]   # minimal | standard | full (default: ask)"
 allowed-tools: Bash, Read
+group: setup
 ---
 
 # mokata · init (set up the project / choose a profile)

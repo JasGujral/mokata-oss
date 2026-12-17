@@ -459,3 +459,103 @@ def read_claude_md(root):
             return fh.read()
     except OSError:
         return None
+
+
+# =================================================================================================
+# THE SYNC'S FILTER RULES, IN ORDER — 0.0.31 M0 (`CORPUS-WALKS-READ-UNTRACKED`, D16 "what ships")
+# =================================================================================================
+#
+# `_support.iter_files(..., corpus=SHIPS)` answers "what would the mirror sync copy?" from git (the
+# mirror's own `git add -A` keeps what `.gitignore` does not ignore) MINUS the rsync filter rules of
+# `sync-public.sh`. Those rules are read here, from the one `rsync -a --delete` invocation, in their
+# raw order: rsync is FIRST-MATCH, so the `.env.example` include before the `.env*` exclude is what
+# ships the example and holds back every other `.env*`. `exclude_entries` above flattens the list
+# for a different question (is a path covered at all) and must not be reused for this one.
+#
+# Matching follows rsync's documented pattern rules, not `fnmatch`:
+#   * a leading `/` anchors the pattern at the transfer root; otherwise it matches the END of the
+#     path at a component boundary (with or without an inner `/`);
+#   * a trailing `/` matches directories only (an ancestor component, never the file itself);
+#   * `*` and `?` never cross `/`; `**` does;
+#   * an excluded directory excludes everything under it (rsync does not descend).
+# Entries carrying a `$` are run-time values (the nested-checkout loop) and are skipped: SHIPS drops
+# nested checkouts by its own structural rule (git lists them as one `dir/` entry).
+
+_RULE = re.compile(r"--(exclude|include)=(?:'([^']*)'|\"([^\"]*)\"|(\S+))")
+
+
+def exclude_rules(script):
+    """[(kind, pattern)] — `kind` is "include" or "exclude" — from the `rsync -a --delete` block, in
+    order. None when the block cannot be found (an absent answer, never an empty one)."""
+    body = code_text(script)
+    start = body.find("rsync -a --delete")
+    if start == -1:
+        return None
+    end = body.find('"$SRC"/ "$DEST"/', start)
+    if end == -1:
+        return None
+    out = []
+    for m in _RULE.finditer(body[start:end]):
+        value = m.group(2) or m.group(3) or m.group(4)
+        if "$" in value:
+            continue
+        out.append((m.group(1), value))
+    return out
+
+
+def _rule_regex(pattern):
+    core = pattern
+    anchored = core.startswith("/")
+    dir_only = core.endswith("/")
+    if anchored:
+        core = core[1:]
+    if dir_only:
+        core = core[:-1]
+    rx, i = [], 0
+    while i < len(core):
+        c = core[i]
+        if core.startswith("**", i):
+            rx.append(".*")
+            i += 2
+            continue
+        if c == "*":
+            rx.append("[^/]*")
+        elif c == "?":
+            rx.append("[^/]")
+        elif c == "[":
+            j = core.find("]", i + 1)
+            if j == -1:
+                rx.append(re.escape(c))
+            else:
+                rx.append(core[i:j + 1])
+                i = j + 1
+                continue
+        else:
+            rx.append(re.escape(c))
+        i += 1
+    head = "^" if anchored else "(?:^|/)"
+    return re.compile(head + "".join(rx) + "$"), dir_only
+
+
+def compile_rules(rules):
+    """[(kind, regex, dir_only)] for `rsync_excluded`."""
+    return [(kind,) + _rule_regex(pattern) for kind, pattern in rules]
+
+
+def rsync_excluded(rel, compiled):
+    """True when rsync, given `compiled` rules, would NOT copy the file at POSIX path `rel`.
+
+    Each ancestor directory is tested top-down, then the file: the first matching rule decides that
+    component; an excluded directory excludes everything below it."""
+    parts = rel.split("/")
+    for i in range(1, len(parts) + 1):
+        sub = "/".join(parts[:i])
+        is_dir = i < len(parts)
+        for kind, rx, dir_only in compiled:
+            if dir_only and not is_dir:
+                continue
+            if rx.search(sub):
+                if kind == "exclude":
+                    return True
+                break
+    return False

@@ -119,21 +119,21 @@ are two ways to run it (and which fits your goal), see
 
 This site follows the [Diátaxis](https://diataxis.fr/) model:
 
-- **[Getting started](quickstart.md)** — install and run your first pipeline in minutes.
-- **Tutorials** — [**mokata catches a bad change**](tutorials/catches-a-bad-change.md): a 60-second copy-paste walkthrough — run it in your own terminal and watch the seatbelt catch a bad change; [**differentiators in action**](tutorials/differentiators-in-action.md): a runnable demo of the differentiators (graph, memory, governance — see them work); [run a story end-to-end](tutorials/run-a-story.md): a guided, learn-by-doing walkthrough; and [the Complete Guide](tutorials/mokata-complete-guide.md): the commands, gates, and layers (with a downloadable PDF).
+- **[Getting started](getting-started.md)** — install and run your first pipeline in minutes.
+- **Tutorials** — [**mokata catches a bad change**](tutorials/catches-a-bad-change.md): a 60-second copy-paste walkthrough — run it in your own terminal and watch the seatbelt catch a bad change; [**differentiators in action**](tutorials/differentiators-in-action.md): a runnable demo of the differentiators (graph, memory, governance — see them work); [run a story end-to-end](tutorials/run-a-story.md): a guided, learn-by-doing walkthrough.
 - **How-to guides** — task recipes: [configure a profile](how-to/configure-a-profile.md),
-  [set the execution mode](how-to/set-execution-mode.md),
-  [use & heal memory](how-to/use-memory.md),
+  [choose an execution mode](concepts/execution-modes.md),
+  [using and healing memory](concepts/memory.md#using-and-healing-memory),
   [write a skill](how-to/write-a-skill.md),
   [review what your agent wrote](how-to/review-agent-work.md),
-  [integrate other tools](how-to/integrate-other-ai-tools.md),
-  [share a stack](how-to/share-a-stack.md),
+  [integrate other tools](how-to/use-with-other-agents.md),
+  [share and install community stacks](how-to/community-stacks.md),
   [run mokata as a team (setup & operations)](how-to/team-setup.md),
-  [install the Claude plugin](how-to/install-plugin.md),
+  [install the Claude Code plugin](how-to/install-mokata.md#install-the-claude-code-plugin),
   [use mokata without the plugin](how-to/use-without-plugin.md).
 - **Concepts** — how each layer works: the [pipeline & gates](concepts/pipeline.md),
   [knowledge layer](concepts/knowledge.md), [memory](concepts/memory.md),
-  [token governance](concepts/token-governance.md),
+  [token governance](concepts/governance.md#token-governance),
   [execution modes](concepts/execution-modes.md),
   [governance & audit](concepts/governance.md).
 - **Reference** — complete specs: [CLI](reference/cli.md),
@@ -151,16 +151,16 @@ This site follows the [Diátaxis](https://diataxis.fr/) model:
 | E | TDD & execution | RED-before-GREEN, model routing, bug/debug/optimize engines, execution-mode selector; each Claude session works in **its own git worktree** by default (`settings.sessions.worktree: always`; `off` keeps it in the main checkout), and `worktree list` joins your worktrees against their sessions with a staleness verdict per row; `worktree clean` and `worktree remove` tidy them; `worktree merge` stages a proposal to land one — the full suite and the review green at the branch's head, then your approval of exactly that merge |
 | F | Token governance | tracker, JIT retrieval, handback caps, output density, budget, cache-stable prefixes |
 | G | Rules & governance | 4-tier rules, taxonomy, sync/async hooks, Karpathy gates, rule-learning, skill authoring |
-| I | Safety & audit | secret protection, single-use approvals, **16 backed gates (six of them frontend/backend domain gates run by `mokata gate check`) — and the hook stops 6 things on your agent's native writes in Claude Code** (`self-protect`, the four run-state gates and the `fix-breaker`), audit ledger, lethal-trifecta gate, revert, resume |
+| I | Safety & audit | secret protection, single-use approvals, **17 backed gates (six of them frontend/backend domain gates run by `mokata gate check`) — and the hook stops 6 things on your agent's native writes in Claude Code** (`self-protect`, the four run-state gates and the `fix-breaker`), audit ledger, lethal-trifecta gate, revert, resume |
 | J | Distribution | cross-harness boundary, shareable stack manifests, portable sessions (transport derived from the repo's mode); `release-notes-check` **refuses the cut** when the notes announce a different version than the tag, or quietly drop a fact the changelog declared as a known limitation |
 | K | Config | per-layer/tool toggles, profiles, committed config, trust dial, doctor (incl. the DSN deep-check and retrieval-stack line), reset |
 | L | Composability | standalone commands, mid-pipeline entry, direct skills, catalog, chaining, suggestions |
-| M | MCP surface | 73 tools (46 read · 27 write), every call answers within its budget (a long one says `running` and a same-argument re-call joins it), typed annotations, structured `response_format`, cursor pagination, and a loud `AWAITING APPROVAL` head so waiting on a human reads as a wait, not a hang |
+| M | MCP surface | 74 tools (47 read · 27 write), every call answers within its budget (a long one says `running` and a same-argument re-call joins it), typed annotations, structured `response_format`, cursor pagination, and a loud `AWAITING APPROVAL` head so waiting on a human reads as a wait, not a hang |
 | + | Sessions & subagents | each Claude session bound to its own run (parallel-safe); the gate state re-anchored after compaction; one context budget; subagent contracts (read-only, depth, a structured hand-back); shell writes meet the same gates as native edits; session notes drafted from the record, which become memory only when you accept them |
-| + | Review window | `mokata ide` + `/mokata:review-window` — a localhost page (what it can write is listed in its own note): what each session wrote, the diff at any point in time from mokata's own write snapshots, the live tree, branch compare and GitHub PRs by URL; re-focuses on the asking session; split or unified diffs with intra-line marks, image diff, themes (incl. two high-contrast), Copy with Context and Find Usages, the Proof screen ([AC → test → code](how-to/see-the-proof.md)), next-step hints (`mokata suggest`) and a cited change explainer (`mokata explain`); `--demo` sample data ([guide](how-to/review-agent-work.md)) |
+| + | Review window | `mokata ide` + `/mokata:review-window` — a localhost page (what it can write is listed in its own note): what each session wrote, the diff at any point in time from mokata's own write snapshots, the live tree, branch compare and GitHub PRs by URL; re-focuses on the asking session; split or unified diffs with intra-line marks, image diff, themes (incl. two high-contrast), Copy with Context and Find Usages, the Proof screen ([AC → test → code](how-to/review-agent-work.md#see-the-proof-ac-test-code-review-proof)), next-step hints (`mokata suggest`) and a cited change explainer (`mokata explain`); `--demo` sample data ([guide](how-to/review-agent-work.md)) |
 
-Counts in the box today: **30 Agent Skills** (16 curated + 14 domain) · **40 slash commands** ·
-**73 CLI subcommands** · **73 MCP tools** · **16 backed gates** · **1 runtime dependency**.
+Counts in the box today: **25 Agent Skills** (14 curated + 11 domain) · **40 slash commands** ·
+**73 CLI subcommands** · **74 MCP tools** · **17 backed gates** · **1 runtime dependency**.
 
 Published docs: <https://mokata.ai/> · Source & issues:
 <https://github.com/JasGujral/mokata-oss>.

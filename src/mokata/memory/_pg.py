@@ -18,6 +18,7 @@ one cached read-only probe) and can no longer write it. `team init` (teamdb) is 
 """
 
 from __future__ import annotations
+from ..swallow import swallowed
 
 from typing import Any, Dict, Iterable, Optional, Tuple, Type
 
@@ -56,6 +57,7 @@ def _is_live(conn: Any) -> bool:
         # THIRD-PARTY (psycopg) property whose getter may raise a driver class we cannot name
         # without a hard dependency on the optional extra. False = "not live" = reconnect, which is
         # the safe direction (a fresh connection, never a silently dead one).
+        swallowed()
         return False
 
 
@@ -145,6 +147,7 @@ def close_quietly(conn: Any) -> None:
         # object whose `close()` raises classes mokata cannot import without a hard dependency on
         # the optional extra. Closing is a teardown that cannot fail in a way anyone can act on —
         # nothing to degrade, nothing to report; the connection is being dropped either way.
+        swallowed()
         pass
 
 

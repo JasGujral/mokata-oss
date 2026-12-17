@@ -467,17 +467,15 @@ class TestNoTestReturnsToTheTwoMeaningsGate(unittest.TestCase):
 
     def test_no_test_file_gates_the_mcp_surface_on_a_boolean(self):
         offenders = []
-        # CORPUS: THE WORKING TREE. `sync-public.sh` rsyncs `tests/` to the public mirror, so an
-        # untracked test file ships and must be held to this rule. Converting to the index here is
-        # what would reintroduce `SHIPPED-TEST-READS-INTERNAL-FILE` from the blind side.
-        for dirpath, _dirs, files in os.walk(TESTS):
-            for name in sorted(files):
-                if not name.endswith(".py"):
-                    continue
-                path = os.path.join(dirpath, name)
-                with open(path, encoding="utf-8") as fh:
-                    hits = _mcp_sdk.skip_unless_offenders(fh.read(), filename=path)
-                offenders += [(os.path.relpath(path, ROOT), ln, txt) for ln, txt in hits]
+        # `sync-public.sh` rsyncs `tests/` to the public mirror, so an untracked test file ships and
+        # must be held to this rule: the corpus is what SHIPS. Converting to the index here is what
+        # would reintroduce `SHIPPED-TEST-READS-INTERNAL-FILE` from the blind side.
+        for rel, path in _support.iter_files(TESTS, _support.SHIPS):
+            if not rel.endswith(".py"):
+                continue
+            with open(path, encoding="utf-8") as fh:
+                hits = _mcp_sdk.skip_unless_offenders(fh.read(), filename=path)
+            offenders += [(os.path.relpath(path, ROOT), ln, txt) for ln, txt in hits]
         self.assertEqual(offenders, [], (
             "a test still gates MCP coverage on a boolean that cannot distinguish an ABSENT SDK "
             "from an INCOMPATIBLE one — use `@_mcp_sdk.requires_mcp_sdk`, which fails loud on the "

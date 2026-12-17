@@ -23,7 +23,7 @@ WHAT THESE TESTS PIN
     assert the on-disk manifest is EITHER the whole old content or the whole new one. The control
     case (`_bare_write`, the pre-R-MAN mechanism) is run under the SAME injection and asserted to
     TEAR — without it this test would pass against a no-op and prove nothing.
-  * `test_r_man_no_bare_manifest_writes` — the sweep guard, in the `test_d5_sweep_register` /
+  * `test_r_man_no_bare_manifest_writes` — the sweep guard, in the D5 sweep-register /
     MS.S6 `TestNoPlainWrites` shape: an AST walk of ALL of `src/mokata` registers every
     `open(..., "w")` site, and every site must be either CONVERTED (routed through atomicfile) or
     explicitly classified OUT-OF-SCOPE with a reason. A new bare write anywhere in src/ fails this
@@ -258,9 +258,11 @@ CONVERTED = [
 # "relpath:qualname", with the reason it is NOT a committed-config write. A site that is neither
 # converted nor registered here fails `test_r_man_no_bare_manifest_writes`.
 OUT_OF_SCOPE = {
+    ("catalog.py", "write.put"):
+        "Not the manifest. 0.0.31 H3 - the maintainer `python -m mokata.catalog --write` regenerates the GENERATED templates, SKILL.md files, catalog.json and README / cli.md blocks in a checkout.",
     ("claims.py", "drive_cli"):
         "Not the manifest. 0.0.30 A r4 - the derived-cli_direct probe writes a probe file inside a SCRATCH repo copy under the OS temp dir.",
-    ("merge_gate.py", "_checkout"):
+    ("merge_run.py", "_checkout"):
         "Not the manifest. 0.0.27 P21 — the gated merge copies `.git/index` to a private temp index "
         "beside it (`mokata-merge-<id>.index`) for `read-tree -m -u`; it is removed after, and only "
         "`IndexLock.commit_index` ever puts index bytes onto `.git/index` (lock, fsync, rename).",
@@ -365,19 +367,16 @@ OUT_OF_SCOPE = {
 def _bare_write_sites():
     """Every `open(..., "w")` (and `"wt"`/`"w+"`) call site in src/mokata, as (relpath, qualname)."""
     found = []
-    # CORPUS: THE WORKING TREE. This asks what mokata SHIPS, and `sync-public.sh` mirrors
-    # with `rsync`, which copies the working tree — an untracked `.py` under `src/` really is
-    # published. The index would be blind to exactly the file most likely to break the rule.
-    for root, _dirs, files in os.walk(SRC):
-        for name in sorted(files):
-            if not name.endswith(".py"):
-                continue
-            path = os.path.join(root, name)
-            # POSIX-style always, so the register's keys are canonical on every platform.
-            rel = _support.posix_rel(path, SRC).replace(os.sep, "/")
-            with open(path, encoding="utf-8") as fh:
-                tree = ast.parse(fh.read(), filename=path)
-            _walk(tree, rel, [], found)
+    # SHIPS: this asks what mokata SHIPS, and `sync-public.sh` mirrors with `rsync`, which copies
+    # the working tree — an untracked `.py` under `src/` really is published. The index would be
+    # blind to exactly the file most likely to break the rule.
+    for rel, path in _support.iter_files(SRC, _support.SHIPS):
+        if not rel.endswith(".py"):
+            continue
+        # `rel` is POSIX-style always, so the register's keys are canonical on every platform.
+        with open(path, encoding="utf-8") as fh:
+            tree = ast.parse(fh.read(), filename=path)
+        _walk(tree, rel, [], found)
     return found
 
 

@@ -26,6 +26,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 import os
 
@@ -40,7 +41,7 @@ def _curated_command_names() -> List[str]:
     name). Single-sourced to the shipped templates so the check can't drift from what setup writes.
     Degrade-clean: a missing templates dir yields an empty list (nothing to check)."""
     from . import package_data_root
-    from .harness_setup import _command_target_name
+    from .harness_merge import _command_target_name
     tdir = package_data_root() / "templates" / "commands"
     if not tdir.is_dir():
         return []
@@ -177,6 +178,7 @@ def _plugin_shadow(home: Optional[str]):
         from .mcp_admin import plugin_shadow
         return plugin_shadow(home=home)
     except Exception:
+        swallowed()
         return None
 
 
@@ -236,6 +238,7 @@ def skills_visibility(root: str = ".", home: Optional[str] = None) -> SkillsVisi
         # Some present, some missing → an incomplete / stale install.
         return SkillsVisibilityFinding(status="partial", **base)
     except Exception as exc:                 # read-only diagnostic — NEVER raises
+        swallowed()
         return SkillsVisibilityFinding(status="uncheckable", root=str(root),
                                        detail=f"{type(exc).__name__}: {exc}")
 
@@ -248,6 +251,7 @@ def skills_visibility_lines(root: str = ".", home: Optional[str] = None, *,
     try:
         return skills_visibility(root, home).render(quiet_when_ok=quiet_when_ok)
     except Exception as exc:                 # informational path — never raise
+        swallowed()
         return [f"mokata skills: visibility check skipped ({exc})."]
 
 
@@ -260,6 +264,7 @@ def briefing_offer(root: str = ".", home: Optional[str] = None) -> Optional[str]
     try:
         f = skills_visibility(root, home)
     except Exception:
+        swallowed()
         return None
     if f.status not in ("missing", "partial"):
         return None

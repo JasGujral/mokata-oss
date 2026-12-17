@@ -25,7 +25,8 @@ from mokata.harness import (
     codex_harness,
     get_harness,
 )
-from mokata.harness_setup import plan_setup, render_setup_plan, resolve_targets, setup_harness
+from mokata.harness_setup import plan_setup, render_setup_plan, resolve_targets
+from mokata.harness_apply import setup_harness
 
 
 def run_cli(argv):

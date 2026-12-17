@@ -64,7 +64,8 @@ from _translating import (
     placeholder_rewrite,
 )
 
-from mokata.memory.backends import PostgresBackend, SQLiteBackend
+from mokata.memory.backends import SQLiteBackend
+from mokata.memory.backends_postgres import PostgresBackend
 from mokata.memory.item import ACTIVE, PERSISTENT, SUPERSEDED, MemoryItem
 from mokata.memory.staleness import INDEX_EPOCH_OFF, is_stale, read_index_epoch
 from mokata.prior_art import RelatedDecision, run_prior_art
@@ -161,10 +162,10 @@ def _lensed_session():
 
 def _src_files():
     import mokata
-    # CORPUS: THE WORKING TREE. This asks what mokata SHIPS, and `sync-public.sh` mirrors
-    # with `rsync`, which copies the working tree — an untracked `.py` under `src/` really is
-    # published. The index would be blind to exactly the file most likely to break the rule.
-    return list(pathlib.Path(mokata.__file__).parent.rglob("*.py"))
+    # SHIPS: this asks what mokata SHIPS, and `sync-public.sh` mirrors with `rsync`, which copies
+    # the working tree — an untracked `.py` under `src/` really is published. The index would be
+    # blind to exactly the file most likely to break the rule.
+    return _support.files(pathlib.Path(mokata.__file__).parent, "*.py", _support.SHIPS)
 
 
 def _identifiers(mod):

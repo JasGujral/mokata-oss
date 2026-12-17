@@ -13,6 +13,7 @@ import sys
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
+from unittest import mock
 
 import _support  # noqa: F401  (src/ on the path + provisioning refusal)
 
@@ -27,10 +28,29 @@ from bench.g2.judge import (JUDGE_KEY_ENV, AnthropicApiJudge, JudgeUnavailable, 
 from bench.g2.metrics import aggregate
 from bench.g2.streamparse import parse_stream
 from bench.g2.study import FIXTURE_BANNER, render_study
+from bench.g2 import tasks as _tasks
 from bench.g2.tasks import MECHANISMS, TaskError, load_tasks, task_from_dict
 from bench.g2.workspace import GitCloner
 
 ROOT = FX.ROOT
+
+
+def setUpModule():
+    """The task files and the template repos live under `bench/g2/` in this checkout, and the bench
+    code lists them itself (`load_tasks`, `GitCloner`/`CopyCloner` copy a template). A test must not
+    enumerate the repo, so the bench code is pointed at a snapshot of the SHIPS corpus's
+    `bench/g2/` (`sync-public.sh` excludes nothing under `bench/`, so it ships, and a task file
+    added and not yet committed is graded like the rest)."""
+    snap = os.path.join(_support.corpus_snapshot(_support.SHIPS), "bench", "g2")
+    snap_tasks = os.path.join(snap, "tasks")
+    for target, name, value in ((_tasks, "HERE", snap), (_tasks, "DEFAULT_TASKS_DIR", snap_tasks),
+                                (cli, "DEFAULT_TASKS_DIR", snap_tasks)):
+        patcher = mock.patch.object(target, name, value)
+        patcher.start()
+        unittest.addModuleCleanup(patcher.stop)
+    patcher = mock.patch.object(load_tasks, "__defaults__", (snap_tasks, None))
+    patcher.start()
+    unittest.addModuleCleanup(patcher.stop)
 
 
 
@@ -82,7 +102,7 @@ class TestMatrixRun(unittest.TestCase):
         cls.agent_calls = []
 
         def script(workdir, prompt, condition, repeat):
-            cls.agent_calls.append({"workdir": workdir, "files": sorted(os.listdir(workdir))})
+            cls.agent_calls.append({"workdir": workdir, "files": sorted(os.listdir(_support.fixture_root(workdir)))})
             return FX.default_script(workdir, prompt, condition, repeat)
         cls.out = FX.build_fixture_archive(os.path.join(cls.tmp, "run"), repeats=5, script=script)
         cls.arch = RunArchive(cls.out)
@@ -112,7 +132,7 @@ class TestMatrixRun(unittest.TestCase):
         tmp = tempfile.mkdtemp()
         try:
             dst = os.path.join(tmp, "run")
-            shutil.copytree(self.out, dst)
+            shutil.copytree(_support.fixture_root(self.out), dst)
             with open(os.path.join(dst, "run.json"), encoding="utf-8") as fh:
                 m = json.load(fh)
             m["kind"] = "real"
@@ -350,8 +370,8 @@ class TestNotShippedInTheWheel(unittest.TestCase):
         tmp = tempfile.mkdtemp()
         try:
             src = os.path.join(tmp, "src")
-            shutil.copytree(ROOT, src, ignore=shutil.ignore_patterns(
-                ".git", "__pycache__", "build", "dist", "*.egg-info", "site"))
+            # SHIPS: the wheel is built from what the mirror ships (bench included, if it ships).
+            shutil.copytree(_support.corpus_snapshot(_support.SHIPS), src)
             proc = subprocess.run([sys.executable, "-m", "pip", "wheel", src, "--no-deps",
                                    "--no-build-isolation", "-q", "-w", os.path.join(tmp, "whl")],
                                   capture_output=True, text=True, timeout=600)

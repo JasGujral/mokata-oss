@@ -37,6 +37,7 @@ cd "$ROOT"
 M="${MUTATE_SH:-scripts/mutate.sh}"
 
 F=src/mokata/knowledge/freshness.py
+F_FRESHNESS_GIT=src/mokata/knowledge/freshness_git.py
 I=src/mokata/brainstorm_impact.py
 TF='test_a28_the_graph_notices_you_edited_it.py'
 TD='test_a29_the_degrade_reason_is_not_one_word.py'
@@ -128,7 +129,7 @@ mutant "C02 ★ untracked files stop being asked for — a new file is invisible
 # ⚠ C03's PATTERN was refreshed TWICE: review finding 3-2 wrapped both git readers in
 # `_no_quote_path`, and finding 4-5 added `-z` (because `core.quotePath=false` closed only one of
 # four quoting classes). The MUTATION is unchanged both times: drop `--exclude-standard`.
-mutant "C03 the ignore rules are dropped — a venv arrives as thousands of changed source files" "$F" \
+mutant "C03 the ignore rules are dropped — a venv arrives as thousands of changed source files" "$F_FRESHNESS_GIT" \
   '        rc, out = runner(root, ["ls-files", "--others", "--exclude-standard", "-z"])' \
   '        rc, out = runner(root, ["ls-files", "--others", "-z"])' "$TF"
 

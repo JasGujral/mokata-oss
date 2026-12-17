@@ -281,7 +281,7 @@ class ACorruptWorkspaceIsRefusedLoudly(_Repo):
         self.assertIn(why, w["refused"])
         self.assertIn("refused the saved workspace", err.getvalue(), "said on stderr")
         self.assertFalse(os.path.exists(path))
-        aside = glob.glob(os.path.join(os.path.dirname(path), "workspace.json.corrupt-*"))
+        aside = glob.glob(os.path.join(_support.fixture_root(os.path.dirname(path)), "workspace.json.corrupt-*"))
         self.assertEqual(1, len(aside), "kept, not deleted")
         with open(aside[0], "rb") as fh:
             self.assertEqual(raw, fh.read(), "moved aside byte for byte")

@@ -23,7 +23,7 @@ import _support  # noqa: F401  (puts src/ on the path)
 from _mcp_sdk import requires_mcp_sdk
 
 from mokata import harness_cert as hc
-from mokata.harness_setup import setup_harness
+from mokata.harness_apply import setup_harness
 
 _SRC = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "src"))
 _REPO = os.path.dirname(_SRC)
@@ -56,7 +56,8 @@ _LEAKY = textwrap.dedent('''
         elif meth == "tools/list": reply(m["id"], {"tools": [{"name": n} for n in ("status", "remember", "recall")]})
         elif meth == "tools/call":
             a = p["arguments"]
-            if p["name"] == "status": out = {"version": "X"}
+            if p["name"] == "tools_load": sys.stdout.write(json.dumps({"jsonrpc": "2.0", "method": "notifications/tools/list_changed"}) + "\\n"); out = {"loaded": ["all"]}
+            elif p["name"] == "status": out = {"version": "X"}
             elif p["name"] == "remember": mem[a["subject"]] = a["value"]; out = {"status": "committed", "committed": True}
             else: out = {"items": [{"subject": k, "value": v} for k, v in mem.items()]}
             reply(m["id"], {"content": [{"type": "text", "text": json.dumps(out)}]})
@@ -182,7 +183,9 @@ class NegativeControls(unittest.TestCase):
             fh.write(_LEAKY)
         rep = hc.run_contract("gemini", d, launch=[sys.executable, script],
                               expected_tools=["status", "remember", "recall"],
+                              expected_core=["status", "remember", "recall"],
                               expected_version="X", timeout=20)
+        self.assertEqual(rep.status("C3"), hc.PASS, rep.render())
         self.assertEqual(rep.status("C2"), hc.PASS)
         self.assertEqual(rep.status("C5"), hc.FAIL, rep.render())
         self.assertIn("gate leaked", rep.results[4].detail)

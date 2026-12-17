@@ -1,0 +1,35 @@
+{
+ "command": "rules",
+ "triggers": [
+  "see the active rules",
+  "line budgets"
+ ],
+ "positive": [
+  "Show the active rules",
+  "What are the four tiers of rules and their line budgets",
+  "Show the rules and the tier each sits in",
+  "List the rules and how many lines each tier may use",
+  "Show me the rule tiers"
+ ],
+ "near_miss": [
+  {
+   "prompt": "Show the governed state with memory by kind",
+   "expect": "govern"
+  },
+  {
+   "prompt": "Add an ESLint rule"
+  },
+  {
+   "prompt": "Show the token budget",
+   "expect": "budget"
+  },
+  {
+   "prompt": "Capture our coding conventions as rules",
+   "expect": "onboard"
+  },
+  {
+   "prompt": "Open the ledger of approvals",
+   "expect": "audit"
+  }
+ ]
+}

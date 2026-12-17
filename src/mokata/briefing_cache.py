@@ -17,6 +17,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 import os
 import sys
@@ -47,6 +48,7 @@ def state_refused_lines(root: str) -> list:
         from .tdd_state import state_dir
         rows = unreadable_listing(state_dir(root))
     except Exception:  # noqa: BLE001 — a store the resolver cannot place has nothing to say
+        swallowed()
         return []
     return [f"⚠ mokata: {r['path']} cannot be read ({r['code']}); mokata did not change it and "
             f"refuses every update of it. Restore it, or run `mokata doctor --fix` to move it aside "
@@ -181,6 +183,7 @@ def lookup(root: str, name: str, *, now: "float | None" = None):
     try:
         entry = _read(root).get(name)
     except Exception:  # noqa: BLE001
+        swallowed()
         entry = None
     if not isinstance(entry, dict):
         return MISSING, prod.missing
@@ -302,6 +305,7 @@ def read_resume(root: str):
             and isinstance(entry.get("listed"), list)
             and isinstance(entry.get("pids"), list) and isinstance(entry.get("env"), dict)
             and isinstance(entry.get("events"), list) and isinstance(entry.get("root"), str)
+            and isinstance(entry.get("probed"), list)
             and (entry.get("own") is None or isinstance(entry.get("own"), str))
             and (entry.get("line") is None or isinstance(entry.get("line"), str))):
         return None
@@ -341,6 +345,9 @@ def resume_holds(entry: dict, session: str, now: "float | None" = None) -> bool:
         return False
     if entry["events"] and not _events_hold(entry, session):
         return False
+    for path, existed in entry["probed"]:          # 0.0.31: every presence check, re-probed
+        if _os.path.exists(_fill(path, session)) != bool(existed):
+            return False
     if entry["pids"]:
         from .session_registry import pid_alive
         for pid, alive in entry["pids"]:
@@ -394,6 +401,7 @@ def store_resume(root: str, session: str, answer: dict, key: dict, line,
              "own": _slot(own, session) if own is not None else None,
              "pids": [list(p) for p in basis.get("pids") or []],
              "env": dict(basis.get("env") or {}),
+             "probed": [[_slot(p, session), bool(e)] for p, e in basis.get("probed") or []],
              "root": root,
              "events": [[q[0], [_slot(c, session) for c in q[1]], *q[2:]]
                         for q in basis.get("events") or []]}
@@ -428,6 +436,7 @@ def start_refresh(root: str, *, via_plugin: bool, calibrate: "int | None" = None
         from mokata_emit import spawn_mokata_emit
         return spawn_mokata_emit(args, cwd=d)
     except Exception:  # noqa: BLE001 — the next session start retries; its lines say "checking"
+        swallowed()
         return False
 
 
@@ -525,6 +534,7 @@ def refresh_main(argv: list) -> int:
         prune_bytecode()
         return 0
     except Exception:  # noqa: BLE001 — nobody to tell; the next briefing still says "checking"
+        swallowed()
         return 1
     finally:
         _release(d)

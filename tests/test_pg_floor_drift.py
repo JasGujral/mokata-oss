@@ -9,7 +9,7 @@ that repeat it.
 ⚠ **THE TWO WEAK SHAPES THIS FILE IS BUILT TO AVOID**, both of them things that already happened
 in this repo:
 
-  * **A sweep that would pass over an empty corpus.** `iter_tracked_files` raises `NotACheckout`
+  * **A sweep that would pass over an empty corpus.** `iter_files` raises `NotACheckout`
     rather than degrading to a disk walk, so "the index could not be read" cannot arrive here
     disguised as "nothing to check". `TestTheDetectorIsNotVacuous` then grades the DETECTOR itself
     against synthetic offenders, because a clean tree makes every other test in this file pass by
@@ -28,7 +28,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import _pg_floor as floor                                                    # noqa: E402
-from _support import iter_tracked_files                                      # noqa: E402
+from _support import TRACKED, iter_files                                     # noqa: E402
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -38,12 +38,13 @@ _STALE_MAJOR = 14
 
 
 def _corpus():
-    # CORPUS: THE INDEX. The question is "what does this repository PUBLISH a floor claim in",
+    # The question is "what does this repository PUBLISH a floor claim in",
     # and the answer is a property of what is committed — an untracked scratch file carrying a
     # stale sentence is nobody's problem and would red this guard on one machine only. It also
     # makes a nested checkout structurally invisible rather than pruned by hand
     # (`CORPUS-IS-A-FILESYSTEM-WALK-NOT-THE-INDEX`, doc 84).
-    return {rel: abs_ for rel, abs_ in iter_tracked_files(REPO)}
+    # TRACKED: a floor claim is a property of what is committed (the index, by design, since before M0).
+    return {rel: abs_ for rel, abs_ in iter_files(REPO, TRACKED)}
 
 
 class TestTheDeclarationIsTheSingleSource(unittest.TestCase):

@@ -406,6 +406,12 @@ class TestR_O14_ReadLatencyBudget(unittest.TestCase):
 
 class _NoRegistry(unittest.TestCase):
     def setUp(self):
+        # These tests call tools with path="." — run them in a throwaway directory, so "." is never
+        # a real repo whose `.mokata/` store the wrapper's event write would land in (the store door).
+        tmp = tempfile.mkdtemp(prefix="o14-cwd-")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(tmp)
         p = mock.patch.object(MS, "_register_this_window", lambda path: None)
         p.start()
         self.addCleanup(p.stop)

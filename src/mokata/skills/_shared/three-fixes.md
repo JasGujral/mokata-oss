@@ -1,0 +1,5 @@
+# Three failed fixes — then stop (the breaker)
+
+> **mokata Agent Skill.** A shared layer: every mokata skill that points here reads it once per session.
+
+Every time a fix you made is checked and the SAME failure is still there, record it: `mokata progress fix-attempt --failure "<the failing test id or the error line>" --failed` (and `--passed` once it is fixed). After THREE failed fix attempts at the same failure, STOP fixing: three failures say the APPROACH is wrong, and a fourth guess on top of three is how a codebase is buried. The breaker trips at the third — implementation writes for the run are then BLOCKED (gate `fix-breaker`) and the ruling is ledgered — and you ESCALATE instead: root-cause it with `/mokata:debug` (reproduce, trace the real path, name the cause before any fix) and bring the human a NEW approach to approve (`/mokata:brainstorm`, the approach-approval gate). An approved new approach clears the breaker; otherwise only the human lifts it (`mokata gate override fix-breaker`).

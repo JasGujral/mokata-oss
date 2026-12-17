@@ -167,7 +167,7 @@ implementation, but no approach is approved for this run yet. Explore and approv
 ```
 
 It was the ninth gate with a real enforcement mechanism behind it rather than prose. mokata backs
-**16 backed gates** today (six are the frontend/backend domain gates `mokata gate check` runs), and the `gate-guard` hook holds **4 run-state gates** on the agent's
+**17 backed gates** today (six are the frontend/backend domain gates `mokata gate check` runs), and the `gate-guard` hook holds **4 run-state gates** on the agent's
 native `Write`/`Edit` (see §4). Like the other three gates in that lane, `approach-approval` is a
 *methodology* block a human can lift on the record.
 
@@ -812,7 +812,7 @@ mokata enter analysis             # start mid-pipeline
 ```
 
 ```text
-mokata skills — the curated catalog (16 skills; run `mokata skills <name>` for detail):
+mokata skills — the curated catalog (14 skills; run `mokata skills <name>` for detail):
 
 Runnable pipeline skills (run `mokata run <name>` or `/mokata:<name>`):
   /brainstorm  mokata · Explore approaches with the user; HARD-GATE the spec behind approval.
@@ -827,9 +827,9 @@ Standalone / auto-firing skills (their own command or fire on their own — not 
 # mokata · /review (standalone)
 ```
 
-(16 curated skills, plus 14 auto-engaging domain skills — `api`, `security`, `performance`,
-`frontend-a11y`, `browser-testing`, `ci-cd`, `git`, `deprecation`, `docs-adr`, `shipping`,
-`frontend-react`, `backend-nestjs`, `frontend-perf`, `frontend-security` — for 30 shipped in all.)
+(14 curated skills, plus 11 auto-engaging domain skills — `api`, `security`, `performance`,
+`frontend-a11y`, `browser-testing`, `ci-cd`, `git`, `deprecation`, `docs-adr`,
+`frontend-react`, `backend-nestjs` — for 25 shipped in all.)
 
 Profiles, per-layer/tool toggles, and trust dials make the stack configurable and reproducible.
 

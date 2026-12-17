@@ -1,0 +1,35 @@
+{
+ "command": "suggest",
+ "triggers": [
+  "unsure which mokata command fits",
+  "what to do next"
+ ],
+ "positive": [
+  "I'm unsure which mokata command fits what I want",
+  "What should I do next?",
+  "Suggest a command for cleaning up old code",
+  "Which mokata command should I use here",
+  "Tell me what to do next in this run"
+ ],
+ "near_miss": [
+  {
+   "prompt": "Show the catalog of skills",
+   "expect": "skills"
+  },
+  {
+   "prompt": "Show every command with gate markers",
+   "expect": "menu"
+  },
+  {
+   "prompt": "Which tool provides the graph",
+   "expect": "route"
+  },
+  {
+   "prompt": "Suggest a name for my variable"
+  },
+  {
+   "prompt": "Resume where I left off",
+   "expect": "resume"
+  }
+ ]
+}

@@ -27,6 +27,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from ..swallow import swallowed
 
 import hashlib
 import json
@@ -265,6 +266,7 @@ class AuditLedger:
             _emit(root, payload, actor=str(entry.get("actor") or ""),
                   ledger_seq=seq if isinstance(seq, int) else None)
         except Exception:  # noqa: BLE001 — the projection NEVER fails the canonical append
+            swallowed()
             return
 
     # --- cross-process locking (reentrant in-process) -----------------------------------------

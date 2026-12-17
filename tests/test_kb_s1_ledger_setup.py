@@ -29,8 +29,8 @@ from mokata import MOKATA_DIR
 from mokata.agent_skills import SKILL_MARKER, skill_markdown
 from mokata.govern.ledger import AuditLedger
 from mokata.govern.lifecycle import _tombstone_path, reset_state
-from mokata.harness_setup import (_templates_dir, apply_setup, plan_setup,
-                                   setup_harness, unsetup_harness)
+from mokata.harness_setup import _templates_dir, plan_setup
+from mokata.harness_apply import apply_setup, setup_harness, unsetup_harness
 from mokata.init import init_repo
 from mokata.skills import expand_grounding
 
@@ -316,7 +316,7 @@ class TestRecordIntegrity(unittest.TestCase):
                 got = fh.read()
             # 0.0.29 C1: the generator now ends in `_localized` — `/mokata:<name>` becomes the
             # command THIS install writes (`/brainstorm`), so the user is never told the plugin form.
-            from mokata.harness_setup import _localized
+            from mokata.harness_merge import _localized
             expected = _localized("claude", expand_grounding(
                 (tdir / "brainstorm.md").read_text(encoding="utf-8")))
             self.assertEqual(got, expected, "command file byte-identical to the expanded template")

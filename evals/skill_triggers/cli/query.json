@@ -1,0 +1,35 @@
+{
+ "command": "query",
+ "triggers": [
+  "who calls a function",
+  "where a symbol is defined"
+ ],
+ "positive": [
+  "Who calls parse_config?",
+  "Where is the symbol UserRepository defined",
+  "What depends on the billing module",
+  "Which functions call save_order",
+  "Ask the code graph what imports utils"
+ ],
+ "near_miss": [
+  {
+   "prompt": "Inspect what the code graph indexed",
+   "expect": "graph"
+  },
+  {
+   "prompt": "Write a SQL query for monthly revenue"
+  },
+  {
+   "prompt": "Who approved that write",
+   "expect": "audit"
+  },
+  {
+   "prompt": "What does mokata remember about billing",
+   "expect": "memory"
+  },
+  {
+   "prompt": "Optimize this slow query",
+   "expect": "performance"
+  }
+ ]
+}

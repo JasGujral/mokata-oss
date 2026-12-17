@@ -211,5 +211,5 @@ That's mokata: it remembers your project and starts from a spec and a failing te
 
 **Next:** see *every* differentiator run (graph, memory, governance) in
 [differentiators in action](differentiators-in-action.md), or
-[get started](../quickstart.md) in your own repo. Inside Claude Code the agent drives the *same
+[get started](../getting-started.md) in your own repo. Inside Claude Code the agent drives the *same
 gates* through the slash commands and MCP tools — one engine.

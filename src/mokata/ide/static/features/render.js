@@ -14,8 +14,13 @@
 //      ALLOWLIST (tags, attributes, URL schemes) — no markup string is ever assigned into the
 //      page; style attributes become classes;
 //   3. the page's CSP (script-src 'self', no inline) refuses any script or handler that got past.
-// Mermaid runs in a hidden same-origin frame with its own CSP (server.FRAME_CSP), at
+// Mermaid runs in a hidden frame with an OPAQUE origin (sandbox="allow-scripts" and nothing else:
+// it cannot read this page, its storage or its cookies) under its own CSP (server.frame_csp), at
 // securityLevel "strict", and its SVG comes back as an <img> — an image document runs nothing.
+// Each diagram shows as its SOURCE first; the picture replaces it only when the frame answers, so
+// a browser that cannot draw there keeps the source — no fallback ever widens the sandbox.
+// Links: http(s)/mailto open outside (new tab, no opener); a relative link opens the repo file in
+// the window, and one that climbs above the repo root is refused as text, never clamped.
 // Libraries are VENDORED (/static/vendor/, pinned in VERSIONS.json); nothing loads from a CDN.
 // SCALE: a document is split into top-level blocks; blocks are rendered in chunks as they near
 // the viewport, and each diagram only when it is about to be seen. No size cap.
@@ -70,11 +75,13 @@
     return { kind: "repo", href: h };
   }
 
+  // A repo-relative link from the document at `base`: the repo path it names, or null when its
+  // `..` climbs above the repo root (refused — the author did not name a file inside the repo).
   function resolve(base, rel) {
     const parts = (base || "").split("/").slice(0, -1);
     for (const p of rel.split("#")[0].split("/")) {
       if (!p || p === ".") continue;
-      if (p === "..") parts.pop(); else parts.push(p);
+      if (p === "..") { if (!parts.length) return null; parts.pop(); } else parts.push(p);
     }
     return parts.join("/");
   }
@@ -107,16 +114,25 @@
         }
         continue;
       }
+      const h = tag === "A" ? safeHref(n.getAttribute("href")) : null;
+      const path = h && h.kind === "repo" ? resolve(opts.basePath || "", h.href) : "";
+      if (path === null) {                       // above the repo root: text, saying why
+        const off = Object.assign(document.createElement("span"), { className: "mk-link-off", title: "outside the repository" });
+        clean(n, off, opts);
+        out.append(off);
+        continue;
+      }
       const e = document.createElement(tag);
       if (tag === "A") {
-        const h = safeHref(n.getAttribute("href"));
         if (h && h.kind === "external") { e.href = h.href; e.target = "_blank"; e.rel = "noopener noreferrer"; }
         else if (h && h.kind === "anchor") e.href = h.href;
         else if (h && h.kind === "repo") {
-          const path = resolve(opts.basePath || "", h.href);
           e.href = "#"; e.dataset.path = path; e.title = path;
-          e.addEventListener("click", (ev) => { ev.preventDefault(); if (MK.openFile) MK.openFile(path, 1, null); });
+          // no line: the file opens the way it opens from the explorer (a .md rendered)
+          e.addEventListener("click", (ev) => { ev.preventDefault(); if (MK.openFile) MK.openFile(path, null, null); });
         }
+      } else if (tag === "PRE") {
+        e.className = "md-code";               // a fence: coloured by the server's lexer per chunk
       } else if (tag === "OL" && /^\d{1,9}$/.test(n.getAttribute("start") || "")) {
         e.start = +n.getAttribute("start");
       } else if (tag === "CODE" && /^language-[\w+#.-]{1,40}$/.test(n.className || "")) {
@@ -140,6 +156,7 @@
 
   // ------------------------------------------------------------------------ Mermaid (lazy)
   const MM = { frame: null, ready: null, waiting: new Map(), seq: 0 };
+  R.asked = () => MM.seq;                // diagrams handed to the frame so far (a flow waits on it)
   // P6: the diagram is drawn in the page's own theme tokens (themes.css), read now — the frame
   // only ever receives plain hex colours, and a theme switch redraws the diagrams already shown.
   function theme() {
@@ -148,13 +165,16 @@
     return { dark: document.documentElement.dataset.scheme !== "light", background: g("--panel"), text: g("--text"),
       line: g("--text2"), node: g("--panel2"), border: g("--line2"), note: g("--sel"), accent: g("--accent") };
   }
+  // The frame's origin is opaque, so its messages arrive from origin "null" and ours go to "*" (an
+  // opaque origin cannot be named). What makes a message the frame's is its SOURCE: our frame's
+  // window, nothing else. It is ready when its document has loaded (its scripts ran); a frame whose
+  // scripts were refused loads too and simply never answers — the source stays. No timer decides.
   function frame() {
     if (MM.ready) return MM.ready;
     MM.ready = new Promise((ok) => {
       window.addEventListener("message", (ev) => {
-        if (!MM.frame || ev.source !== MM.frame.contentWindow || ev.origin !== window.location.origin) return;
+        if (!MM.frame || ev.source !== MM.frame.contentWindow || ev.origin !== "null") return;
         const m = ev.data || {};
-        if (m.ready) { ok(); return; }
         const w = MM.waiting.get(m.id);
         if (!w) return;
         MM.waiting.delete(m.id);
@@ -165,7 +185,8 @@
       f.setAttribute("aria-hidden", "true");
       f.tabIndex = -1;
       f.title = "diagram layout";
-      f.setAttribute("sandbox", "allow-scripts allow-same-origin");
+      f.setAttribute("sandbox", "allow-scripts");
+      f.addEventListener("load", () => ok(), { once: true });
       f.src = "/static/mermaid-frame.html";
       MM.frame = f;
       document.body.append(f);
@@ -176,7 +197,7 @@
     return frame().then(() => new Promise((ok, bad) => {
       const id = "d" + (++MM.seq);
       MM.waiting.set(id, { ok, bad });
-      MM.frame.contentWindow.postMessage({ id, text, theme: theme() }, window.location.origin);
+      MM.frame.contentWindow.postMessage({ id, text, theme: theme() }, "*");
     }));
   }
   R.diagram = diagram;
@@ -206,11 +227,17 @@
     }
   });
 
+  const SOURCE = "Mermaid diagram (source)";
   function paintDiagrams(root, sources) {
     for (const d of root.querySelectorAll(".mk-mermaid")) {
       const src = sources[+d.dataset.m];
       if (typeof src !== "string") continue;
-      d.append(Object.assign(document.createElement("span"), { className: "mk-m-wait", textContent: "drawing diagram…" }));
+      // the source first: what the person sees until (unless) the frame hands back a picture
+      const fig = document.createElement("figure");
+      fig.className = "mk-m-src";
+      const cap = Object.assign(document.createElement("figcaption"), { textContent: SOURCE });
+      fig.append(cap, Object.assign(document.createElement("pre"), { textContent: src }));
+      d.append(fig);
       whenSeen(d, () => diagram(src).then((svg) => {
         const img = document.createElement("img");
         img.className = "mk-m-img";
@@ -220,10 +247,8 @@
         d._mkSrc = src;
         d.dataset.state = "drawn";
       }, (err) => {
-        const pre = document.createElement("pre");
-        pre.textContent = src;
-        d.replaceChildren(Object.assign(document.createElement("p"), {
-          className: "mk-m-err", textContent: "diagram could not be drawn — " + err.message }), pre);
+        cap.textContent = `${SOURCE} — could not be drawn: ${err.message}`;
+        cap.className = "mk-m-err";
         d.dataset.state = "error";
       }));
     }
@@ -266,6 +291,15 @@
     return { env, tokens, list: blocks(tokens, src.split("\n")) };
   }
 
+  // A chunk's fenced code, coloured by the server's lexer (the fence's language; none: plain).
+  function highlight(chunk) {
+    if (!MK.hl) return;
+    for (const pre of chunk.querySelectorAll("pre.md-code")) {
+      const code = pre.querySelector("code[class^='language-']");
+      if (code) MK.hl.snippet(pre, code.className.slice(9));
+    }
+  }
+
   // Render `list` into `host` in chunks; the first chunk now, the rest as each nears the viewport.
   function lazy(host, count, paint) {
     for (let k = 0; k < count; k += CHUNK) {
@@ -290,10 +324,21 @@
       lazy(host, p.list.length, (chunk, a, b) => {
         chunk.append(renderBlocks(mdi, p.tokens, p.list.slice(a, b), p.env, o));
         paintDiagrams(chunk, p.env.mermaid || []);
+        highlight(chunk);
       });
       return handle;
     }, (err) => { host.append(Object.assign(document.createElement("p"), { className: "warn", textContent: err.message })); return handle; });
     return handle;
+  };
+
+  // One line of run text (a title, a decision, a pro): its inline Markdown (emphasis, code, links)
+  // through the same door, with no block wrapper. The plain text shows at once; its emphasis once
+  // the renderer has loaded.
+  R.inline = function inline(host, text, opts) {
+    const t = String(text || "");
+    host.textContent = t;
+    ready().then((mdi) => { host.replaceChildren(sanitize(mdi.renderInline(t), opts || {})); }, () => {});
+    return host;
   };
 
   // A block-level alignment of two documents: common head and tail, then an LCS over the middle
@@ -367,6 +412,7 @@
         for (const side of [["mk-old", pa], ["mk-new", pb]]) {
           for (const s of chunk.querySelectorAll("." + side[0])) paintDiagrams(s, side[1].env.mermaid || []);
         }
+        highlight(chunk);
       });
       return handle;
     }, (err) => { host.append(Object.assign(document.createElement("p"), { className: "warn", textContent: err.message })); return handle; });

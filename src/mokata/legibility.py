@@ -11,6 +11,7 @@ this module is the read-only formatting layer.
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 import os
 import re
@@ -52,6 +53,7 @@ def _color_enabled(*, ascii_only: bool = False, stream: Any = None) -> bool:
         # Fail-safe by construction: every failure returns False = NO colour, so the worst outcome
         # is plain text. There is no state in which this hides a degrade — ANSI escapes are the
         # thing being withheld, and withholding them is always safe.
+        swallowed()
         return False
 
 

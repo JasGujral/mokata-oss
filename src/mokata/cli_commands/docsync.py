@@ -10,6 +10,8 @@ non-interactively). The engine lives in :mod:`mokata.docsync`; this is the thin 
 """
 from __future__ import annotations
 
+from ._common import add_command
+
 import argparse
 import sys
 
@@ -102,8 +104,7 @@ def read_yes_no_prompt(text: str) -> bool:
 
 
 def register(sub, common):
-    p = sub.add_parser(
-        "docsync", parents=[common],
+    p = add_command(sub, "docsync", group="knowledge", parents=[common],
         help="audit (or reconcile) docs against the code — read-only audit by default",
     )
     p.add_argument(

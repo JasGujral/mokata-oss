@@ -60,11 +60,12 @@ def _progress_line(snap: Dict[str, Any]) -> str:
 # polls for 30 s cancels itself) so an abandoned call never leaves work running. Every page served is
 # recorded, so a cite into a page never served is dropped. The bundle is UNTRUSTED DATA from the
 # repository. Read-only: it writes only its own cache under `.mokata/temp_local/`.
-@_tool("explain_bundle", "read")
+@_tool("explain_bundle", "read", group="pipeline")
 def explain_bundle(
         path: Annotated[str, Field(description=_PATH)] = ".",
         target: Annotated[str, Field(
-            description="What to explain: `session <id>`, `run <id>`, `range <base> <head>` or `live`.")] = "",
+            description="What to explain: `session <id>`, `run <id>`, `range <base> <head>`, `live`, "
+                        "or `proposal <run>` (brainstorm's approaches, before any code).")] = "",
         job: Annotated[str, Field(
             description="Job id from an earlier `building` answer, to poll or fetch more pages.")] = "",
         cancel: Annotated[str, Field(description="Job id to stop.")] = "",
@@ -144,7 +145,7 @@ def _rebuilding(root: str, need: Any, then: str) -> Dict[str, Any]:
 # against its bundle, drops every uncited or unresolvable claim (recorded in the sidecar), renders the
 # page with zero scripts, validates it against a positive allowlist and stores it under gitignored
 # `.mokata/temp_local/reviews/` with a `change_explained` ledger row. Writes nothing into the repo.
-@_tool("explain_save", "read")
+@_tool("explain_save", "read", group="pipeline")
 def explain_save(
         path: Annotated[str, Field(description=_PATH)] = ".", *,
         document: Annotated[Union[Dict[str, Any], str], Field(
@@ -154,6 +155,8 @@ def explain_save(
     """Submit the explainer page for a change set; mokata checks every claim's citation and renders it.
 
     `document` is JSON, never HTML. Sections: summary, walkthrough, flow, flowchart, architecture, blast_radius, edge_cases, discrepancies, tests. Block kinds: prose, example, edge_case, finding, code, flowchart, use_fact_diagram. Cite as `fact:<id>` from a page you read, or `<path>:<line>`. Uncited blocks are dropped and listed.
+
+    A `proposal <run>` page also names its `approach`. Sections: approach, parts_touched, flow, user_paths, edge_cases, risks, questions, tests. Block kinds: prose, example, edge_case, code, user_path, risk, question; each user_path / edge_case names its `target` and cites `a:` or `s:`.
 
     Returns: the stored page path, with counts of claims kept and dropped and why.
     Errors: refused when `document` is not valid JSON, fails grounding, or breaks the page rules.

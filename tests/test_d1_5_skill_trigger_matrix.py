@@ -80,7 +80,11 @@ class _Packages(unittest.TestCase):
 
     def loads(self, files, stage="develop"):
         domains = dk.classify_domains(dk.surface_from_files(files, root=self.root))
-        return set(dk.skills_for_stage(domains, stage)) & set(NEW)
+        # since 0.0.31 S0, frontend-perf/frontend-security load as a host skill's reference
+        refs = {d for d in NEW if dk.DOMAIN_REGISTRY[d].reference and any(
+            r.endswith("/" + dk.DOMAIN_REGISTRY[d].reference)
+            for r in dk.references_for_stage(domains, stage))}
+        return (set(dk.skills_for_stage(domains, stage)) | refs) & set(NEW)
 
 
 class ShouldTrigger(_Packages):

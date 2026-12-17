@@ -303,9 +303,10 @@ def workflow_jobs_missing(workflows, required="requirements/ci.txt"):
 
 def read_workflows(root):
     """`{name: text}` for every `.github/workflows/*.yml` under `root`."""
+    import _support
     d = os.path.join(root, ".github", "workflows")
     out = {}
-    for name in sorted(os.listdir(d)):
+    for name in _support.listdir(d, _support.SHIPS):
         if name.endswith((".yml", ".yaml")):
             with open(os.path.join(d, name), encoding="utf-8") as fh:
                 out[name] = fh.read()

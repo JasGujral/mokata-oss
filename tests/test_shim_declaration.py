@@ -175,30 +175,28 @@ def _scan_scope(fn, path, scope, out):
 def translation_sites(root):
     """Every execution of a rewritten SQL string under `root`, structurally."""
     found = []
-    for dirpath, _dirs, files in os.walk(root):
-        for name in sorted(files):
-            if not name.endswith(".py"):
-                continue
-            full = os.path.join(dirpath, name)
-            rel = _rel(full, root)
-            try:
-                with open(full, "r", encoding="utf-8") as fh:
-                    # filename= so a SyntaxWarning from a swept file names THAT file rather than
-                    # `<unknown>` — the sweep reads the whole tree, so its noise must be traceable.
-                    tree = ast.parse(fh.read(), filename=full)
-            except (SyntaxError, UnicodeDecodeError):        # pragma: no cover
-                continue
+    for rel_in, full in _support.iter_files(root, _support.SHIPS):
+        if not rel_in.endswith(".py"):
+            continue
+        rel = _rel(full, root)
+        try:
+            with open(full, "r", encoding="utf-8") as fh:
+                # filename= so a SyntaxWarning from a swept file names THAT file rather than
+                # `<unknown>` — the sweep reads the whole tree, so its noise must be traceable.
+                tree = ast.parse(fh.read(), filename=full)
+        except (SyntaxError, UnicodeDecodeError):        # pragma: no cover
+            continue
 
-            def walk(node, stack):
-                for child in ast.iter_child_nodes(node):
-                    if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                        _scan_scope(child, rel, ".".join(stack + [child.name]), found)
-                        walk(child, stack + [child.name])
-                    elif isinstance(child, ast.ClassDef):
-                        walk(child, stack + [child.name])
-                    else:
-                        walk(child, stack)
-            walk(tree, [])
+        def walk(node, stack):
+            for child in ast.iter_child_nodes(node):
+                if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    _scan_scope(child, rel, ".".join(stack + [child.name]), found)
+                    walk(child, stack + [child.name])
+                elif isinstance(child, ast.ClassDef):
+                    walk(child, stack + [child.name])
+                else:
+                    walk(child, stack)
+        walk(tree, [])
     return found
 
 
@@ -243,64 +241,60 @@ def translating_classes(root):
     """Every class under `root` that subclasses `TranslatingConnection`, and whether it overrides
     `execute` without delegating to `super()`."""
     out = []
-    for dirpath, _dirs, files in os.walk(root):
-        for name in sorted(files):
-            if not name.endswith(".py"):
+    for rel_in, full in _support.iter_files(root, _support.SHIPS):
+        if not rel_in.endswith(".py"):
+            continue
+        rel = _rel(full, root)
+        try:
+            with open(full, "r", encoding="utf-8") as fh:
+                # filename= so a SyntaxWarning from a swept file names THAT file rather than
+                # `<unknown>` — the sweep reads the whole tree, so its noise must be traceable.
+                tree = ast.parse(fh.read(), filename=full)
+        except (SyntaxError, UnicodeDecodeError):        # pragma: no cover
+            continue
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.ClassDef):
                 continue
-            full = os.path.join(dirpath, name)
-            rel = _rel(full, root)
-            try:
-                with open(full, "r", encoding="utf-8") as fh:
-                    # filename= so a SyntaxWarning from a swept file names THAT file rather than
-                    # `<unknown>` — the sweep reads the whole tree, so its noise must be traceable.
-                    tree = ast.parse(fh.read(), filename=full)
-            except (SyntaxError, UnicodeDecodeError):        # pragma: no cover
+            bases = {ast.unparse(b) for b in node.bases}
+            if "TranslatingConnection" not in bases:
                 continue
-            for node in ast.walk(tree):
-                if not isinstance(node, ast.ClassDef):
-                    continue
-                bases = {ast.unparse(b) for b in node.bases}
-                if "TranslatingConnection" not in bases:
-                    continue
-                override = None
-                for item in node.body:
-                    if isinstance(item, ast.FunctionDef) and item.name == "execute":
-                        override = item
-                delegates = True
-                if override is not None:
-                    delegates = any(
-                        isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute)
-                        and c.func.attr == "execute"
-                        and isinstance(c.func.value, ast.Call)
-                        and getattr(c.func.value.func, "id", None) == "super"
-                        for c in ast.walk(override))
-                out.append({"path": rel, "class": node.name,
-                            "overrides_execute": override is not None,
-                            "delegates": delegates})
+            override = None
+            for item in node.body:
+                if isinstance(item, ast.FunctionDef) and item.name == "execute":
+                    override = item
+            delegates = True
+            if override is not None:
+                delegates = any(
+                    isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute)
+                    and c.func.attr == "execute"
+                    and isinstance(c.func.value, ast.Call)
+                    and getattr(c.func.value.func, "id", None) == "super"
+                    for c in ast.walk(override))
+            out.append({"path": rel, "class": node.name,
+                        "overrides_execute": override is not None,
+                        "delegates": delegates})
     return out
 
 
 def declaring_modules(root):
     """Every module under `root` that CONSTRUCTS a Declaration, with the suite names it names."""
     out = {}
-    for dirpath, _dirs, files in os.walk(root):
-        for name in sorted(files):
-            if not name.endswith(".py"):
-                continue
-            full = os.path.join(dirpath, name)
-            rel = _rel(full, root)
-            try:
-                with open(full, "r", encoding="utf-8") as fh:
-                    # filename= so a SyntaxWarning from a swept file names THAT file rather than
-                    # `<unknown>` — the sweep reads the whole tree, so its noise must be traceable.
-                    tree = ast.parse(fh.read(), filename=full)
-            except (SyntaxError, UnicodeDecodeError):        # pragma: no cover
-                continue
-            for node in ast.walk(tree):
-                if isinstance(node, ast.Call) and getattr(node.func, "id", None) == "Declaration":
-                    for kw in node.keywords:
-                        if kw.arg == "suite" and isinstance(kw.value, ast.Constant):
-                            out.setdefault(rel, set()).add(kw.value.value)
+    for rel_in, full in _support.iter_files(root, _support.SHIPS):
+        if not rel_in.endswith(".py"):
+            continue
+        rel = _rel(full, root)
+        try:
+            with open(full, "r", encoding="utf-8") as fh:
+                # filename= so a SyntaxWarning from a swept file names THAT file rather than
+                # `<unknown>` — the sweep reads the whole tree, so its noise must be traceable.
+                tree = ast.parse(fh.read(), filename=full)
+        except (SyntaxError, UnicodeDecodeError):        # pragma: no cover
+            continue
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call) and getattr(node.func, "id", None) == "Declaration":
+                for kw in node.keywords:
+                    if kw.arg == "suite" and isinstance(kw.value, ast.Constant):
+                        out.setdefault(rel, set()).add(kw.value.value)
     return out
 
 

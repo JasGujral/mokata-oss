@@ -70,7 +70,7 @@ def discover_drivers(root: Path | None = None) -> list[Path]:
     `_mutants.sh` in its name and a list keyed on the name would have missed it."""
     root = root or repo_root()
     out = []
-    for path in sorted((root / "tests").glob("*.sh")):
+    for path in _support.files(root / "tests", "*.sh", _support.SHIPS, recursive=False):
         try:
             body = path.read_text(encoding="utf-8", errors="replace")
         except OSError:
@@ -318,7 +318,8 @@ def patterns_matching_no_test(results, root: Path | None = None) -> list:
         for rec in result.records:
             pattern = rec.get("pattern") or ""
             if pattern not in cache:
-                cache[pattern] = bool(list(tests.glob(pattern))) if pattern else False
+                cache[pattern] = bool(_support.files(tests, pattern, _support.SHIPS,
+                                                     recursive=False)) if pattern else False
             if not cache[pattern]:
                 out.append((result.driver, rec))
     return out
@@ -346,7 +347,7 @@ def globs_matching_no_test(root: Path | None = None) -> list:
     for driver in discover_drivers(root):
         body = driver.read_text(encoding="utf-8", errors="replace")
         for glob in sorted(set(_TEST_GLOB.findall(body))):
-            if not list(tests.glob(glob)):
+            if not _support.files(tests, glob, _support.SHIPS, recursive=False):
                 out.append((driver.name, glob))
     return out
 

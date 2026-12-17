@@ -34,7 +34,8 @@ from mokata import skills_visibility as SV                        # noqa: E402
 from mokata.agent_skills import installed_skill_names             # noqa: E402
 from mokata.bootstrap import build_bootstrap                      # noqa: E402
 from mokata.config import Surface                                 # noqa: E402
-from mokata.harness_setup import apply_setup, plan_setup          # noqa: E402
+from mokata.harness_setup import plan_setup
+from mokata.harness_apply import apply_setup          # noqa: E402
 from mokata.init import init_repo                                 # noqa: E402
 from mokata.skills_visibility import (SkillsVisibilityFinding,    # noqa: E402
                                       briefing_offer, skills_visibility,

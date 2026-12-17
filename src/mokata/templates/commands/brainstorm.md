@@ -2,6 +2,8 @@
 name: brainstorm
 description: mokata · Socratic pre-spec exploration — explore approaches WITH the user, one question at a time, and stop for explicit approval before the spec. Runs standalone or as the front of mokata's pipeline.
 when_to_use: Engage when the user is exploring an approach, weighing options or trade-offs, or describing a NEW problem/feature before any implementation — i.e. thinking through *what* and *how* before code exists. Do NOT engage for direct commands, edits to existing code, or work already mid-implementation.
+group: pipeline
+signals: phase=start
 ---
 
 # mokata · brainstorm (pre-spec exploration)
@@ -66,6 +68,26 @@ prompt, and is idempotent — safe to call once at the start; it never resets a 
    flanked by foils. The user chooses the direction.
 5. Write the design up in digestible sections (problem, what we learned, the approaches
    and their tradeoffs, your recommendation), then ask for explicit approval of one.
+
+## Show the change as a page (offer it ONCE)
+
+Once the approaches are on the table and BEFORE you ask for approval, offer ONCE: "Show this as
+a page — the parts it touches, the user paths and the edge cases?" Never build it automatically,
+and do not offer again if the user declines. First `session_save` the brainstorm (so each
+approach carries its `targets`), then call `explain_bundle(target="proposal <run>")` with this
+run's id and follow the explain protocol: fetch every page, write a document with
+`"approach": "<the approach it shows>"` and the sections `approach`, `parts_touched`, `flow`,
+`user_paths`, `edge_cases`, `risks`, `questions`, `tests`, then `explain_save` it.
+
+- mokata derives the **derived** rows itself — each user path from an existing target back to its
+  entry, each raise/branch point — from the code at HEAD. You add only **proposed** rows: a
+  `user_path` or `edge_case` block with the `target` it belongs to, citing the approach (`a:…`) or
+  an existing definition (`s:…`). A block that claims to be derived is dropped.
+- The page is a PROPOSAL, not a write: it changes no code, and it is not the approval. The
+  HARD-GATE below is unchanged — approval is still the user's explicit words.
+- On approval the latest page's items become the approved set: from then on the set only grows,
+  and every item must be covered by an acceptance criterion (`covers`) or deferred by name in the
+  spec.
 
 ## Two decision lenses before you approve (blast radius + architectural fit)
 

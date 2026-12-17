@@ -99,14 +99,20 @@ class DeferredItem:
     item: str
     paths: Tuple[str, ...] = ()
     markers: Tuple[str, ...] = ()
+    # 0.0.31 S2 — the approved change-page item ids this deferral names (deferred BY NAME, with its
+    # reason in `item`). Serialized only when set: a no-page deferral keeps today's bytes.
+    covers: Tuple[str, ...] = ()
 
     @property
     def decidable(self) -> bool:
         return bool(self.paths or self.markers)
 
     def to_dict(self) -> Dict[str, Any]:
-        return {"id": self.id, "item": self.item,
-                "paths": list(self.paths), "markers": list(self.markers)}
+        out: Dict[str, Any] = {"id": self.id, "item": self.item,
+                               "paths": list(self.paths), "markers": list(self.markers)}
+        if self.covers:
+            out["covers"] = list(self.covers)
+        return out
 
 
 @dataclass(frozen=True)
@@ -150,7 +156,8 @@ def scope_from_dict(data: Any) -> Optional[SpecScope]:
                 continue
             deferred.append(DeferredItem(
                 id=str(d["id"]), item=str(d.get("item", d["id"])),
-                paths=_strs(d.get("paths")), markers=_strs(d.get("markers"))))
+                paths=_strs(d.get("paths")), markers=_strs(d.get("markers")),
+                covers=_strs(d.get("covers"))))
     return SpecScope(authorized=_strs(data.get("authorized")), deferred=tuple(deferred))
 
 

@@ -17,6 +17,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 import json
 import os
@@ -243,6 +244,7 @@ def status_lines(root: str = ".", home: Optional[str] = None,
                        f"  Cause: {res.detail}",
                        f"  Fix:   {res.fix}"]
     except Exception as exc:                 # informational path — never raise
+        swallowed()
         return False, [f"mokata-mcp: status check skipped ({exc})."]
 
 
@@ -282,6 +284,7 @@ def grant_status(root: str = ".", home: Optional[str] = None) -> GrantStatus:
         try:
             path = claude_settings_path(scope, root, home)
         except Exception:
+            swallowed()
             continue
         data = _read_settings(path)
         if not data:
@@ -360,6 +363,7 @@ def full_status(root: str = ".", home: Optional[str] = None,
                 lines.append(f"    Fix: {res.fix}")
         return FullStatus(registered, g.enabled, g.permitted, connected, lines)
     except Exception as exc:                 # informational path — never raise
+        swallowed()
         return FullStatus(False, False, False, False,
                           [f"mokata-mcp: status check skipped ({exc})."])
 
@@ -388,6 +392,7 @@ def unreachable_registration(root: str = ".",
             return None
         return reg
     except Exception:
+        swallowed()
         return None
 
 
@@ -540,6 +545,7 @@ def version_parity(root: str = ".", home: Optional[str] = None, *,
     try:
         reg = resolve_registered(root, home)
     except Exception:
+        swallowed()
         reg = None
     if reg is None:
         return VersionParityFinding(status="unregistered",
@@ -607,6 +613,7 @@ def scope_shadow(root: str = ".", home: Optional[str] = None) -> ScopeShadowFind
         p_reg = _read_server(proj)
         u_reg = _read_server(user)
     except Exception:
+        swallowed()
         return ScopeShadowFinding(False)
     if p_reg is not None and u_reg is not None:
         return ScopeShadowFinding(True, "project", proj, "user", user,
@@ -664,6 +671,7 @@ def parity_lines(root: str = ".", home: Optional[str] = None, *,
         if ps is not None:
             lines.extend(ps.render())
     except Exception as exc:                 # informational path — never raise
+        swallowed()
         return [f"mokata-mcp: version-parity check skipped ({exc})."]
     return lines
 

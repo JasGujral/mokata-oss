@@ -42,10 +42,13 @@ it. The guard that fixes it (`@unittest.skipUnless(os.path.exists(...), ...)`) h
 
 `tests/_shipped_reads.py` derives that property over the whole shipped corpus, so the next file to
 read an internal path fails there instead of at the next cut.
+
+0.0.31 (C0-internal): `TestTheDocIsHeldToTheDerivation` and its two doc-02 row readers are gone. The two rows it
+graded (`TODELETE-LEAK`, `NODE_MODULES-LEAK`) sit in doc 02's history, which moved byte-identical to `archive/`
+and is no longer a living claim; the derivation and its synthetic batteries above are unchanged.
 """
 
 import os
-import re
 import unittest
 
 from _support import sample_manifest_data  # noqa: F401  (path-fix side-effect)
@@ -53,7 +56,6 @@ from _support import sample_manifest_data  # noqa: F401  (path-fix side-effect)
 import _mirror_bookkeeping as mb
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DOC02 = os.path.join(ROOT, "docs", "build", "02-mokata-build-status.md")
 SYNC_SH = os.path.join(ROOT, "scripts", "sync-public.sh")
 RELEASE_SH = os.path.join(ROOT, "scripts", "release.sh")
 
@@ -64,12 +66,6 @@ REQUIRED = (
     "scripts/sync-public.sh", "scripts/release.sh",
     "_to_delete", "editors/vscode/node_modules", "editors/vscode/out",
 )
-
-# doc 02 row name -> the control path(s) whose derived status that row is CLAIMING.
-DOC_ROWS = {
-    "TODELETE-LEAK": ("_to_delete",),
-    "NODE_MODULES-LEAK": ("editors/vscode/node_modules", "editors/vscode/out"),
-}
 
 _MINIMAL = (
     "rsync -a \\\n"
@@ -82,37 +78,6 @@ _MINIMAL = (
     ")\n"
     "for p in \"${INTERNAL_PATHS[@]}\"; do :; done\n"
 )
-
-
-def _doc_rows():
-    """doc 02's sweep rows, keyed on the row's FIRST cell.
-
-    Keyed on the first cell, NOT on "the name appears in the line": the NODE_MODULES-LEAK row's
-    prose contrasts itself with TODELETE-LEAK at length, so a line-level search returns that row
-    for both names and would compare the wrong status. The same substring hazard the whole
-    0.0.17 pin work is about, met here in the reader rather than in the pin.
-    """
-    rows = {}
-    with open(DOC02, encoding="utf-8") as fh:
-        for line in fh:
-            if not line.startswith("|"):
-                continue
-            cells = [c.strip() for c in re.split(r"(?<!\\)\|", line.rstrip("\n"))][1:-1]
-            if len(cells) < 2:
-                continue
-            for name in DOC_ROWS:
-                if cells[0].startswith("**" + name) or cells[0].startswith(name):
-                    rows[name] = cells[-1]
-    return rows
-
-
-def _doc_claim(cell):
-    """CLOSED / OPEN / UNREADABLE — the doc side gets three representations too."""
-    if "✅" in cell and "NO" in cell:
-        return "CLOSED"
-    if "🔴" in cell or "YES" in cell:
-        return "OPEN"
-    return "UNREADABLE"
 
 
 class TestTheDerivationIsWellFormed(unittest.TestCase):
@@ -170,11 +135,6 @@ class TestTheControlsAreAbsentOnlyBecauseOfTheMirrorBoundary(unittest.TestCase):
             "scripts/release.sh is present, so this is the PRIVATE tree — but "
             "scripts/sync-public.sh is gone. Every derivation below reads it; the batteries "
             "would SKIP rather than fail, and the mirror boundary would go unpinned.")
-        self.assertTrue(
-            os.path.exists(DOC02),
-            "scripts/release.sh is present, so this is the PRIVATE tree — but doc 02 is gone. "
-            "The doc-vs-controls battery below would SKIP rather than fail, and the typed status "
-            "column would be trusted again by default.")
 
 
 @unittest.skipUnless(os.path.exists(SYNC_SH),
@@ -281,55 +241,6 @@ class TestSyntheticallyBrokenControls(unittest.TestCase):
                   "INTERNAL_PATHS=(\n  docs/build\n)\n"
                   "for p in \"${INTERNAL_PATHS[@]}\"; do echo _to_delete; done\n")
         self.assertEqual(mb.BASIS_EXCLUDE_ONLY, mb.resolve("_to_delete", script).basis)
-
-
-@unittest.skipUnless(os.path.exists(SYNC_SH) and os.path.exists(DOC02),
-                     "sync-public.sh and docs/build/ are dev-only, excluded from the mirror")
-class TestTheDocIsHeldToTheDerivation(unittest.TestCase):
-    """The point of the stage: doc 02's typed status stops being trusted.
-
-    This does not rewrite the doc. It makes the doc CHECKABLE — the same move
-    check-tracker-tables.py made for table shape, applied to what a cell claims. If either side
-    drifts, in either direction, this reds and names which.
-    """
-
-    @classmethod
-    def setUpClass(cls):
-        cls.script = mb.read_script(ROOT)
-        cls.rows = _doc_rows()
-
-    def test_every_tracked_row_was_found_in_the_doc(self):
-        missing = sorted(set(DOC_ROWS) - set(self.rows))
-        self.assertEqual(
-            [], missing,
-            "these rows are no longer locatable in doc 02, so nothing is holding their status "
-            "to the controls: %s" % ", ".join(missing))
-
-    def test_no_tracked_row_status_is_unreadable(self):
-        """An unreadable cell is UNDECIDABLE on the doc side, and must not pass quietly."""
-        for name, cell in sorted(self.rows.items()):
-            self.assertNotEqual(
-                "UNREADABLE", _doc_claim(cell),
-                "doc 02's status cell for %s cannot be read as open or closed, so it cannot be "
-                "compared to the derived status: %r" % (name, cell))
-
-    def test_the_doc_status_agrees_with_the_derived_status(self):
-        for name, paths in sorted(DOC_ROWS.items()):
-            resolutions = mb.resolve_all(paths, self.script)
-            undecided = [r for r in resolutions if not r.decided]
-            self.assertEqual(
-                [], undecided,
-                "%s cannot be derived (%s) — the doc's claim is unverifiable, which is a "
-                "finding, not a pass" % (name, [r.render() for r in undecided]))
-            derived = "CLOSED" if all(r.verdict == mb.GREEN for r in resolutions) else "OPEN"
-            claimed = _doc_claim(self.rows[name])
-            self.assertEqual(
-                derived, claimed,
-                "doc 02 claims %s is %s but the controls in sync-public.sh derive %s.\n"
-                "  derived: %s\n  doc cell: %r\n"
-                "One of the two is stale. The controls are the fact; the cell is the claim."
-                % (name, claimed, derived,
-                   [r.render() for r in resolutions], self.rows[name]))
 
 
 if __name__ == "__main__":

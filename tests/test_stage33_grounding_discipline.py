@@ -13,6 +13,7 @@ import unittest
 import _support  # noqa: F401  (puts src/ on the path)
 
 from mokata.skills import (
+    GROUNDING_CORE,
     GROUNDING_DISCIPLINE,
     command_markdown,
     get_skill,
@@ -29,6 +30,13 @@ CRITICAL = ("brainstorm", "refine", "spec", "test", "develop", "review",
 GENERATED = ("refine", "spec", "test", "develop", "review", "debug", "optimize", "bug")
 
 
+def _shared_grounding():
+    """0.0.31 SX-5: the full clause is ONE shared layer, read once per session."""
+    with open(os.path.join(ROOT, "src", "mokata", "skills", "_shared", "grounding.md"),
+              encoding="utf-8") as fh:
+        return fh.read()
+
+
 def _template(name):
     with open(os.path.join(ROOT, "src", "mokata", "templates", "commands", f"{name}.md"),
               encoding="utf-8") as fh:
@@ -40,16 +48,25 @@ class TestGroundingClausePresent(unittest.TestCase):
         for name in CRITICAL:
             skill = get_skill(name)
             self.assertTrue(skill.ground, f"{name} should carry the grounding discipline")
-            # the rendered launch surface carries the exact shared clause
-            self.assertIn(GROUNDING_DISCIPLINE, render_skill(skill),
-                          f"{name} render missing the grounding clause")
+            # SX-5: the rendered launch surface carries the core + the pointer to the shared
+            # layer, and the shared layer carries the exact full clause (one copy, not twelve)
+            self.assertIn(GROUNDING_CORE, render_skill(skill),
+                          f"{name} render missing the grounding core")
+            self.assertIn(GROUNDING_DISCIPLINE, _shared_grounding())
             # SK.S2 single-source: the template no longer embeds a literal copy — it carries the
             # grounding MARKER, expanded to the one canonical block at materialization time.
-            from mokata.skills import GROUNDING_MARKER
-            self.assertIn(GROUNDING_MARKER, _template(name),
-                          f"{name} template must carry the grounding marker (not a copy)")
-            self.assertNotIn("## Grounding discipline", _template(name),
-                             f"{name} template must NOT embed a literal grounding block")
+            # SX-5: a GENERATED template writes the core block literally (typed slash commands
+            # carry grounding too); the hand-authored one keeps the marker. Neither embeds the
+            # full clause — that is the shared layer's alone.
+            from mokata.skills import GROUNDING_MARKER, grounding_block
+            tpl = _template(name)
+            if name in GENERATED:
+                self.assertIn(grounding_block(), tpl, f"{name} template must carry the core block")
+            else:
+                self.assertIn(GROUNDING_MARKER, tpl,
+                              f"{name} template must carry the grounding marker (not a copy)")
+            self.assertNotIn(GROUNDING_DISCIPLINE, tpl,
+                             f"{name} template must NOT embed the full grounding clause")
 
     def test_clause_is_single_source_for_generated(self):
         # template == command_markdown(skill) — the clause can't drift on generated skills
@@ -67,10 +84,12 @@ class TestGroundingClausePresent(unittest.TestCase):
         self.assertNotIn("Decide from the code, not from assumption", tpl,
                          "brainstorm.md must not embed a hand-maintained grounding copy")
         # the expanded form (what the reader/agent actually sees) carries the invariant phrases
+        # SX-5: the marker expands to the core; the invariant phrases live in the shared layer
         expanded = expand_grounding(tpl)
+        self.assertIn(GROUNDING_CORE, expanded)
         for phrase in ("Decide from the code, not from assumption",
                        "never silently assume", 'no "assumed and continued" path'):
-            self.assertIn(phrase, expanded)
+            self.assertIn(phrase, _shared_grounding())
 
     def test_clause_states_the_core_principle(self):
         low = GROUNDING_DISCIPLINE.lower()
@@ -103,9 +122,10 @@ class TestPerSkillGrounding(unittest.TestCase):
         self.assertIn("call sites", low)
         self.assertIn("blast_radius", low)
         # mid-flight: discovered assumption -> STOP/confirm/re-plan via the deviation path
-        # (carried by the shared clause appended to the rendered surface)
+        # (carried by the shared layer the rendered surface points at — SX-5)
         rendered = render_skill(get_skill("develop"))
-        rlow = rendered.lower()
+        self.assertIn(GROUNDING_CORE, rendered)
+        rlow = _shared_grounding().lower()
         self.assertIn("stop", rlow)
         self.assertIn("confirm with the user", rlow)
         self.assertIn("re-plan", rlow)

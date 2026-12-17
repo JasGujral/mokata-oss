@@ -8,6 +8,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from ..swallow import swallowed
 
 import os
 from typing import Annotated, Any, Dict, List, Literal, Optional
@@ -27,6 +28,7 @@ from .response_format import LazyRender, apply_response_format
 from .tool_annotations import Field
 from .validation import ValidationError, validate_comma_list, validate_enum
 from ..plugin_runtime import localize_commands
+from ..errors import MokataError
 
 # MCP-R.D1d — the allowed `kind` values of the `query` tool, grounded on the router it feeds:
 # `knowledge.layer.run_query` handles `semantic` itself and delegates every other kind to the
@@ -113,7 +115,7 @@ Errors: refused (invalid_input) for an unknown `kind` or an empty `target`.
 
 # Stage 59 — explainable retrieval: each hit names WHY it surfaced (frugal, top-k).
 # 0.0.28 I2: the deprecated `mtype` alias parameter (and its response key) is deleted, not demoted.
-@_tool("recall", "read")
+@_tool("recall", "read", group="knowledge")
 def recall(path: _Path = ".",
            subject: Annotated[str, Field(description="Return only items with exactly this subject "
                                          "(default: no subject filter).")] = "",
@@ -245,16 +247,24 @@ Errors: refused (invalid_input) for an unknown `response_format`.
 @_tool("audit", "read")
 def audit(path: _Path = ".", limit: _Limit = DEFAULT_PAGE_LIMIT, offset: _Offset = 0,
           team: Annotated[bool, Field(description="Show the team-wide shared log instead of this "
-                                      "repo's own (default false).")] = False) -> Dict[str, Any]:
+                                      "repo's own (default false).")] = False,
+          routes: Annotated[bool, Field(description="Show which mokata commands were suggested and "
+                                        "which were used, by name, over the last 30 days "
+                                        "(default false).")] = False) -> Dict[str, Any]:
     """Show the append-only audit ledger of gate decisions and tool calls, newest first, in pages.
 
 `offset=0` is the most recent `limit` entries; paging forward walks back in time. With `team=true`,
 shows the shared team log (all actors, on the team's own storage); reports `available: false` with a
 message when sharing is off.
 
+With `routes=true`, returns `routes`: the suggested-versus-used report (`mokata audit --routes`).
+
 Returns: `entries`, `count` (this page), `total`, `has_more`, `next_offset` (null at the end).
 Errors: none expected; a negative `limit` or `offset` is clamped.
     """
+    if routes:
+        from ..route_ledger import report
+        return {"routes": report(os.path.abspath(path))}
     if team:
         from ..team_audit import render_team_timeline, team_audit_view
         view = team_audit_view(path, _surface(path))
@@ -297,6 +307,7 @@ Errors: fails if `path` is not a mokata repo (run `mokata init`).
         # read path and carries its own DegradeNotice — so nothing is hidden here; the only thing
         # this guard can lose is the pending COUNT, and the degrade itself is reported elsewhere.
         # Broad because it spans routing + journal + team-health, three subsystems' classes.
+        swallowed()
         pass
     # DOC-ONBOARD — the channel that survives dead hooks. When the wiring is a dead bare name,
     # mokata's hooks never launch, so the SessionStart briefing cannot say a word — but the MCP
@@ -316,6 +327,7 @@ Errors: fails if `path` is not a mokata repo (run `mokata init`).
         # (iv) SUPPRESS-OK: an ADDITIVE, optional key, and `wiring_drift` is itself never-raise
         # (it returns `checked=False` rather than throwing). What could still reach here is a
         # half-installed package; losing an advisory key must not break a status readout.
+        swallowed()
         pass
     return resp
 
@@ -361,7 +373,7 @@ Errors: refused (invalid_input) for an unknown `response_format`.
 
 
 # Stage 40 — one lane per concurrent subagent, from run-state + the execmode ledger tail.
-@_tool("lanes", "read")
+@_tool("lanes", "read", group="sessions")
 def lanes(path: _Path = ".", run: _Run = "",
           ascii_only: Annotated[bool, Field(description="Render the `block` with ASCII only "
                                             "(default false).")] = False,
@@ -495,33 +507,39 @@ def suggest(path: _Path = ".",
             bug: Annotated[bool, Field(description="A bug report is in hand.")] = False,
             stacktrace: Annotated[bool, Field(description="A stack trace is in hand.")] = False,
             perf: Annotated[bool, Field(description="A performance concern is in hand.")] = False,
-            intent: Annotated[str, Field(description="Free text such as \"flaky bug\" matched by "
-                                         "keyword (default: none).")] = "",
+            intent: Annotated[str, Field(description="Free text such as \"flaky test, find the "
+                                         "cause\", routed to a command (default: none).")] = "",
             run: _Run = "",
             session: Annotated[str, Field(description="Session id for resolving the run "
                                           "(default: resolved).")] = "") -> Dict[str, Any]:
     """Suggest the next /mokata command for the current context. It only suggests and never runs anything.
 
-Pass the state flags that describe where you are, and/or `intent` free text (a keyword match that
-names the words behind each hit; an unmatched intent returns nothing rather than a guess). With none
-of these, the next step is derived from the run's recorded state, each hint citing its source.
+Pass the state flags that describe where you are, and/or `intent` free text. Free text is routed
+over every mokata command and skill: at most three `candidates` (invocation, why, gate) when one
+clearly fits, else `no-confident-match` with the two `nearest` and what separates them (never a
+guess). With none of these, the next step is derived from the run's recorded state.
 
-Returns: `suggestions` (skill, reason) or, with no input, `status` (hints, none or unknown) and `hints`.
+Returns: `status` and `candidates` for intent; `suggestions` (skill, reason) for flags only; with no
+input, `status` (hints, none or unknown) and `hints`.
 Errors: none for a caller fault; `unknown` names a store that could not be read.
     """
     if not (intent and intent.strip()) and not any(
             (fresh, spec, failing_test, implementation, diff, bug, stacktrace, perf)):
         from ..hints import derive
         return derive(os.path.abspath(path), run=run or "", session=session or "")
-    from ..compose import SuggestionContext, recommend, suggest as _suggest
+    from ..compose import SuggestionContext, suggest as _suggest
     ctx = SuggestionContext(starting_fresh=fresh, has_spec=spec,
                             has_failing_test=failing_test, has_implementation=implementation,
                             has_diff=diff, has_bug_report=bug, has_stacktrace=stacktrace,
                             has_perf_issue=perf)
     if intent and intent.strip():
-        return {"intent": intent, "basis": "as you described it",
-                "suggestions": [{"skill": r.skill, "reason": r.reason, "score": r.score,
-                                 "matched": r.matched} for r in recommend(intent, ctx)]}
+        from ..skill_router import context_for, route
+        states = tuple(s for on, s in ((bug, "bug"), (stacktrace, "stacktrace"), (perf, "perf"),
+                                       (diff, "diff"), (failing_test, "failing-test")) if on)
+        answer = route(intent, context_for(path, state=states, run=run or "", session=session or ""))
+        from ..cli_commands.pipeline import _record_route
+        _record_route(path, answer, "mcp")                  # 0.0.31 X1 (RT-10): names only
+        return dict(answer.to_dict(), intent=intent, basis="your words and this repo's state")
     return _empty_says(with_count(
         {"basis": "as you described it",
          "suggestions": [{"skill": s.skill, "reason": s.reason} for s in _suggest(ctx)]},
@@ -548,7 +566,7 @@ Errors: refused (invalid_input) for an unknown `response_format`.
 
 
 # B4 freshness index: a read-only diff; the durable rebuild stays `mokata index` on the CLI.
-@_tool("index_status", "read")
+@_tool("index_status", "read", group="knowledge")
 def index_status(path: _Path = ".") -> Dict[str, Any]:
     """Report the code index's freshness: files tracked and what changed since the last build.
 
@@ -730,7 +748,7 @@ Errors: none expected; a negative `limit` or `offset` is clamped.
 # MS.S2 — each Claude Code window is its own MCP process; the caller's own window self-registers
 # (transient registry upkeep, ungated) and stale (dead-pid) windows are pruned lazily. WT.S1 — a
 # one-time human-gated worktree offer when a live sibling is on this repo (data, never an action).
-@_tool("session_windows", "read")
+@_tool("session_windows", "read", group="sessions")
 def session_windows(path: _Path = ".", limit: _Limit = DEFAULT_PAGE_LIMIT,
                     offset: _Offset = 0) -> Dict[str, Any]:
     """List the live Claude Code windows on this repo: short id, start time, alive or stale, and pipeline phase.
@@ -752,6 +770,7 @@ Errors: none expected; a negative `limit` or `offset` is clamped.
         # about to be shown — it cannot corrupt or hide another window's row, and the listing below
         # is unaffected. Broad because the registry spans PID probing + transient-file IO across
         # three OSes, and a listing must never die because a registry write did.
+        swallowed()
         pass                                 # degrade-clean: listing must never fail on upkeep
     rows = SR.list_sessions(surface)
     result: Dict[str, Any] = paginate(
@@ -774,13 +793,14 @@ Errors: none expected; a negative `limit` or `offset` is clamped.
         # nothing). Its absence removes a suggestion, not a capability or a warning: the window
         # listing above is complete either way. Broad because the callee spans git-worktree probing
         # + a once-only marker file, and a suggestion must never break a listing.
+        swallowed()
         pass
     return result
 
 
 # WT-LIST (FR-WT-1). Read-only END TO END: creates/removes nothing, does NOT `git worktree prune`, and
 # registers no session (unlike `session_windows`). `unknown` is never reported as `no-session`.
-@_tool("worktree_list", "read")
+@_tool("worktree_list", "read", group="sessions")
 def worktree_list(path: _Path = ".") -> Dict[str, Any]:
     """List this repo's git worktrees, each joined to the mokata session that owns its branch, with a staleness verdict.
 
@@ -809,7 +829,7 @@ def _save_loss_message(res: Any) -> str:
 # `SessionFlow.turn()`; `passed`/`run_id` are ignored on that path. RUN-REG — `register=True` registers
 # the run (writes `pipeline_run__<rid>` if absent) as the brainstorm protocol's first step; idempotent.
 # 0.0.24 (OSS #82/#83) — the degraded result names the exception TYPE and errno, never its text.
-@_tool("session_save", "read")
+@_tool("session_save", "read", group="sessions")
 def session_save(path: _Path = ".",
                  brainstorm: Annotated[Optional[Dict[str, Any]], Field(
                      description="The brainstorm session as a dict (`BrainstormSession.to_dict()`); "
@@ -873,7 +893,7 @@ Errors: refused (invalid_input) for arguments of the wrong type.
 
 
 # Stage 6p — plan files written at approach approval; `mokata plan export` makes an editable copy.
-@_tool("plan_list", "read")
+@_tool("plan_list", "read", group="pipeline")
 def plan_list(path: _Path = ".") -> Dict[str, Any]:
     """List the saved brainstorm plan files in `.mokata/plans/`, written when an approach is approved.
 
@@ -890,7 +910,7 @@ Errors: none expected.
 
 
 # Stage 6p. An unresolvable slug is reported as `found: false`, not refused: the message names the choices.
-@_tool("plan_show", "read")
+@_tool("plan_show", "read", group="pipeline")
 def plan_show(path: _Path = ".",
               slug: Annotated[str, Field(description="Plan slug from `plan_list` (default: the "
                                          "only saved plan).")] = "") -> Dict[str, Any]:
@@ -919,7 +939,7 @@ Errors: none; an unknown or ambiguous plan comes back as `found: false`.
 # invite a retry that cannot work, §7g), and an unknown one with `status: "unavailable"`. Bundles
 # stranded in a removed channel's store are reported in `removed_channel`, whether or not the page is
 # empty.
-@_tool("session_list", "read")
+@_tool("session_list", "read", group="sessions")
 def session_list(path: _Path = ".",
                  transport: Annotated[str, Field(description="Scope to one transport: `local` or "
                                                  "`postgres` (default: local, plus shared when "
@@ -978,7 +998,7 @@ Errors: none expected; a negative `limit` or `offset` is clamped.
 
 
 # Stage 24A. The write counterpart is the gated `config_set`. An unreadable manifest propagates to the front door as a mokata-side error.
-@_tool("config_get", "read")
+@_tool("config_get", "read", group="setup")
 def config_get(path: _Path = ".", *,
                key: Annotated[str, Field(description="Dotted key in the manifest, e.g. "
                                          "`tools.sqlite.config.path`.")]) -> Dict[str, Any]:
@@ -998,7 +1018,7 @@ Errors: refused (invalid_input) for an empty `key`; fails if the repo is not ini
 
 
 # J3 shareable stack export; `export_stack` is the gated write.
-@_tool("export_preview", "read")
+@_tool("export_preview", "read", group="team")
 def export_preview(path: _Path = ".",
                    file: Annotated[str, Field(description="Destination file to preview "
                                               "(default: the standard share file in `.mokata`)."
@@ -1058,7 +1078,7 @@ Errors: refused (invalid_input) for an unknown `response_format`.
 # with different remedies. SPEC-HISTORY: every answer names `version`; `version=N` reads a superseded
 # spec from its archive; `list_versions=true` returns the history instead. 0.0.25 Lane D adds
 # `domain_skills`. Not `spec_check` (that is the SHARED-corpus regression guard).
-@_tool("spec_show", "read")
+@_tool("spec_show", "read", group="pipeline")
 def spec_show(path: _Path = ".", run: _Run = "",
               version: Annotated[int, Field(description="Read this superseded spec version "
                                             "(default 0: the current one).")] = 0,
@@ -1134,8 +1154,11 @@ Errors: refused (invalid_input) for an unknown `response_format`.
     }
     # 0.0.25 Lane D — the domain skills each stage LOADS for this spec (the neutral twin of the
     # per-turn routing lines): a harness without hooks reads the same answer here.
-    from ..domains import LOADING_STAGES, skills_for_stage
-    out["domain_skills"] = {st: list(skills_for_stage(spec.domains, st)) for st in LOADING_STAGES}
+    from ..domains import LOADING_STAGES, UnknownDomain, skills_for_stage
+    try:
+        out["domain_skills"] = {st: list(skills_for_stage(spec.domains, st)) for st in LOADING_STAGES}
+    except UnknownDomain as exc:          # a stored spec's value is refused, the fix named (S0)
+        out["domain_skills"] = {"refused": str(exc)}
     if spec.scope is not None:
         out["scope"] = spec.scope.to_dict()
     out["block"] = LazyRender(lambda: _render_spec_show(spec, shown, current))
@@ -1189,7 +1212,7 @@ def _render_spec_show(spec: Any, version: int = 0, current: int = 0) -> str:
 # default 24), UNREADABLE log (`readable:false`), or no verdict (`readable:true, present:false`).
 # REVIEW-FIX.R4: a read that RAISES is a different fact from "review hasn't run" and says so. The tool
 # NEVER returns the verdict's `findings` text (it can quote project content). SL.S3 `caught`, D4 `observed`.
-@_tool("review_status", "read")
+@_tool("review_status", "read", group="pipeline")
 def review_status(path: _Path = ".", run: _Run = "",
                   response_format: _Format = "concise") -> Dict[str, Any]:
     """Read the persisted review verdict ship will check: did the closing review run, pass, and block shipping?
@@ -1226,6 +1249,7 @@ Errors: refused (invalid_input) for an unknown `response_format`.
         # CLI's twin handler prints, from the same builder. The two surfaces moved together, which
         # is what R3 left this blurred FOR. `{exc}` stays out of the message — R3's secret-safety
         # bar, now the CLI's too.
+        swallowed()
         err_path = review_log_path(surface)
         degraded: Dict[str, Any] = {
             "run": None, "present": False, "readable": False, "passed": False,
@@ -1247,6 +1271,7 @@ Errors: refused (invalid_input) for an unknown `response_format`.
     # (False), or not recorded (None)? Informational: the gate's decision above does not read it.
     out["observed"] = gate.observed
     out["caught"] = _caught_figures(surface, run_id)
+    out["whole_code"] = _whole_code(surface, run_id)
     out["block"] = LazyRender(lambda: _render_review_status(gate))
     return apply_response_format(response_format, out)
 
@@ -1263,6 +1288,18 @@ def _caught_figures(surface: Any, run_id: Optional[str]) -> Optional[Dict[str, A
                     "rate": y.rate, "line": y.line()}
         return {"run": _d(review_yield(surface, run_id)), "all_runs": _d(review_yield_all(surface))}
     except Exception:  # noqa: BLE001 — informational; never turns a status read into a failure
+        swallowed()
+        return None
+
+
+def _whole_code(surface: Any, run_id: Optional[str]) -> Optional[Dict[str, Any]]:
+    """0.0.31 S3 — the whole-code pass: `brief` (spawn the reviewer with exactly this), `tier`,
+    `note`, `references` (the pass texts the pack says to load), `record` and `line` (what ship
+    prints beside its review line; never a block). None when it cannot be read."""
+    try:
+        from ..independent_pass import status, whole_code_mode
+        return status(surface.root, run_id, whole_code_mode(surface))
+    except (MokataError, OSError, ValueError):   # informational; the verdict beside it stands
         return None
 
 
@@ -1288,7 +1325,7 @@ def _render_review_line(message: str, unblock: str) -> str:
 # `status:"error"` below is the genuine record-write failure. REVIEW-FIX.R4: a failed record is LOUD
 # (`recorded:false`, `satisfies_gate:false`, the CLI's sentence); a run-less record satisfies nothing.
 # SL.S3: omitted `blocking` keeps the caught-at-review rate "not measured", never zero.
-@_tool("review_record", "read")
+@_tool("review_record", "read", group="pipeline")
 def review_record(path: _Path = ".", *,
                   outcome: Annotated[Literal["passed", "failed"], Field(
                       description="The review's conclusion, e.g. `outcome=\"passed\"`.")],
@@ -1319,7 +1356,7 @@ Errors: refused (invalid_input) for a bad `outcome` or a `blocking` that contrad
     if blocking is not None and (isinstance(blocking, bool) or not isinstance(blocking, int)
                                  or blocking < 0):
         raise ValidationError("blocking", "must be a whole number of Blocking findings (0 or more)")
-    from ..progress_events import ReviewLoopCapped, verdict_contradiction
+    from ..progress_events import ReviewLoopCapped, ReviewPageFloor, verdict_contradiction
     if verdict_contradiction(passed, blocking):
         raise ValidationError(
             "blocking", "contradicts `outcome`: a passed review cannot have Blocking findings, "
@@ -1330,6 +1367,10 @@ Errors: refused (invalid_input) for a bad `outcome` or a `blocking` that contrad
                                       findings=findings or None, blocking=blocking,
                                       run_id=(run or "").strip() or _CURRENT_RUN,
                                       tree_root=path)
+    except ReviewPageFloor as exc:
+        # 0.0.31 S3 — the whole-code page's kept High + Med is a FLOOR on `blocking`: a caller's
+        # smaller count, or a pass beside it, is a caller fault, refused with nothing recorded.
+        raise ValidationError("blocking", f"{exc}; nothing was recorded") from exc
     except ReviewLoopCapped as exc:
         # R4 — not a recording FAULT: the loop is over its cap and round six escalates. Nothing was
         # recorded, on purpose; the message is the escalation the review skill relays to the human.
@@ -1342,6 +1383,7 @@ Errors: refused (invalid_input) for a bad `outcome` or a `blocking` that contrad
         # made that report LOUD on BOTH surfaces: the CLI now exits non-zero, and this answer now
         # carries the same sentence (one builder) plus the CONSEQUENCE the caller must act on —
         # `satisfies_gate: false`, the same key a run-less record uses to say "this proves nothing".
+        swallowed()
         return {"recorded": False, "status": "error", "run": None, "satisfies_gate": False,
                 "reason": f"could not record the verdict ({exc})",
                 "message": review_record_failed_line(exc),
@@ -1366,7 +1408,7 @@ Errors: refused (invalid_input) for a bad `outcome` or a `blocking` that contrad
 # --------------------------------------------------------------------------------------
 # Vault READ tools — list/search/pull are safe reads over the team design vault.
 # --------------------------------------------------------------------------------------
-@_tool("vault_list", "read")
+@_tool("vault_list", "read", group="team")
 def vault_list(path: _Path = ".", limit: _Limit = DEFAULT_PAGE_LIMIT,
                offset: _Offset = 0) -> Dict[str, Any]:
     """List the team design vault's entries (brainstorm and spec artifacts): name, kind, author, date.
@@ -1384,7 +1426,7 @@ Errors: none expected; a negative `limit` or `offset` is clamped.
                     key="entries", limit=limit, offset=offset)
 
 
-@_tool("vault_search", "read")
+@_tool("vault_search", "read", group="team")
 def vault_search(path: _Path = ".", *,
                  query: Annotated[str, Field(description="Text to look for in names, titles and "
                                              "bodies.")],
@@ -1411,7 +1453,7 @@ Errors: refused (invalid_input) for an empty `query`.
 # NO hosted marketplace: publish is over git/the vault; the index is a reviewable index.json.
 # --------------------------------------------------------------------------------------
 # Stage 70 — NO hosted marketplace: reads a versioned index.json. 0.0.25 Lane D `detected` is suggest-only. A StackError propagates as a mokata-side error.
-@_tool("stacks_list", "read")
+@_tool("stacks_list", "read", group="team")
 def stacks_list(path: _Path = ".",
                 source: Annotated[str, Field(description="Catalog to read: a git-org or vault directory, or an "
                                          "index.json (default: the bundled curated index).")] = "",
@@ -1436,7 +1478,7 @@ Errors: `error` if the catalog at `source` cannot be read.
 
 
 # Stage 70. A StackError propagates as a mokata-side error.
-@_tool("stacks_search", "read")
+@_tool("stacks_search", "read", group="team")
 def stacks_search(path: _Path = ".", *,
                   query: Annotated[str, Field(description="Text to match against stack name, "
                                               "framework, summary and tags.")],
@@ -1461,7 +1503,7 @@ Errors: refused (invalid_input) for an empty `query`; `error` if the catalog can
 
 
 # Stage 70. A StackError propagates as a mokata-side error; an absent name is `not_found`.
-@_tool("stacks_show", "read")
+@_tool("stacks_show", "read", group="team")
 def stacks_show(path: _Path = ".", *,
                 name: Annotated[str, Field(description="Stack name, as listed by `stacks_list`.")],
                 source: Annotated[str, Field(description="Catalog to read: a git-org or vault directory, or an "
@@ -1488,7 +1530,7 @@ Errors: refused (invalid_input) for an empty `name`; `error` if the catalog cann
 # pre-existing entry keeps its position; slotting this next to `recall` would have shifted ~35
 # entries and broken exactly what that guard protects.
 # M-4/R5 PHASE 1 — mokata never drafts a summary (it calls no model); the agent drafts, the human gates via `consolidate`. Registered LAST on purpose (registry order is append-only).
-@_tool("consolidate_proposals", "read")
+@_tool("consolidate_proposals", "read", group="knowledge")
 def consolidate_proposals(path: _Path = ".") -> Dict[str, Any]:
     """Get the drafting request for memory consolidation: clusters of past turns that want a summary.
 
@@ -1525,7 +1567,7 @@ Errors: none expected; `enabled: false` when memory is off in this profile.
 # identifiably yours (a stage stamped into the wrong run is a false green). SESSION-BIND-BY-ANCESTOR
 # (0.0.23 F1). R2 (0.0.26) — the stage attests the approved plan hash or is refused. The broad
 # `except` below is the genuine mokata-side fault path (`status:"error"`, never a caller fault).
-@_tool("progress_mark", "read")
+@_tool("progress_mark", "read", group="sessions")
 def progress_mark(path: _Path = ".", *,
                   stage: Annotated[_Stage, Field(description="The stage being entered: brainstorm, "
                                                  "spec, develop, review or ship.")],
@@ -1565,8 +1607,10 @@ Errors: refused (invalid_input) for an unknown `stage`; `refused` result when th
                 from ..govern.resume import PipelineCheckpoint
                 PipelineCheckpoint(surface.state, res.run_id).mark_completed()
             except Exception:          # noqa: BLE001 — the CLI twin's best-effort stamp
+                swallowed()
                 pass
     except Exception as exc:             # noqa: BLE001
+        swallowed()
         return {"recorded": False, "status": "error", "run": None,
                 "reason": f"could not record '{stage}' ({exc})",
                 "hint": f"keep going — a stage mark never blocks the phase; or run "
@@ -1580,7 +1624,7 @@ Errors: refused (invalid_input) for an unknown `stage`; `refused` result when th
 # `completed_at` so the run reads finished-THEN on every surface; NEVER recorded run-less (refuses and
 # names `run`). `landing` is a Literal over `progress_events.LANDINGS`; the body still refuses through
 # `FinishRefused` for a direct caller. The broad `except` is the genuine mokata-side write failure.
-@_tool("run_finish", "read")
+@_tool("run_finish", "read", group="pipeline")
 def run_finish(path: _Path = ".", *,
                landing: Annotated[_Landing, Field(description="How the human landed the run: "
                                                   "merged, pr, kept or discarded.")],
@@ -1607,6 +1651,7 @@ Errors: refused (invalid_input) for an unknown `landing`; `refused` result with 
         return {"recorded": False, "status": "refused", "run": None,
                 "message": run_finish_refused_line(str(exc))}
     except Exception as exc:             # noqa: BLE001
+        swallowed()
         return {"recorded": False, "status": "error", "run": None,
                 "message": run_finish_refused_line(f"could not write it ({exc})")}
     return {"recorded": True, "status": "recorded", "run": event["run_id"], "landing": landing,
@@ -1615,7 +1660,7 @@ Errors: refused (invalid_input) for an unknown `landing`; `refused` result with 
 
 
 # HP.S2 — ONE keyed object instead of N lookups. `note` APPENDS first (observability tier, like `progress_mark`). The `status:"error"` is a genuine read failure.
-@_tool("working_set", "read")
+@_tool("working_set", "read", group="pipeline")
 def working_set(path: _Path = ".", run: _Run = "",
                 note: Annotated[str, Field(description="One short note to append for the next phase "
                                            "(default: none).")] = "") -> Dict[str, Any]:
@@ -1641,6 +1686,7 @@ Errors: `error` result if the working set cannot be read.
             add_note(surface.root, rid, note)
         out = _ws(surface.root, rid).to_dict()
     except Exception as exc:                 # noqa: BLE001
+        swallowed()
         return {"run": rid, "status": "error", "message": f"could not read the working set ({exc})"}
     out["run"] = out.pop("run_id")
     out["status"] = "ok"

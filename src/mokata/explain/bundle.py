@@ -9,6 +9,8 @@ What is in it (each fact has a stable id; a claim on the page cites these ids):
   e+: / e-:<rel>::<caller>-><callee>   a call edge the change added / removed (name-level)
   m+: / m-:<rel>-><module>      a module (import) edge the change added / removed
   c:<rel>::<qual>               McCabe complexity before / after / delta (Python only)
+  sib:<rel>::<peer>             an unchanged peer still on the old way the change replaced
+                                (`_sib_facts`; Python only)
   r:<tree>:<name>               every reference to a changed or removed name in that tree
   p:<n>                         a pattern observation (a same-name def elsewhere, an error-handling
                                 shape that differs from its module siblings), both sides cited
@@ -48,7 +50,7 @@ from ..quiet_spawn import hidden
 from .ground import redact, sensitive
 
 SCHEMA = "explain.bundle/1"
-TARGET_KINDS = ("session", "run", "range", "live")
+TARGET_KINDS = ("session", "run", "range", "live", "proposal")
 #: A ref this feature accepts: tighter than `diffs._REF` — no `^`, `~`, `@`, never `..`, never a
 #: leading `-` — so a target is never shell or cmd.exe syntax and never a reflog expression.
 REF_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$")
@@ -112,7 +114,11 @@ def is_pr_target(spec: Any) -> bool:
 
 #: the object form's fields, per kind — anything else is refused, never ignored (P46 r4)
 _TARGET_FIELDS = {"session": {"kind", "session"}, "run": {"kind", "run"},
-                  "range": {"kind", "base", "head"}, "live": {"kind"}}
+                  "range": {"kind", "base", "head"}, "live": {"kind"},
+                  "proposal": {"kind", "run"}}
+#: the kinds whose one argument is a run id (`proposal <run>`: the change a run's brainstorm
+#: PROPOSES, read from its persisted state and HEAD — 0.0.31 S2)
+_RUN_KINDS = ("run", "proposal")
 
 
 class BundleRefused(MokataError, ValueError):
@@ -130,18 +136,21 @@ def parse_target(spec: Any) -> Dict[str, str]:
     if isinstance(spec, str):
         parts = spec.split()
         if not parts:
-            raise BundleRefused("name a target: session <id> | run <id> | range <base> <head> | live")
+            raise BundleRefused("name a target: session <id> | run <id> | range <base> <head> | "
+                                "live | proposal <run>")
         kind, rest = parts[0], parts[1:]
         d: Dict[str, Any] = {"kind": kind}
         if kind in ("session", "run") and len(rest) == 1:
             d[kind] = rest[0]
+        elif kind == "proposal" and len(rest) == 1:
+            d["run"] = rest[0]
         elif kind == "range" and len(rest) == 2:
             d["base"], d["head"] = rest
         elif kind == "live" and not rest:
             pass
         else:
             raise BundleRefused(f"cannot read target {spec[:80]!r}: session <id> | run <id> | "
-                                "range <base> <head> | live")
+                                "range <base> <head> | live | proposal <run>")
     elif isinstance(spec, dict):
         d = dict(spec)
     else:
@@ -158,6 +167,14 @@ def parse_target(spec: Any) -> Dict[str, str]:
         if not isinstance(v, str) or not ID_RE.match(v):
             raise BundleRefused(f"a {kind} id is letters, digits, '-' or '_' (no path, no dots)")
         return {"kind": kind, kind: v}
+    if kind == "proposal":
+        v = d.get("run")
+        if not isinstance(v, str) or not ID_RE.match(v):
+            raise BundleRefused("a proposal names a run id: letters, digits, '-' or '_' (no path, "
+                                "no dots)")
+        if _PR_WORD.match(unicodedata.normalize("NFKC", v)):
+            raise BundleRefused(PR_REFUSAL)             # `proposal pr12` names a PR, not a run
+        return {"kind": "proposal", "run": v}
     if kind == "range":
         b, h = d.get("base"), d.get("head")
         for r in (b, h):
@@ -173,6 +190,8 @@ def target_text(spec: Dict[str, str]) -> str:
     k = spec["kind"]
     if k in ("session", "run"):
         return f"{k} {spec[k]}"
+    if k == "proposal":
+        return f"proposal {spec['run']}"
     if k == "range":
         return f"range {spec['base']} {spec['head']}"
     return "live"
@@ -180,11 +199,12 @@ def target_text(spec: Dict[str, str]) -> str:
 
 def sid_of(spec: Dict[str, str]) -> str:
     """The store directory a target's pages live under: the session id, or `run-<id>`, `range`,
-    `live`. Always an `ID_RE` name (no dots: never `..`)."""
+    `live`; a proposal's pages live with its run's (`run-<id>`). Always an `ID_RE` name (no dots:
+    never `..`)."""
     k = spec["kind"]
     if k == "session":
         return spec["session"]
-    if k == "run":
+    if k in _RUN_KINDS:
         return ("run-" + spec["run"])[:120]
     return k
 
@@ -463,6 +483,9 @@ def resolve(root: str, spec: Dict[str, str]) -> Dict[str, Any]:
     if not D.is_git(root):
         raise BundleRefused("not a git repository")
     kind = spec["kind"]
+    if kind == "proposal":                       # 0.0.31 S2: the run's state + HEAD, no diff
+        from .proposal import resolve as proposal_resolve
+        return proposal_resolve(root, spec)
     target: Dict[str, Any] = {"kind": kind, "spec": target_text(spec), "session_id": "",
                               "run_id": "", "worktree": "", "branch": "", "base_sha": "",
                               "head_sha": "", "dirty": False, "refs": {},
@@ -721,12 +744,17 @@ class _Facts:
         return fid
 
 
+def _proposal_build(root: str, spec: Dict[str, str]) -> Dict[str, Any]:
+    from .proposal import build as proposal_build
+    return proposal_build(root, spec)
+
+
 def build(root: str, spec: Any) -> Dict[str, Any]:
-    """THE bundle of one target. Pure on its inputs (the two trees, the run's record, memory):
-    the same inputs give the same `content_hash`. Reports progress in `files`; Cancel is checked
-    between files and between git calls."""
+    """THE bundle of one target: pure on its inputs (same inputs, same `content_hash`); cancellable."""
     from ..ide import diffs as D
     spec = parse_target(spec)
+    if spec["kind"] == "proposal":               # 0.0.31 S2: a change that does not exist yet
+        return _proposal_build(root, spec)
     report(note="resolving the change set", unit="files")
     r = resolve(root, spec)
     rows = sorted(r["rows"], key=lambda x: x["path"])
@@ -877,6 +905,8 @@ def _python_facts(facts: _Facts, p: str, row: Dict[str, Any], old: str, new: str
         facts.add(f"c:{p}::{q}", kind="complexity", path=p, name=q, before=before, after=after,
                   delta=(after or 0) - (before or 0) if after is not None and before is not None
                   else None, line=(bdefs.get(q) or adefs.get(q))[0], basis="mccabe (Python AST)")
+    if a is not None and b is not None:
+        _sib_facts(facts, p, old, new, changed)
     ce_a = {(s, c) for s, c, _ in (a.calls if a else set())}
     ce_b = {(s, c): ln for s, c, ln in sorted(b.calls if b else set(), key=lambda x: x[2])}
     for (s, c), ln in sorted(ce_b.items()):
@@ -896,6 +926,104 @@ def _python_facts(facts: _Facts, p: str, row: Dict[str, Any], old: str, new: str
         facts.add(f"m-:{p}->{m}", kind="module_edge", change="removed", tree="base", path=p,
                   module=m, line=ia[m])
     return 0
+
+
+def _sib_facts(facts: _Facts, p: str, old: str, new: str, changed: Set[str]) -> None:
+    """0.0.31 S3 — `sib:` facts, the OLD WAY SURVIVING BESIDE THE NEW (a REPLACEMENT, measured:
+    25 facts over 400 commits of this repo, at most 5 per changed symbol). For a function S that
+    exists at base and head and whose change LOWERED its calls to in-file helpers R and RAISED its
+    calls to in-file helpers A (both non-empty), each UNCHANGED peer — another method of S's class,
+    or another function registered through the same dispatch table in this file — that still calls
+    some r in R and calls no a in A is one fact. A call counts only as `name(...)`, `self.name(...)`
+    or `cls.name(...)` naming a function defined in this file; never `obj.get(...)`. Not detected
+    (stated): a check ADDED to one peer with nothing removed."""
+    from ..knowledge.ast_backend import parse_source
+    try:
+        t_old, t_new = parse_source(old), parse_source(new)
+    except (SyntaxError, ValueError, RecursionError):
+        return
+    base = {q: fn for q, _c, fn in _sib_functions(t_old)}
+    head = _sib_functions(t_new)
+    local = {q.rsplit(".", 1)[-1] for q in base} | {q.rsplit(".", 1)[-1] for q, _c, _f in head}
+    tab = _sib_tables(t_new)
+    for q, cls, fn in head:
+        if q not in changed or q not in base:
+            continue
+        cb, ch = _own_calls(base[q]), _own_calls(fn)
+        gone = {k for k in cb if k in local and ch.get(k, 0) < cb[k]}
+        new_way = {k for k in ch if k in local and ch[k] > cb.get(k, 0)}
+        if not gone or not new_way:
+            continue
+        key = tab.get(fn.name)
+        for q2, c2, f2 in head:
+            if q2 == q or q2 in changed:
+                continue
+            if not ((cls is not None and c2 == cls) or
+                    (key is not None and cls is None and c2 is None and tab.get(f2.name) == key)):
+                continue
+            pc = _own_calls(f2)
+            still = sorted(gone & set(pc))
+            if still and not (new_way & set(pc)):
+                facts.add(f"sib:{p}::{q2}", kind="sib", tree="head", path=p, name=q2,
+                          line=f2.lineno, end=getattr(f2, "end_lineno", f2.lineno) or f2.lineno,
+                          changed=q, still=still, new_way=sorted(new_way))
+
+
+def _sib_functions(tree: ast.AST) -> List[Tuple[str, Optional[str], ast.AST]]:
+    """`(qualname, class or None, node)` of every module-level function and class method."""
+    out: List[Tuple[str, Optional[str], ast.AST]] = []
+    for n in getattr(tree, "body", []):
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            out.append((n.name, None, n))
+        elif isinstance(n, ast.ClassDef):
+            for m in n.body:
+                if isinstance(m, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    out.append((f"{n.name}.{m.name}", n.name, m))
+    return out
+
+
+def _own_calls(fn: ast.AST) -> Dict[str, int]:
+    """Calls that can only mean an in-file helper: `name(...)`, `self.name(...)`, `cls.name(...)`."""
+    c: Dict[str, int] = {}
+    for n in ast.walk(fn):
+        if not isinstance(n, ast.Call):
+            continue
+        f = n.func
+        name = ""
+        if isinstance(f, ast.Name):
+            name = f.id
+        elif isinstance(f, ast.Attribute) and isinstance(f.value, ast.Name) \
+                and f.value.id in ("self", "cls"):
+            name = f.attr
+        if name:
+            c[name] = c.get(name, 0) + 1
+    return c
+
+
+def _sib_tables(tree: ast.AST) -> Dict[str, str]:
+    """function name -> its dispatch table in this file: a decorator call with a string first
+    argument, a registration call passing it beside a string literal (or as `func=`), or a
+    string-keyed dict literal holding it."""
+    tab: Dict[str, str] = {}
+    for n in ast.walk(tree):
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            for d in n.decorator_list:
+                if isinstance(d, ast.Call) and d.args and isinstance(d.args[0], ast.Constant) \
+                        and isinstance(d.args[0].value, str):
+                    tab.setdefault(n.name, "deco:" + _callee(d.func))
+        elif isinstance(n, ast.Call):
+            lit = any(isinstance(a, ast.Constant) and isinstance(a.value, str) for a in n.args)
+            func_kw = [kw.value for kw in n.keywords if kw.arg == "func"]
+            for a in (list(n.args) if lit else []) + func_kw:
+                if isinstance(a, ast.Name):
+                    tab.setdefault(a.id, "call:" + _callee(n.func))
+        elif isinstance(n, ast.Dict) and n.keys and all(
+                isinstance(k, ast.Constant) and isinstance(k.value, str)
+                for k in n.keys if k is not None):
+            for v in n.values:
+                if isinstance(v, ast.Name):
+                    tab.setdefault(v.id, f"dict:{n.lineno}")
+    return tab
 
 
 def _ts_facts(facts: _Facts, p: str, old: str, new: str, hunks: List[Dict[str, Any]],

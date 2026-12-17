@@ -1,0 +1,347 @@
+{
+  "contaminated": 0,
+  "overall": {
+    "mokata": {
+      "median_score": 1.0,
+      "median_task_score": 1.0,
+      "median_tokens": 148927.0,
+      "median_turns": 5.0,
+      "median_wall_s": 21.841,
+      "n": 99,
+      "solve_rate": 0.8586
+    }
+  },
+  "rows": 195,
+  "tasks": {
+    "SK-1-1": {
+      "mokata": {
+        "median_score": 1.0,
+        "median_tokens": 86260.0,
+        "median_turns": 3.0,
+        "median_wall_s": 12.189,
+        "n": 3,
+        "solve_rate": 1.0
+      }
+    },
+    "SK-1-2": {
+      "mokata": {
+        "median_score": 1.0,
+        "median_tokens": 86547.0,
+        "median_turns": 3.0,
+        "median_wall_s": 10.718,
+        "n": 3,
+        "solve_rate": 1.0
+      }
+    },
+    "SK-1-3": {
+      "mokata": {
+        "median_score": 1.0,
+        "median_tokens": 115993.0,
+        "median_turns": 4.0,
+        "median_wall_s": 13.111,
+        "n": 3,
+        "solve_rate": 1.0
+      }
+    },
+    "SK-2-1": {
+      "mokata": {
+        "median_score": 1.0,
+        "median_tokens": 116034.0,
+        "median_turns": 4.0,
+        "median_wall_s": 14.149,
+        "n": 3,
+        "solve_rate": 1.0
+      }
+    },
+    "SK-2-2": {
+      "mokata": {
+        "median_score": 1.0,
+        "median_tokens": 145064.0,
+        "median_turns": 5.0,
+        "median_wall_s": 17.956,
+        "n": 3,
+        "solve_rate": 1.0
+      }
+    },
+    "SK-2-3": {
+      "mokata": {
+        "median_score": 0.0,
+        "median_tokens": 117119.0,
+        "median_turns": 4.0,
+        "median_wall_s": 19.689,
+        "n": 3,
+        "solve_rate": 0.0
+      }
+    },
+    "SK-3-1": {
+      "mokata": {
+        "median_score": 1.0,
+        "median_tokens": 209053.0,
+        "median_turns": 7.0,
+        "median_wall_s": 25.664,
+        "n": 3,
+        "solve_rate": 1.0
+      }
+    },
+    "SK-3-2": {
+      "mokata": {
+        "median_score": 1.0,
+        "median_tokens": 179995.0,
+        "median_turns": 6.0,
+        "median_wall_s": 21.559,
+        "n": 3,
+        "solve_rate": 1.0
+      }
+    },
+    "SK-3-3": {
+      "mokata": {
+        "median_score": 1.0,
+        "median_tokens": 179319.0,
+        "median_turns": 6.0,
+        "median_wall_s": 20.059,
+        "n": 3,
+        "solve_rate": 1.0
+      }
+    },
+    "SK-4-1": {
+      "mokata": {
+        "median_score": 1.0,
+        "median_tokens": 177341.0,
+        "median_turns": 6.0,
+        "median_wall_s": 18.968,
+        "n": 3,
+        "solve_rate": 1.0
+      }
+    },
+    "SK-4-2": {
+      "mokata": {
+        "median_score": 1.0,
+        "median_tokens": 209435.0,
+        "median_turns": 7.0,
+        "median_wall_s": 24.397,
+        "n": 3,
+        "solve_rate": 1.0
+      }
+    },
+    "SK-4-3": {
+      "mokata": {
+        "median_score": 1.0,
+        "median_tokens": 179359.0,
+        "median_turns": 6.0,
+        "median_wall_s": 22.498,
+        "n": 3,
+        "solve_rate": 1.0
+      }
+    },
+    "SK-5-1": {
+      "mokata": {
+        "median_score": 1.0,
+        "median_tokens": 185961.0,
+        "median_turns": 6.0,
+        "median_wall_s": 37.183,
+        "n": 3,
+        "solve_rate": 0.6667
+      }
+    },
+    "SK-5-2": {
+      "mokata": {
+        "median_score": 1.0,
+        "median_tokens": 176998.0,
+        "median_turns": 6.0,
+        "median_wall_s": 30.311,
+        "n": 3,
+        "solve_rate": 0.6667
+      }
+    },
+    "SK-5-3": {
+      "mokata": {
+        "median_score": 0.5,
+        "median_tokens": 117315.0,
+        "median_turns": 4.0,
+        "median_wall_s": 23.272,
+        "n": 3,
+        "solve_rate": 0.0
+      }
+    },
+    "SK-6-1": {
+      "mokata": {
+        "median_score": 1.0,
+        "median_tokens": 118414.0,
+        "median_turns": 4.0,
+        "median_wall_s": 20.712,
+        "n": 3,
+        "solve_rate": 1.0
+      }
+    },
+    "SK-6-2": {
+      "mokata": {
+        "median_score": 1.0,
+        "median_tokens": 117056.0,
+        "median_turns": 4.0,
+        "median_wall_s": 22.41,
+        "n": 3,
+        "solve_rate": 1.0
+      }
+    },
+    "SK-6-3": {
+      "mokata": {
+        "median_score": 1.0,
+        "median_tokens": 150835.0,
+        "median_turns": 5.0,
+        "median_wall_s": 30.648,
+        "n": 3,
+        "solve_rate": 1.0
+      }
+    },
+    "SK-7-1": {
+      "mokata": {
+        "median_score": 1.0,
+        "median_tokens": 118601.0,
+        "median_turns": 4.0,
+        "median_wall_s": 19.194,
+        "n": 3,
+        "solve_rate": 1.0
+      }
+    },
+    "SK-7-2": {
+      "mokata": {
+        "median_score": 1.0,
+        "median_tokens": 179100.0,
+        "median_turns": 6.0,
+        "median_wall_s": 26.45,
+        "n": 3,
+        "solve_rate": 1.0
+      }
+    },
+    "SK-7-3": {
+      "mokata": {
+        "median_score": 1.0,
+        "median_tokens": 118409.0,
+        "median_turns": 4.0,
+        "median_wall_s": 17.876,
+        "n": 3,
+        "solve_rate": 1.0
+      }
+    },
+    "SK-8-1": {
+      "mokata": {
+        "median_score": 1.0,
+        "median_tokens": 116763.0,
+        "median_turns": 4.0,
+        "median_wall_s": 17.535,
+        "n": 3,
+        "solve_rate": 1.0
+      }
+    },
+    "SK-8-2": {
+      "mokata": {
+        "median_score": 1.0,
+        "median_tokens": 147640.0,
+        "median_turns": 5.0,
+        "median_wall_s": 22.822,
+        "n": 3,
+        "solve_rate": 1.0
+      }
+    },
+    "SK-8-3": {
+      "mokata": {
+        "median_score": 1.0,
+        "median_tokens": 174922.0,
+        "median_turns": 6.0,
+        "median_wall_s": 18.742,
+        "n": 3,
+        "solve_rate": 1.0
+      }
+    },
+    "SX-5-1": {
+      "mokata": {
+        "median_score": 1.0,
+        "median_tokens": 144903.0,
+        "median_turns": 5.0,
+        "median_wall_s": 17.501,
+        "n": 3,
+        "solve_rate": 1.0
+      }
+    },
+    "U-change-form-1": {
+      "mokata": {
+        "median_score": 1.0,
+        "median_tokens": 119870.0,
+        "median_turns": 4.0,
+        "median_wall_s": 28.106,
+        "n": 3,
+        "solve_rate": 1.0
+      }
+    },
+    "U-exec-status-1": {
+      "mokata": {
+        "median_score": 1.0,
+        "median_tokens": 481007.0,
+        "median_turns": 18.0,
+        "median_wall_s": 58.056,
+        "n": 3,
+        "solve_rate": 1.0
+      }
+    },
+    "U-non-goals-1": {
+      "mokata": {
+        "median_score": 1.0,
+        "median_tokens": 241444.0,
+        "median_turns": 7.0,
+        "median_wall_s": 37.905,
+        "n": 3,
+        "solve_rate": 0.6667
+      }
+    },
+    "U-not-verified-1": {
+      "mokata": {
+        "median_score": 1.0,
+        "median_tokens": 212908.0,
+        "median_turns": 7.0,
+        "median_wall_s": 19.173,
+        "n": 3,
+        "solve_rate": 1.0
+      }
+    },
+    "U-onboard-map-1": {
+      "mokata": {
+        "median_score": 1.0,
+        "median_tokens": 519266.0,
+        "median_turns": 12.0,
+        "median_wall_s": 65.517,
+        "n": 3,
+        "solve_rate": 1.0
+      }
+    },
+    "U-pressure-test-1": {
+      "mokata": {
+        "median_score": 0.6667,
+        "median_tokens": 298798.0,
+        "median_turns": 9.0,
+        "median_wall_s": 51.772,
+        "n": 3,
+        "solve_rate": 0.3333
+      }
+    },
+    "U-trace-back-1": {
+      "mokata": {
+        "median_score": 1.0,
+        "median_tokens": 161501.0,
+        "median_turns": 5.0,
+        "median_wall_s": 26.036,
+        "n": 3,
+        "solve_rate": 1.0
+      }
+    },
+    "U-verify-red-1": {
+      "mokata": {
+        "median_score": 0.5,
+        "median_tokens": 117681.0,
+        "median_turns": 4.0,
+        "median_wall_s": 19.121,
+        "n": 3,
+        "solve_rate": 0.0
+      }
+    }
+  }
+}

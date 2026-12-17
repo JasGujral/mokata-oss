@@ -3,6 +3,7 @@ name: decompose
 description: mokata · Split the approved spec into independent subtasks + a dependency plan, then confirm to run.
 argument-hint: "[--run]"
 allowed-tools: mcp__mokata__decompose, Bash, Read
+group: pipeline
 ---
 
 # mokata · decompose (split the work, confirm, then fan out)

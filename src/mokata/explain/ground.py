@@ -37,10 +37,29 @@ SMALL_SPAN = 8
 SECTIONS = ("summary", "walkthrough", "flow", "flowchart", "architecture", "blast_radius",
             "edge_cases", "discrepancies", "tests")
 BLOCK_KINDS = ("prose", "example", "edge_case", "finding", "code", "flowchart",
-               "use_fact_diagram")
+               "use_fact_diagram", "user_path", "risk", "question")
+#: 0.0.31 S2 — the block kinds each page kind accepts (`change` is P46's set, unchanged). A
+#: proposal describes code that does not exist yet: no finding/flowchart/fact diagram of a diff.
+BLOCK_KINDS_BY_PAGE = {
+    "change": ("prose", "example", "edge_case", "finding", "code", "flowchart",
+               "use_fact_diagram"),
+    "proposal": ("prose", "example", "edge_case", "code", "user_path", "risk", "question"),
+    # 0.0.31 S3 — the whole-code review page: a change page's kinds plus a graded `risk`
+    "review": ("prose", "example", "edge_case", "finding", "code", "flowchart",
+               "use_fact_diagram", "risk"),
+}
+#: the PROPOSED rows of a proposal page: each names a target of its approach and cites the
+#: approach (`a:`) or an existing definition (`s:`)
+PROPOSED_ROW_KINDS = ("user_path", "edge_case")
 FACT_DIAGRAMS = ("flow", "architecture")
 INSIDE_KINDS = frozenset({"hunk", "symbol", "call_edge", "module_edge", "complexity"})
-OUTSIDE_KINDS = frozenset({"ac", "test", "convention", "pattern", "refs"})
+#: `sib` (0.0.31 S3): an unchanged peer still on the old way the change moved away from.
+OUTSIDE_KINDS = frozenset({"ac", "test", "convention", "pattern", "refs", "sib"})
+#: 0.0.31 S3 — on a `review` page (the whole-code pass) every kept finding / edge case / risk is
+#: graded; High and Med block the run's review verdict (D20). `change` pages are not graded.
+PAGE_KINDS_HERE = ("change", "review")
+GRADES = ("High", "Med", "Low")
+GRADED_KINDS = ("finding", "edge_case", "risk")
 #: Windows device names: a path segment (before its first dot) with one of these names cannot be a
 #: file on Windows. Public — `govern.evidence.safe_run_dirname` reuses it (G3-EVIDENCE).
 RESERVED_DEVICE_NAMES = frozenset({"con", "prn", "aux", "nul", *(f"com{i}" for i in range(1, 10)),
@@ -69,7 +88,7 @@ def redact(text: str) -> Tuple[str, int]:
 
 
 def sensitive(rel: str) -> bool:
-    from ..govern.secrets import scan
+    from ..govern.secrets_scan import scan
     return any(f.layer == "path" for f in scan("", path=rel))
 
 
@@ -202,14 +221,34 @@ def _is_outside(r: Dict[str, Any]) -> bool:
     return r["fact"]["kind"] in OUTSIDE_KINDS
 
 
-def check_block(block: Any, res: Resolver, mermaid_ok: Callable[[str], str]
+def _proposed_row(block: Dict[str, Any], resolved: List[Dict[str, Any]],
+                  targets: Sequence[str]) -> str:
+    """"" when a proposal page's user_path / edge_case block is a well-formed PROPOSED row; else
+    why it is dropped. Its basis is never the document's to claim: derived rows are mokata's."""
+    basis = block.get("basis")
+    if basis not in (None, "", "proposed"):
+        return ("a document row is proposed — derived rows come from mokata's reading of HEAD, "
+                "never from the document")
+    t = block.get("target")
+    if not isinstance(t, str) or t not in targets:
+        return f"target must be one of this approach's targets {list(targets)[:20]}"
+    if not any(r["kind"] == "fact" and r["fact"]["kind"] in ("approach", "symbol")
+               for r in resolved):
+        return "a proposed row cites the approach (a:…) or an existing definition (s:…)"
+    return ""
+
+
+def check_block(block: Any, res: Resolver, mermaid_ok: Callable[[str], str],
+                kinds: Sequence[str] = BLOCK_KINDS_BY_PAGE["change"],
+                targets: Optional[Sequence[str]] = None
                 ) -> Tuple[Optional[Dict[str, Any]], str]:
-    """`(kept block with resolved cites, "")` or `(None, why it was dropped)`."""
+    """`(kept block with resolved cites, "")` or `(None, why it was dropped)`. `targets` is set
+    for a proposal page: its user_path / edge_case rows are PROPOSED rows of those targets."""
     if not isinstance(block, dict):
         return None, "a block is an object"
     kind = block.get("kind")
-    if kind not in BLOCK_KINDS:
-        return None, f"block kind must be one of {list(BLOCK_KINDS)}"
+    if kind not in kinds:
+        return None, f"block kind must be one of {list(kinds)}"
     text = block.get("text", "")
     if not isinstance(text, str):
         return None, "text must be a string"
@@ -230,7 +269,12 @@ def check_block(block: Any, res: Resolver, mermaid_ok: Callable[[str], str]
     if not resolved:
         return None, "uncited — every claim must cite a fact or a code location"
     out = {"kind": kind, "text": text, "cites": resolved}
-    if kind in ("prose", "example"):
+    if targets is not None and kind in PROPOSED_ROW_KINDS:
+        why = _proposed_row(block, resolved, targets)
+        if why:
+            return None, why
+        out["target"] = block["target"]
+    if kind in ("prose", "example", "user_path", "risk", "question"):
         if all(r["kind"] == "fact" and r["fact"]["kind"] == "file" for r in resolved):
             return None, "a file row alone says nothing — cite the hunk, symbol or fact"
         if not text.strip():
@@ -240,7 +284,7 @@ def check_block(block: Any, res: Resolver, mermaid_ok: Callable[[str], str]
             return None, "empty text"
         cov = block.get("covered_by")
         out["covered_by"] = ""
-        if cov:
+        if cov and targets is None:
             r, why = res.resolve(cov if str(cov).startswith("fact:") else f"fact:{cov}")
             if r is None or r["fact"]["kind"] != "test":
                 return None, f"covered_by must name a test fact (t:…): {why or 'not a test'}"
@@ -267,21 +311,59 @@ def check_block(block: Any, res: Resolver, mermaid_ok: Callable[[str], str]
     return out, ""
 
 
-def check_doc(doc: Any, res: Resolver, mermaid_ok: Callable[[str], str]
+def page_kind_of(doc: Any) -> str:
+    """The document's `page_kind` (absent = `change`); ValueError for any other value."""
+    kind = doc.get("page_kind", "change") if isinstance(doc, dict) else "change"
+    if kind not in PAGE_KINDS_HERE:
+        raise ValueError(f"page_kind must be one of {list(PAGE_KINDS_HERE)}")
+    return kind
+
+
+def check_graded(block: Any, kept: Dict[str, Any]) -> Tuple[Optional[Dict[str, Any]], str]:
+    """S3 — on a `review` page a finding / edge case / risk keeps its grade or is dropped."""
+    if kept["kind"] not in GRADED_KINDS:
+        return kept, ""
+    grade = block.get("grade") if isinstance(block, dict) else None
+    if grade not in GRADES:
+        return None, (f"a review page grades every finding, edge case and risk — `grade` must be "
+                      f"one of {list(GRADES)}")
+    kept["grade"] = grade
+    return kept, ""
+
+
+def grade_counts(sections: List[Dict[str, Any]]) -> Dict[str, int]:
+    """Kept graded blocks by grade — what the run's review verdict reads as its floor."""
+    out = {g: 0 for g in GRADES}
+    for s in sections:
+        for b in s["blocks"]:
+            if b.get("grade") in out:
+                out[b["grade"]] += 1
+    return out
+
+
+def check_doc(doc: Any, res: Resolver, mermaid_ok: Callable[[str], str],
+              sections: Sequence[str] = SECTIONS, page_kind: str = "change",
+              targets: Optional[Sequence[str]] = None
               ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
-    """`(sections with kept blocks, dropped)`. Unknown sections are dropped whole (recorded)."""
+    """`(sections with kept blocks, dropped)`. Unknown sections are dropped whole (recorded).
+    `sections` is the page kind's own list (`render.section_ids`), `page_kind` picks the block
+    kinds it accepts, and `targets` (a proposal page) the targets its proposed rows may name. On
+    a `review` page an ungraded finding / edge case / risk is dropped (recorded)."""
     kept: List[Dict[str, Any]] = []
     dropped: List[Dict[str, Any]] = []
+    kinds = BLOCK_KINDS_BY_PAGE[page_kind]   # an unregistered page kind fails loudly
     for si, sec in enumerate(doc.get("sections") or []):
         sid = sec.get("id") if isinstance(sec, dict) else None
         blocks = sec.get("blocks") if isinstance(sec, dict) else None
-        if sid not in SECTIONS or not isinstance(blocks, list):
+        if sid not in sections or not isinstance(blocks, list):
             dropped.append({"section": str(sid)[:40], "block": -1, "text": "",
-                            "cites": [], "reason": f"section must be one of {list(SECTIONS)}"})
+                            "cites": [], "reason": f"section must be one of {list(sections)}"})
             continue
         out = []
         for bi, b in enumerate(blocks):
-            k, why = check_block(b, res, mermaid_ok)
+            k, why = check_block(b, res, mermaid_ok, kinds, targets)
+            if k is not None and page_kind == "review":
+                k, why = check_graded(b, k)
             if k is None:
                 t = b.get("text") if isinstance(b, dict) else ""
                 c = b.get("cites") if isinstance(b, dict) else []
@@ -298,4 +380,5 @@ def check_doc(doc: Any, res: Resolver, mermaid_ok: Callable[[str], str]
 
 
 __all__ = ["MAX_SPAN", "SMALL_SPAN", "SECTIONS", "BLOCK_KINDS", "Resolver", "check_doc", "check_block",
-           "safe_rel", "redact", "sensitive"]
+           "safe_rel", "redact", "sensitive", "GRADES", "GRADED_KINDS", "page_kind_of",
+           "check_graded", "grade_counts"]

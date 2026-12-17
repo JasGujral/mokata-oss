@@ -265,10 +265,10 @@ class TheMediansScript(unittest.TestCase):
         self.assertIn("median of per-query p50", p.stdout)
 
     def test_it_is_not_wired_into_ci(self):
-        wf = os.path.join(ROOT, ".github", "workflows")
-        # CORPUS: THE WORKING TREE — the workflows CI would actually read from this checkout.
-        for name in (os.listdir(wf) if os.path.isdir(wf) else ()):
-            with open(os.path.join(wf, name), encoding="utf-8") as fh:
+        # SHIPS: the workflows CI would actually read from this checkout (untracked ones included).
+        for name, path in _support.iter_files(os.path.join(ROOT, ".github", "workflows"),
+                                              _support.SHIPS):
+            with open(path, encoding="utf-8") as fh:
                 self.assertNotIn("bench_ide_fuzzy", fh.read(), name)
 
 

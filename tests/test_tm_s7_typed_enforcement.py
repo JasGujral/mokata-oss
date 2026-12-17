@@ -26,7 +26,8 @@ from mokata.memory.item import (
     ADVISORY, FACT, FORMULA, GUARDRAIL, HARD, RULE, SOFT, ENFORCEMENT_LEVELS,
     MemoryItem, default_enforcement, effective_enforcement, governance_kind,
 )
-from mokata.memory.store import MemoryStore, PromoteResult
+from mokata.memory.store import MemoryStore
+from mokata.memory.store_types import PromoteResult
 
 
 def _store(tmp):

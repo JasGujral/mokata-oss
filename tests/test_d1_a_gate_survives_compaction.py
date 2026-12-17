@@ -212,7 +212,7 @@ class ParallelRunsEachCompactionIsReAnchoredToItsOwnRun(unittest.TestCase):
 class TheWiringIsDerived(unittest.TestCase):
 
     def test_setup_and_the_plugin_both_wire_pre_compact(self):
-        from mokata.harness_setup import expected_hook_wiring
+        from mokata.harness_bridge import expected_hook_wiring
         self.assertEqual([{"subcommand": "pre-compact", "matcher": None}],
                          expected_hook_wiring()["PreCompact"])
         with open(os.path.join(ROOT, "src", "mokata", "hooks", "hooks.json"),

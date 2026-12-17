@@ -121,7 +121,7 @@ suggestions), `playbook.py` (the end-to-end integration runner), `packaging.py`
 (plugin/marketplace validators), `team*.py` (the opt-in shared Postgres store).
 
 ### The MCP server (`mcp/`)
-`registry.py` is the single source of truth for the tool set — **73 tools: 46 read, 27
+`registry.py` is the single source of truth for the tool set — **74 tools: 47 read, 27
 write** — and `server.py` builds the `mokata-mcp` server from it. The write tools that stage a proposal return a proposal id; the six
 record tools on the trust page write directly; no MCP tool approves (the in-chat `approve` tool was deleted at 0.0.30 — approving
 takes the person's approval passphrase, `human_acts.py`). The robustness layer is shared by every tool rather than

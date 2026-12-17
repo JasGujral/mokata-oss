@@ -1,0 +1,28 @@
+{
+ "upgrade": "SK-7",
+ "host": "spec",
+ "positive": [
+  "Before develop, check the spec's acceptance criteria for duplicates and ambiguous wording",
+  "Cross-check the spec's criteria against the task plan for two criteria that say the same thing",
+  "The spec and plan are approved; find any ambiguous acceptance criteria before we build",
+  "Which acceptance criteria in the spec are vague, like 'recent' or 'large', before develop starts?",
+  "Grade duplicate and ambiguous requirements in the approved spec, High Med Low",
+  "Check the spec's acceptance criteria for a requirement stated twice with different numbers",
+  "Read the spec's acceptance criteria and flag any criterion two developers would build differently",
+  "Analyze the approved spec for duplicated acceptance criteria before the first task",
+  "Is any acceptance criterion in the spec ambiguous? Check before develop",
+  "Review the spec's acceptance criteria for undefined terms and duplicates, read-only"
+ ],
+ "near_miss": [
+  {"prompt": "Check the finished feature's code against the spec before review"},
+  {"prompt": "Review my diff for silent failures"},
+  {"prompt": "Implement the first task of the approved plan"},
+  {"prompt": "Brainstorm approaches for the report export"},
+  {"prompt": "Write the failing tests for each criterion"},
+  {"prompt": "Find duplicate rows in my sales spreadsheet"},
+  {"prompt": "Reproduce the ambiguous error message users see at login"},
+  {"prompt": "Ship the change once it is verified"},
+  {"prompt": "Teach mokata our naming conventions"},
+  {"prompt": "Show the live diff for this session"}
+ ]
+}

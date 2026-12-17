@@ -121,7 +121,7 @@ class TestTheAudit(unittest.TestCase):
 
     def test_history_appends_a_shape_real_run_release_over_release(self):
         dst = os.path.join(self.tmp, "shape-real")
-        shutil.copytree(self.out, dst)
+        shutil.copytree(_support.fixture_root(self.out), dst)
         mp = os.path.join(dst, "run.json")
         with open(mp, encoding="utf-8") as fh:
             m = json.load(fh)

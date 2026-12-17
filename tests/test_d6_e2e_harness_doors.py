@@ -53,8 +53,8 @@ class NoFlowBypassesTheContextDoor(unittest.TestCase):
 
     def test_no_flow_opens_a_context_around_the_door(self):
         found, flows = [], 0
-        # CORPUS: THE WORKING TREE — the flows ci.yml's e2e jobs run from the checkout.
-        for name in sorted(os.listdir(_HERE)):
+        # The flows ci.yml's e2e jobs run from the checkout, committed or not: SHIPS.
+        for name in _support.listdir(_HERE, _support.SHIPS):
             if name.startswith("test_") and name.endswith(".py"):
                 flows += 1
                 with open(os.path.join(_HERE, name), encoding="utf-8") as fh:
@@ -287,8 +287,8 @@ class NoFlowWritesMokataFilesAroundTheDoor(unittest.TestCase):
 
     def test_no_e2e_module_writes_mokata_files_around_the_door(self):
         found, read = [], 0
-        # CORPUS: THE WORKING TREE — every module under tests/e2e_ide/ except the door's own.
-        for name in sorted(os.listdir(_HERE)):
+        # Every module under tests/e2e_ide/ except the door's own, committed or not: SHIPS.
+        for name in _support.listdir(_HERE, _support.SHIPS):
             if name.endswith(".py") and name != "_harness.py":
                 read += 1
                 with open(os.path.join(_HERE, name), encoding="utf-8") as fh:

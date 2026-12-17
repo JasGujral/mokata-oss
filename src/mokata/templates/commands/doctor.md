@@ -2,6 +2,7 @@
 name: doctor
 description: mokata · Check mokata's install from inside Claude Code — plugin route (uv, pinned package, versions, MCP server, hooks) or CLI route (wiring + config).
 allowed-tools: Bash, Read
+group: status
 ---
 
 # mokata · /doctor

@@ -1,0 +1,28 @@
+{
+ "upgrade": "U-verify-red",
+ "host": "test",
+ "positive": [
+  "Write the failing tests for the spec and confirm each fails for the right reason",
+  "Write a RED test for the first acceptance criterion and check why it fails",
+  "Write failing tests first, and make sure they fail on the assertion, not an import error",
+  "Start TDD: write the tests for the approved spec and watch them fail properly",
+  "Write tests for the approved behaviour; a typo failure doesn't count as red",
+  "Write the failing test for AC-2 and show me the failure message",
+  "Write tests that fail first for the spec's criteria before any implementation",
+  "Write the RED tests and verify they fail because the behaviour is missing",
+  "Write failing unit tests for the approved spec, no implementation yet",
+  "Write tests for the acceptance criteria and confirm the red is the expected one"
+ ],
+ "near_miss": [
+  {"prompt": "Implement the code that makes the failing test pass"},
+  {"prompt": "Review the tests in my diff for vacuous assertions"},
+  {"prompt": "My blood test came back red-flagged, what does it mean?"},
+  {"prompt": "Reproduce the crash from the stack trace"},
+  {"prompt": "Write the acceptance criteria for the export feature"},
+  {"prompt": "Set up CI to run the suite on pull requests"},
+  {"prompt": "Brainstorm approaches for a rate limiter"},
+  {"prompt": "Measure the slow query before changing it"},
+  {"prompt": "Land the verified change as a pull request"},
+  {"prompt": "Show the run's progress through the pipeline"}
+ ]
+}

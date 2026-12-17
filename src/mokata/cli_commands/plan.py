@@ -10,6 +10,8 @@ approval. This command group is the shell surface over those internal plans:
 """
 from __future__ import annotations
 
+from ._common import add_command
+
 import argparse
 import os
 import sys
@@ -84,10 +86,8 @@ def _cmd_plan_export(args: argparse.Namespace) -> int:
 
 
 def register(sub, common):
-    p_plan = sub.add_parser(
-        "plan", parents=[common],
-        help="saved brainstorm plan files: list · show · export a committable copy (Stage 6p)",
-    )
+    p_plan = add_command(sub, "plan", group="pipeline", engage='Engage when you want to list the saved brainstorm plans, show one, or export a plan file you can commit to the repo', not_='to plan a new feature from scratch (that is brainstorm)', parents=[common],
+        help='saved brainstorm plan files: list, show, or export a committable copy'    )
     p_plan.add_argument(
         "action", nargs="?", default="list", choices=("list", "show", "export"),
         help="list (default): saved internal plans · show [<slug>]: print one · export "

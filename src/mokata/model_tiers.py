@@ -15,6 +15,9 @@ every config write, and refused below the role's floor):
     debugger        opus    root-causing after the 3-fix breaker tripped
     reviewer        sonnet  a review round (floor: sonnet)
     final-reviewer  opus    the closing review before ship (floor: opus)
+    independent-reviewer
+                    opus    the whole-code pass (floor: sonnet); `independent_pass` adds its
+                            admission — a read-only type, mokata's brief, an unused family
 
 HOW IT IS ENFORCED, NOT JUST SAID. A mokata skill spawns a role's subagent with the Agent tool,
 naming the tier in the tool's `model` parameter and tagging the role in its `description`
@@ -30,6 +33,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 import json
 import os
@@ -41,14 +45,18 @@ from typing import Any, Dict, List, Optional, Tuple
 #: role must NAME one.
 TIERS: Tuple[str, ...] = ("haiku", "sonnet", "opus")
 
-EXPLORER, IMPLEMENTER, DEBUGGER, REVIEWER, FINAL_REVIEWER = (
-    "explorer", "implementer", "debugger", "reviewer", "final-reviewer")
-ROLES: Tuple[str, ...] = (EXPLORER, IMPLEMENTER, DEBUGGER, REVIEWER, FINAL_REVIEWER)
+EXPLORER, IMPLEMENTER, DEBUGGER, REVIEWER, FINAL_REVIEWER, INDEPENDENT_REVIEWER = (
+    "explorer", "implementer", "debugger", "reviewer", "final-reviewer", "independent-reviewer")
+ROLES: Tuple[str, ...] = (EXPLORER, IMPLEMENTER, DEBUGGER, REVIEWER, FINAL_REVIEWER,
+                          INDEPENDENT_REVIEWER)
 
 DEFAULTS: Dict[str, str] = {EXPLORER: "haiku", IMPLEMENTER: "sonnet", DEBUGGER: "opus",
-                            REVIEWER: "sonnet", FINAL_REVIEWER: "opus"}
-#: The research's floors: reviewers never below mid-tier, the final review at the top.
-FLOORS: Dict[str, str] = {REVIEWER: "sonnet", FINAL_REVIEWER: "opus"}
+                            REVIEWER: "sonnet", FINAL_REVIEWER: "opus", INDEPENDENT_REVIEWER: "opus"}
+#: The research's floors: reviewers never below mid-tier, the final review at the top. The
+#: whole-code pass (0.0.31 S3, `independent_pass`) keeps the mid-tier floor (D24): recording
+#: "same model" honestly beats a weaker reviewer.
+FLOORS: Dict[str, str] = {REVIEWER: "sonnet", FINAL_REVIEWER: "opus",
+                          INDEPENDENT_REVIEWER: "sonnet"}
 
 SETTINGS_KEY = "models"
 RECORD_PREFIX = "model_tiers__"
@@ -156,15 +164,19 @@ def _append(root: str, run_id: str, field: str, row: Dict[str, Any]) -> None:
     StateStore(state_dir(root)).update(_key(run_id), _mutate, default=None)
 
 
-def record_spawn(root: str, run_id: str, role: str, model: str, *, session_id: str = "") -> None:
-    """Record (and ledger) the tier a role's subagent was spawned with."""
-    _append(root, run_id, "spawns", {"at": time.time(), "role": role, "model": model,
-                                     "session": session_id})
+def record_spawn(root: str, run_id: str, role: str, model: str, *, session_id: str = "",
+                 extra: Optional[Dict[str, Any]] = None) -> None:
+    """Record (and ledger) the tier a role's subagent was spawned with. `extra` carries an
+    admitted independent reviewer's `type` and `brief_sha` — the row its stop binds to."""
+    row = {"at": time.time(), "role": role, "model": model, "session": session_id}
+    row.update(extra or {})
+    _append(root, run_id, "spawns", row)
     try:
         from .govern.ledger import AuditLedger
         AuditLedger.from_mokata_dir(os.path.join(root, ".mokata")).record(
             LEDGER_KIND, run=run_id, role=role, model=model)
     except Exception:  # noqa: BLE001 — the record above is the run's truth; the row is a copy
+        swallowed()
         pass
 
 
@@ -184,6 +196,7 @@ def read_record(root: str, run_id: Optional[str]) -> Dict[str, Any]:
             from .tdd_state import state_dir
             data = StateStore(state_dir(root)).read(_key(run_id))
         except Exception:  # noqa: BLE001 — a read of a display record never raises
+            swallowed()
             data = None
     data = data if isinstance(data, dict) else {}
     return {"spawns": [r for r in data.get("spawns", []) if isinstance(r, dict)],
@@ -245,5 +258,6 @@ def skill_line(role: str) -> str:
 
 __all__ = ["TIERS", "ROLES", "DEFAULTS", "FLOORS", "SETTINGS_KEY", "RECORD_PREFIX", "LEDGER_KIND",
            "GATE_MODEL_TIER", "EXPLORER", "IMPLEMENTER", "DEBUGGER", "REVIEWER", "FINAL_REVIEWER",
+           "INDEPENDENT_REVIEWER",
            "rank", "tier_problem", "settings_problems", "configured", "role_of", "check_spawn",
            "record_spawn", "record_usage", "read_record", "usage_from_transcript", "skill_line"]

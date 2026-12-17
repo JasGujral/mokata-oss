@@ -45,6 +45,7 @@ under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 import os
 from dataclasses import dataclass, field
@@ -210,6 +211,7 @@ def build_worktree_report(surface: Any,
         # is reported on the report, printed by `render`, and forces every unresolvable worktree to
         # `unknown` instead of the false "no-session". Broad because the registry spans PID probing
         # + transient-file IO across three OSes, and a read-only lister must never traceback.
+        swallowed()
         registry_ok = False
     by_session = {getattr(r, "session_id", None): r for r in rows}
 
@@ -272,6 +274,7 @@ def _row(surface: Any, w: Any, *, is_main: bool, rows: List[Any], by_session: Di
             # registry/identity fault); this guard exists so an UNEXPECTED fault downgrades the
             # verdict honestly rather than tracebacking into a read-only lister. It cannot promote
             # anything: the only outcome is "no run resolved", handled below.
+            swallowed()
             run_id = None
     entry = by_session.get(run_id) if run_id else None
     if entry is not None:

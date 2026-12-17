@@ -8,6 +8,7 @@ logs every subagent decision, and degrades to sequential when subagents are unav
 """
 
 from __future__ import annotations
+from ..swallow import swallowed
 
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
@@ -306,4 +307,5 @@ def _emit_token_spend(ledger: Any, result: RunResult, choice: ExecutionChoice) -
                                     output_tokens=result.actual_output,
                                     estimated=False))
     except Exception:  # noqa: BLE001 — observability never fails the run it describes
+        swallowed()
         return

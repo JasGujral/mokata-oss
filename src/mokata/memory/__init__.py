@@ -27,13 +27,8 @@ walkers; ``tests/test_hb_hook_budget.py`` pins that list, ``_EXPORTS`` and ``__a
 from typing import TYPE_CHECKING, Any, Dict, Tuple
 
 if TYPE_CHECKING:  # the eager list, for static readers only — see the module docstring
-    from .backends import (
-        MemoryBackend,
-        PostgresBackend,
-        PostgresUnavailable,
-        SQLiteBackend,
-        build_postgres_backend,
-    )
+    from .backends import MemoryBackend, SQLiteBackend
+    from .backends_postgres import PostgresBackend, PostgresUnavailable, build_postgres_backend
     from .share import (
         BACKUPS_DIRNAME,
         ImportResult,
@@ -218,29 +213,18 @@ if TYPE_CHECKING:  # the eager list, for static readers only — see the module 
         memory_health,
         why_surfaced,
     )
-    from .store import (
-        MEMORY_SETTINGS_KEY,
-        HealingResult,
-        MemoryDisabledError,
-        MemoryError,
-        MemoryStats,
-        MemoryStore,
-        PromoteResult,
-        ReviewResult,
-        ScopePromoteResult,
-        WriteResult,
-        build_backend,
-        enabled_memory_types,
-        select_memory_backend,
-    )
+    from .store import MemoryStore, build_backend, select_memory_backend
+    from .store_types import (MEMORY_SETTINGS_KEY, HealingResult, MemoryDisabledError, MemoryError,
+                              MemoryStats, PromoteResult, ReviewResult, ScopePromoteResult,
+                              WriteResult, enabled_memory_types)
 
 #: public name -> (submodule, attribute). Resolved on first access by `__getattr__` below.
 _EXPORTS: Dict[str, Tuple[str, str]] = {
     "MemoryBackend": ("backends", "MemoryBackend"),
-    "PostgresBackend": ("backends", "PostgresBackend"),
-    "PostgresUnavailable": ("backends", "PostgresUnavailable"),
+    "PostgresBackend": ("backends_postgres", "PostgresBackend"),
+    "PostgresUnavailable": ("backends_postgres", "PostgresUnavailable"),
     "SQLiteBackend": ("backends", "SQLiteBackend"),
-    "build_postgres_backend": ("backends", "build_postgres_backend"),
+    "build_postgres_backend": ("backends_postgres", "build_postgres_backend"),
     "BACKUPS_DIRNAME": ("share", "BACKUPS_DIRNAME"),
     "ImportResult": ("share", "ImportResult"),
     "MemoryImportPlan": ("share", "MemoryImportPlan"),
@@ -402,18 +386,18 @@ _EXPORTS: Dict[str, Tuple[str, str]] = {
     "provenance_lines": ("intelligence", "provenance_lines"),
     "memory_health": ("intelligence", "memory_health"),
     "why_surfaced": ("intelligence", "why_surfaced"),
-    "MEMORY_SETTINGS_KEY": ("store", "MEMORY_SETTINGS_KEY"),
-    "HealingResult": ("store", "HealingResult"),
-    "MemoryDisabledError": ("store", "MemoryDisabledError"),
-    "MemoryError": ("store", "MemoryError"),
-    "MemoryStats": ("store", "MemoryStats"),
+    "MEMORY_SETTINGS_KEY": ("store_types", "MEMORY_SETTINGS_KEY"),
+    "HealingResult": ("store_types", "HealingResult"),
+    "MemoryDisabledError": ("store_types", "MemoryDisabledError"),
+    "MemoryError": ("store_types", "MemoryError"),
+    "MemoryStats": ("store_types", "MemoryStats"),
     "MemoryStore": ("store", "MemoryStore"),
-    "PromoteResult": ("store", "PromoteResult"),
-    "ReviewResult": ("store", "ReviewResult"),
-    "ScopePromoteResult": ("store", "ScopePromoteResult"),
-    "WriteResult": ("store", "WriteResult"),
+    "PromoteResult": ("store_types", "PromoteResult"),
+    "ReviewResult": ("store_types", "ReviewResult"),
+    "ScopePromoteResult": ("store_types", "ScopePromoteResult"),
+    "WriteResult": ("store_types", "WriteResult"),
     "build_backend": ("store", "build_backend"),
-    "enabled_memory_types": ("store", "enabled_memory_types"),
+    "enabled_memory_types": ("store_types", "enabled_memory_types"),
     "select_memory_backend": ("store", "select_memory_backend"),
 }
 

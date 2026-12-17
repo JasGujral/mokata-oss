@@ -1,0 +1,28 @@
+{
+ "upgrade": "SK-5",
+ "host": "brainstorm",
+ "positive": [
+  "I'm exploring an approach for the billing change; list what we're assuming about the existing code",
+  "Explore approaches for refactoring the session cache and check each assumption against the current code",
+  "Let's weigh options for the importer rewrite, but first audit our assumptions about who calls it today",
+  "I'm exploring how to change the retry logic; which of our assumptions about the existing callers are verified?",
+  "Help me think through an approach to the auth change and show the evidence for each assumption with file and line",
+  "While weighing options for the parser change, grade how confident we are in each assumption about it",
+  "We're exploring a change to existing payment code — what breaks if our assumptions about it are wrong?",
+  "Explore approaches for the queue change and weigh the trade-offs, checking our assumptions about today's consumers",
+  "Explore the trade-offs for reworking the existing search ranking, and audit the facts the plan takes for granted",
+  "Brainstorm how to change the export feature; list each assumption about the current code with its evidence"
+ ],
+ "near_miss": [
+  {"prompt": "Write the acceptance criteria for the approved billing change"},
+  {"prompt": "Make the failing assumption test pass"},
+  {"prompt": "Reproduce the crash in the retry logic"},
+  {"prompt": "Review the diff for unverified claims before merge"},
+  {"prompt": "What assumptions do economists make about inflation?"},
+  {"prompt": "Capture our team's coding conventions into memory"},
+  {"prompt": "Break the approved spec into a dependency plan of independent subtasks now"},
+  {"prompt": "Measure the parser's throughput before optimizing it"},
+  {"prompt": "Land the verified change as a pull request"},
+  {"prompt": "Show me which rules mokata is enforcing"}
+ ]
+}

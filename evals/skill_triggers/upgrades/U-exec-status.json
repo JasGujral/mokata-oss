@@ -1,0 +1,28 @@
+{
+ "upgrade": "U-exec-status",
+ "host": "exec",
+ "positive": [
+  "Run this in parallel subagents and tell me what each subagent hands back",
+  "Choose parallel subagents for the run; a lane that needs context should say so",
+  "Execute the run with parallel subagents and flag any lane that finished with concerns",
+  "Use parallel subagents for the execution mode and report which lanes are blocked",
+  "Pick the execution mode for the run: parallel subagents, each returning done or blocked",
+  "Fan out the run to parallel subagents and collect each one's status before merging",
+  "Run the tasks as parallel subagents and re-dispatch any lane that needs more context",
+  "Switch the execution mode to parallel subagents and surface their concerns",
+  "Parallel subagents for this run, please, and read each lane's open items",
+  "Show the execution mode and how parallel subagents hand back their status"
+ ],
+ "near_miss": [
+  {"prompt": "What is the status of my GitHub Actions build?"},
+  {"prompt": "Show where the run is in the pipeline"},
+  {"prompt": "Review the finished diff before merge"},
+  {"prompt": "Implement the next task of the plan"},
+  {"prompt": "Split the approved spec into independent subtasks"},
+  {"prompt": "Why does my build agent hang on a permission prompt?"},
+  {"prompt": "Explain how Python's asyncio runs coroutines concurrently"},
+  {"prompt": "Ship the verified change"},
+  {"prompt": "Reproduce the failing parallel test"},
+  {"prompt": "Capture our rules about concurrency into memory"}
+ ]
+}

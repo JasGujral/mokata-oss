@@ -28,7 +28,7 @@
   },
   {
    "prompt": "Plan the rollout and rollback thresholds for the release",
-   "expect": "shipping"
+   "expect": "ship"
   }
  ]
 }

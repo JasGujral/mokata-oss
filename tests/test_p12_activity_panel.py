@@ -303,14 +303,15 @@ class AnEventAppearsInThePanel(_Repo):
         self.assertFalse(panel["bridge"]["wired"])
         self.assertIn("--ide-bridge", panel["bridge"]["note"])
         from mokata import harness_setup as HS
+        from mokata import harness_bridge
         local = os.path.join(self.d, ".claude", HS.LOCAL_SETTINGS)
         os.makedirs(os.path.dirname(local), exist_ok=True)
         with open(local, "w", encoding="utf-8") as fh:
-            json.dump({"hooks": HS.ide_bridge_hooks("http://127.0.0.1:1/api/bus", "t", self.d,
+            json.dump({"hooks": harness_bridge.ide_bridge_hooks("http://127.0.0.1:1/api/bus", "t", self.d,
                                                     windows=False)}, fh)
         panel = self.srv.get("/api/activity").json()
         self.assertEqual((True, ""), (panel["bridge"]["wired"], panel["bridge"]["note"]))
-        self.assertNotIn("matcher", HS.ide_bridge_hooks("u", "t", self.d, windows=False)["PostToolUse"][0],
+        self.assertNotIn("matcher", harness_bridge.ide_bridge_hooks("u", "t", self.d, windows=False)["PostToolUse"][0],
                          "every tool reaches the bus, not only the file-mutating ones")
 
     def test_an_unreadable_settings_file_is_said_never_read_as_bridge_off(self):

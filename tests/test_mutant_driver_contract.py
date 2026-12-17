@@ -18,8 +18,6 @@ on a pattern that matches twice.
 
 import os
 import pathlib
-import shutil
-import subprocess
 import sys
 import unittest
 
@@ -281,13 +279,13 @@ class TestWhereADriverBelongsIsAnsweredForNamesThatDoNotExistYet(unittest.TestCa
 
     def test_a_declared_driver_is_internal(self):
         self.assertEqual(MDC.LOCATION_DECLARED_INTERNAL,
-                         MDC.location_verdict("docs/build/handoff/04-mutants.sh"))
+                         MDC.location_verdict("docs/build/archive/handoff/04-mutants.sh"))
 
     def test_a_FOURTH_handoff_driver_is_undeclared_rather_than_internal_by_association(self):
         # The exact thing this declaration exists to stop: the next stage filing its batch beside
         # its report, inheriting the partition without joining it.
         self.assertEqual(
-            MDC.LOCATION_UNDECLARED, MDC.location_verdict("docs/build/handoff/06-mutants.sh"),
+            MDC.LOCATION_UNDECLARED, MDC.location_verdict("docs/build/archive/handoff/06-mutants.sh"),
             "a new driver in the internal directory read as internal WITHOUT being declared. "
             "Living beside three declared files is not a declaration, and if it were, the "
             "partition would grow silently — which is how it was created.")
@@ -307,18 +305,15 @@ class TestTheDomainIsDerivedAndNotTyped(unittest.TestCase):
         # all. This is the check that would have caught this sweep's own first defect, where
         # skipping directories named `build` silently dropped `docs/build/handoff/` and shrank the
         # corpus from 29 to 26 while still reading as "every driver in the tree".
-        # CORPUS: THE WORKING TREE — deliberately, and for the same reason the sweep itself walks
-        # rather than asks git. `sync-public.sh` mirrors with `rsync`, which copies the WORKING
-        # TREE and ignores `.gitignore`, so what ships is what is on disk. An index-based
-        # enumeration here would answer a different question from the one the mirror asks.
         independent = set()
-        for path in pathlib.Path(ROOT).rglob("*.sh"):
-            rel = path.relative_to(ROOT).as_posix()
-            if rel.startswith(".git/") or rel.split("/")[0] in ("build", "dist"):
+        # TRACKED: the drivers this sweep grades include the declared internal ones under
+        # `docs/build/`, which SHIPS drops. The door answers from git, never from the disk.
+        for rel, path in _support.iter_files(ROOT, _support.TRACKED):
+            if not rel.endswith(".sh") or rel.split("/")[0] in ("build", "dist"):
                 continue
             if rel == MDC.MUTATOR_RELPATH:
                 continue
-            if MDC.MUTATOR_REFERENCE in path.read_text(encoding="utf-8"):
+            if MDC.MUTATOR_REFERENCE in pathlib.Path(path).read_text(encoding="utf-8"):
                 independent.add(rel)
         self.assertEqual(
             independent, set(self.discovered),
@@ -349,20 +344,24 @@ class TestTheDomainIsDerivedAndNotTyped(unittest.TestCase):
         self.assertNotIn(MDC.MUTATOR_RELPATH, self.discovered,
                          "scripts/mutate.sh is the contract's source, not a consumer of it")
 
-    @unittest.skipUnless(
-        shutil.which("grep"),
-        "no grep on PATH; the same property is checked in pure Python by "
-        "test_discovery_agrees_with_an_independent_enumeration_of_the_tree, which always runs")
     def test_the_published_derivation_and_the_pin_agree(self):
         # doc 84 publishes `grep -rl 'mutate.sh' --include='*.sh' .` for this number. If the two
         # ever part, the docs' denominator and the pin's stop being the same claim — which is the
         # defect that gave this row family four different denominators (17 -> 23 -> 24 -> 29).
-        proc = subprocess.run(
-            ["grep", "-rl", r"mutate\.sh", "--include=*.sh", "."],
-            capture_output=True, text=True, cwd=ROOT)
-        self.assertIn(proc.returncode, (0, 1), proc.stderr)
-        published = {line[2:] if line.startswith("./") else line
-                     for line in proc.stdout.split("\n") if line.strip()}
+        # (0.0.31 M0: the `grep -rl` subprocess is a tree walk of this repo, so it is the same
+        # enumeration done in Python over the door's TRACKED corpus: every `*.sh` file naming
+        # `mutate.sh`, which is what `grep -rl 'mutate\.sh' --include='*.sh' .` lists.)
+        published = set()
+        # TRACKED: the same corpus as `discover_drivers` (internal drivers SHIPS drops).
+        for rel, path in _support.iter_files(ROOT, _support.TRACKED):
+            if not rel.endswith(".sh"):
+                continue
+            try:
+                with open(path, encoding="utf-8", errors="replace") as fh:
+                    if "mutate.sh" in fh.read():
+                        published.add(rel)
+            except OSError:
+                continue
         published -= {MDC.MUTATOR_RELPATH}
         published = {p for p in published if p.split("/")[0] not in ("build", "dist")}
         self.assertEqual(

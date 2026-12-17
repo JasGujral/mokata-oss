@@ -286,12 +286,12 @@ class _Repo(unittest.TestCase):
         os.makedirs(self.home)
 
     def refresh(self):
-        from mokata.harness_setup import setup_harness
+        from mokata.harness_apply import setup_harness
         return setup_harness("claude", root=self.root, scope="project", assume_yes=True,
                              home=self.home, skills_only=True, out=lambda *_a: None)
 
     def project(self):
-        from mokata.harness_setup import vendored_drift
+        from mokata.harness_apply import vendored_drift
         return {v["scope"]: v for v in vendored_drift(self.root, home=self.home)}["project"]
 
 
@@ -373,7 +373,7 @@ class SkillsOnlyRefresh(_Repo):
         self.assertFalse(self.project()["drift"])
 
     def test_it_is_gated_like_every_setup(self):
-        from mokata.harness_setup import setup_harness
+        from mokata.harness_apply import setup_harness
         res = setup_harness("claude", root=self.root, home=self.home, skills_only=True,
                             confirm=lambda _q: False, out=lambda *_a: None)
         self.assertTrue(res.aborted)

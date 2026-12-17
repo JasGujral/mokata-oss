@@ -2,6 +2,8 @@
 name: deprecation
 description: mokata · Deprecation & migration — remove nothing without walking its blast-radius first.
 when_to_use: Engage when an approach removes or retires a symbol, endpoint, flag, or module, when it migrates callers off an old shape onto a new one, when it deletes or replaces a legacy path or shim, when the spec's `domains` constraint names `deprecation`, or when a change is about taking code AWAY rather than adding behaviour. Do NOT engage for a purely additive change that removes nothing, or for an in-place refactor that keeps every caller-visible symbol and its callers intact.
+group: knowledge
+signals: files=*migrations/*,*.sql
 ---
 
 > **mokata Agent Skill.** This is mokata's `deprecation` domain knowledge, attached to the pipeline

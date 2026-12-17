@@ -42,7 +42,9 @@ from mokata.govern.ledger import AuditLedger
 from mokata.govern.resume import PipelineCheckpoint
 from mokata.ide import nav
 from mokata.ide import proof as P
+from mokata.ide import proof_resolve as PR
 from mokata.ide import snapshots as S
+from mokata.test_ids import test_param_of
 from mokata.init import init_repo
 from mokata.tdd_state import state_dir
 
@@ -540,7 +542,7 @@ class AProofSurfaceNeverSaysProvenFalsely(unittest.TestCase):
         TR._advance(h, ["gbr"], True, 1.0)
         TR._advance(h, ["gbr"], False, 2.0)
         TR._advance(h, ["gbr"], True, 3.0)
-        self.assertEqual("green-only", P.tdd_verdict("gbr", set(), set(), h)["tdd"])
+        self.assertEqual("green-only", PR.tdd_verdict("gbr", set(), set(), h)["tdd"])
         self.assertEqual("green", h["gbr"]["first"])
 
 
@@ -767,7 +769,7 @@ class ProofNeedsExactlyOnePositivelyLocatedDefinition(unittest.TestCase):
 
     def test_G5_a_parametrised_id_maps_to_its_base_test_and_every_param_must_meet_the_rule(self):
         self.assertEqual(("test_total", "a"), (P.test_name_of("tests/test_core.py::test_total[a]"),
-                                               P.test_param_of("tests/test_core.py::test_total[a]")))
+                                               test_param_of("tests/test_core.py::test_total[a]")))
         self.assertEqual("tests/test_core.py", P.test_path_of("tests/test_core.py::test_total[1-2]"))
         TR.record_test_run(self.d, "r1", passed=False, command="pytest",
                            tests=["tests/test_core.py::test_parse[a]", "tests/test_core.py::test_parse[b]"],
@@ -790,7 +792,7 @@ class ProofNeedsExactlyOnePositivelyLocatedDefinition(unittest.TestCase):
         _git(self.d, "add", "-A")
         _git(self.d, "commit", "-qm", "c2")
         _git(self.d, "mv", "tests/test_core.py", "tests/test_core2.py")
-        st = P.status_paths(self.d)
+        st = PR.status_paths(self.d)
         self.assertEqual("deleted", st.get("tests/test_core.py"))
         self.assertEqual("modified", st.get("tests/test_core2.py"))
         self.assertNotIn("ts/test_core.py", st)
@@ -1259,9 +1261,9 @@ class RoundSixOneTestOneProof(unittest.TestCase):
             text = (root / rel).read_text(encoding="utf-8")
             # 0.0.30 TR-3: the agent's road is the MCP `baseline` tool with `tests=[<full id>]`
             self.assertIn("::", text.split("tests=[", 1)[1].splitlines()[0], rel)
-        # L4: the phases that produce the RED (test) and a fix's GREEN (bug) record it too
+        # L4: the RED (test) and a fix's GREEN (debug; `/mokata:bug` is its entry R) record it too
         for rel in ("skills/test/SKILL.md", "templates/commands/test.md",
-                    "skills/bug/SKILL.md", "templates/commands/bug.md"):
+                    "skills/debug/SKILL.md", "templates/commands/bug.md"):
             text = (root / rel).read_text(encoding="utf-8")
             self.assertIn("mokata progress test-run", text, rel)      # the person's road
             self.assertIn("tests=[", text, rel)                       # the agent's (TR-3)
@@ -1822,12 +1824,12 @@ class TheTestRecordKeepsRedThenGreenTimes(unittest.TestCase):
         h = TR.read_test_record(self.d, "r")["tests"]["t"]
         self.assertEqual({"red_at": 1.0, "green_at": 3.0, "last": "green", "last_at": 4.0,
                           "first": "red", "stamp": None}, h, "a bare `t` names no file: no stamp")
-        self.assertEqual("proven", P.tdd_verdict("t", set(), set(), {"t": h})["tdd"])
+        self.assertEqual("proven", PR.tdd_verdict("t", set(), set(), {"t": h})["tdd"])
         TR.record_test_run(self.d, "r", passed=False, tests=["t"], at=5.0)
         h = TR.read_test_record(self.d, "r")["tests"]["t"]
         self.assertEqual({"red_at": 5.0, "green_at": None, "last": "red", "last_at": 5.0,
                           "first": "red", "stamp": None}, h)
-        self.assertEqual("red", P.tdd_verdict("t", set(), set(), {"t": h})["tdd"])
+        self.assertEqual("red", PR.tdd_verdict("t", set(), set(), {"t": h})["tdd"])
 
     def test_a_run_whose_tests_ended_differently_records_each_by_its_own_outcome(self):
         """An IDE re-run of several tests (`results`) folds EACH test's own outcome into its timed
@@ -1853,22 +1855,22 @@ class TheTestRecordKeepsRedThenGreenTimes(unittest.TestCase):
         self.assertIsNotNone(h["red_at"])
         self.assertLess(h["red_at"], h["green_at"])
         self.assertEqual(("proven", "timed"),
-                         tuple(P.tdd_verdict("t_gate", {"t_gate"}, {"t_gate"}, {"t_gate": h})[k]
+                         tuple(PR.tdd_verdict("t_gate", {"t_gate"}, {"t_gate"}, {"t_gate": h})[k]
                                for k in ("tdd", "basis")))
         # green first, then red: the sets hold both, the order says "not proven"
         guard.record_green("t_back")
         guard.record_red("t_back")
         h2 = TR.read_test_record(self.d, "g1")["tests"]["t_back"]
-        self.assertEqual("red", P.tdd_verdict("t_back", {"t_back"}, {"t_back"}, {"t_back": h2})["tdd"])
+        self.assertEqual("red", PR.tdd_verdict("t_back", {"t_back"}, {"t_back"}, {"t_back": h2})["tdd"])
         # a (hand-made) history whose green precedes its red is not a proof either
-        v = P.tdd_verdict("x", set(), set(), {"x": {"red_at": 5.0, "green_at": 2.0, "last": "green",
+        v = PR.tdd_verdict("x", set(), set(), {"x": {"red_at": 5.0, "green_at": 2.0, "last": "green",
                                                      "last_at": 2.0}})
         self.assertEqual("green-only", v["tdd"])
 
     def test_a_record_from_before_timed_history_is_judged_by_the_sets_and_labelled_so(self):
         """The user's own `.mokata/` data from before this change has no times: it is kept and
         judged by membership, and the answer carries `basis: "sets"` so the UI can say so."""
-        v = P.tdd_verdict("old", {"old"}, {"old"}, {})
+        v = PR.tdd_verdict("old", {"old"}, {"old"}, {})
         self.assertEqual(("proven", "sets"), (v["tdd"], v["basis"]))
         self.assertIsNone(v["red_at"])
         js = (STATIC / "features" / "proof.js").read_text(encoding="utf-8")
@@ -1877,10 +1879,10 @@ class TheTestRecordKeepsRedThenGreenTimes(unittest.TestCase):
     def test_green_with_no_red_on_record_is_green_only_and_the_sets_alone_still_judge(self):
         TR.record_test_run(self.d, "r", passed=True, tests=["g"], at=1.0)
         h = TR.read_test_record(self.d, "r")["tests"]
-        self.assertEqual("green-only", P.tdd_verdict("g", set(), set(), h)["tdd"])
-        self.assertEqual("proven", P.tdd_verdict("x", {"x"}, {"x"}, {})["tdd"])
-        self.assertEqual("sets", P.tdd_verdict("x", {"x"}, {"x"}, {})["basis"])
-        self.assertEqual("unrecorded", P.tdd_verdict("y", set(), set(), {})["tdd"])
+        self.assertEqual("green-only", PR.tdd_verdict("g", set(), set(), h)["tdd"])
+        self.assertEqual("proven", PR.tdd_verdict("x", {"x"}, {"x"}, {})["tdd"])
+        self.assertEqual("sets", PR.tdd_verdict("x", {"x"}, {"x"}, {})["basis"])
+        self.assertEqual("unrecorded", PR.tdd_verdict("y", set(), set(), {})["tdd"])
 
 
 # ===================================================================== the routes

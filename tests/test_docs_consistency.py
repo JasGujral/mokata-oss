@@ -10,6 +10,7 @@ import os
 import re
 import unittest
 
+import _support
 from _support import sample_manifest_data  # noqa: F401  (path fix side-effect)
 
 from mokata.cli import build_parser
@@ -47,17 +48,14 @@ def _user_docs_text():
     """All user-facing docs concatenated (excludes the internal planning trees)."""
     parts = []
     docs_root = os.path.join(ROOT, "docs")
-    # CORPUS: THE WORKING TREE. The published docs are what `rsync` copies, minus the internal
-    # trees pruned above. ⚠ The lenient direction is real here — extra text can only make a
-    # "is it mentioned?" check MORE likely to pass — which is why the internal-dir prune is
-    # load-bearing and not tidiness (stage 29b fixed exactly that, against `docs/marketing/`).
-    for dirpath, dirs, files in os.walk(docs_root):
-        if dirpath == docs_root:
-            dirs[:] = [d for d in dirs if d not in _INTERNAL_DOC_DIRS]
-        for name in files:
-            if name.endswith(".md"):
-                with open(os.path.join(dirpath, name), encoding="utf-8") as fh:
-                    parts.append(fh.read())
+    # The published docs are what `rsync` copies, minus the internal trees pruned above. ⚠ The
+    # lenient direction is real here — extra text can only make a "is it mentioned?" check MORE
+    # likely to pass — which is why the internal-dir prune is load-bearing and not tidiness (stage
+    # 29b fixed exactly that, against `docs/marketing/`).
+    for rel, path in _support.iter_files(docs_root, _support.SHIPS, skip_dirs=_INTERNAL_DOC_DIRS):
+        if rel.endswith(".md"):
+            with open(path, encoding="utf-8") as fh:
+                parts.append(fh.read())
     return "\n".join(parts)
 
 
@@ -84,11 +82,11 @@ class TestDocsConsistency(unittest.TestCase):
 
     def test_every_slash_command_template_is_mentioned_in_docs(self):
         cmds_dir = os.path.join(ROOT, "src", "mokata", "templates", "commands")
+        # These files are shipped assets — `rsync` copies whatever is on disk, so a stray untracked
+        # one is published and belongs in this check. An extra file makes the assertion STRICTER,
+        # never more likely to pass, so the walk cannot hide a violation.
         stems = sorted(os.path.splitext(f)[0]
-                       # CORPUS: THE WORKING TREE. These files are shipped assets — `rsync` copies whatever is on
-                       # disk, so a stray untracked one is published and belongs in this check. An extra file makes
-                       # the assertion STRICTER, never more likely to pass, so the walk cannot hide a violation.
-                       for f in os.listdir(cmds_dir) if f.endswith(".md"))
+                       for f in _support.listdir(cmds_dir, _support.SHIPS) if f.endswith(".md"))
         self.assertTrue(stems, "no command templates found?")
         docs = _user_docs_text()
         missing = [s for s in stems

@@ -19,7 +19,7 @@ This section is generated from what mokata's code does, and its test suite fails
 
 MCP write proposals are staged: the agent gets a proposal id and nothing commits until you approve it with `mokata approve <id>`. The tools that stage a proposal are `apply_proposal`, `audit_share`, `config_set`, `consolidate`, `events_share`, `evidence_commit`, `explain_commit`, `export_stack`, `import_stack`, `init`, `memory_export`, `memory_import`, `reconfigure`, `remember`, `reset`, `session_name`, `session_pull`, `session_push`, `spec_amend`, `spec_check`, `spec_emit`, `stacks_install`, `vault_pull`, `vault_push`, `worktree_clean`, `worktree_merge` and `worktree_remove`. `mokata approve` and `mokata gate override` need your approval passphrase, which the agent does not have.
 
-Every approval and every gate override needs your approval passphrase, and so does a change to one of the settings the test runner and the gates read (`settings.baseline.silence_seconds`, `settings.baseline.test_command`, `settings.python`); it is typed with echo off in a terminal or into the review window's masked field. mokata never shows it, stores only a slow hash of it, and locks after 5 wrong tries. A test failure counts only when mokata ran your test command and the test runner reported that test failed. In Claude Code, mokata also refuses these commands from the agent before they reach you.
+Every approval and every gate override needs your approval passphrase, and so does a change to one of the settings the test runner and the gates read (`settings.baseline.silence_seconds`, `settings.baseline.test_command`, `settings.python`, `settings.small_route.test_roots`); it is typed with echo off in a terminal or into the review window's masked field. mokata never shows it, stores only a slow hash of it, and locks after 5 wrong tries. A test failure counts only when mokata ran your test command and the test runner reported that test failed. In Claude Code, mokata also refuses these commands from the agent before they reach you.
 
 ### What writes directly
 
@@ -112,12 +112,13 @@ and tool call, the MCP server runs for the whole session, and skills are text th
 - No IDE credential is on a command line. When the browser cannot open the page (a Snap or Flatpak
   browser, a macOS folder prompt you declined, WSL), `mokata ide` at your terminal prints a separate
   one-time link, and only to a tty: a pipe or a model's tool is shown none. The record's control token only pings, focuses, opens a file and mints links.
-- The embedded terminal needs your approval passphrase, each time a terminal is opened and again
-  after a reload. It is the same passphrase, file and lock as `mokata approve`, but the window
+- The embedded terminal needs your approval passphrase once per window session; it locks again after 10 minutes without typing or when you press Lock, a running program keeps running, and closing the window ends its terminals after 45 seconds. While it is unlocked, an agent driving your browser, or another process running as you, can use it, and the terminal is a shell the gates do not see.
+  It is the same passphrase, file and lock as `mokata approve`, but the window
   alone can lock out only itself: after three wrong answers it stops asking until you restart
   `mokata ide`, and your approvals stay unlocked.
-- A process that can read your browser's memory, or one that watches you type, is outside what a
-  local check can stop.
+- A process that can read your browser's memory or its stored cookies (HttpOnly keeps a cookie
+  from page script, not from a process running as you), or one that watches you type, is outside
+  what a local check can stop.
 
 ### No API key
 
@@ -145,7 +146,7 @@ so strength beyond the floor is yours: pick words nobody would put together.
 | A poisoned skill (malicious instructions or credential theft hidden in a third-party skill) | mokata ships a curated, closed set of skills and does not ingest third-party skills. Every shipped skill and command is linted on every PR: injection markers, hidden characters, HTML comments, unquoted shell arguments, agentskills.io conformance |
 | Shell injection through a skill's arguments | Skills and commands pass user or repo text as a single-quoted argument. The lint fails a PR that splices `$ARGUMENTS` or a `<slot>` into a shell command unquoted |
 | A drifted or swapped server | The MCP server is pinned to the exact mokata version. A PR lint fails if `plugin.json`, `marketplace.json`, `pyproject.toml`, the package version and the MCP pin disagree. `mokata doctor` names a server that serves a different version |
-| Supply chain | GitHub Actions are pinned to full SHAs. Releases ship with build provenance (Sigstore), an SBOM, and a reproducible build ([supply chain](reference/supply-chain.md)) |
+| Supply chain | GitHub Actions are pinned to full SHAs. Releases ship with build provenance (Sigstore), an SBOM, and a reproducible build ([release supply chain](#release-supply-chain)) |
 
 ### What CI checks on every PR
 
@@ -160,6 +161,87 @@ something, and 2 when it cannot run. It runs six lints over the shipped files:
 - `version-lockstep`
 
 A third-party scan with `mcp-scan` is available as an opt-in, manual CI workflow (`mcp-scan.yml`).
+
+### Release supply chain
+
+Every release carries four independently-verifiable trust signals.
+
+> **What runs where (be honest):** the signing, SBOM, and attestation steps **execute in CI at
+> release time** — when a `v*` tag is pushed and the maintainer cuts the release on the public
+> repo (`JasGujral/mokata-oss`). The repository itself ships **no pre-signed artifacts**; the
+> trust signals attach to the **GitHub Release**. The reproducible-build *check* you can also run
+> locally. All release-time jobs are **gated to the real repo**, so they're a no-op on a fork.
+
+#### Signed releases — build provenance (Sigstore / SLSA)
+
+The release workflow produces a **build-provenance attestation** for the built wheel + sdist
+(and the SBOM) via [`actions/attest-build-provenance`](https://github.com/actions/attest-build-provenance),
+backed by Sigstore. It records *what* was built, *from which commit*, *by which workflow* — a
+SLSA-style provenance statement, signed with a short-lived OIDC identity (no long-lived keys).
+
+Verify a downloaded artifact:
+
+```bash
+gh attestation verify mokata-X.Y.Z-py3-none-any.whl --repo JasGujral/mokata-oss
+```
+
+Least-privilege: the workflow default is `contents: read`; the `build` job adds `id-token: write` +
+`attestations: write`, the `pypi` job adds `id-token: write`, and only the `github-release` job gets
+`contents: write`.
+
+#### Signed artifacts — cosign (keyless)
+
+The attestation above lands in **GitHub's attestation store**. So that the signature is also a
+**file you can download**, the release additionally **signs each artifact with
+[cosign](https://github.com/sigstore/cosign) keyless** (Sigstore OIDC, no long-lived keys, logged to
+the transparency log). For the wheel, the sdist, **and** the SBOM, the Release carries:
+
+| Asset | What |
+|---|---|
+| `<file>.sig` | detached signature |
+| `<file>.pem` | the signing certificate (verification chain) |
+| `<file>.sigstore.json` | the Sigstore bundle |
+
+Verify a downloaded artifact against its bundle:
+
+```bash
+cosign verify-blob --bundle mokata-X.Y.Z-py3-none-any.whl.sigstore.json \
+  --certificate-identity-regexp 'https://github.com/JasGujral/mokata-oss/.+' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  mokata-X.Y.Z-py3-none-any.whl
+```
+
+#### SBOM (CycloneDX)
+
+Each release attaches **`sbom.cdx.json`**, a [CycloneDX](https://cyclonedx.org/) Software Bill
+of Materials generated with the pinned `cyclonedx-bom` tool. mokata's core has **no required
+runtime dependencies**, so the SBOM is small by design — it lets a reviewer enumerate exactly
+what `pip install mokata` brings in.
+
+#### Reproducible builds
+
+The sdist and wheel are **deterministic**: the build honors `SOURCE_DATE_EPOCH` (set from the
+tag commit's time), and a small stdlib normalizer (`scripts/normalize_sdist.py`) closes the one
+gap setuptools leaves — the build-generated members (`PKG-INFO`, `*.egg-info`, directory
+entries) otherwise carry the wall-clock build time. Normalization rewrites **archive metadata
+only** (mtimes, ownership, member order, gzip header) — never file **contents** — so the
+installed package is byte-for-byte unchanged.
+
+Verify it yourself — build twice and compare:
+
+```bash
+python -m pip install build
+scripts/check-reproducible.sh        # builds twice, normalizes, fails closed on any sha256 diff
+```
+
+Identical hashes mean anyone can rebuild the published artifacts and confirm they match.
+
+#### Release ordering
+
+These supply-chain steps **do not weaken** the fail-closed release order: a passing
+`mokata release-check` (version-consistency at the exact commit being tagged) and a passing
+`mokata branch-protection-check` (the default branch is protected) gate the tag — the
+tag-triggered workflow above then builds, signs, and publishes.
 
 ### Reporting
 

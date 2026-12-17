@@ -44,6 +44,7 @@ from _ide_pair import session_headers  # 0.0.30 F1
 import _hermetic_git  # noqa: E402  (0.0.29 D1: the one hermetic git door)
 
 from mokata import harness_setup as HS
+from mokata import harness_apply
 from mokata import perf
 from mokata.ide import bus as B
 from mokata.init import init_repo
@@ -419,7 +420,7 @@ class SetupWiresObserveOnlyHttpHooks(unittest.TestCase):
 
     def _setup(self, **kw):
         plan = HS.plan_setup("claude", root=str(self.root), home=str(self.home), **kw)
-        HS.apply_setup(plan, assume_yes=True, out=_silent)
+        harness_apply.apply_setup(plan, assume_yes=True, out=_silent)
         return plan
 
     def _local(self):
@@ -465,12 +466,12 @@ class SetupWiresObserveOnlyHttpHooks(unittest.TestCase):
         self.assertEqual(2, len(data["hooks"]["Stop"]), "re-setup duplicated the http hook")
         self.assertIn({"hooks": [mine]}, data["hooks"]["Stop"])
         self.assertEqual({"K": "v"}, data["env"])
-        HS.apply_unsetup(HS.plan_unsetup("claude", root=str(self.root), home=str(self.home)))
+        harness_apply.apply_unsetup(harness_apply.plan_unsetup("claude", root=str(self.root), home=str(self.home)))
         self.assertEqual({"hooks": {"Stop": [{"hooks": [mine]}]}, "env": {"K": "v"}}, self._local())
 
     def test_unsetup_removes_the_file_mokata_created(self):
         self._setup(ide_bridge=True)
-        HS.apply_unsetup(HS.plan_unsetup("claude", root=str(self.root), home=str(self.home)))
+        harness_apply.apply_unsetup(harness_apply.plan_unsetup("claude", root=str(self.root), home=str(self.home)))
         self.assertIsNone(self._local())
 
     def test_user_scope_says_why_it_is_not_wired(self):

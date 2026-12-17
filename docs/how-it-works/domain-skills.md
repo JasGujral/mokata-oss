@@ -1,9 +1,10 @@
 # The domain-skills layer
 
-mokata ships **14 domain skills** — the technology knowledge (API design, security, performance,
-frontend accessibility, browser testing, CI/CD, git, deprecation, docs/ADRs, shipping, and the
-framework packs for React, NestJS, frontend performance and frontend security) that the
-pipeline skills don't carry. What makes them *mokata* rather than a second pile of advice is how
+mokata ships **11 domain skills** — the technology knowledge (API design, security, performance,
+frontend accessibility, browser testing, CI/CD, git, deprecation, docs/ADRs, and the framework packs
+for React and NestJS) that the pipeline skills don't carry. Three more domains — shipping, frontend
+performance and frontend security — load as a reference of the skill that hosts them (`ship`,
+`performance`, `security`). What makes them *mokata* rather than a second pile of advice is how
 they're wired: **each domain attaches to the phase where it applies and feeds the gate that already
 runs there.** The repo advises; mokata governs, remembers, and audits.
 

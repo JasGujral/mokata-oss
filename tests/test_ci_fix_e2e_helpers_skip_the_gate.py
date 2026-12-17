@@ -17,6 +17,8 @@ import os
 import re
 import unittest
 
+import _support
+
 TESTS = os.path.dirname(os.path.abspath(__file__))
 E2E = os.path.join(TESTS, "e2e_ide")
 GATED = ("_support", "_provisioning")
@@ -37,9 +39,8 @@ def _helpers_named_in(text):
 def _reachable_from_e2e():
     """{helper: the chain that reaches it}"""
     seen, todo = {}, []
-    # CORPUS: THE WORKING TREE — the e2e modules and helpers as they sit on disk, which is what the
-    # e2e job runs (and what sync-public.sh mirrors).
-    for name in sorted(os.listdir(E2E)):
+    # the e2e modules and helpers as the e2e job runs them (and as sync-public.sh mirrors them).
+    for name in _support.listdir(E2E, _support.SHIPS):
         if name.endswith(".py"):
             for h in _helpers_named_in(_read(os.path.join(E2E, name))):
                 if h not in seen:

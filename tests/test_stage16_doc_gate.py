@@ -46,8 +46,6 @@ is the absence-assertion satisfied by any silence that stage 18's M07 survivor w
 import contextlib
 import io
 import os
-import subprocess
-import sys
 import tempfile
 import unittest
 from unittest import mock
@@ -64,14 +62,31 @@ _HEADER = "| id | stage | verdict | approved on |\n|---|---|---|---|\n"
 _GOOD_ROW = "| A1 | one | PASS | 2026-08-16 |\n"
 
 
+def _load_checker():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("_ctt_probe", CHECKER)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def _check(*targets):
-    """Run the checker over explicit targets (or the living docs when none are given)."""
-    proc = subprocess.run(
-        [sys.executable, CHECKER, *targets],
-        capture_output=True,
-        text=True,
-    )
-    return proc.returncode, proc.stdout + proc.stderr
+    """Run the checker over explicit targets (or the living docs when none are given).
+
+    The gate sweeps `<its ROOT>/docs/build`, and a test never lets a script walk this checkout
+    itself, so it runs IN-PROCESS with its `ROOT` pointed at a snapshot of the TRACKED corpus
+    (internal files, so TRACKED: SHIPS drops both the script and `docs/build`). Same `main`, same
+    exit code, same output; only the tree it reads is the door's."""
+    module = _load_checker()
+    out = io.StringIO()
+    # TRACKED: the checker and `docs/build` are internal; SHIPS drops both.
+    with mock.patch.object(module, "ROOT", _support.corpus_snapshot(_support.TRACKED)), \
+            contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+        try:
+            code = module.main(["check-tracker-tables.py", *targets])
+        except SystemExit as exc:
+            code = exc.code if isinstance(exc.code, int) else 1
+    return code, out.getvalue()
 
 
 def _corpus(body):
@@ -228,19 +243,14 @@ class TestTheDocGateAlsoChecksTheFloor(unittest.TestCase):
         not share a representation with 'everything is fine' (doc 85 §7g). Driven through the
         module's own seam, because the declaration's absence cannot be planted on disk without
         editing `src/`."""
-        import importlib.util
-        spec = importlib.util.spec_from_file_location("_ctt_probe", CHECKER)
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        # ⚠ STDOUT IS CAPTURED, and not for tidiness. The gate's refusal line starts with "FAIL:",
-        # and printed into a green suite run it reads to a human — and to a log grep — as a failing
-        # test. This repo has now paid twice for evidence that was true and read as something else.
-        buffer = io.StringIO()
-        with mock.patch.object(module.floor, "declared_floor", lambda root: None):
-            with contextlib.redirect_stdout(buffer):
-                code = module.main(["check-tracker-tables.py"])
+        # ⚠ STDOUT IS CAPTURED (by `_check`), and not for tidiness. The gate's refusal line starts
+        # with "FAIL:", and printed into a green suite run it reads to a human — and to a log grep —
+        # as a failing test. This repo has now paid twice for evidence that was true and read as
+        # something else.
+        with mock.patch.object(_load_checker().floor, "declared_floor", lambda root: None):
+            code, text = _check()
         self.assertEqual(1, code, "the gate exited 0 with no floor to grade against")
-        self.assertIn("graded NOTHING", buffer.getvalue(),
+        self.assertIn("graded NOTHING", text,
                       "the gate refused without saying it had checked nothing — 'checked nothing' "
                       "and 'everything is fine' must not share a representation (doc 85 §7g)")
 

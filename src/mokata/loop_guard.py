@@ -40,6 +40,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 import re
 from typing import Any, Dict, Iterable, List, Optional, Tuple
@@ -153,6 +154,7 @@ def approach_signature(root: str, run_id: str) -> str:
     try:
         data = StateStore(state_dir(root)).read(APPROACH_PREFIX + run_id)
     except Exception:  # noqa: BLE001 — an unreadable approach fingerprints as "none"
+        swallowed()
         return ""
     if not isinstance(data, dict):
         return ""
@@ -165,6 +167,7 @@ def ledger(root: str, **fields: Any) -> None:
         from .govern.ledger import AuditLedger
         AuditLedger.from_mokata_dir(os.path.join(root, ".mokata")).record(LEDGER_KIND, **fields)
     except Exception:  # noqa: BLE001
+        swallowed()
         pass
 
 
@@ -177,6 +180,7 @@ def tripped_failures(root: str, run_id: Optional[str]) -> List[Tuple[str, int]]:
     try:
         data = StateStore(state_dir(root)).read(breaker_key(run_id))
     except Exception:  # noqa: BLE001 — a hook read must never raise
+        swallowed()
         return []
     tripped = [(s, r) for s, r in _failures(data).items() if r["tripped"]]
     if not tripped:

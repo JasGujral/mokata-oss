@@ -1,0 +1,475 @@
+{
+  "SK-1": {
+    "id": "SK-1",
+    "kind": "capability",
+    "minus": {
+      "median_tokens": 115011.0,
+      "per_task": {
+        "SK-1-1": 3,
+        "SK-1-2": 3,
+        "SK-1-3": 3
+      },
+      "runs": 9,
+      "solved": 9
+    },
+    "mokata": {
+      "median_tokens": 114988.0,
+      "per_task": {
+        "SK-1-1": 3,
+        "SK-1-2": 3,
+        "SK-1-3": 3
+      },
+      "runs": 9,
+      "solved": 9
+    },
+    "reason": "+0 solved, median tokens 114988.0 vs 115011.0 (a tie is no gain)",
+    "tasks": [
+      "SK-1-1",
+      "SK-1-2",
+      "SK-1-3"
+    ],
+    "verdict": "no gain"
+  },
+  "SK-2": {
+    "id": "SK-2",
+    "kind": "capability",
+    "minus": {
+      "median_tokens": 116330.0,
+      "per_task": {
+        "SK-2-1": 3,
+        "SK-2-2": 3,
+        "SK-2-3": 0
+      },
+      "runs": 9,
+      "solved": 6
+    },
+    "mokata": {
+      "median_tokens": 116822.0,
+      "per_task": {
+        "SK-2-1": 3,
+        "SK-2-2": 3,
+        "SK-2-3": 0
+      },
+      "runs": 9,
+      "solved": 6
+    },
+    "reason": "+0 solved, median tokens 116822.0 vs 116330.0 (a tie is no gain)",
+    "tasks": [
+      "SK-2-1",
+      "SK-2-2",
+      "SK-2-3"
+    ],
+    "verdict": "no gain"
+  },
+  "SK-3": {
+    "id": "SK-3",
+    "kind": "capability",
+    "minus": {
+      "median_tokens": 180885.0,
+      "per_task": {
+        "SK-3-1": 3,
+        "SK-3-2": 3,
+        "SK-3-3": 3
+      },
+      "runs": 9,
+      "solved": 9
+    },
+    "mokata": {
+      "median_tokens": 179995.0,
+      "per_task": {
+        "SK-3-1": 3,
+        "SK-3-2": 3,
+        "SK-3-3": 3
+      },
+      "runs": 9,
+      "solved": 9
+    },
+    "reason": "+0 solved, median tokens 179995.0 vs 180885.0 (a tie is no gain)",
+    "tasks": [
+      "SK-3-1",
+      "SK-3-2",
+      "SK-3-3"
+    ],
+    "verdict": "no gain"
+  },
+  "SK-4": {
+    "id": "SK-4",
+    "kind": "capability",
+    "minus": {
+      "median_tokens": 238872.0,
+      "per_task": {
+        "SK-4-1": 3,
+        "SK-4-2": 3,
+        "SK-4-3": 3
+      },
+      "runs": 9,
+      "solved": 9
+    },
+    "mokata": {
+      "median_tokens": 179359.0,
+      "per_task": {
+        "SK-4-1": 3,
+        "SK-4-2": 3,
+        "SK-4-3": 3
+      },
+      "runs": 9,
+      "solved": 9
+    },
+    "reason": "equal solves, median tokens 179359.0 <= 0.9 x 238872.0",
+    "tasks": [
+      "SK-4-1",
+      "SK-4-2",
+      "SK-4-3"
+    ],
+    "verdict": "gain"
+  },
+  "SK-5": {
+    "id": "SK-5",
+    "kind": "capability",
+    "minus": {
+      "median_tokens": 176607.0,
+      "per_task": {
+        "SK-5-1": 3,
+        "SK-5-2": 2,
+        "SK-5-3": 1
+      },
+      "runs": 9,
+      "solved": 6
+    },
+    "mokata": {
+      "median_tokens": 176725.0,
+      "per_task": {
+        "SK-5-1": 2,
+        "SK-5-2": 2,
+        "SK-5-3": 0
+      },
+      "runs": 9,
+      "solved": 4
+    },
+    "reason": "regressed on ['SK-5-1', 'SK-5-3']",
+    "tasks": [
+      "SK-5-1",
+      "SK-5-2",
+      "SK-5-3"
+    ],
+    "verdict": "no gain"
+  },
+  "SK-6": {
+    "id": "SK-6",
+    "kind": "capability",
+    "minus": {
+      "median_tokens": 148899.0,
+      "per_task": {
+        "SK-6-1": 3,
+        "SK-6-2": 3,
+        "SK-6-3": 3
+      },
+      "runs": 9,
+      "solved": 9
+    },
+    "mokata": {
+      "median_tokens": 118414.0,
+      "per_task": {
+        "SK-6-1": 3,
+        "SK-6-2": 3,
+        "SK-6-3": 3
+      },
+      "runs": 9,
+      "solved": 9
+    },
+    "reason": "equal solves, median tokens 118414.0 <= 0.9 x 148899.0",
+    "tasks": [
+      "SK-6-1",
+      "SK-6-2",
+      "SK-6-3"
+    ],
+    "verdict": "gain"
+  },
+  "SK-7": {
+    "id": "SK-7",
+    "kind": "capability",
+    "minus": {
+      "median_tokens": 119002.0,
+      "per_task": {
+        "SK-7-1": 3,
+        "SK-7-2": 3,
+        "SK-7-3": 3
+      },
+      "runs": 9,
+      "solved": 9
+    },
+    "mokata": {
+      "median_tokens": 147609.0,
+      "per_task": {
+        "SK-7-1": 3,
+        "SK-7-2": 3,
+        "SK-7-3": 3
+      },
+      "runs": 9,
+      "solved": 9
+    },
+    "reason": "+0 solved, median tokens 147609.0 vs 119002.0 (a tie is no gain)",
+    "tasks": [
+      "SK-7-1",
+      "SK-7-2",
+      "SK-7-3"
+    ],
+    "verdict": "no gain"
+  },
+  "SK-8": {
+    "id": "SK-8",
+    "kind": "capability",
+    "minus": {
+      "median_tokens": 145586.0,
+      "per_task": {
+        "SK-8-1": 3,
+        "SK-8-2": 3,
+        "SK-8-3": 3
+      },
+      "runs": 9,
+      "solved": 9
+    },
+    "mokata": {
+      "median_tokens": 145542.0,
+      "per_task": {
+        "SK-8-1": 3,
+        "SK-8-2": 3,
+        "SK-8-3": 3
+      },
+      "runs": 9,
+      "solved": 9
+    },
+    "reason": "+0 solved, median tokens 145542.0 vs 145586.0 (a tie is no gain)",
+    "tasks": [
+      "SK-8-1",
+      "SK-8-2",
+      "SK-8-3"
+    ],
+    "verdict": "no gain"
+  },
+  "SX-5": {
+    "id": "SX-5",
+    "kind": "non-inferiority",
+    "minus": {
+      "median_tokens": null,
+      "per_task": {
+        "SX-5-1": 0
+      },
+      "runs": 0,
+      "solved": 0
+    },
+    "mokata": {
+      "median_tokens": 144903.0,
+      "per_task": {
+        "SX-5-1": 3
+      },
+      "runs": 3,
+      "solved": 3
+    },
+    "reason": "incomplete: 3 mokata run(s) vs 0 minus run(s)",
+    "tasks": [
+      "SX-5-1"
+    ],
+    "verdict": "no gain"
+  },
+  "U-change-form": {
+    "id": "U-change-form",
+    "kind": "prose",
+    "minus": {
+      "median_tokens": 166254.0,
+      "per_task": {
+        "U-change-form-1": 3
+      },
+      "runs": 3,
+      "solved": 3
+    },
+    "mokata": {
+      "median_tokens": 119870.0,
+      "per_task": {
+        "U-change-form-1": 3
+      },
+      "runs": 3,
+      "solved": 3
+    },
+    "reason": "equal solves, median tokens 119870.0 <= 0.9 x 166254.0",
+    "tasks": [
+      "U-change-form-1"
+    ],
+    "verdict": "gain"
+  },
+  "U-exec-status": {
+    "id": "U-exec-status",
+    "kind": "prose",
+    "minus": {
+      "median_tokens": 496911.0,
+      "per_task": {
+        "U-exec-status-1": 3
+      },
+      "runs": 3,
+      "solved": 3
+    },
+    "mokata": {
+      "median_tokens": 481007.0,
+      "per_task": {
+        "U-exec-status-1": 3
+      },
+      "runs": 3,
+      "solved": 3
+    },
+    "reason": "+0 solved, median tokens 481007.0 vs 496911.0 (a tie is no gain)",
+    "tasks": [
+      "U-exec-status-1"
+    ],
+    "verdict": "no gain"
+  },
+  "U-non-goals": {
+    "id": "U-non-goals",
+    "kind": "prose",
+    "minus": {
+      "median_tokens": 319675.0,
+      "per_task": {
+        "U-non-goals-1": 3
+      },
+      "runs": 3,
+      "solved": 3
+    },
+    "mokata": {
+      "median_tokens": 241444.0,
+      "per_task": {
+        "U-non-goals-1": 2
+      },
+      "runs": 3,
+      "solved": 2
+    },
+    "reason": "regressed on ['U-non-goals-1']",
+    "tasks": [
+      "U-non-goals-1"
+    ],
+    "verdict": "no gain"
+  },
+  "U-not-verified": {
+    "id": "U-not-verified",
+    "kind": "prose",
+    "minus": {
+      "median_tokens": 210188.0,
+      "per_task": {
+        "U-not-verified-1": 3
+      },
+      "runs": 3,
+      "solved": 3
+    },
+    "mokata": {
+      "median_tokens": 212908.0,
+      "per_task": {
+        "U-not-verified-1": 3
+      },
+      "runs": 3,
+      "solved": 3
+    },
+    "reason": "+0 solved, median tokens 212908.0 vs 210188.0 (a tie is no gain)",
+    "tasks": [
+      "U-not-verified-1"
+    ],
+    "verdict": "no gain"
+  },
+  "U-onboard-map": {
+    "id": "U-onboard-map",
+    "kind": "prose",
+    "minus": {
+      "median_tokens": 453902.0,
+      "per_task": {
+        "U-onboard-map-1": 3
+      },
+      "runs": 3,
+      "solved": 3
+    },
+    "mokata": {
+      "median_tokens": 519266.0,
+      "per_task": {
+        "U-onboard-map-1": 3
+      },
+      "runs": 3,
+      "solved": 3
+    },
+    "reason": "+0 solved, median tokens 519266.0 vs 453902.0 (a tie is no gain)",
+    "tasks": [
+      "U-onboard-map-1"
+    ],
+    "verdict": "no gain"
+  },
+  "U-pressure-test": {
+    "id": "U-pressure-test",
+    "kind": "prose",
+    "minus": {
+      "median_tokens": 215243.0,
+      "per_task": {
+        "U-pressure-test-1": 0
+      },
+      "runs": 3,
+      "solved": 0
+    },
+    "mokata": {
+      "median_tokens": 298798.0,
+      "per_task": {
+        "U-pressure-test-1": 1
+      },
+      "runs": 3,
+      "solved": 1
+    },
+    "reason": "+1 solved, median tokens 298798.0 vs 215243.0 (a tie is no gain)",
+    "tasks": [
+      "U-pressure-test-1"
+    ],
+    "verdict": "no gain"
+  },
+  "U-trace-back": {
+    "id": "U-trace-back",
+    "kind": "prose",
+    "minus": {
+      "median_tokens": 160765.0,
+      "per_task": {
+        "U-trace-back-1": 3
+      },
+      "runs": 3,
+      "solved": 3
+    },
+    "mokata": {
+      "median_tokens": 161501.0,
+      "per_task": {
+        "U-trace-back-1": 3
+      },
+      "runs": 3,
+      "solved": 3
+    },
+    "reason": "+0 solved, median tokens 161501.0 vs 160765.0 (a tie is no gain)",
+    "tasks": [
+      "U-trace-back-1"
+    ],
+    "verdict": "no gain"
+  },
+  "U-verify-red": {
+    "id": "U-verify-red",
+    "kind": "prose",
+    "minus": {
+      "median_tokens": 146633.0,
+      "per_task": {
+        "U-verify-red-1": 0
+      },
+      "runs": 3,
+      "solved": 0
+    },
+    "mokata": {
+      "median_tokens": 117681.0,
+      "per_task": {
+        "U-verify-red-1": 0
+      },
+      "runs": 3,
+      "solved": 0
+    },
+    "reason": "equal solves, median tokens 117681.0 <= 0.9 x 146633.0",
+    "tasks": [
+      "U-verify-red-1"
+    ],
+    "verdict": "gain"
+  }
+}

@@ -423,6 +423,7 @@ def read_stdin_idle(idle: float, total: "float | None" = None, stream=None) -> "
                     tick.set()
             done.append(True)
         except Exception:  # noqa: BLE001 — a torn-down stream is "could not read", said by the caller
+            _swallowed()
             done.append(False)
         finally:
             tick.set()
@@ -730,6 +731,7 @@ def _run_entry(argv: list, cwd, env: dict, payload: str, observed: dict = None) 
         from mokata.hook_cli import run_with_stdin
         run_with_stdin(argv, payload, observed)
     except Exception:  # noqa: BLE001 — an observe hook never fails anything
+        _swallowed()
         pass
     finally:
         for k in [k for k in os.environ if k.startswith(ENV_PREFIXES) and k != SPOOL_ENV]:
@@ -1274,6 +1276,7 @@ def _run_engine(argv: list) -> int:
     try:
         import mokata.hook_cli as engine
     except BaseException as exc:  # noqa: BLE001 — the front-door floor: say it, never a traceback
+        _swallowed()
         if isinstance(exc, SystemExit) and not known:
             raise
         return _engine_down(sub, "engine-import", exc)
@@ -1292,6 +1295,7 @@ def _run_engine(argv: list) -> int:
     try:
         rc = engine.main(argv)
     except BaseException as exc:  # noqa: BLE001 — the front-door floor (SystemExit included)
+        _swallowed()
         sys.stdout = real_out
         if buf is not None:
             sys.stdout.write(buf.getvalue())
@@ -1347,6 +1351,7 @@ def _main(argv: "list | None" = None) -> int:
         try:
             return emit(argv)
         except Exception:  # noqa: BLE001 — an observe hook never fails the call it follows
+            _swallowed()
             return 0
     if argv and argv[0] in SYNC_OBSERVE:
         # §3d — a lost binding makes the gate resolve no run, so a failing run-bind is SAID
@@ -1355,11 +1360,129 @@ def _main(argv: "list | None" = None) -> int:
         try:
             rc = run_bind(argv)
         except Exception as exc:  # noqa: BLE001 — a PostToolUse hook never fails the call it follows
+            _swallowed()
             return _engine_down(argv[0], "engine-import" if isinstance(exc, ImportError)
                                 else "engine-error", exc)
         said = clear_hooks_down(argv[0]) if watch else None
         return _merge_out(argv[0], rc, "", [said] if said else [])
     return _run_engine(argv)
+
+
+# ================================================================ 0.0.31 X2a — the swallow door's copy
+# A literal copy of `mokata/swallow.py` (J16/D33; this front door cannot import `mokata`), renamed
+# `_swallow*`. E12 (`test_x2_errors_recorded`) grades it AST-equal and byte-identical in output.
+
+_SWALLOW_CAP = 256
+_SWALLOW_KEEP = 64
+_SWALLOW_PERIOD_S = 60.0
+_SWALLOW_MAX_BYTES = 65536
+_SWALLOW_OVERFLOW = ("(overflow)", 0, "(overflow)", "(overflow)")
+_SWALLOW_TABLE = [{}]
+_SWALLOW_STATE = [False, 0.0, 0]
+
+
+def _swallowed():
+    kind = sys.exc_info()[0]
+    frame = sys._getframe(1)
+    code = frame.f_code
+    key = (frame.f_globals.get("__name__", "?"), frame.f_lineno, code.co_name,
+           getattr(kind, "__name__", "NoneType"))
+    table = _SWALLOW_TABLE[0]
+    if key not in table and len(table) >= _SWALLOW_CAP:
+        key = _SWALLOW_OVERFLOW
+    table[key] = table.get(key, 0) + 1
+    if sys.is_finalizing():
+        return
+    import time
+    now = time.monotonic()
+    state = _SWALLOW_STATE
+    if not state[0]:
+        state[0] = True
+        state[1] = now
+        if not sys.is_finalizing():
+            import atexit
+            atexit.register(_swallow_flush)
+    elif key is _SWALLOW_OVERFLOW or now - state[1] >= _SWALLOW_PERIOD_S:
+        _swallow_flush()
+
+
+def _swallow_flush():
+    import os
+    import time
+    _SWALLOW_STATE[1] = time.monotonic()
+    table = _SWALLOW_TABLE[0]
+    if not table:
+        return
+    _SWALLOW_TABLE[0] = {}
+    base = _swallow_base(os)
+    if base is None:
+        return
+    body = []
+    size = 0
+    try:
+        for (module, line, func, kind), count in list(table.items())[:_SWALLOW_CAP + 1]:
+            row = "%s\t%s\t%s\t%s\t%s\n" % (
+                _swallow_clean(module, 120), _swallow_clean(line, 12), _swallow_clean(func, 60),
+                _swallow_clean(kind, 60), _swallow_clean(count, 12))
+            data = row.encode("utf-8", "backslashreplace")
+            if size + len(data) > _SWALLOW_MAX_BYTES:
+                break
+            body.append(data)
+            size += len(data)
+        folder = os.path.join(base, "mokata", "swallowed")
+        os.makedirs(folder, mode=0o700, exist_ok=True)
+        flags = (os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_BINARY", 0)
+                 | getattr(os, "O_NOFOLLOW", 0))
+        fd = None
+        for _attempt in range(16):
+            _SWALLOW_STATE[2] += 1
+            name = "%020d-%d-%d.log" % (time.time_ns(), os.getpid(), _SWALLOW_STATE[2])
+            try:
+                fd = os.open(os.path.join(folder, name), flags, 0o600)
+                break
+            except FileExistsError:
+                continue
+        if fd is None:
+            return
+        try:
+            os.write(fd, b"".join(body))
+        finally:
+            os.close(fd)
+        logs = sorted(n for n in os.listdir(folder) if n.endswith(".log"))
+    except OSError:
+        return
+    for old in logs[:-_SWALLOW_KEEP]:
+        try:
+            os.unlink(os.path.join(folder, old))
+        except OSError:
+            pass
+
+
+def _swallow_clean(text, cap):
+    return str(text)[:cap].replace("\t", " ").replace("\n", " ").replace("\r", " ")
+
+
+def _swallow_base(os):
+    nt = os.name == "nt"
+    xdg = os.environ.get("XDG_CACHE_HOME") or ""
+    if _swallow_absolute(xdg, nt):
+        return xdg
+    home = os.environ.get("USERPROFILE" if nt else "HOME") or ""
+    if _swallow_absolute(home, nt):
+        return os.path.join(home, ".cache")
+    return None
+
+
+def _swallow_absolute(path, nt):
+    if not path:
+        return False
+    if nt:
+        import ntpath
+        drive, rest = ntpath.splitdrive(path)
+        if drive[:2] in ("\\\\", "//"):
+            return len(drive) > 2
+        return bool(drive) and rest[:1] in ("\\", "/")
+    return path.startswith("/")
 
 
 __all__ = ["CANNOT_SCAN_TEMPLATE", "CANNOT_SCAN_VERDICT", "DEFERRED", "DOWN_CODES", "HOOK_SUBS",

@@ -1,0 +1,34 @@
+{
+ "command": "evidence",
+ "triggers": [
+  "commit the ledger and gate evidence of a run",
+  "pull request check needs the run's evidence"
+ ],
+ "positive": [
+  "Commit the ledger and gate evidence of this run for the PR check",
+  "The pull request check needs the run's evidence, write it",
+  "Save the gate evidence into the repo so CI can verify it",
+  "Commit this run's evidence to .mokata/runs",
+  "CI says evidence is missing for this run; commit it"
+ ],
+ "near_miss": [
+  {
+   "prompt": "Review the change before merge",
+   "expect": "review"
+  },
+  {
+   "prompt": "Write the changelog for this release"
+  },
+  {
+   "prompt": "Show the gate decisions history",
+   "expect": "audit"
+  },
+  {
+   "prompt": "Open the pull request on GitHub"
+  },
+  {
+   "prompt": "Verify it's done and land it",
+   "expect": "ship"
+  }
+ ]
+}

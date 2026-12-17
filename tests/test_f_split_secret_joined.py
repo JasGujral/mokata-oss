@@ -29,7 +29,7 @@ from unittest import mock
 import _support  # noqa: F401  (puts src/ on the path)
 
 from mokata.govern import secret_ignore as SI
-from mokata.govern import secrets as S
+from mokata.govern import secrets_scan
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ALNUM = string.ascii_letters + string.digits
@@ -130,11 +130,11 @@ class Blocks(unittest.TestCase):
             with self.subTest(shape=shape, lines=k, what=what):
                 ps = _pieces(value, k)
                 self.assertTrue(all(len(p) < 20 for p in ps) or k == 2)
-                alone = [f for ln in text.splitlines() for f in (S._scan_signatures(ln)
-                                                                 + S._scan_entropy(ln))]
+                alone = [f for ln in text.splitlines() for f in (secrets_scan._scan_signatures(ln)
+                                                                 + secrets_scan._scan_entropy(ln))]
                 if k > 2:
                     self.assertEqual([], alone, "a piece was caught alone: not a split case")
-                found = S.scan(text)
+                found = secrets_scan.scan(text)
                 lines = sorted({f.line for f in found})
                 piece_lines = [i for i, ln in enumerate(text.splitlines(), 1)
                                if any(p in ln for p in ps)]
@@ -149,7 +149,7 @@ class Blocks(unittest.TestCase):
         value = _token("f3-runon", 40)
         ps = _pieces(value, 3)
         text = "CONFIG = " + " +\n    ".join(f'"{p}"' for p in ps) + " +\nnext_legit = 1\n"
-        found = S.scan(text)
+        found = secrets_scan.scan(text)
         self.assertEqual([1, 2, 3], sorted({f.line for f in found}), found)
         out, _n = redact_text(text, "src/x.py")
         self.assertEqual("next_legit = 1", out.splitlines()[-1])
@@ -169,7 +169,7 @@ class Blocks(unittest.TestCase):
     def test_the_ignore_keys_on_the_glued_token_in_that_file_only(self):
         value = _token("f3-ignore", 40)
         text = _plus(value, 3)
-        found = S.scan(text, path="src/p.py")
+        found = secrets_scan.scan(text, path="src/p.py")
         tokens = {f.token for f in found if f.token}
         self.assertEqual({value}, tokens)
         with tempfile.TemporaryDirectory() as d:
@@ -182,12 +182,12 @@ class Blocks(unittest.TestCase):
             self.assertIsNotNone(SI.add_ignore(d, value, "src/p.py", reason="fixture",
                                                assume_yes=True, out=lambda *_a: None))
             store = SI.IgnoreStore.load(d)
-            self.assertEqual([], S.scan(text, path="src/p.py", ignores=store))
-            self.assertTrue(S.scan(text, path="src/q.py", ignores=store))
+            self.assertEqual([], secrets_scan.scan(text, path="src/p.py", ignores=store))
+            self.assertTrue(secrets_scan.scan(text, path="src/q.py", ignores=store))
 
     def test_a_vendor_shape_split_is_never_ignorable(self):
         value = "gh" + "p_" + _token("f3-firm", 36)
-        found = S.scan(_plus(value, 3), path="src/p.py")
+        found = secrets_scan.scan(_plus(value, 3), path="src/p.py")
         self.assertTrue(found)
         self.assertTrue(any(f.layer == "signature" for f in found))
         self.assertFalse(any(SI.is_ignorable(f) for f in found if f.layer == "signature"))
@@ -210,7 +210,7 @@ class FormattingBetweenPieces(unittest.TestCase):
         for shape, k, what, value, text in self.cases():
             with self.subTest(shape=shape, lines=k, what=what):
                 ps = _pieces(value, k)
-                found = S.scan(text)
+                found = secrets_scan.scan(text)
                 piece_lines = [i for i, ln in enumerate(text.splitlines(), 1)
                                if any(p in ln for p in ps)]
                 self.assertEqual(piece_lines, sorted({f.line for f in found}), found)
@@ -235,7 +235,7 @@ class FormattingBetweenPieces(unittest.TestCase):
         value = _token("f3b-two", 40)
         ps = _pieces(value, 2)
         text = f'A = "{ps[0]}"  # first\n\nB = "{ps[1]}"  // second\n'
-        self.assertEqual([], S._scan_joined(text))
+        self.assertEqual([], secrets_scan._scan_joined(text))
 
     def test_a_comment_marker_inside_a_literal_is_text(self):
         for line, code in (('a = "x # y"  # c', 'a = "x # y"'),
@@ -244,7 +244,7 @@ class FormattingBetweenPieces(unittest.TestCase):
                            ("# only a comment", ""),
                            ('d = "no comment"', 'd = "no comment"')):
             with self.subTest(line=line):
-                self.assertEqual(code, S._code_of(line))
+                self.assertEqual(code, secrets_scan._code_of(line))
 
     def test_a_quote_inside_a_comment_is_not_a_piece_edge(self):
         """`#` inside a literal is text, not a comment; a comment's own quotes do not join."""
@@ -252,7 +252,7 @@ class FormattingBetweenPieces(unittest.TestCase):
         ps = _pieces(value, 3)
         text = (f'X = "{ps[0]}#{ps[1]}" +  # see "notes"\n'
                 f'    "{ps[2]}"\n')
-        found = S.scan(text)
+        found = secrets_scan.scan(text)
         self.assertEqual([1, 2], sorted({f.line for f in found}), found)
 
 
@@ -266,7 +266,7 @@ class OnlyConcatenationJoins(unittest.TestCase):
                      "call(\n" + ",\n".join(f'    "{p}"' for p in ps) + ")\n",
                      "\n".join(f"{p}" for p in ps) + "\n"):
             with self.subTest(text=text[:20]):
-                self.assertEqual([], S._scan_joined(text))
+                self.assertEqual([], secrets_scan._scan_joined(text))
 
     def test_a_word_and_hash_corpus_stays_clean(self):
         rnd = random.Random("f3-corpus")
@@ -276,19 +276,20 @@ class OnlyConcatenationJoins(unittest.TestCase):
             h = "".join(rnd.choice("0123456789abcdef") for _ in range(40))
             lines.append(f'    "{rnd.choice(words)}-{i}": "{h}",')
         text = "TABLE = {\n" + "\n".join(lines) + "\n}\n"
-        self.assertEqual([], S._scan_joined(text))
+        self.assertEqual([], secrets_scan._scan_joined(text))
 
 
 class OwnTreeClean(unittest.TestCase):
     """Row 24 — the joined view adds no finding over this repo's `src/`, `tests/` and `docs/`."""
 
     def test_no_new_finding_over_the_repo(self):
-        # CORPUS: THE INDEX — "does the joined view false-positive on what this repo is?" is a
+        # "Does the joined view false-positive on what this repo is?" is a
         # question about what it TRACKS: an untracked probe file or a build output under one of
         # these folders must not red it, and the index drops them by construction (no hand-kept
         # `__pycache__` / `node_modules` prune). `build` stays skipped, as it always was here.
         hits = []
-        for rel, p in _support.iter_tracked_files(ROOT, skip_dirs=("build",)):
+        # TRACKED: the question is what the repo tracks (the index, by design, since before M0).
+        for rel, p in _support.iter_files(ROOT, _support.TRACKED, skip_dirs=("build",)):
             if rel.split("/", 1)[0] not in ("src", "tests", "docs"):
                 continue
             try:
@@ -296,7 +297,7 @@ class OwnTreeClean(unittest.TestCase):
                     text = fh.read()
             except (UnicodeDecodeError, OSError):
                 continue
-            hits += [(rel, x.line) for x in S._scan_joined(text)]
+            hits += [(rel, x.line) for x in secrets_scan._scan_joined(text)]
         self.assertEqual([], hits)
 
 
@@ -307,22 +308,22 @@ class Scale(unittest.TestCase):
         frag = '    "ab12" +\n'
         text = "X = (\n" + frag * 1_000_000 + '    "z")\n'
         seen = []
-        real = S._judge_chain
+        real = secrets_scan._judge_chain
 
         def spy(lines, a, b, parts):
             seen.append(len(parts))
             return real(lines, a, b, parts)
-        with mock.patch.object(S, "_judge_chain", spy):
+        with mock.patch.object(secrets_scan, "_judge_chain", spy):
             t0 = time.monotonic()
-            got = S._scan_joined(text)
+            got = secrets_scan._scan_joined(text)
             took = time.monotonic() - t0
         self.assertEqual([], got)
-        self.assertLessEqual(max(seen), S._JOINED_PIECES)
-        self.assertGreater(len(seen), 1_000_000 // S._JOINED_PIECES)
+        self.assertLessEqual(max(seen), secrets_scan._JOINED_PIECES)
+        self.assertGreater(len(seen), 1_000_000 // secrets_scan._JOINED_PIECES)
         small = "X = (\n" + frag * 100_000 + '    "z")\n'
-        with mock.patch.object(S, "_judge_chain", real):
+        with mock.patch.object(secrets_scan, "_judge_chain", real):
             t1 = time.monotonic()
-            S._scan_joined(small)
+            secrets_scan._scan_joined(small)
             took_small = time.monotonic() - t1
         self.assertLess(took, max(took_small, 0.05) * 30, "not linear in the line count")
         print(f"\n[F3] 1M joinable lines: {took:.1f} s; 100k: {took_small:.2f} s")

@@ -22,6 +22,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 import copy
 import json
@@ -34,7 +35,8 @@ import re
 from . import MANIFEST_FILENAME, MOKATA_DIR, team_docs
 from .atomicfile import atomic_write_text
 from .govern.gate import WriteGate, WriteRequest
-from .govern.secrets import Finding, scan
+from .govern.secrets import Finding
+from .govern.secrets_scan import scan
 from .govern.trust import (CLI_SURFACE, policy_approved, policy_surface,
                            policy_tool, policy_trust)
 from .manifest import Manifest
@@ -67,6 +69,7 @@ def driver_present() -> bool:
     try:
         return importlib.util.find_spec("psycopg") is not None
     except Exception:
+        swallowed()
         return False
 
 
@@ -718,6 +721,7 @@ def _join_vault(root: str, vault_ref: Optional[str], *, assume_yes, confirm, out
     try:
         src_index = V.load_index(vault_ref)
     except Exception as exc:                                  # noqa: BLE001 — degrade-clean
+        swallowed()
         return JoinStep("vault", "skipped",
                         f"'{vault_ref}' is not a readable mokata vault ({exc}) — skipped.")
     entries = (src_index or {}).get("entries") or {}
@@ -830,6 +834,7 @@ def _join_verify(root: str, out: Callable[[str], None]) -> JoinStep:
         return JoinStep("verify", "problems",
                         f"doctor found {len(report.errors)} problem(s) — run `mokata doctor`.")
     except Exception as exc:                                  # noqa: BLE001 — never block the join
+        swallowed()
         return JoinStep("verify", "skipped", f"doctor could not run ({exc}).")
 
 

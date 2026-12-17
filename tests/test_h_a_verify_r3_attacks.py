@@ -108,7 +108,7 @@ class NoApplyWithoutATypedTtyAnswer(R2._Weak):
 
     def test_nothing_but_cmd_fix_reaches_apply_fix(self):
         hits = []
-        for p in SRC.rglob("*.py"):
+        for p in _support.files(SRC, "*.py", _support.SHIPS):
             t = p.read_text(encoding="utf-8")
             if "apply_fix(" in t:
                 hits.append(p.name)
@@ -135,7 +135,7 @@ class NoApplyWithoutATypedTtyAnswer(R2._Weak):
 
     def test_agent_shell_single_definition(self):
         offenders = []
-        for p in SRC.rglob("*.py"):
+        for p in _support.files(SRC, "*.py", _support.SHIPS):
             t = p.read_text(encoding="utf-8")
             if "CLAUDECODE" in t and p.name != "human_acts.py":
                 offenders.append(p.relative_to(SRC).as_posix())
@@ -147,22 +147,22 @@ class NoApplyWithoutATypedTtyAnswer(R2._Weak):
 
     @unittest.skipUnless(hasattr(os, "mkfifo"), "POSIX FIFO")
     def test_fifo_after_plan_nonblocking_plan_and_rebake(self):
-        from mokata import harness_setup as HS
+        from mokata import harness_bridge
         B_, files = self._weak()
         os.unlink(files[0])
         os.mkfifo(files[0])
         res = {}
 
         def run():
-            res["d"] = HS.file_digest(files[0])
-            res["b"] = HS.baked_tokens(Path(files[0]))
-            res["f"] = HS.foreign_hooks(Path(files[0]))
+            res["d"] = harness_bridge.file_digest(files[0])
+            res["b"] = harness_bridge.baked_tokens(Path(files[0]))
+            res["f"] = harness_bridge.foreign_hooks(Path(files[0]))
             try:
-                HS.rebake_token(Path(files[0]), {"token": "x" * 40, "port": 1}, self.root, expect="0" * 64)
+                harness_bridge.rebake_token(Path(files[0]), {"token": "x" * 40, "port": 1}, self.root, expect="0" * 64)
             except Exception as e:  # noqa: BLE001
                 res["e"] = type(e).__name__
             try:
-                HS.rebake_token(Path(files[0]), {"token": "x" * 40, "port": 1}, self.root)
+                harness_bridge.rebake_token(Path(files[0]), {"token": "x" * 40, "port": 1}, self.root)
             except Exception as e:  # noqa: BLE001
                 res["e2"] = type(e).__name__
         t = threading.Thread(target=run, daemon=True)
@@ -183,20 +183,20 @@ class NoApplyWithoutATypedTtyAnswer(R2._Weak):
 
     @unittest.skipUnless(hasattr(os, "mkfifo"), "POSIX FIFO")
     def test_symlink_to_fifo_and_dir_do_not_hang(self):
-        from mokata import harness_setup as HS
+        from mokata import harness_bridge
         p = Path(self.root) / "x.json"
         os.mkfifo(p)
         t0 = Path(self.root) / "ln.json"
         os.symlink(p, t0)
         res = {}
-        th = threading.Thread(target=lambda: res.update(d=HS.file_digest(t0), b=HS.baked_tokens(t0)), daemon=True)
+        th = threading.Thread(target=lambda: res.update(d=harness_bridge.file_digest(t0), b=harness_bridge.baked_tokens(t0)), daemon=True)
         th.start()
         th.join(20)
         self.assertFalse(th.is_alive(), "symlink-to-FIFO hung")
         d = Path(self.root) / "adir.json"
         d.mkdir()
-        self.assertIsNone(HS.file_digest(d))
-        self.assertEqual([], HS.baked_tokens(d))
+        self.assertIsNone(harness_bridge.file_digest(d))
+        self.assertEqual([], harness_bridge.baked_tokens(d))
 
 
 class AstSweepAliasAndAbsoluteImports(unittest.TestCase):

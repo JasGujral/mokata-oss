@@ -7,8 +7,9 @@ Business rules — what must be true for the person:
   * The image diff, the explainer frame and the live stream load through single-use tickets; the
     stream reconnects after a drop with a fresh one.
   * A cookie copied to a page on another 127.0.0.1 port reads nothing.
-  * The terminal asks for the approval passphrase in B's labelled masked field, and after a reload
-    asks again and re-attaches the same program.
+  * The terminal asks for the approval passphrase in B's labelled masked field, once per window
+    session (0.0.31 S4, J13): after a reload it re-attaches the same program without asking while
+    the unlock is live (tests/e2e_ide/test_terminal_natural.py drives that).
 
 Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """

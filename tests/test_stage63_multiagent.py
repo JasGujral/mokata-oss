@@ -32,11 +32,8 @@ from mokata.harness import (
     get_harness,
     windsurf_harness,
 )
-from mokata.harness_setup import (
-    resolve_targets,
-    setup_harness,
-    unsetup_harness,
-)
+from mokata.harness_setup import resolve_targets
+from mokata.harness_apply import setup_harness, unsetup_harness
 
 NEW_AGENTS = ("cursor", "copilot", "windsurf", "gemini", "aider")
 
@@ -252,7 +249,8 @@ class TestClaudeByteCompatible(unittest.TestCase):
         # MARKER expanded to the one canonical block — so it equals expand_grounding(template),
         # not a raw byte-copy. (A template without the marker is unchanged, so this still catches
         # any other drift.)
-        from mokata.harness_setup import _localized, _templates_dir
+        from mokata.harness_setup import _templates_dir
+        from mokata.harness_merge import _localized
         from mokata.skills import expand_grounding
         d = tempfile.mkdtemp()
         setup_harness("claude", root=d, with_hooks=False, assume_yes=True, out=silent)

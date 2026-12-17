@@ -74,7 +74,7 @@ def scan_stack_value(key: str, value: Any, for_send: bool = False) -> list:
     on a *filename*, and a dotted manifest key like `settings.deploy.key` ends in `.key`, which is in
     `_SENSITIVE_SUFFIXES` — passing it there would flag an honest stack as poisoned on the strength
     of its key's spelling alone."""
-    from .govern.secrets import scan
+    from .govern.secrets_scan import scan
     return scan(text=f"{key}\n{value}", for_send=for_send)
 
 

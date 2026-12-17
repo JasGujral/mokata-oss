@@ -896,6 +896,7 @@ def _lsp_usages(root: str, code_root: str, d: Definition, host: Any) -> Dict[str
     """The language server's references — only when trusted, mapped, running and indexed. Any
     other state answers `{"lsp": {state, note}}` and the next backend speaks."""
     from . import lsp as L
+    from . import lsp_host as LR
     from . import trust as T
     if not T.status(root)["trusted"]:
         return {"lsp": {"state": "untrusted", "note": "this workspace is not trusted"}}
@@ -923,11 +924,11 @@ def _lsp_usages(root: str, code_root: str, d: Definition, host: Any) -> Dict[str
     except L.ServerGone as exc:
         return {"lsp": {"state": "crashed", "server": srv.name, "note": str(exc)[:200]}}
     locs = res if isinstance(res, list) else []
-    cache = L._Lines(code_root)
+    cache = LR._Lines(code_root)
     rows = []
     skipped = 0
     for x in locs:
-        loc = L.location(code_root, x, cache, snippet=False)
+        loc = LR.location(code_root, x, cache, snippet=False)
         if loc is None:                                    # malformed: counted, said, not fatal
             skipped += 1
             continue
@@ -1024,7 +1025,7 @@ def _head_sha(root: str) -> str:
 
 
 def _sensitive(path: str) -> bool:
-    from ..govern.secrets import scan
+    from ..govern.secrets_scan import scan
     return any(f.layer == "path" for f in scan("", path=path))
 
 
@@ -1265,7 +1266,8 @@ def redact_text(text: str, path: str, *, inside: Any = False,
     whole (`pem_lines`); every other finding replaces its own line. The output is scanned again:
     anything secret-shaped left raises `RefRefused` (the caller refuses or fails closed). A
     sensitive PATH raises `RefRefused` before anything is read."""
-    from ..govern.secrets import KEY_FIRM, KEY_TOLERANT, scan
+    from ..govern.secrets import KEY_FIRM, KEY_TOLERANT
+    from ..govern.secrets_scan import scan
     findings = scan(text, path=path or None)
     if any(f.layer == "path" for f in findings):
         raise RefRefused(f"{path} is a sensitive location — its text was not sent")
@@ -1294,7 +1296,7 @@ def redact_text(text: str, path: str, *, inside: Any = False,
 
 
 def _line_findings(line: str) -> Optional[str]:
-    from ..govern.secrets import scan
+    from ..govern.secrets_scan import scan
     for f in scan(line):
         if f.layer in ("signature", "entropy"):
             return f.kind
@@ -1303,7 +1305,7 @@ def _line_findings(line: str) -> Optional[str]:
 
 def _residual(text: str) -> bool:
     """Anything secret- or key-shaped left in `text` — the one detector, whole text."""
-    from ..govern.secrets import scan
+    from ..govern.secrets_scan import scan
     return any(f.layer in ("signature", "entropy") for f in scan(text))
 
 
@@ -1336,7 +1338,7 @@ def scan_spill(src: str, w: SpillWriter, rel: str) -> Dict[str, int]:
     other secret-bearing line by itself (each line of a chunk with a finding is scanned on its
     own, so the line replaced is the line that holds it). Then the assembled result is re-scanned
     (`verify_assembled`), and a secret still there refuses the whole copy."""
-    from ..govern.secrets import scan
+    from ..govern.secrets_scan import scan
     from ..knowledge.cancel import checkpoint
     counts: Dict[str, int] = {"replaced": 0}
     done = 0

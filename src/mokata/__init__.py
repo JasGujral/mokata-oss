@@ -10,7 +10,8 @@
 #   - A5 unified config + constitution surface     -> config.py
 #   - A7 `mokata init` onboarding                  -> init.py, profiles.py, cli.py
 
-__version__ = "0.0.30"
+from .swallow import swallowed
+__version__ = "0.0.31"
 
 # PY-FLOOR-3.12 (0.0.26 L12). The ONE interpreter floor, equal to pyproject's `requires-python`,
 # the launchers' ladders (hooks/mokata-plugin-env.sh `_mk_py_ok`, mokata-hook-launch.cmd, launch.sh)
@@ -67,6 +68,7 @@ def package_data_root():
         # by a more direct route (this module's own directory IS the package directory), so nothing
         # is lost and there is nothing to announce. Narrowing here would only turn a working install
         # into an import-time crash on an exotic loader.
+        swallowed()
         pass
     return Path(__file__).resolve().parent
 
@@ -96,6 +98,7 @@ def _force_utf8_io() -> None:
             # glyphs may fall back to the legacy Windows encoding, which is a COSMETIC outcome, and
             # `ascii_only` renderings exist precisely for that case. An import-time raise, by
             # contrast, would make mokata unimportable — a far worse failure than a mangled arrow.
+            swallowed()
             pass
 
 

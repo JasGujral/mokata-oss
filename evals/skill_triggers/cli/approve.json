@@ -1,0 +1,34 @@
+{
+ "command": "approve",
+ "triggers": [
+  "approve or decline a pending proposal",
+  "pending approval"
+ ],
+ "positive": [
+  "There's a proposed write waiting for me; approve it",
+  "List what is pending approval and let me decline one",
+  "Approve proposal 4f2c with my passphrase",
+  "mokata is waiting for a human yes on a memory write, how do I approve it",
+  "Decline the pending proposal, I don't want that write"
+ ],
+ "near_miss": [
+  {
+   "prompt": "Review this pull request before merge",
+   "expect": "review"
+  },
+  {
+   "prompt": "Show me who approved what last week",
+   "expect": "audit"
+  },
+  {
+   "prompt": "Override the gate that blocked my edit",
+   "expect": "gate"
+  },
+  {
+   "prompt": "Approve the design approach we discussed"
+  },
+  {
+   "prompt": "Grant Claude permission to run bash"
+  }
+ ]
+}

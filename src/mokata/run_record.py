@@ -176,7 +176,7 @@ class _Projector:
             return True, value
         if not isinstance(value, str):
             return False, None
-        from .govern.secrets import scan
+        from .govern.secrets_scan import scan
         for f in scan(value):
             if f.layer in ("signature", "entropy"):
                 self.plan.secrets.append(SecretHit(file, seq, name, f.kind))

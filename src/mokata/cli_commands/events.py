@@ -18,6 +18,9 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from ..swallow import swallowed
+
+from ._common import add_command
 
 import argparse
 
@@ -29,6 +32,7 @@ def _surface_or_none(path: str):
     try:
         return _load_surface(path)
     except Exception:  # noqa: BLE001 — "not a mokata repo" is an ANSWER here, not a crash
+        swallowed()
         return None
 
 
@@ -86,8 +90,7 @@ def _cmd_events_share(args: argparse.Namespace) -> int:
 
 
 def register(sub, common):
-    p_events = sub.add_parser(
-        "events", parents=[common],
+    p_events = add_command(sub, "events", group="status", engage='Engage when you want the typed event stream: its status, how many events were recorded, or to publish the events to the shared team store', not_='for calendar events or UI event handlers in your app', parents=[common],
         help="show the typed event stream's status, or publish it to the team store",
     )
     p_events.add_argument("--share", action="store_true",

@@ -108,8 +108,8 @@ class TheBound(unittest.TestCase):
 
 class NoFlowReachesAround(unittest.TestCase):
     def _trees(self):
-        # CORPUS: THE WORKING TREE - every e2e flow file as it is on disk (none is tracked-only)
-        for name in sorted(os.listdir(E2E)):
+        # Every e2e flow file.
+        for name in _support.listdir(E2E, _support.SHIPS):
             if name.endswith(".py"):
                 with open(os.path.join(E2E, name), encoding="utf-8") as fh:
                     yield name, fh.read()
@@ -174,8 +174,8 @@ class NoFlowStripsItsOwnCredentials(unittest.TestCase):
     RAW_FETCH_DECLARED = {"test_pairing.py": "the image route asked with NO headers: the refusal is the assertion"}
 
     def _sources(self):
-        # CORPUS: THE WORKING TREE - every e2e flow file as it is on disk
-        for name in sorted(os.listdir(E2E)):
+        # Every e2e flow file.
+        for name in _support.listdir(E2E, _support.SHIPS):
             if name.endswith(".py") and name != "_harness.py":
                 with open(os.path.join(E2E, name), encoding="utf-8") as fh:
                     yield name, fh.read()

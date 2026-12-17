@@ -41,6 +41,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Dict, FrozenSet, List, Optional, Sequence, Tuple
 
+from .errors import MokataError
 from .memory.item import BEST_PRACTICE, CONTEXT, DECISION, GUARDRAIL
 
 
@@ -73,6 +74,42 @@ class Domain:
     # named domains were classified (e.g. `frontend-security` = `frontend-react` + `security`).
     # It has no markers of its own, so it can never fire on a surface its parents did not reach.
     companion_of: Tuple[str, ...] = ()
+    # 0.0.31 S0 (MR-3) — WHERE the domain's knowledge ships: the skill dir a run loads (default:
+    # the id itself) and, for a domain merged into a host skill, the host's reference file that
+    # carries it. The ids never change (nothing is renamed), so an old spec still routes.
+    skill: str = ""
+    reference: str = ""
+
+    def __post_init__(self) -> None:
+        if not self.skill:
+            object.__setattr__(self, "skill", self.id)
+
+
+class UnknownDomain(MokataError, ValueError):
+    """A domain value that is not a registry id: refused by name, with the ids that are."""
+
+    def __init__(self, values: Sequence[Any]) -> None:
+        self.values = tuple(values)
+        super().__init__(
+            "unknown domain value(s) " + ", ".join(repr(v) for v in self.values)
+            + " — known: " + ", ".join(DOMAIN_REGISTRY) + ". Fix the spec with `mokata spec "
+            "amend` (or re-emit it); a domain value is never dropped or carried silently.")
+
+
+def require_known(values: Any) -> Tuple[str, ...]:
+    """THE door every domain value passes (0.0.31 S0, MR-3): the values as a tuple of registry
+    ids, or :class:`UnknownDomain` naming each value that is not one (a non-string included)."""
+    if not isinstance(values, (list, tuple)):
+        raise UnknownDomain([values])
+    bad = [v for v in values if not isinstance(v, str) or v not in DOMAIN_REGISTRY]
+    if bad:
+        raise UnknownDomain(bad)
+    return tuple(values)
+
+
+def skills_for_domains(domain_ids: Sequence[str]) -> Tuple[str, ...]:
+    """The shipped skill each domain id loads, de-duplicated, in the given order."""
+    return tuple(dict.fromkeys(DOMAIN_REGISTRY[d].skill for d in require_known(list(domain_ids))))
 
 
 # The 10 domain areas of the attachment map (doc 72 Phase E). Each attaches to a phase we already
@@ -140,7 +177,8 @@ DOMAIN_REGISTRY: Dict[str, Domain] = {
         phases=("ship",), gate="release-gate",
         review_axis=None, memory_kind=CONTEXT,
         roles=("release", "rollout", "rollback", "launch-checklist"),
-        path_markers=("release", "deploy", "rollout", "changelog")),
+        path_markers=("release", "deploy", "rollout", "changelog"),
+        skill="ship", reference="shipping-launch.md"),
     # ---- 0.0.25 Lane D — framework domains (doc 100 §7.2). Each is FRAMEWORK-GATED (`requires`)
     # or a COMPANION (`companion_of`), so a near-miss surface (React Native, Express, a plain TS
     # library) cannot reach it. None activates a review axis of its own: they ride the axes their
@@ -169,14 +207,16 @@ DOMAIN_REGISTRY: Dict[str, Domain] = {
         review_axis=None, memory_kind=CONTEXT,
         roles=(), path_markers=(),
         sources=("https://web.dev/articles/vitals",),
-        companion_of=("frontend-react", "performance")),
+        companion_of=("frontend-react", "performance"),
+        skill="performance", reference="react-web-perf.md"),
     "frontend-security": Domain(
         "frontend-security", "Frontend security (React web): authorization first",
         phases=("develop", "review"), gate="secret-guard",
         review_axis=None, memory_kind=GUARDRAIL,
         roles=(), path_markers=(),
         sources=("https://owasp.org/Top10/",),
-        companion_of=("frontend-react", "security")),
+        companion_of=("frontend-react", "security"),
+        skill="security", reference="react-web-security.md"),
 }
 
 # Ordered ids (registry insertion order — the attachment-map order).
@@ -187,36 +227,14 @@ DOMAIN_IDS: Tuple[str, ...] = tuple(DOMAIN_REGISTRY.keys())
 REVIEW_AXES: Tuple[str, ...] = (
     "Correctness", "Readability", "Architecture", "Security", "Performance")
 
-# The shipped domain SKILL.md set — the domain areas DK.S1–S4 have actually authored so far.
-# EMPTY in DK.S0 (framework only); each later batch appends the ids it ships. Distinct from
-# :data:`DOMAIN_REGISTRY`, which is the full knowledge map the framework defines up front.
-# DK.S1 lands the build/review core: `api` (→ Architecture axis + blast-radius) and `security`
-# (→ Security axis + secret-guard + hard-rule enforcement). DK.S2 adds the verify/UI batch:
-# `performance` (→ Performance axis + measure-first → ledger), `frontend-a11y` (→ a11y-checklist
-# in review → memory records design-system conventions), and `browser-testing` (→ test-gate,
-# live runtime captured via the EXISTING MCP surface — no new server). DK.S3 adds the
-# pipeline/landing batch: `ci-cd` (→ the quality-gate pipeline + Scorecard posture, ties to SC.S1;
-# adds no new gate) and `git` (→ atomic commits + change-sizing advisory riding the EXISTING
-# WriteGate on git actions). DK.S4 completes the domain knowledge with the ship/govern batch:
-# `deprecation` (→ blast-radius on the removed symbol → ledger, riding the EXISTING deviation gate;
-# Strangler Fig / code-as-liability), `docs-adr` (→ an ADR's essence persisted to memory + the
-# ledger through the EXISTING WriteGate — the governed edge; Nygard's ADRs) and `shipping` (→ a
-# pre-launch checklist + staged rollout + rollback thresholds feeding the EXISTING ship-readiness
-# gate; progressive-delivery / rollback literature). Registry order gives the attachment-map order.
-# 0.0.25 Lane D adds the framework batch: `frontend-react` + `backend-nestjs` (impact-ordered rule
-# packs; framework-gated by the touched file's package.json) and their companions `frontend-perf`
-# + `frontend-security` (measure → fix → verify; security puts authorization first).
-DOMAIN_SKILLS: FrozenSet[str] = frozenset({
-    "api", "security", "performance", "frontend-a11y", "browser-testing", "ci-cd", "git",
-    "deprecation", "docs-adr", "shipping",
-    "frontend-react", "backend-nestjs", "frontend-perf", "frontend-security"})
-
-
 def shipped_domain_skills() -> Tuple[str, ...]:
-    """The shipped domain skill ids in attachment-map order (registry order filtered to
-    :data:`DOMAIN_SKILLS`). The packaging keep-set + setup install path iterate this, so a domain
-    skill is delivered and never mistaken for a prunable orphan."""
-    return tuple(d for d in DOMAIN_IDS if d in DOMAIN_SKILLS)
+    """The domain-owned skill dirs a setup delivers and the prune keeps, in attachment-map order:
+    every registry domain's ``skill``, de-duplicated, minus the skills the curated pipeline set
+    renders itself (``ship`` hosts ``shipping``). Derived from :class:`Domain`, never typed (0.0.31
+    S0 deleted the hand-kept ``DOMAIN_SKILLS`` set)."""
+    from .agent_skills import CURATED_SKILLS
+    return tuple(s for s in dict.fromkeys(d.skill for d in DOMAIN_REGISTRY.values())
+                 if s not in CURATED_SKILLS)
 
 
 # --------------------------------------------------------------- 1. classify (PRIMARY trigger)
@@ -372,15 +390,13 @@ def derive_spec_domains(spec: Any, handoff: Any, root: str = "") -> Any:
     The result is the UNION of what the spec already declares and what the approved hand-off
     classifies to (:func:`classify_handoff`), in registry order. Union, not override: an explicit
     domain is never dropped, and a domain the graph surface implies is never silently missed by a
-    payload that forgot it. Unknown ids the spec carried are kept as given (``engage_for_spec``
-    rejects them loudly later). Idempotent; mutates and returns ``spec``; never raises on an
+    payload that forgot it. A value that is not a registry id is REFUSED here
+    (:class:`UnknownDomain`, 0.0.31 S0), so no emit path can persist it. Idempotent; mutates and returns ``spec``; never raises on an
     unreadable manifest (no facts → no framework-gated domain)."""
-    have = [str(d) for d in (getattr(spec, "domains", None) or [])]
+    have = require_known(list(getattr(spec, "domains", None) or []))
     derived = classify_handoff(handoff, root=root)
     merged = set(have) | set(derived)
-    ordered = [d for d in DOMAIN_IDS if d in merged] + sorted(d for d in merged
-                                                              if d not in DOMAIN_REGISTRY)
-    spec.domains = ordered
+    spec.domains = [d for d in DOMAIN_IDS if d in merged]
     return spec
 
 
@@ -414,12 +430,9 @@ class Engagement:
 def engage_for_spec(spec_domains: Sequence[str]) -> Engagement:
     """Engage EXACTLY the spec's domains. develop JIT-pulls exactly these domains' knowledge;
     review activates exactly their matching SK.S2 axes (Architecture / Security / Performance) —
-    a domain not in the spec never fires, and a spec domain is never dropped. Raises ``KeyError``
-    on an unknown domain id (fail-loud, never a silent drop)."""
-    ordered = [d for d in DOMAIN_IDS if d in set(spec_domains)]
-    for d in spec_domains:
-        if d not in DOMAIN_REGISTRY:
-            raise KeyError(f"unknown domain {d!r} — not in the registry")
+    a domain not in the spec never fires, and a spec domain is never dropped. Raises
+    :class:`UnknownDomain` on a value that is not a registry id (fail-loud, never a silent drop)."""
+    ordered = [d for d in DOMAIN_IDS if d in set(require_known(spec_domains))]
     axes = [DOMAIN_REGISTRY[d].review_axis for d in ordered if DOMAIN_REGISTRY[d].review_axis]
     return Engagement(domains=tuple(ordered), knowledge=tuple(ordered), axes=tuple(axes))
 
@@ -434,14 +447,30 @@ def engage_for_spec(spec_domains: Sequence[str]) -> Engagement:
 LOADING_STAGES: Tuple[str, ...] = ("develop", "review")
 
 
+def _stage_domains(spec_domains: Sequence[str], stage: str) -> List[str]:
+    want = set(require_known(list(spec_domains or ())))
+    return [d for d in DOMAIN_IDS if d in want and stage in DOMAIN_REGISTRY[d].phases]
+
+
 def skills_for_stage(spec_domains: Sequence[str], stage: str) -> Tuple[str, ...]:
-    """The shipped domain SKILLS a run at ``stage`` loads for a spec carrying ``spec_domains``:
-    exactly the spec's domains that (a) ship a skill and (b) are native to that stage, in registry
-    order. Unknown ids are skipped here (``engage_for_spec`` is where they fail loudly) — this runs
-    on the per-turn hook, which must never break a turn."""
-    want = set(str(d) for d in spec_domains or ())
-    return tuple(d for d in DOMAIN_IDS
-                 if d in want and d in DOMAIN_SKILLS and stage in DOMAIN_REGISTRY[d].phases)
+    """The shipped skills a run at ``stage`` loads for a spec carrying ``spec_domains``: the
+    ``skill`` of each spec domain native to that stage, de-duplicated, in registry order (a merged
+    domain loads its host). Raises :class:`UnknownDomain` on a value that is not a registry id; the
+    per-turn hook turns that into a refusal line (:func:`domain_turn_lines`)."""
+    return tuple(dict.fromkeys(DOMAIN_REGISTRY[d].skill
+                               for d in _stage_domains(spec_domains, stage)))
+
+
+def references_for_stage(spec_domains: Sequence[str], stage: str) -> Tuple[str, ...]:
+    """``<skill>/references/<file>`` for each stage domain that lives in a host's reference."""
+    return tuple(f"{DOMAIN_REGISTRY[d].skill}/references/{DOMAIN_REGISTRY[d].reference}"
+                 for d in _stage_domains(spec_domains, stage) if DOMAIN_REGISTRY[d].reference)
+
+
+def refusal_line(exc: "UnknownDomain") -> str:
+    """The one line a reader shows instead of routing a spec it refused."""
+    from .progress import SKILL_GLYPH
+    return f"- {SKILL_GLYPH} mokata refused this spec's domains: {exc}"
 
 
 def domain_skill_lines(spec_domains: Sequence[str], stage: str) -> List[str]:
@@ -457,13 +486,19 @@ def domain_skill_lines(spec_domains: Sequence[str], stage: str) -> List[str]:
         return []
     from .progress import SKILL_GLYPH
     listed = ", ".join(f"`{n}`" for n in names)
+    refs = references_for_stage(spec_domains, stage)
+    more = (" — and read " + ", ".join(f"`{r}`" for r in refs)) if refs else ""
     return [f"- {SKILL_GLYPH} mokata domain skills for {stage} (routed by the approved spec) — "
-            f"load now: {listed}"]
+            f"load now: {listed}{more}"]
 
 
 def domain_routing_line(spec_domains: Sequence[str]) -> str:
     """The `spec show` line naming what develop and review load — "" when neither loads anything.
     The neutral twin of the per-turn lines: same routing, read from the same spec field."""
+    try:
+        require_known(list(spec_domains or ()))
+    except UnknownDomain as exc:
+        return f"domain skills: refused — {exc}"
     parts = []
     for stage in LOADING_STAGES:
         names = skills_for_stage(spec_domains, stage)
@@ -490,10 +525,12 @@ def domain_turn_lines(root: str, run_id: str) -> List[str]:
         raw = StateStore(state_dir(root)).read(SPEC_PREFIX + run_id)
     except (OSError, ValueError):
         return []
-    if not isinstance(raw, dict):
+    if not isinstance(raw, dict) or "domains" not in raw:
         return []
-    doms = raw.get("domains")
-    return domain_skill_lines([str(d) for d in doms], stage) if isinstance(doms, list) else []
+    try:
+        return domain_skill_lines(raw["domains"], stage)
+    except UnknownDomain as exc:          # user data: refused at read, the fix named, never a raise
+        return [refusal_line(exc)]
 
 
 # --------------------------------------------------------------- 3. LIVE refinement (amend loop)
@@ -511,7 +548,7 @@ def late_discoveries(spec_domains: Sequence[str],
     """The domains reached at develop-time that the spec did NOT capture (sorted). Non-empty means
     a live refinement is due — route each through :func:`domain_amend_request` (never apply it
     silently). Empty means develop stays inside the approved domain set."""
-    have = set(spec_domains)
+    have = set(require_known(list(spec_domains)))
     return sorted(d for d in set(reached_domains) if d not in have)
 
 
@@ -597,7 +634,7 @@ def is_domain_skill(name: str) -> bool:
     """True when ``name`` is a domain skill — i.e. it names a domain in :data:`DOMAIN_REGISTRY`
     (DK.S1–S4 name their SKILL.md after the domain id). The SK.S4 citation lint uses this to fire
     only on domain content, leaving the pipeline skills untouched."""
-    return name in DOMAIN_REGISTRY
+    return name in DOMAIN_REGISTRY or name in shipped_domain_skills()   # a curated host is not
 
 
 # --------------------------------------------------------------- 4c. the ⛭ activation line (single source)

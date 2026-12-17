@@ -50,8 +50,8 @@ def leak_report(module: str, where: str = TESTS) -> str:
 
 def modules_that_make_a_loop() -> list:
     out = []
-    # CORPUS: THE WORKING TREE - every test module as it is on disk
-    for name in sorted(os.listdir(TESTS)):
+    # Every test module a run on this checkout would load, tracked or not: what SHIPS.
+    for name in _support.listdir(TESTS, _support.SHIPS):
         if name.startswith("test_") and name.endswith(".py") and name != os.path.basename(__file__):
             with open(os.path.join(TESTS, name), encoding="utf-8") as fh:
                 if MAKES_A_LOOP.search(fh.read()):

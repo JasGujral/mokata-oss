@@ -41,13 +41,12 @@ class TestTheStub(unittest.TestCase):
 
     def test_the_product_does_not_read_the_setting(self):
         hits = []
-        for dirpath, _dirs, files in os.walk(SRC):
-            for fn in files:
-                if fn.endswith((".py", ".md", ".json")):
-                    with open(os.path.join(dirpath, fn), encoding="utf-8") as fh:
-                        text = fh.read()
-                    if "surface.lean" in text or "surface_lean" in text:
-                        hits.append(fn)
+        for fn, path in _support.iter_files(SRC, _support.SHIPS):
+            if fn.endswith((".py", ".md", ".json")):
+                with open(path, encoding="utf-8") as fh:
+                    text = fh.read()
+                if "surface.lean" in text or "surface_lean" in text:
+                    hits.append(os.path.basename(fn))
         self.assertEqual(hits, [], "settings.surface.lean is NOT adopted — the product must not read it")
 
 
@@ -111,7 +110,7 @@ class TestTheVerdict(unittest.TestCase):
 
     def test_a_shape_real_win_still_does_not_adopt(self):
         dst = os.path.join(self.tmp, "shape-real")
-        shutil.copytree(self.out, dst)
+        shutil.copytree(_support.fixture_root(self.out), dst)
         mp = os.path.join(dst, "run.json")
         with open(mp, encoding="utf-8") as fh:
             m = json.load(fh)

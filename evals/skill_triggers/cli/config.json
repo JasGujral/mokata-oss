@@ -1,0 +1,34 @@
+{
+ "command": "config",
+ "triggers": [
+  "change one setting or config key",
+  "settings wizard"
+ ],
+ "positive": [
+  "Change one setting: turn off the hint",
+  "Read the config key settings.route.hint",
+  "Walk me through the settings wizard",
+  "Set a config key",
+  "What is the value of this config setting"
+ ],
+ "near_miss": [
+  {
+   "prompt": "Switch to team mode",
+   "expect": "mode"
+  },
+  {
+   "prompt": "Change the profile to full",
+   "expect": "reconfigure"
+  },
+  {
+   "prompt": "Configure ESLint"
+  },
+  {
+   "prompt": "Initialize mokata and pick a profile",
+   "expect": "init"
+  },
+  {
+   "prompt": "Edit the nginx config"
+  }
+ ]
+}

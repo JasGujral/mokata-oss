@@ -25,7 +25,8 @@ from unittest import mock
 import _support  # noqa: F401  (puts src/ on the path)
 
 from mokata import hook_cli, packaging
-from mokata.harness_setup import CLAUDE_CODE_BUILTIN_COMMANDS, _command_target_name
+from mokata.harness_setup import CLAUDE_CODE_BUILTIN_COMMANDS
+from mokata.harness_merge import _command_target_name
 
 ROOT = Path(__file__).resolve().parents[1]
 HOOKS_JSON = ROOT / "src" / "mokata" / "hooks" / "hooks.json"
@@ -131,7 +132,7 @@ class EachHookFiresOnce(unittest.TestCase):
 class NoCommandIsShadowed(unittest.TestCase):
 
     def test_every_colliding_template_is_written_under_a_mokata_prefix(self):
-        stems = sorted(p.stem for p in TEMPLATES.glob("*.md"))
+        stems = sorted(p.stem for p in _support.files(TEMPLATES, "*.md", _support.SHIPS, recursive=False))
         for stem in stems:
             out = _command_target_name("claude", stem + ".md")
             self.assertNotIn(out[:-3], CLAUDE_CODE_BUILTIN_COMMANDS, out)

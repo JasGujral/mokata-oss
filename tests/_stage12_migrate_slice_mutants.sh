@@ -136,8 +136,10 @@ mutant "A06 **   A BARE CLOSE COMES BACK ON THE ONE PATH CI CANNOT RUN — insid
        (postgres) branch. Every behavioural pin above is blind to it because CI has no Postgres,
        so this is the offender only the SHAPE pin can see (doc 85 §7f, 2026-08-04 amendment)" "$MM" \
   '            except Exception as exc:                 # unreachable mid-migration → write NOTHING
+                swallowed()
                 return MigrateResult(from_backend=src_tool, to_backend=to_backend, aborted=True,' \
   '            except Exception as exc:                 # unreachable mid-migration → write NOTHING
+                swallowed()
                 source.close()
                 return MigrateResult(from_backend=src_tool, to_backend=to_backend, aborted=True,' "$T12"
 

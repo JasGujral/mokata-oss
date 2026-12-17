@@ -38,6 +38,9 @@
     <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="6" cy="6" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M9.5 9.5l3 3" stroke="currentColor" stroke-width="1.5"/></svg>
     <span class="qo-ph">Go to, search or run a command…</span><kbd>⌘K</kbd>
   </button>
+  <!-- 0.0.31 S4 (J13): while the terminal is unlocked this is always here (the server decides) -->
+  <button type="button" id="term-unlocked" class="term-unlocked" aria-label="Terminal unlocked. Lock it now" hidden>Terminal unlocked · Lock</button>
+  <span id="term-lock-status" class="term-lock-status small" role="status"></span>
   <button type="button" id="health-chip" class="health-chip" aria-haspopup="dialog" title="What is missing, degraded or out of sync — and updates"><span id="health-label">health</span> <b id="health-n">…</b></button>
 </header>
 
@@ -461,19 +464,21 @@
 
 <!-- ============ ID.S3: the embedded terminal (a pty on the server; nothing is stored) ============ -->
 <section id="term-drawer" class="term-drawer" aria-label="Terminal" hidden>
+  <div id="term-split" class="term-split"></div>
   <div class="term-bar">
     <button type="button" id="term-claude" class="btn">claude</button>
     <button type="button" id="term-shell" class="btn ghost">shell</button>
+    <div id="term-tabs" class="term-tabs" role="tablist" aria-label="Terminals" hidden></div>
     <span id="term-state" class="term-state small"></span>
     <span class="spacer"></span>
     <button type="button" id="term-close" class="btn ghost" hidden>Close</button>
   </div>
-  <!-- 0.0.30 F1b (J17): a terminal opens only after your approval passphrase (B's masked field) -->
+  <!-- 0.0.30 F1b (J17) + 0.0.31 S4 (J3, J13): the passphrase unlocks the terminal (B's masked field) -->
   <div id="term-pass" class="term-pass" hidden>
-    <p id="term-pass-why" class="small">Type your approval passphrase to open a terminal. It is asked each time a terminal is opened, and again after a reload.</p>
+    <p id="term-pass-note" class="small" hidden></p>
+    <p id="term-pass-why" class="small">The embedded terminal needs your approval passphrase once per window session; it locks again after 10 minutes without typing or when you press Lock, a running program keeps running, and closing the window ends its terminals after 45 seconds. While it is unlocked, an agent driving your browser, or another process running as you, can use it, and the terminal is a shell the gates do not see.</p>
   </div>
-  <div id="term-screen" class="term-screen mono" tabindex="0" aria-label="terminal output and input">
-    <div id="term-sb"></div><div id="term-scr"></div>
+  <div id="term-screen" class="term-screen mono" tabindex="0" data-keys="text" aria-label="terminal output and input">
   </div>
 </section>
 
@@ -521,7 +526,7 @@
           <li>Update mokata. It shows the exact command and the click must carry it back.</li>
           <li>Rebuild the code graph, the AST index, the search index or the meaning-search index (a meaning search builds it when it is missing). It writes derived data under <code>.mokata/</code>.</li>
           <li>Save a review page. <code>explain_commit</code> stages a proposal for <code>mokata approve</code>.</li>
-          <li>Run a terminal, the project's tests or a language server you trusted. What runs has your rights and is not gated by mokata; the terminal needs your approval passphrase.</li>
+          <li>Run a terminal, the project's tests or a language server you trusted. What runs has your rights and is not gated by mokata; the terminal is unlocked with your approval passphrase and locks after 10 minutes without typing.</li>
           <li>Keep its own state: open tabs, context you send to a session, trust and pairing records, in mokata's own folders and never in your source files.</li>
         </ul><p>Network, each on your click:</p><ul>
           <li>Check for a newer mokata release.</li>

@@ -29,6 +29,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from ..swallow import swallowed
 
 import math
 import os
@@ -342,6 +343,7 @@ def measure_noise_floor(embedder: Embedder,
         # so the ranking principle is not waived for a signal we failed to measure — but silence
         # would be the bug: the user's semantic tier has just been collapsed to its budget share
         # and would rank on almost nothing, with no way to tell that from "the tier is quiet".
+        swallowed()
         from ..degrade import note_degraded
         note_degraded("memory-embedder-noise", FAILURE_ENGINE,
                       fallback="the embedder could not be characterized — the semantic tier is "
@@ -416,6 +418,7 @@ def embedder_identity(embedder: Optional[Embedder]) -> Tuple[str, int]:
             # DEGRADE_CLEAN: an unprobeable custom embedder is a caller's broken callable, not a
             # mokata failure. `0` means "unknown dim" and the stamp check treats it as a mismatch —
             # fail-closed, so an unidentifiable embedder can never be waved through onto an index.
+            swallowed()
             dim = 0
     return str(eid), int(dim or 0)
 
@@ -467,6 +470,7 @@ def cached_model_dir(model_name: str) -> Optional[str]:
         try:
             path = try_to_load_from_cache(model_name, name)
         except Exception:  # noqa: BLE001 — optional extra's error tree; unreadable = not cached
+            swallowed()
             return None
         if not isinstance(path, str) or not os.path.isfile(path):
             return None

@@ -112,10 +112,10 @@ class TestBuildTodoItems(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             store = _store(d)
             _checkpoint(store, "r1", ["brainstorm"])
-            before = sorted(os.listdir(store.root))
+            before = sorted(os.listdir(_support.fixture_root(store.root)))
             first = build_todo_items(_surface(store), run_id="r1")
             second = build_todo_items(_surface(store), run_id="r1")
-            after = sorted(os.listdir(store.root))
+            after = sorted(os.listdir(_support.fixture_root(store.root)))
             self.assertEqual(first, second)                        # deterministic
             self.assertEqual(before, after)                        # wrote nothing
 

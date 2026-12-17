@@ -322,7 +322,7 @@ _ALLOW = {
     ("knowledge/grep_backend.py", "GrepBackend.callers_stream", "membership"): (
         1, _NAME + " — the rg prefilter's file set against the floor's own walk"),
     ("harness_setup.py", "_file_key", "key"): (1, _KEY + " (unsetup's recorded-addition key)"),
-    ("harness_setup.py", "plan_unsetup", "membership"): (1, _CMP + " — a settings JSON path and value "
+    ("harness_apply.py", "plan_unsetup", "membership"): (1, _CMP + " — a settings JSON path and value "
                                                                 "against the recorded ones"),
     ("spec_scope.py", "_rel", "name_of"): (1, "names a TYPED repo path as a spec record key; any access "
                                               "goes through the gate later; a flip over-blocks (safe side)"),
@@ -344,11 +344,11 @@ _ALLOW = {
                                              "fstat-checked root (`_open_root`: dev/ino + owner), so no name "
                                              "decides what is unlinked"),
     ("pycache.py", "prune", "order"): (1, _CMP + " (a frame's entry index against its entry count)"),
-    ("harness_setup.py", "vendored_drift", "membership"): (1, "`present` is a filter of `expected`: the same "
+    ("harness_apply.py", "vendored_drift", "membership"): (1, "`present` is a filter of `expected`: the same "
                                                               "Path objects mokata built, not a spelling test"),
     ("ide/sessions.py", "project_slug", "regex"): (1, "a re.sub TRANSFORM (Claude Code's folder slug), not "
                                                       "a test"),
-    ("harness_setup.py", "vendored_files", "relative_to"): (1, _WALKED),
+    ("harness_apply.py", "vendored_files", "relative_to"): (1, _WALKED),
     ("test_ids.py", "normalise_path", "dotdot"): (2, "a lexical NAME check on a typed test id (does it "
                                                     "climb?), not a filesystem decision"),
     ("test_ids.py", "_module_hits", "membership"): (1, _NAME + " (a parse cache keyed by module name)"),
@@ -373,9 +373,9 @@ _ALLOW = {
     ("ide/search.py", "_fast_rel", "equality"): (1, _CACHE),
     ("ide/search.py", "_matrix", "equality"): (1, _CACHE),
     ("ide/features/lsp.py", "ac_ties", "equality"): (1, _NAME + " (a spec anchor's name vs the open file's)"),
-    ("ide/proof.py", "_Locator._real", "equality"): (1, "did `disk_rel` respell the name? (after the identity "
+    ("ide/proof_resolve.py", "_Locator._real", "equality"): (1, "did `disk_rel` respell the name? (after the identity "
                                                         "decision; equality of two names)"),
-    ("ide/proof.py", "_Locator.link_at_head", "membership"): (1, _NAME + " (git ls-tree symlink names)"),
+    ("ide/proof_resolve.py", "_Locator.link_at_head", "membership"): (1, _NAME + " (git ls-tree symlink names)"),
     ("knowledge/ast_backend.py", "AstBackend._walk_index", "membership"): (1, _NAME),
     ("knowledge/ast_backend.py", "AstBackend._uncovered_files", "membership"): (1, _NAME),
     ("selfprotect.py", "in_installed_tree", "membership"): (1, "one component NAME vs `site-packages` / "
@@ -432,11 +432,11 @@ _ALLOW = {
     ("explain/spill.py", "release", "equality"): (1, "an in-process registry key; a flip releases nothing"),
     # lane B (0.0.30 round 4/5): lane 0's TEXT match of a shell command against the passphrase file's
     # spelled components. It reads command TEXT, not the disk; its residue is B-LANE0-TEXT-MATCH-LIMITS.
-    ("human_acts.py", "_tail_hits", "dotdot"): (1, "command TEXT (lane 0), not the disk: "
+    ("human_acts_scan.py", "_tail_hits", "dotdot"): (1, "command TEXT (lane 0), not the disk: "
                                                    "B-LANE0-TEXT-MATCH-LIMITS"),
-    ("human_acts.py", "_tail_hits", "pattern"): (1, "command TEXT (lane 0), not the disk: "
+    ("human_acts_scan.py", "_tail_hits", "pattern"): (1, "command TEXT (lane 0), not the disk: "
                                                     "B-LANE0-TEXT-MATCH-LIMITS"),
-    ("human_acts.py", "_tail_hits", "regex"): (1, "command TEXT (lane 0), not the disk: "
+    ("human_acts_scan.py", "_tail_hits", "regex"): (1, "command TEXT (lane 0), not the disk: "
                                                   "B-LANE0-TEXT-MATCH-LIMITS"),
 }
 
@@ -511,12 +511,12 @@ _VARIANTS = {
 
 
 def _corpus():
-    """ALL of `src/` (derived: `rglob`, both packages), keyed by the path below `src/mokata` (or
+    """ALL of `src/` (derived: the door, both packages), keyed by the path below `src/mokata` (or
     `mokata_emit/...`)."""
-    out = {"/".join(p.relative_to(SRC).parts): p.read_text(encoding="utf-8") for p in SRC.rglob("*.py")}
+    out = {"/".join(p.relative_to(SRC).parts): p.read_text(encoding="utf-8") for p in _support.files(SRC, "*.py", _support.SHIPS)}
     emit = SRC.parent / "mokata_emit"
     out.update({"mokata_emit/" + "/".join(p.relative_to(emit).parts): p.read_text(encoding="utf-8")
-                for p in emit.rglob("*.py")})
+                for p in _support.files(emit, "*.py", _support.SHIPS)})
     return out
 
 
@@ -638,7 +638,7 @@ class OneDoor(unittest.TestCase):
         corpus = _corpus()
         self.assertIn("ide/lsp.py", corpus)
         self.assertIn("mokata_emit/__init__.py", corpus)
-        self.assertEqual(len(list(SRC.rglob("*.py"))) + len(list((SRC.parent / "mokata_emit").rglob("*.py"))),
+        self.assertEqual(len(_support.files(SRC, "*.py", _support.SHIPS)) + len(_support.files(SRC.parent / "mokata_emit", "*.py", _support.SHIPS)),
                          len(corpus))
 
     def test_the_tree_has_one_door(self):

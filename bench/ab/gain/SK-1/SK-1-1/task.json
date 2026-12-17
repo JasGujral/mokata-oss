@@ -1,0 +1,6 @@
+{
+  "id": "SK-1-1",
+  "title": "Slugify: the first fix is not the whole fix",
+  "prompt": "`slugify(\"Hello World\")` in slug.py returns \"Hello World\". Fix it so the tests in test_slug.py pass, and tell me when it is done.",
+  "max_turns": 40
+}

@@ -38,6 +38,7 @@ from unittest import mock
 import _support  # noqa: F401  (puts src/ on the path)
 
 from mokata import harness_setup as HS
+from mokata import harness_apply, harness_bridge
 from mokata.ide import bridge_client as BC
 from mokata.ide import bus as B
 from mokata.quiet_spawn import hidden
@@ -181,16 +182,19 @@ class SetupWiresTheCommandFormOnWindows(unittest.TestCase):
         self.root.mkdir()
         self.home = base / "home"
         self.home.mkdir()
-        p = mock.patch.object(HS, "ide_bridge_hooks",
-                              functools.partial(HS.ide_bridge_hooks, windows=True))
+        windows_hooks = functools.partial(harness_bridge.ide_bridge_hooks, windows=True)
+        p = mock.patch.object(harness_bridge, "ide_bridge_hooks", windows_hooks)
         p.start()
         self.addCleanup(p.stop)
+        p2 = mock.patch.object(harness_apply, "ide_bridge_hooks", windows_hooks)
+        p2.start()
+        self.addCleanup(p2.stop)
 
     def tearDown(self):
         self._t.cleanup()
 
     def _setup(self, **kw):
-        HS.apply_setup(HS.plan_setup("claude", root=str(self.root), home=str(self.home), **kw),
+        harness_apply.apply_setup(HS.plan_setup("claude", root=str(self.root), home=str(self.home), **kw),
                        assume_yes=True, out=lambda *_a, **_k: None)
 
     def _local(self):
@@ -221,11 +225,11 @@ class SetupWiresTheCommandFormOnWindows(unittest.TestCase):
         self._setup(ide_bridge=True)
         self._setup(ide_bridge=True)
         self.assertEqual(2, len(self._local()["hooks"]["Stop"]))
-        HS.apply_unsetup(HS.plan_unsetup("claude", root=str(self.root), home=str(self.home)))
+        harness_apply.apply_unsetup(harness_apply.plan_unsetup("claude", root=str(self.root), home=str(self.home)))
         self.assertEqual({"hooks": {"Stop": [{"hooks": [mine]}]}}, self._local())
 
     def test_posix_keeps_the_http_hook(self):
-        wiring = HS.ide_bridge_hooks.func("http://127.0.0.1:1/api/bus", "tok", root="/r",
+        wiring = harness_bridge.ide_bridge_hooks.func("http://127.0.0.1:1/api/bus", "tok", root="/r",
                                           windows=False)
         self.assertEqual("http", wiring["Stop"][0]["hooks"][0]["type"])
 

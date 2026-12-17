@@ -122,7 +122,8 @@ if TYPE_CHECKING:  # the eager list, for static readers only — see the module 
         mechanism_for,
         validate_caps,
     )
-    from .secrets import Finding, has_secrets, scan
+    from .secrets import Finding
+    from .secrets_scan import has_secrets, scan
     from .tdd import GATE_ID as TDD_GATE_ID
     from .tdd import RedBeforeGreenError, TddGuard
     from .tokens import (
@@ -254,8 +255,8 @@ _EXPORTS: Dict[str, Tuple[str, str]] = {
     "mechanism_for": ("rules", "mechanism_for"),
     "validate_caps": ("rules", "validate_caps"),
     "Finding": ("secrets", "Finding"),
-    "has_secrets": ("secrets", "has_secrets"),
-    "scan": ("secrets", "scan"),
+    "has_secrets": ("secrets_scan", "has_secrets"),
+    "scan": ("secrets_scan", "scan"),
     "TDD_GATE_ID": ("tdd", "GATE_ID"),
     "RedBeforeGreenError": ("tdd", "RedBeforeGreenError"),
     "TddGuard": ("tdd", "TddGuard"),

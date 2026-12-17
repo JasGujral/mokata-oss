@@ -3,6 +3,7 @@ name: vault
 description: mokata · Share design artifacts (brainstorm/spec) with the team — push, search, pull, list. Push asks first.
 argument-hint: "push <name> <file> | search <query> | pull <name> [dest] | list"
 allowed-tools: Bash, Read
+group: team
 ---
 
 # mokata · vault (share a brainstorm/spec for the team to review)

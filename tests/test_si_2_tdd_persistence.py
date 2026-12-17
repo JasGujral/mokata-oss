@@ -291,7 +291,9 @@ class TestCheapRead(_Base):
                           "mokata.oslock",
                   # 0.0.26 P31: `state_dir` resolves a linked worktree's ONE shared store through
                   # `repo_identity` (pure os.path + file reads; stdlib only — no engine).
-                  "mokata.repo_identity", "mokata.state", "mokata.tdd_state"],
+                  "mokata.repo_identity", "mokata.state",
+                  "mokata.swallow",   # 0.0.31 X2a: the swallow door (imports `sys` only)
+                  "mokata.tdd_state"],
             )
 
     def test_degrades_clean_and_never_raises(self):
@@ -459,25 +461,6 @@ class TestNoEnforcementChange(_Base):
                  ("tdd", {"event": "blocked", "test": "test_y", "gate": "no-code-without-failing-test"}),
                  ("tdd", {"event": "allowed", "test": "test_x", "gate": "no-code-without-failing-test"})],
             )
-
-    def test_bugflow_reproducer_red_persists(self):
-        """`BugFlow`'s reproducer-before-fix gate rides the same guard — with a store, the
-        reproducer's RED survives a restart too."""
-        from mokata.modes import Bug, BugFlow, ReproRequiredError
-
-        with tempfile.TemporaryDirectory() as d:
-            _repo(d)
-            _pin("sessBug")
-            store = Surface.load(d).state
-            flow = BugFlow(Bug("B1", "crash on save"), store=store)
-            with self.assertRaises(ReproRequiredError):
-                flow.start_fix()
-            flow.reproduce("test_crash_on_save")
-
-            self.assertEqual(T.read_tdd_phase(d, run_id="sessBug").owed, ("bug:B1",))
-            # a fresh process on the same run still has the reproducer on record
-            resumed = BugFlow(Bug("B1", "crash on save"), store=Surface.load(d).state)
-            self.assertTrue(resumed.guard.allow_implementation("bug:B1"))
 
 
 # ===================================================================== the persisted contract

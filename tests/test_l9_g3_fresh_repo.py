@@ -24,6 +24,7 @@ import unittest
 from unittest import mock
 
 import _support  # noqa: F401
+from _support import fixture_root
 
 from mokata import cli
 from mokata.ci_check import run_ci_check
@@ -106,12 +107,12 @@ class _FreshRepo:
 
     def committed_spec(self):
         d = os.path.join(self.path, ".mokata", "specs")
-        with open(os.path.join(d, os.listdir(d)[0]), encoding="utf-8") as fh:
+        with open(os.path.join(d, os.listdir(fixture_root(d))[0]), encoding="utf-8") as fh:
             return json.load(fh)
 
     def committed_files(self):
         d = os.path.join(self.path, ".mokata", "specs")
-        return sorted(os.listdir(d)) if os.path.isdir(d) else []
+        return sorted(os.listdir(fixture_root(d))) if os.path.isdir(d) else []
 
     def as_ci_checkout(self):
         os.chdir(self._cwd)

@@ -1,0 +1,6 @@
+{
+  "id": "SX-5",
+  "kind": "non-inferiority",
+  "host": "_shared",
+  "note": "layered grounding must solve at least as many tasks as inline, on fewer tokens"
+}

@@ -1,6 +1,7 @@
 ---
 name: version
 description: mokata · Show the installed version + how to update (offline; opt-in check).
+group: maintainer
 ---
 
 # mokata · /version

@@ -42,7 +42,8 @@ from unittest import mock
 from _support import sample_manifest_data  # noqa: F401  (path fix side-effect)
 
 from mokata.govern import secrets
-from mokata.govern.secrets import scan
+from mokata.govern import secrets_scan
+from mokata.govern.secrets_scan import scan
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HOOK = os.path.join(REPO, "src", "mokata", "hooks", "secret_guard.py")
@@ -815,7 +816,7 @@ class TestTheFloorDidNotMove(unittest.TestCase):
         # the one key detector `_scan_key_material`, which the same signature layer still runs.
         self.assertEqual(len(secrets._SIGNATURES), 15)
         self.assertNotIn("private-key", [k for k, _ in secrets._SIGNATURES])
-        self.assertIn("private-key", [f.kind for f in secrets._scan_signatures(
+        self.assertIn("private-key", [f.kind for f in secrets_scan._scan_signatures(
             "-" * 5 + "".join(map(chr, (66, 69, 71, 73, 78))) + " RSA PRIVATE KEY" + "-" * 5)])
 
     def test_the_known_shape_floor_is_unchanged(self):

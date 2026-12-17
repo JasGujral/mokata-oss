@@ -80,28 +80,27 @@ class TestAnatomyCoversAll15(unittest.TestCase):
 
 
 class TestGroundingSingleSourced(unittest.TestCase):
-    """The block is authored ONCE; templates carry the marker, and the render/materialize paths
-    expand it — so a single edit propagates to every consumer."""
+    """The discipline is authored ONCE and lives in ONE file, `skills/_shared/grounding.md` (0.0.31
+    SX-5); every grounded template carries only the core block (written by `command_markdown`, or
+    the marker a hand-authored template expands) — so a single edit propagates to every consumer."""
 
-    def test_no_template_embeds_a_literal_grounding_block(self):
+    def test_no_template_embeds_the_full_discipline(self):
         for name in CURATED_SKILLS:
             with self.subTest(skill=name):
                 tpl = _read(str(_TEMPLATES / f"{name}.md"))
-                self.assertNotIn("## Grounding discipline", tpl,
-                                 f"{name}.md must not embed a literal grounding block")
+                self.assertNotIn(GROUNDING_DISCIPLINE[:120], tpl,
+                                 f"{name}.md must not embed the full discipline (it is shared)")
 
-    def test_grounding_carrying_templates_use_the_marker(self):
-        # the 11 code-grounding skills carry the marker; the 4 non-grounding ones carry neither
+    def test_grounding_carrying_templates_carry_the_core(self):
+        # the code-grounding skills carry the core block (or its marker); the others carry neither
         grounding_skills = {"brainstorm", "spec", "test", "develop", "review", "refine",
-                            "debug", "bug", "optimize", "ship", "onboard", "docsync"}
+                            "debug", "ship", "onboard", "docsync"}
         for name in CURATED_SKILLS:
             with self.subTest(skill=name):
                 tpl = _read(str(_TEMPLATES / f"{name}.md"))
-                if name in grounding_skills:
-                    self.assertIn(GROUNDING_MARKER, tpl, f"{name}.md must carry the marker")
-                else:
-                    self.assertNotIn(GROUNDING_MARKER, tpl,
-                                     f"{name}.md is not a grounding skill — no marker expected")
+                carries = GROUNDING_MARKER in tpl or grounding_block() in tpl
+                self.assertEqual(name in grounding_skills, carries,
+                                 f"{name}.md: grounding core present={carries}")
 
     def test_shipped_skills_expand_the_marker_never_leak_it(self):
         for name in CURATED_SKILLS:
@@ -111,23 +110,22 @@ class TestGroundingSingleSourced(unittest.TestCase):
                                  f"{name}/SKILL.md leaked an unexpanded marker")
 
     def test_one_edit_propagates_to_all_consumers(self):
-        # PROVE single-sourcing: monkey-patch GROUNDING_DISCIPLINE, re-render, and every
-        # grounding skill's SKILL.md reflects the edit — from ONE change, no per-file edits.
+        # PROVE single-sourcing: one edit to GROUNDING_DISCIPLINE reaches the ONE shared layer;
+        # one edit to GROUNDING_CORE reaches every grounded command render.
         import mokata.skills as sk
+        from mokata.agent_skills import render_shared_layers
         sentinel = "SENTINEL-GROUNDING-EDIT-XYZ"
-        original = sk.GROUNDING_DISCIPLINE
+        original, core = sk.GROUNDING_DISCIPLINE, sk.GROUNDING_CORE
         sk.GROUNDING_DISCIPLINE = original + " " + sentinel
+        sk.GROUNDING_CORE = core + " " + sentinel
         try:
-            grounding_skills = {"brainstorm", "spec", "test", "develop", "review", "refine",
-                                "debug", "bug", "optimize", "ship", "onboard"}
-            for name in grounding_skills:
-                rendered = skill_markdown(name, _TEMPLATES)
-                self.assertIn(sentinel, rendered,
-                              f"a single edit to GROUNDING_DISCIPLINE did NOT reach {name}")
-            # and a non-grounding skill is untouched (no false propagation)
+            self.assertIn(sentinel, render_shared_layers()["grounding.md"])
+            for name in ("spec", "test", "develop", "review", "debug", "ship"):
+                self.assertIn(sentinel, sk.command_markdown(sk.get_skill(name)),
+                              f"a single edit to GROUNDING_CORE did NOT reach {name}")
             self.assertNotIn(sentinel, skill_markdown("govern", _TEMPLATES))
         finally:
-            sk.GROUNDING_DISCIPLINE = original
+            sk.GROUNDING_DISCIPLINE, sk.GROUNDING_CORE = original, core
 
     def test_grounding_carries_g_c_citation_and_g_d_tiers(self):
         low = GROUNDING_DISCIPLINE.lower()
@@ -141,8 +139,11 @@ class TestGroundingSingleSourced(unittest.TestCase):
             self.assertIn(token, low)
 
     def test_marker_expands_to_the_canonical_block(self):
+        from mokata.skills import GROUNDING_CORE, GROUNDING_SHARED
         self.assertEqual(expand_grounding(GROUNDING_MARKER), grounding_block())
-        self.assertIn(GROUNDING_DISCIPLINE, grounding_block())
+        self.assertIn(GROUNDING_CORE, grounding_block())
+        self.assertIn(GROUNDING_SHARED, grounding_block())
+        self.assertNotIn(GROUNDING_DISCIPLINE, grounding_block())
         # a no-op when the marker is absent
         self.assertEqual(expand_grounding("no marker here"), "no marker here")
 
@@ -159,7 +160,7 @@ class TestReviewEnrichment(unittest.TestCase):
         self.assertIn("design-fit lens", text)          # Architecture → design-fit lens
         self.assertIn("blast-radius", text)
         self.assertIn("secret-guard", text)             # Security → secret-guard
-        self.assertIn("untrusted-data posture (G-D)", text)   # Security → G-D
+        self.assertIn("untrusted-data posture", text)   # Security → G-D
         self.assertIn("perf checklist", text)           # Performance → checklist
 
     def test_per_finding_severity_labels(self):

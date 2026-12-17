@@ -3,6 +3,7 @@ name: resume
 description: mokata · Pick up where you left off — preview where a run resumes and the gate that applies. Prints only.
 argument-hint: "[run-id]"
 allowed-tools: mcp__mokata__sessions, Bash, Read
+group: sessions
 ---
 
 # mokata · resume (continue a run — gates hold)

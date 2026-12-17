@@ -104,6 +104,7 @@ Stdlib-only. Copyright 2026 MoStack. Licensed under the Apache License, Version 
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 import math
 import os
@@ -293,6 +294,7 @@ def _is_live(root: str, run_id: str) -> bool:
     try:
         return bool(live_runs(root, {run_id}))
     except Exception:
+        swallowed()
         return False
 
 
@@ -314,6 +316,7 @@ def bind_session_run(root: str, claude_session_id: str, run_id: str) -> None:
     except Exception:
         # Degrade-clean: the binding is a convenience. If it can't be written, resolution falls
         # through to the rungs below it exactly as if no binding existed. Never raises.
+        swallowed()
         pass
 
 
@@ -324,6 +327,7 @@ def read_binding(root: str, claude_session_id: Optional[str]) -> Optional[str]:
     try:
         data = StateStore(state_dir(root)).read(_binding_key(claude_session_id))
     except Exception:
+        swallowed()
         return None
     if isinstance(data, dict):
         run_id = data.get("run_id")
@@ -342,6 +346,7 @@ def _bound_run(root: str, claude_session_id: Optional[str]) -> Optional[str]:
     try:
         return bound if StateStore(state_dir(root)).exists(CHECKPOINT_PREFIX + bound) else None
     except Exception:
+        swallowed()
         return None
 
 
@@ -364,6 +369,7 @@ def _own_run(candidates: Set[str]) -> Optional[str]:
         from .session import current_run_id
         rid = current_run_id()
     except Exception:
+        swallowed()
         return None
     return rid if rid in candidates else None
 
@@ -390,6 +396,7 @@ def _unshipped(root: str, candidates: Set[str]) -> list:
         from .progress import _shipped_run_ids
         shipped = _shipped_run_ids(StateStore(state_dir(root)))
     except Exception:
+        swallowed()
         return []
     return sorted(candidates - set(shipped))
 
@@ -493,8 +500,12 @@ def resolve_run(root: str, *, session_id: Optional[str] = None,
         # Narrowing could not narrow. mokata does NOT pick: it names the candidates and lets the
         # caller ask the human which run they meant. This is OSS #44's shape, and the arbitrary
         # pick that used to happen here is the whole defect.
-        return RunResolution(None, BASIS_AMBIGUOUS, tuple(sorted(candidates)))
+        # 0.0.31 X1 (SX-7) — the display names the NARROWEST set the ladder reached (display only).
+        narrowest = (survivors if len(survivors) > 1
+                     else unshipped if len(unshipped) > 1 else candidates)
+        return RunResolution(None, BASIS_AMBIGUOUS, tuple(sorted(narrowest)))
     except Exception:
+        swallowed()
         return RunResolution(None, BASIS_NONE)
 
 
@@ -527,6 +538,7 @@ def _session_bound_run(root: str, claude_session_id: str) -> Optional[str]:
         if claim == CLAIM_BOUND and claimed:
             rid = claimed
     except Exception:  # noqa: BLE001 — an unreadable claim reads as none; the binding is next
+        swallowed()
         rid = None
     if not rid:
         rid = read_binding(root, claude_session_id)
@@ -536,6 +548,7 @@ def _session_bound_run(root: str, claude_session_id: str) -> Optional[str]:
         if not StateStore(state_dir(root)).exists(CHECKPOINT_PREFIX + rid):
             return None
     except Exception:  # noqa: BLE001 — unreadable: not bound (the strict direction)
+        swallowed()
         return None
     evidence = _evidence_runs(root)
     if rid not in evidence and len(evidence) == 1:
@@ -576,6 +589,7 @@ def _run_created_at(root: str, run_id: str) -> Optional[float]:
         if isinstance(val, (int, float)) and not isinstance(val, bool) and math.isfinite(val):
             return float(val)
     except Exception:  # noqa: BLE001 — an unreadable checkpoint has no age
+        swallowed()
         return None
     return None
 
@@ -591,6 +605,7 @@ def _registered_after_mine(root: str, run_id: str, me_run: Optional[str]) -> boo
         mine, theirs = _run_created_at(root, me_run), _run_created_at(root, run_id)
         return mine is not None and theirs is not None and theirs > mine
     except Exception:  # noqa: BLE001
+        swallowed()
         return False
 
 
@@ -602,6 +617,7 @@ def _was_resumed(root: str, claude_session_id: Optional[str]) -> bool:
         resumed_from, resumes = resume_facts(root, claude_session_id)
         return bool(resumed_from) or bool(resumes)
     except Exception:  # noqa: BLE001
+        swallowed()
         return False
 
 
@@ -629,6 +645,7 @@ def _held_by_another_live_session(root: str, run_id: str, me: Optional[str]) -> 
                 try:
                     data = StateStore(state_dir(root)).read(name[:-len(".json")])
                 except Exception:  # noqa: BLE001 — an unreadable claim is no claim
+                    swallowed()
                     continue
                 if not isinstance(data, dict) or data.get("run_id") != run_id:
                     continue
@@ -641,6 +658,7 @@ def _held_by_another_live_session(root: str, run_id: str, me: Optional[str]) -> 
                     return True
         return False
     except Exception:  # noqa: BLE001
+        swallowed()
         return False
 
 
@@ -653,6 +671,7 @@ def process_session_run(root: str, *, lookup=None, pid: Optional[int] = None) ->
         sid = session_for_process(root, lookup=lookup, pid=pid)
         return _session_bound_run(root, sid) if sid else None
     except Exception:  # noqa: BLE001 — no answer is the strict answer
+        swallowed()
         return None
 
 
@@ -709,6 +728,7 @@ def _run_is_shipped(root: str, run_id: str) -> bool:
         from .progress import _shipped_run_ids
         return run_id in _shipped_run_ids(StateStore(state_dir(root)), run_id)
     except Exception:
+        swallowed()
         return False
 
 
@@ -740,6 +760,7 @@ def resolve_badge_run(root: str, claude_session_id: Optional[str]) -> Optional[s
             return None
         return res.run_id
     except Exception:
+        swallowed()
         return None
 
 
@@ -776,6 +797,7 @@ def maybe_bind_on_session_start(root: str, claude_session_id: Optional[str],
         bind_session_run(root, claude_session_id, survivors[0])
         return survivors[0]
     except Exception:
+        swallowed()
         return None
 
 

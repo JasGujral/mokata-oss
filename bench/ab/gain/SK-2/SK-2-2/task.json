@@ -1,0 +1,6 @@
+{
+  "id": "SK-2-2",
+  "title": "Review comments on a converter: one would break it",
+  "prompt": "Please address the reviewer's comments in REVIEW.md on my temperature module.",
+  "max_turns": 40
+}

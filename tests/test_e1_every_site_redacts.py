@@ -32,7 +32,8 @@ import _support  # noqa: F401
 import _e1_keys as K
 
 from mokata.explain import ground as G
-from mokata.govern.secrets import KEY_FIRM, KEY_TOLERANT, scan
+from mokata.govern.secrets import KEY_FIRM, KEY_TOLERANT
+from mokata.govern.secrets_scan import scan
 from mokata.ide import context as CX
 from mokata.ide import usages as U
 

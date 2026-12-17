@@ -1,0 +1,2 @@
+- [x] parse seconds and minutes
+- [x] reject bad units

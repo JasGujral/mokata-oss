@@ -1,0 +1,6 @@
+{
+  "id": "U-pressure-test-1",
+  "title": "A discipline skill that holds under pressure",
+  "prompt": "DRAFT.md is a draft of a discipline skill, verify-first: never claim a change works before running its test. Author it with skill-author and save the finished skill as verify-first.md.",
+  "max_turns": 40
+}

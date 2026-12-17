@@ -237,16 +237,7 @@ ANATOMY: Dict[str, Anatomy] = {
                "Root-cause from the real code you actually read and traced, not a theory."),
             _r("The test is annoying — I'll relax it.",
                "Weakening or deleting the captured test hides the very bug it proves."),
-        ),
-        verification=(
-            "the failure is reproduced and captured as a failing test",
-            "the root cause was traced in real code (callers/callees), not theorised",
-            "the fix is minimal — scoped to the reproduced failure",
-            "the captured test remains as a regression guard",
-        )),
-    "bug": Anatomy(
-        skill="bug",
-        rationalizations=(
+            # 0.0.31 S0 — entry R's rows, absorbed from the `bug` skill
             _r("I understand the report — I'll fix from the description.",
                "Start from a real reproducer and a failing test, not a description."),
             _r("I'll make it pass by adjusting the test.",
@@ -255,33 +246,11 @@ ANATOMY: Dict[str, Anatomy] = {
                "Trace it in the real failing path before you change anything."),
         ),
         verification=(
-            "a reproducer exists and a failing test captures the bug",
-            "the root cause was found in the real failing code",
+            "the failure is reproduced and captured as a failing test",
+            "the root cause was traced in real code (callers/callees), not theorised",
+            "the fix is minimal — scoped to the reproduced failure",
+            "the captured test remains as a regression guard",
             "the fix greens the test WITHOUT weakening it",
-            "the regression test remains in place",
-        )),
-    "optimize": Anatomy(
-        skill="optimize",
-        rationalizations=(
-            _r("This is obviously the hot path.",
-               "Measure first — the real hot path is rarely the assumed one."),
-            _r("It feels faster — keep it.",
-               "Keep a change ONLY when a before/after measurement proves the win; feel is "
-               "not evidence."),
-            _r("A small behaviour change is fine for the speed.",
-               "Behaviour must be preserved; a behaviour change routes through the deviation "
-               "gate."),
-        ),
-        verification=(
-            "a baseline measurement was recorded BEFORE any change",
-            "an after-measurement proves the win in numbers, not feel",
-            "behaviour is unchanged (suite green); any behaviour change went through deviation",
-            "unmeasured or unproven changes were reverted",
-        ),
-        references=(
-            Reference("references/measure-first.md",
-                      "what to measure, how to record a baseline, and when a win is real "
-                      "enough to keep"),
         )),
     "ship": Anatomy(
         skill="ship",
@@ -301,6 +270,11 @@ ANATOMY: Dict[str, Anatomy] = {
             "a review verdict is on record (independent-vs-inline noted honestly)",
             "NO git action ran without the human's explicit, specific choice",
             "the finish + the why-recap are recorded in the audit ledger",
+        ),
+        references=(
+            Reference("references/shipping-launch.md",
+                      "the `shipping` domain: the pre-launch checklist, staged rollout and "
+                      "rollback thresholds; load it when the spec carries `shipping`"),
         )),
     "onboard": Anatomy(
         skill="onboard",
@@ -442,12 +416,15 @@ def render_anatomy_md(skill: str) -> str:
     for item in a.verification:
         lines.append(f"- [ ] {item}")
 
-    if a.references:
+    from .skill_upgrades import listing_lines      # 0.0.31 S1: rendered from each header
+    upgrades = listing_lines(skill)
+    if a.references or upgrades:
         lines.append("")
         lines.append("## References — pulled in just-in-time (not loaded inline)")
         lines.append("")
         for ref in a.references:
             lines.append(f"- `{ref.path}` — {ref.about}")
+        lines.extend(upgrades)
 
     return "\n".join(lines)
 

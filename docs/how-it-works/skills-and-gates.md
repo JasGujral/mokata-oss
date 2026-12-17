@@ -18,16 +18,16 @@ compares.
 Run `mokata skills` for the live list, `mokata skills <name>` to reveal a skill's full prompt and
 gate, and `mokata run <name>` to run one standalone (each keeps only its own gate).
 
-## The two groups — 30 skills
+## The two groups — 25 skills
 
-- **16 pipeline/capability skills** — the curated set Claude may engage on its own: the pipeline
-  gates (`brainstorm`, `spec`, `test`, `develop`, `review`, `refine`, `debug`, `bug`, `optimize`,
-  `ship`) plus the knowledge/governance/portability capabilities (`onboard`, `govern`, `session`,
+- **14 pipeline/capability skills** — the curated set Claude may engage on its own: the pipeline
+  gates (`brainstorm`, `spec`, `test`, `develop`, `review`, `refine`, `debug`, `ship`; the
+  `/bug` and `/optimize` commands are entries into `debug` and `performance`) plus the knowledge/governance/portability capabilities (`onboard`, `govern`, `session`,
   `playbook`), the docs↔code capability (`docsync`), and harness repair (`mcp-repair`).
-- **14 domain skills** — API, security, performance, frontend-a11y, browser-testing, CI/CD, git,
-  deprecation, docs/ADR, shipping, frontend-react, backend-nestjs, frontend-perf, frontend-security — see [the domain-skills layer](domain-skills.md).
+- **11 domain skills** — API, security, performance, frontend-a11y, browser-testing, CI/CD, git,
+  deprecation, docs/ADR, frontend-react, backend-nestjs — see [the domain-skills layer](domain-skills.md).
 
-That's **30 skills in total**. The counts are read from the registry, not hand-kept — `mokata
+That's **25 skills in total**. The counts are read from the registry, not hand-kept — `mokata
 skills` is the single source, and [docsync](docsync.md) fails the build if any doc claims a number
 the registry doesn't report.
 
@@ -53,13 +53,13 @@ and some are advisory protocol boundaries (see below):
 
 If a skill's prose promised a boundary the engine didn't back, that would be a bug the skill-lint
 catches — Contracts are grounded in a boundary→gate map, so a Contract cites enforcement only
-for a backed gate. Only a *backed* gate may be cited as enforcement, and there are **16 backed
+for a backed gate. Only a *backed* gate may be cited as enforcement, and there are **17 backed
 gates** — every one of them a row in the `skill_contracts.GATES` map carrying `backed=True`:
 
 <!-- mokata:gates backed -->
 `write-gate` · `secret-guard` · `spec-persisted` · `completeness` ·
 `no-code-without-failing-test` · `deviation` · `hard-rule` · `approach-approval` · `self-protect` ·
-`git-control` ·
+`git-control` · `small-route` ·
 `dep-cooldown` · `route-guarded` · `bundle-budget` · `react-lint` · `bundle-secret-scan` ·
 `dep-vulnerability`
 <!-- /mokata:gates -->

@@ -62,6 +62,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 import json
 import os
@@ -141,6 +142,7 @@ def notify_support(dsn: Optional[str]) -> Tuple[str, str]:
         from .dsn_inspect import inspect_dsn
         verdict = inspect_dsn(dsn).verdict
     except Exception:  # noqa: BLE001 — an uninspectable DSN is UNKNOWN, never "supported"
+        swallowed()
         return (NOTIFY_UNKNOWN, "the DSN could not be inspected, so pooling is unknown")
     if verdict == "pooled":
         return (NOTIFY_POOLED,
@@ -435,6 +437,7 @@ class SharedEventLog:
         try:
             self._conn.close()
         except Exception:  # noqa: BLE001 — closing a broken connection is not a caller's problem
+            swallowed()
             return
 
 

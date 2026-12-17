@@ -1,0 +1,48 @@
+{
+ "upgrade": "U-change-form",
+ "host": "spec",
+ "positive": [
+  "Write the spec for changing the export format; mark which acceptance criteria are modified or removed",
+  "The approach is approved: write the acceptance criteria and say which old criterion each new one replaces",
+  "Define the acceptance criteria for removing the legacy CSV export, superseding the old criterion",
+  "Write the spec's acceptance criteria for this behaviour change as added, modified and removed",
+  "Write the spec and acceptance criteria for the new rounding rule; it modifies an earlier criterion",
+  "Turn the approved change into acceptance criteria and record which earlier criteria it supersedes",
+  "Write the spec acceptance criteria for this change with a removed criterion naming the one it supersedes",
+  "Define the acceptance criteria for the changed retry behaviour, marking the modified ones",
+  "The design is approved; write the spec so the old timeout criterion stops binding once this lands",
+  "Write acceptance criteria for this change to existing behaviour, each marked added, modified or removed"
+ ],
+ "near_miss": [
+  {
+   "prompt": "Show me the diff between version 2 and 3 of this spec"
+  },
+  {
+   "prompt": "Implement the modified rounding rule now"
+  },
+  {
+   "prompt": "Remove the unused imports in utils.py"
+  },
+  {
+   "prompt": "Review the change for removed behaviour nobody asked for"
+  },
+  {
+   "prompt": "Brainstorm how we might change the export format"
+  },
+  {
+   "prompt": "What changed in the last release of Django?"
+  },
+  {
+   "prompt": "Write failing tests for the modified criteria"
+  },
+  {
+   "prompt": "Land the change as a pull request"
+  },
+  {
+   "prompt": "Capture our deprecation policy into memory"
+  },
+  {
+   "prompt": "Reproduce the timeout bug"
+  }
+ ]
+}

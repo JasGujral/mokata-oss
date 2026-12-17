@@ -242,15 +242,12 @@ def spawns_git_without_the_door(source):
 
 
 def _tree_sources():
-    # CORPUS: THE WORKING TREE — every test module a run on this checkout would import,
-    # tracked or not: an untracked one spawning git around the door runs all the same.
-    for dirpath, dirnames, files in os.walk(TESTS):
-        dirnames[:] = [d for d in dirnames if d != "__pycache__"]
-        for f in files:
-            if f.endswith(".py"):
-                path = os.path.join(dirpath, f)
-                with open(path, encoding="utf-8") as fh:
-                    yield os.path.relpath(path, TESTS), fh.read()
+    # Every test module a run on this checkout would import, tracked or not: an untracked one
+    # spawning git around the door runs all the same.
+    for rel, path in _support.iter_files(TESTS, _support.SHIPS):
+        if rel.endswith(".py"):
+            with open(path, encoding="utf-8") as fh:
+                yield os.path.normpath(rel), fh.read()
 
 
 class TheSweep(unittest.TestCase):

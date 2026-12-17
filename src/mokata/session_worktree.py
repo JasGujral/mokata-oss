@@ -27,6 +27,7 @@ git CLI only; no new deps, no daemon. Clean-room. Copyright 2026 MoStack. Apache
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 import os
 import re
@@ -251,6 +252,7 @@ def create_worktree(surface: Any, topic: Optional[str] = None, *, assume_yes: bo
     try:
         r = runner(["worktree", "add", "-b", name, wt_path], cwd=canon)
     except Exception as exc:  # pragma: no cover - runner contract is never-raise, belt-and-braces
+        swallowed()
         msg = f"git worktree add failed ({exc}) — nothing created."
         emit(msg)
         return WorktreeCreateResult(False, recommendation=recommendation, reason=msg)
@@ -268,6 +270,7 @@ def create_worktree(surface: Any, topic: Optional[str] = None, *, assume_yes: bo
         from . import session_registry as SR
         SR.touch(surface, scope=topic, branch=name)
     except Exception:
+        swallowed()
         pass
 
     emit(f"created worktree at {wt_path} (branch '{name}') for “{topic}”. "
@@ -402,6 +405,7 @@ def binding_line(surface: Any, run_id: Optional[str] = None,
     try:
         b = binding_for_run(surface, run_id)
     except Exception:
+        swallowed()
         return None
     return b.line(ascii_only=ascii_only) if b else None
 
@@ -443,6 +447,7 @@ def emit_run_start_offer_once(surface: Any, out: Callable[[str], None] = print, 
     try:
         msg = run_start_offer_text(surface, ascii_only=ascii_only)
     except Exception:
+        swallowed()
         return False
     if msg is None:
         return False
@@ -461,6 +466,7 @@ def merge_ready_handoff(surface: Any, run_id: Optional[str] = None,
     try:
         b = binding_for_run(surface, run_id)
     except Exception:
+        swallowed()
         return None
     if b is None:
         return None

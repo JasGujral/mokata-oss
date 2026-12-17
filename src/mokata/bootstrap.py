@@ -11,6 +11,7 @@ high rather than low, so passing the budget here means passing it for real.
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 import os
 import sqlite3
@@ -193,6 +194,7 @@ def _render(surface: Surface, include_live: bool = True, cb: Any = None,
             else:
                 live = live_context_lines(surface, max_lines=cb.live_lines)
         except Exception:  # noqa: BLE001 — live context is a convenience, never a broken briefing
+            swallowed()
             live = []
         if live:
             lines.extend(live)
@@ -289,6 +291,7 @@ def _wiring_drift_line(surface: Surface) -> Optional[str]:
         # The floor: this is an ADVISORY line on the SessionStart path. Anything it could raise
         # (an exotic settings.json, a half-installed package) must cost the user the line, never
         # the briefing — and `wiring_drift` is itself never-raise, so this is belt-and-braces.
+        swallowed()
         return None
 
 
@@ -312,6 +315,7 @@ def _graph_structure_line(surface: Surface, inline: bool = True) -> Optional[str
             pass                              # an unwritable cache costs the next hook a walk-off
         return line
     except Exception:
+        swallowed()
         return None
 
 
@@ -548,6 +552,7 @@ def build_bootstrap(
         from .session_registry import touch as _touch_registry
         _touch_registry(surface, phase="session-start")
     except Exception:
+        swallowed()
         pass
 
     # WT.S1 — if another mokata window is already live on this repo, append a ONE-TIME human-gated
@@ -587,6 +592,7 @@ def build_bootstrap(
     except Exception:
         # A briefing offer is an OFFER — its absence costs nothing and must never break the
         # briefing. The check itself never raises; this guards a half-installed package.
+        swallowed()
         pass
 
     if footer:
@@ -788,6 +794,7 @@ def _ranked_injection_items(store: Any, query: str, exclude: "set",
             # The tiered stack is an UPGRADE over a floor that still works, so falling back is
             # the designed outcome. But it is SAID in the pack (R6): before, a long session lost
             # the graph, meaning and expansion ranking on every turn and nothing told anyone.
+            swallowed()
             if notes is not None:
                 notes.append(TIERED_RECALL_FALLBACK_NOTE.format(exc=type(exc).__name__))
     return jit_recall(store, query, top_k=top_k, exclude_ids=exclude)
@@ -864,6 +871,7 @@ def build_injection(surface: Surface, query: str,
         #
         # D1 — the develop-time evidence does not depend on the memory store, so a broken store
         # costs the turn its memory, not its live-evidence findings.
+        swallowed()
         if not evidence:
             return InjectionResult(text="", token_estimate=0, budget=budget)
         reserved, hits, render_item_line = [], [], str

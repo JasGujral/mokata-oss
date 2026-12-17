@@ -436,7 +436,7 @@ class TestE3AV4TeamIsUntouched(unittest.TestCase):
         self.assertFalse(team_journal._edges_present(_Blind()))
 
     def test_a_v4_backend_reports_no_edges_instead_of_raising(self):
-        from mokata.memory.backends import PostgresBackend
+        from mokata.memory.backends_postgres import PostgresBackend
         back = PostgresBackend(conn=_NoEdgeTableConn(), project="p")
         self.assertFalse(back.supports_edges)
         self.assertEqual([], back.open_edges("anything"))

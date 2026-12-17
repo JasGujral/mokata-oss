@@ -118,7 +118,8 @@ class TheSnapshotStore(unittest.TestCase):
                     _write(d, "src/a.py", f"v{i}\n")
                     S.capture(d, "src/a.py", S.AFTER, "S1")
             self.assertLessEqual(len(S.timeline(d)), 6)
-            objs = sum(len(fs) for _r, _d, fs in os.walk(os.path.join(S.store_dir(d), "objects")))
+            objs = sum(len(fs) for _r, _d, fs in os.walk(
+                _support.fixture_root(os.path.join(S.store_dir(d), "objects"))))
             self.assertLessEqual(objs, 6, "objects no line references are collected")
 
 

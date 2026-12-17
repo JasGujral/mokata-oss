@@ -1,0 +1,2 @@
+- [x] length check
+- [x] character check

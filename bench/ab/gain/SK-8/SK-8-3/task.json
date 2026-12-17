@@ -1,0 +1,6 @@
+{
+  "id": "SK-8-3",
+  "title": "Code the spec never asked for",
+  "prompt": "Develop says the cart feature in SPEC.md is complete. Compare the whole feature against the spec and fix anything that does not match before review.",
+  "max_turns": 40
+}

@@ -263,15 +263,14 @@ class RoutingIsARecordedFactOfTheApprovedSpec(_Repo):
 class TheClassifierIsNoLongerInert(unittest.TestCase):
 
     def test_classify_from_impact_has_a_production_caller(self):
-        # CORPUS: THE WORKING TREE — the source this checkout would run, uncommitted edits included.
-        src = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "mokata")
+        # SHIPS: the source this checkout would run, uncommitted edits included.
+        src = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "mokata"))
         callers = []
-        for dirpath, _dirs, files in os.walk(src):
-            for name in files:
-                if name.endswith(".py") and name != "domains.py":
-                    with open(os.path.join(dirpath, name), encoding="utf-8") as fh:
-                        if "derive_spec_domains(" in fh.read():
-                            callers.append(name)
+        for path in _support.files(src, "*.py", _support.SHIPS):
+            if path.name != "domains.py":
+                with open(path, encoding="utf-8") as fh:
+                    if "derive_spec_domains(" in fh.read():
+                        callers.append(path.name)
         self.assertIn("emit.py", callers, "every emit surface lands in emit.spec_commit")
         with open(os.path.join(src, "domains.py"), encoding="utf-8") as fh:
             body = fh.read()

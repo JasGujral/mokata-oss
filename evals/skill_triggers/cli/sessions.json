@@ -1,0 +1,35 @@
+{
+ "command": "sessions",
+ "triggers": [
+  "list the pipeline runs",
+  "phases each passed"
+ ],
+ "positive": [
+  "List the pipeline runs in this repo",
+  "Which runs are active and which phases did each pass",
+  "Show past runs and where each would resume",
+  "List the runs and their phases",
+  "Show the past pipeline runs"
+ ],
+ "near_miss": [
+  {
+   "prompt": "Which Claude Code windows are alive",
+   "expect": "windows"
+  },
+  {
+   "prompt": "Package my session for another machine",
+   "expect": "session"
+  },
+  {
+   "prompt": "Pick up the last run where I left off",
+   "expect": "resume"
+  },
+  {
+   "prompt": "Show the login sessions table"
+  },
+  {
+   "prompt": "Show the progress of this run",
+   "expect": "progress"
+  }
+ ]
+}

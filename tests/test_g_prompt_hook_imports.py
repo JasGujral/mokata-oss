@@ -44,6 +44,10 @@ HEAVY = ("mokata.engine.phases", "mokata.engine.premortem", "mokata.engine.previ
 #: loaded macOS runner. Grow it only with the reason in the commit.
 #: Pinned 2026-11-20 on the 0.0.30 base (54 modules, no `mokata.engine*`).
 UNBOUND_MODULES = (
+    # 0.0.31 RT-7: the route hint (one line at a session's first prompt or a stage change):
+    # `route_hint` asks, `skill_router` ranks over the packaged `catalog`. Budgeted on its own
+    # (ROUTE_HINT_BUDGET_SECS) and inside test_hb_hook_budget's measured ceilings.
+    "mokata.catalog", "mokata.route_hint", "mokata.skill_router",
     "mokata", "mokata.atomicfile", "mokata.bootstrap", "mokata.config", "mokata.context_budget",
     "mokata.degrade", "mokata.deprecation", "mokata.detect", "mokata.dsn", "mokata.errors",
     # 0.0.30 D (FR-4): the fix door, via `memory.embed`'s MODEL_SIZE — stdlib-only at import
@@ -51,17 +55,22 @@ UNBOUND_MODULES = (
     # 0.0.30 A: `bootstrap` imports the one briefing sentence (GATE-2, LOCAL_FIRST); stdlib-only at import
     "mokata.claims",
     "mokata.govern", "mokata.govern.cache", "mokata.govern.ledger", "mokata.govern.rules",
-    "mokata.govern.secrets", "mokata.hook_cli", "mokata.ide", "mokata.ide.context",
+    # 0.0.31 X2b2: the pure-move split of govern/secrets; `scan` (loaded per turn) now lives in this sibling
+    "mokata.govern.secrets", "mokata.govern.secrets_scan", "mokata.hook_cli", "mokata.ide", "mokata.ide.context",
     "mokata.ide.statedir", "mokata.injection_ledger", "mokata.manifest", "mokata.memory",
-    "mokata.memory._sqlite", "mokata.memory.access", "mokata.memory.backends",
+    "mokata.memory._sqlite", "mokata.memory.access", "mokata.memory.backends", "mokata.memory.backends_postgres",
     "mokata.memory.brain", "mokata.memory.edges", "mokata.memory.embed", "mokata.memory.episodic",
     "mokata.memory.expansion", "mokata.memory.graph_anchors", "mokata.memory.item",
     "mokata.memory.lifecycle", "mokata.memory.scope", "mokata.memory.selection",
-    "mokata.memory.store", "mokata.memory.team_writer", "mokata.memory.tiered", "mokata.oslock",
+    # 0.0.31 X2b: the pure-move splits of backends/store; the same code, already loaded per turn, in more files
+    "mokata.memory.store", "mokata.memory.store_healing", "mokata.memory.store_review",
+    "mokata.memory.store_types", "mokata.memory.team_writer", "mokata.memory.tiered", "mokata.oslock",
     "mokata.project", "mokata.repo_identity", "mokata.repo_walk", "mokata.router",
     "mokata.run_intent", "mokata.run_mode", "mokata.schema", "mokata.session",
     "mokata.session_ancestry", "mokata.session_index", "mokata.session_state", "mokata.state",
     "mokata.tdd_state", "mokata.team_docs", "mokata.team_health",
+    # 0.0.31 X2a: the swallow door, imported by every module that swallows; it imports `sys` only
+    "mokata.swallow",
 )
 
 
@@ -69,31 +78,29 @@ def _engine_import_sites():
     """(file, line, name) for every `from mokata.engine import X` / `from .engine import X` (src)."""
     out = []
     for top in (_SRC, _TESTS):
-        for dirpath, _dirs, files in os.walk(top):
-            for name in files:
-                if not name.endswith(".py"):
+        for rel, path in _support.iter_files(top, _support.SHIPS):
+            if not rel.endswith(".py"):
+                continue
+            with open(path, encoding="utf-8") as fh:
+                try:
+                    tree = ast.parse(fh.read())
+                except SyntaxError:
                     continue
-                path = os.path.join(dirpath, name)
-                with open(path, encoding="utf-8") as fh:
-                    try:
-                        tree = ast.parse(fh.read())
-                    except SyntaxError:
-                        continue
-                pkg = None
-                if path.startswith(_SRC):
-                    pkg = os.path.relpath(os.path.dirname(path), _SRC).replace(os.sep, ".")
-                for node in ast.walk(tree):
-                    if not isinstance(node, ast.ImportFrom):
-                        continue
-                    if node.level and pkg:
-                        base = pkg.split(".")
-                        base = base[: len(base) - (node.level - 1)]
-                        mod = ".".join(base + ([node.module] if node.module else []))
-                    else:
-                        mod = node.module or ""
-                    if mod == "mokata.engine":
-                        out += [(os.path.relpath(path, os.path.dirname(_TESTS)), node.lineno, a.name)
-                                for a in node.names]
+            pkg = None
+            if path.startswith(_SRC):
+                pkg = os.path.relpath(os.path.dirname(path), _SRC).replace(os.sep, ".")
+            for node in ast.walk(tree):
+                if not isinstance(node, ast.ImportFrom):
+                    continue
+                if node.level and pkg:
+                    base = pkg.split(".")
+                    base = base[: len(base) - (node.level - 1)]
+                    mod = ".".join(base + ([node.module] if node.module else []))
+                else:
+                    mod = node.module or ""
+                if mod == "mokata.engine":
+                    out += [(os.path.relpath(path, os.path.dirname(_TESTS)), node.lineno, a.name)
+                            for a in node.names]
     return out
 
 

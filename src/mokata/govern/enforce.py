@@ -24,6 +24,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from ..swallow import swallowed
 
 from dataclasses import dataclass, field
 from typing import Any, Callable, List, Optional, Sequence
@@ -161,6 +162,7 @@ def evaluate(action: PendingAction, rules: Sequence[Any], *, context: Any = None
                 raise ValueError(f"unrecognized enforcement {level!r}")
         except Exception:
             # DOUBT → fail-closed: treat as a hard, non-overridable block (P2/P14).
+            swallowed()
             v = _violation(rule, HARD, determinable=False)
             v.condition = _UNDETERMINABLE
             verdict.fail_closed.append(v)
@@ -334,6 +336,7 @@ def promoted_gate_level(gate_id: str, ledger: Any) -> Optional[str]:
     try:
         entries = ledger.entries()
     except Exception:
+        swallowed()
         return None
     level: Optional[str] = None
     for e in entries:

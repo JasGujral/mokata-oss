@@ -20,6 +20,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 import os
 from dataclasses import dataclass
@@ -71,6 +72,7 @@ def _manifest_data(surface_or_data: Any) -> Dict[str, Any]:
     try:
         return surface_or_data.manifest.data or {}
     except Exception:
+        swallowed()
         return {}
 
 

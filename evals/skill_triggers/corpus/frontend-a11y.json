@@ -20,11 +20,11 @@
   },
   {
    "prompt": "The React bundle is too big, measure and cut it",
-   "expect": "frontend-perf"
+   "expect": "performance"
   },
   {
    "prompt": "Add a Server Function that reads protected data",
-   "expect": "frontend-security"
+   "expect": "security"
   },
   {
    "prompt": "Add an index to the users table to speed up login",

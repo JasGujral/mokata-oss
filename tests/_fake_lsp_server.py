@@ -22,6 +22,8 @@ bodies call it, outgoing = the defs its body calls. Every item carries `data` = 
 an incoming/outgoing request whose item does not carry that exact `data` back is an error, so a
 green round trip proves the item went back untouched.
   --no-call-hierarchy   advertise no `callHierarchyProvider` (and refuse the methods)
+  --callers-reverse     answer incomingCalls in REVERSE of the (sorted) workspace order, so a test that
+                        assumes the order a server lists callers in is red (0.0.31 M0)
   --data TOKEN          the `data` token items carry (default "fake-data-7f3a")
   --hub N               incomingCalls answers N callers, each a distinct item in --hub-file
   --hub-file REL        the caller file of --hub (repo-relative; its line i % lines is caller i)
@@ -53,6 +55,9 @@ import sys
 import threading
 import time
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _fixture_root import fixture_root  # noqa: E402  (stdlib-only: this server never imports _support)
+
 ARGS = sys.argv[1:]
 
 
@@ -72,6 +77,7 @@ GRANDCHILD = _opt("--grandchild")
 PIDFILE = _opt("--pidfile")
 IGNORE_SHUTDOWN = "--ignore-shutdown" in ARGS
 NO_CALLS = "--no-call-hierarchy" in ARGS
+CALLERS_REVERSE = "--callers-reverse" in ARGS
 DATA = _opt("--data", "fake-data-7f3a")
 HUB = int(_opt("--hub", "0"))
 HUB_FILE = _opt("--hub-file")
@@ -90,8 +96,9 @@ ROOT = [None]
 KNOWN = {"--index-seconds", "--crash-on", "--slow", "--apply-edit", "--log", "--grandchild",
          "--pidfile", "--ignore-shutdown", "--no-call-hierarchy", "--data", "--hub", "--hub-file",
          "--malformed", "--outside", "--delay", "--frame", "--headerless", "--heartbeat",
-         "--settings-pull"}
-_FLAGS = {"--apply-edit", "--ignore-shutdown", "--no-call-hierarchy", "--settings-pull"}
+         "--settings-pull", "--callers-reverse"}
+_FLAGS = {"--apply-edit", "--ignore-shutdown", "--no-call-hierarchy", "--settings-pull",
+          "--callers-reverse"}
 
 
 def _check_knobs():                       # a stand-in fails LOUD on a knob it does not know (§7e)
@@ -226,13 +233,14 @@ def _text_at(texts, path):
 
 
 def workspace_texts():
-    """{path: text} for every .py under the root (open documents win)."""
+    """{path: text} for every .py under the root (open documents win), in SORTED order: the order
+    callers are answered in is a property of this fixture, never of the disk's directory order."""
     out = {}
     root = ROOT[0]
     if root:
-        for d, dirs, files in os.walk(root):
-            dirs[:] = [x for x in dirs if not x.startswith(".") and x != "node_modules"]
-            for f in files:
+        for d, dirs, files in os.walk(fixture_root(root)):
+            dirs[:] = sorted(x for x in dirs if not x.startswith(".") and x != "node_modules")
+            for f in sorted(files):
                 if f.endswith(".py"):
                     p = os.path.normpath(os.path.join(d, f))
                     try:
@@ -385,6 +393,8 @@ def call_answer(method, it):
             hits = calls_in_body(texts[p], l, e, it["name"])
             if hits:
                 out.append({"from": item(p, n, l, c, e), "fromRanges": [_rng(i, a, b) for _x, i, a, b in hits]})
+        if CALLERS_REVERSE:
+            out.reverse()
         if MALFORMED == "baduri" and out:
             out = out + [{"from": dict(out[0]["from"], name="bad_uri_caller", uri="file://[abc/y.py"),
                           "fromRanges": out[0]["fromRanges"]}]

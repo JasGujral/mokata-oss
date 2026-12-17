@@ -14,6 +14,7 @@ touch-set is checked, never the whole corpus per run.
 """
 
 from __future__ import annotations
+from ..swallow import swallowed
 
 import os
 import re
@@ -229,6 +230,7 @@ def expand_touch_set(layer: Any, symbols: List[str],
         try:
             res = layer.blast_radius(sym, depth=depth)
         except Exception:               # noqa: BLE001 — see the note below
+            swallowed()
             faulted = True
             res = None
         if res is not None:
@@ -250,6 +252,7 @@ def expand_touch_set(layer: Any, symbols: List[str],
                 # a serena adapter, a caller's own double) whose failure classes are the caller's,
                 # not this module's. No longer silent — the fault
                 # forces the lexical-floor flag and is announced once, below.
+                swallowed()
                 faulted = True
                 continue
             if res is not None and not res.degraded:

@@ -27,6 +27,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -271,6 +272,7 @@ def _safe(layer: Any, method: str, arg: str) -> Any:
     try:
         return fn(arg)
     except Exception:                                     # noqa: BLE001 — a failed query is no evidence
+        swallowed()
         return None
 
 

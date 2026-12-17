@@ -31,6 +31,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from ..swallow import swallowed
 
 import os
 import shutil
@@ -120,6 +121,7 @@ def _graph_rows(root: str, layer: Any) -> List[Dict[str, Any]]:
         try:
             status = primary.index_status()
         except Exception:  # noqa: BLE001 — unknown is "no extra row", never a broken panel
+            swallowed()
             status = None
     from ..knowledge.crg_build import BUILDING, FAILED, UNBUILT
     if status is not None and status.state in (BUILDING, UNBUILT, FAILED):
@@ -238,6 +240,7 @@ def _wiring_rows(root: str) -> List[Dict[str, Any]]:
     try:
         found = wiring_drift_findings(Surface.load(root))
     except Exception as exc:  # noqa: BLE001 — "could not check" is itself a row
+        swallowed()
         return [_row("wiring", "Claude Code wiring", BROKEN,
                      f"could not check ({type(exc).__name__}: {exc})",
                      fix=fixes.fix_for("doctor", "check", root=root))]
@@ -253,6 +256,7 @@ def _doctor_rows(root: str) -> List[Dict[str, Any]]:
     try:
         report = diagnose(Surface.load(root))
     except Exception as exc:  # noqa: BLE001 — "could not check" is itself a row, never a blank
+        swallowed()
         return [_row("doctor", "mokata doctor", BROKEN,
                      f"the checks could not run ({type(exc).__name__}: {exc})",
                      fix=fixes.fix_for("doctor", "check", root=root))]

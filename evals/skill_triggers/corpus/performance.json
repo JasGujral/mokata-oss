@@ -9,16 +9,17 @@
   "The acceptance criterion says p95 latency under 50ms for search",
   "This batch loop over a million rows is the hot path; optimize it with measurements",
   "Add an index to speed up the users query and log the before/after to the ledger",
-  "Our throughput budget is 1k req/s; tune the hot path"
+  "Our throughput budget is 1k req/s; tune the hot path",
+  "Our React web page's bundle size is over budget; measure and cut it",
+  "The product list re-renders too often in React; there's a render-count budget in the AC",
+  "Speed up the load time of the Next.js landing page; it must stay under 2s",
+  "This React web change is for speed: memoize the expensive table",
+  "Audit the React dashboard's render performance and fix it on request"
  ],
  "near_miss": [
   {
    "prompt": "Fix the wrong total in the invoice; it's a correctness bug",
    "expect": "bug"
-  },
-  {
-   "prompt": "The React bundle exceeds its size budget",
-   "expect": "frontend-perf"
   },
   {
    "prompt": "Add a new column to the report"
@@ -29,6 +30,9 @@
   },
   {
    "prompt": "Review the performance of our sales team this quarter"
+  },
+  {
+   "prompt": "Write a short poem about how fast the morning train is"
   }
  ]
 }

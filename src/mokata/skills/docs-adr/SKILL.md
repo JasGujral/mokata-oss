@@ -2,6 +2,8 @@
 name: docs-adr
 description: mokata · Documentation & ADRs — an architecture decision is persisted to memory + the ledger, not lost.
 when_to_use: Engage when an approach makes an architecturally significant decision (a technology choice, a structural pattern, a boundary, a trade-off that constrains later work), when work adds or changes an ADR / decision record / changelog, when the spec's `domains` constraint names `docs-adr`, or when the question is "why did we do it this way" that a future reader will ask. Do NOT engage for a routine in-file code change that decides nothing structural, or for prose documentation with no decision to record (that is the docsync skill's reconciliation surface).
+group: knowledge
+signals: files=*adr/*
 ---
 
 > **mokata Agent Skill.** This is mokata's `docs-adr` domain knowledge, attached to the pipeline so

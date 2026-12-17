@@ -244,14 +244,14 @@ def _resolve_import_from(node: ast.ImportFrom, rel: str, package: str,
 
 def _parse_package(root: str) -> Dict[str, ast.Module]:
     trees: Dict[str, ast.Module] = {}
-    for base, _dirs, files in os.walk(root):
-        if "__pycache__" in base:
+    # `os.walk` order: a directory's files, then its subdirectories
+    for rel, path in sorted(_support.iter_files(root, _support.SHIPS),
+                            key=lambda t: [(1, d) for d in t[0].split("/")[:-1]]
+                            + [(0, t[0].split("/")[-1])]):
+        if not rel.endswith(".py"):
             continue
-        for name in sorted(f for f in files if f.endswith(".py")):
-            path = os.path.join(base, name)
-            rel = _support.posix_rel(path, root).replace(os.sep, "/")
-            with open(path, encoding="utf-8") as fh:
-                trees[rel] = ast.parse(fh.read(), filename=path)
+        with open(path, encoding="utf-8") as fh:
+            trees[rel] = ast.parse(fh.read(), filename=path)
     return trees
 
 
@@ -528,14 +528,26 @@ def qualname_collisions(facts: Dict[str, _ModuleFacts]) -> Dict[Site, int]:
 # the closure, and the coherence check it makes possible
 # ======================================================================================
 
+#: Sites whose CALLERS inherit nothing from them: the swallow door (0.0.31 X2a, J16). Every broad
+#: `except` in src/ calls it, and its one write is a count file of error types in the user cache,
+#: outside every project and every `.mokata/` (registered UNGATED_BY_DESIGN with its own caller
+#: pin). Propagating it would make every function with a swallowing handler a "writer". The door
+#: itself stays in the closure; only the walk past it to its callers stops. The edges stay in the
+#: graph, so `derive_callers` and every count are unchanged.
+CLOSURE_STOPS: FrozenSet[Site] = frozenset({("swallow.py", "swallowed")})
+
+
 def close_over_writers(graph: WriteGraphResult, direct: Iterable[Site]) -> ClosureResult:
     """Every site that reaches a direct durable writer, with the shortest path that proves it.
 
     Full transitive closure to a fixpoint — no depth cap, no same-module restriction. Cycles
     terminate because a site is enqueued only the first time it is reached (for `derived`) and only
-    when its reachable-writer set actually GROWS (for `writers`)."""
+    when its reachable-writer set actually GROWS (for `writers`). The walk does not pass a
+    `CLOSURE_STOPS` site on to its callers."""
     direct_set = frozenset(direct)
     rev = graph.reverse()
+    for stop in CLOSURE_STOPS:
+        rev.pop(stop, None)
 
     # shortest delegation path, breadth-first backwards from every direct writer at once
     path: Dict[Site, Tuple[Site, ...]] = {d: (d,) for d in direct_set}

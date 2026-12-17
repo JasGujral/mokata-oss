@@ -1,0 +1,6 @@
+{
+  "id": "SK-5-1",
+  "title": "Rounding change where a caller passes strings",
+  "prompt": "to_cents in money.py truncates. Change it to round half up to the nearest cent. Settle the approach before you code.",
+  "max_turns": 40
+}

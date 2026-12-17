@@ -24,7 +24,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 from .claims import STG_P
 from .errors import MokataError
 
@@ -43,8 +43,6 @@ CURATED_SKILLS: tuple = (
     "review",
     "refine",
     "debug",
-    "bug",
-    "optimize",
     "ship",
     # knowledge / governance / portability
     "onboard",
@@ -64,6 +62,64 @@ CURATED_SKILLS: tuple = (
 # mokata-authored skills for clean removal WITHOUT ever touching a user's own SKILL.md — the
 # same ownership discipline the hook/statusline wiring uses.
 SKILL_MARKER = "mokata Agent Skill."
+
+#: 0.0.31 SX-5 — the shared layers every skill points at, one copy each, beside the skill dirs. No
+#: SKILL.md, so it is never a skill; each file carries ``SKILL_MARKER`` so unsetup owns it.
+SHARED_DIR = "_shared"
+
+
+def render_shared_layers() -> Dict[str, str]:
+    """``{file name: text}`` of ``skills/_shared/`` — rendered from the single-source constants."""
+    from .skills import FIX_BREAKER_CLAUSE, GROUNDING_DISCIPLINE, VERIFY_DONE
+
+    def layer(title: str, body: str) -> str:
+        return (f"# {title}\n\n> **{SKILL_MARKER}** A shared layer: every mokata skill that points "
+                f"here reads it once per session.\n\n{body.strip()}\n")
+    return {
+        "grounding.md": layer("Grounding discipline", GROUNDING_DISCIPLINE),
+        "three-fixes.md": layer("Three failed fixes — then stop (the breaker)", FIX_BREAKER_CLAUSE),
+        "verify-done.md": ("---\nupgrade: SK-1\nhost: develop, debug, ship\n"
+                           "nearest: ship (the end-of-run verify gate)\n"
+                           "why_not: ship verifies once, at the end of a run; this fires on every "
+                           "done, fixed or passing claim mid-run\n"
+                           "load_when: you are about to claim done, fixed or passing, commit, or "
+                           "open a pull request\n---\n\n"
+                           + layer("Verify before you claim done", VERIFY_DONE)),
+    }
+
+
+def install_shared_layers(src_skills_dir: Path, dst_skills_dir: Path) -> List[Path]:
+    """Copy ``_shared/*.md`` to a setup target (a missing source is skipped)."""
+    import shutil
+    src = Path(src_skills_dir) / SHARED_DIR
+    written: List[Path] = []
+    for f in sorted(src.glob("*.md")) if src.is_dir() else []:
+        dst = Path(dst_skills_dir) / SHARED_DIR / f.name
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(f, dst)
+        written.append(dst)
+    return written
+
+
+def remove_shared_layers(skills_dir: Optional[Path]) -> List[Path]:
+    """Unsetup: delete the marker-bearing ``_shared/`` files; a user's own file there stays."""
+    removed: List[Path] = []
+    d = Path(skills_dir) / SHARED_DIR if skills_dir is not None else None
+    if d is None or not d.is_dir():
+        return removed
+    for f in sorted(d.glob("*.md")):
+        try:
+            if SKILL_MARKER in f.read_text(encoding="utf-8"):
+                f.unlink()
+                removed.append(f)
+        except OSError:
+            continue                             # unreadable → leave it, as the skill prune does
+    try:
+        if not any(d.iterdir()):
+            d.rmdir()
+    except OSError:
+        pass
+    return removed
 
 # The banner every rendered SKILL.md carries above the protocol body. Fixed text (only the
 # capability name is interpolated) so it stays driftless. It frames the skill as the
@@ -112,6 +168,8 @@ class SkillSource:
     description: str
     when_to_use: Optional[str]
     body: str                       # the template's protocol body, verbatim (no frontmatter)
+    # H3 (0.0.31) — the template's routing keys (`catalog.ROUTING_KEYS`), copied into SKILL.md.
+    routing: Tuple[Tuple[str, str], ...] = ()
 
 
 def parse_frontmatter(md: str) -> Dict[str, str]:
@@ -159,8 +217,10 @@ def load_skill_source(name: str, templates_dir: Path) -> SkillSource:
     if not description:
         raise SkillSourceError(f"template '{name}.md' has no frontmatter description")
     when = fm.get("when_to_use") or None
+    from .catalog import ROUTING_KEYS
+    routing = tuple((k, fm[k]) for k in ROUTING_KEYS if fm.get(k))
     return SkillSource(name=name, description=description, when_to_use=when,
-                       body=_split_frontmatter(md))
+                       body=_split_frontmatter(md), routing=routing)
 
 
 def render_skill_md(src: SkillSource) -> str:
@@ -178,6 +238,7 @@ def render_skill_md(src: SkillSource) -> str:
     from .skill_anatomy import render_anatomy_md
     from .skills import expand_grounding
     when_line = f"when_to_use: {src.when_to_use}\n" if src.when_to_use else ""
+    routing = "".join(f"{k}: {v}\n" for k, v in src.routing)
     activation = active_skill_line(src.name)                    # single source (progress.py)
     # SK.S2 single-source: expand the grounding MARKER the template carries into the one
     # canonical block (skills.grounding_block) — no template holds a literal copy that can drift.
@@ -190,6 +251,7 @@ def render_skill_md(src: SkillSource) -> str:
         f"name: {src.name}\n"
         f"description: {src.description}\n"
         f"{when_line}"
+        f"{routing}"
         f"---\n\n"
         f"{_SKILL_BANNER.format(name=src.name)}\n\n"
         f"{activation}\n\n"

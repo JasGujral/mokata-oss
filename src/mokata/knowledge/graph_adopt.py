@@ -21,6 +21,7 @@ Stdlib-only. Copyright 2026 MoStack. Licensed under the Apache License, Version 
 """
 
 from __future__ import annotations
+from ..swallow import swallowed
 
 import json
 import os
@@ -31,7 +32,7 @@ from typing import Any, Callable, List, Optional
 from .. import MANIFEST_FILENAME, MOKATA_DIR, TEMP_LOCAL_DIRNAME
 from .. import schema
 from ..govern.gate import WriteGate, WriteRequest
-from ..govern.secrets import scan
+from ..govern.secrets_scan import scan
 from ..profiles import TOOL_CATALOG
 from ..tdd_state import state_dir
 from . import user_prefs
@@ -162,6 +163,7 @@ def adopt_graph(
                 if provision(root):
                     emit("provisioned code-review-graph's local semantic index.")
             except Exception:
+                swallowed()
                 emit("note: semantic index not provisioned (install "
                      f"{CRG_SEMANTIC_SPEC}); structural queries still work.")
     return AdoptResult(outcome.committed, outcome.reason, tool)

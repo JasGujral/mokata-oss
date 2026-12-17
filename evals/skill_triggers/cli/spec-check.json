@@ -1,0 +1,35 @@
+{
+ "command": "spec-check",
+ "triggers": [
+  "contradicts a saved spec or an earlier decision",
+  "regression check against what was agreed"
+ ],
+ "positive": [
+  "Does this change contradict a saved spec or an earlier decision?",
+  "Run a regression check against what was agreed",
+  "Check my diff against the saved specs",
+  "Raise a conflict if this deviates from the decisions",
+  "Spec check this change"
+ ],
+ "near_miss": [
+  {
+   "prompt": "Write the acceptance criteria",
+   "expect": "spec"
+  },
+  {
+   "prompt": "Review this diff for quality",
+   "expect": "review"
+  },
+  {
+   "prompt": "Check the docs match the code",
+   "expect": "docsync"
+  },
+  {
+   "prompt": "Validate the JSON schema"
+  },
+  {
+   "prompt": "Check the CI pipeline config",
+   "expect": "ci-cd"
+  }
+ ]
+}

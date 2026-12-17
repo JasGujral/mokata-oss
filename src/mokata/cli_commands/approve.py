@@ -31,6 +31,8 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 from __future__ import annotations
 
+from ._common import add_command
+
 import argparse
 import os
 
@@ -250,8 +252,7 @@ def _by_decision(items):
 
 
 def register(sub, common):
-    p_approve = sub.add_parser(
-        "approve", parents=[common],
+    p_approve = add_command(sub, "approve", group="pipeline", engage='Engage when a proposed write is waiting for a human yes: approve or decline a pending proposal by id with your passphrase, or list what is pending approval', not_='for reviewing code or a pull request (that is review), or for granting tool permissions in Claude Code', parents=[common],
         help="approve ONE proposed durable write (the human act an MCP tool cannot perform)")
     p_approve.add_argument("proposal_id", nargs="?", default="",
                            help="the proposal id the model showed you (omit to list pending)")

@@ -12,6 +12,8 @@ reported — offline never blocks.
 """
 from __future__ import annotations
 
+from ._common import add_command
+
 import argparse
 import os
 
@@ -19,7 +21,8 @@ from ._common import _load_surface, AuditLedger
 
 
 def cmd_sync(args: argparse.Namespace) -> int:
-    from .. import run_mode as RM, team_health, team_journal
+    from .. import run_mode as RM, team_health
+    from .. import team_journal_flush
     from ..project import project_id
 
     root = args.path
@@ -38,9 +41,9 @@ def cmd_sync(args: argparse.Namespace) -> int:
     proj = project_id(surface)
     actor = _actor()
 
-    res = team_journal.sync(
+    res = team_journal_flush.sync(
         surface, environ=os.environ, assume_yes=args.yes, ledger=ledger,
-        recover=lambda: team_journal.live_recover(surface, os.environ, project=proj, actor=actor),
+        recover=lambda: team_journal_flush.live_recover(surface, os.environ, project=proj, actor=actor),
         out=print)
 
     if res.skipped:
@@ -74,8 +77,7 @@ def _actor() -> str:
 
 
 def register(sub, common):
-    p_sync = sub.add_parser(
-        "sync", parents=[common],
+    p_sync = add_command(sub, "sync", group="team", parents=[common],
         help="flush + reconcile the team write journal (team mode; conflicts are decided at a terminal)",
     )
     p_sync.add_argument("--yes", action="store_true",

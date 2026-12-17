@@ -30,6 +30,8 @@ from unittest import mock
 import _support  # noqa: F401  (puts src/ on the import path)
 
 from mokata import harness_setup, hook_wiring
+from mokata import harness_merge
+from mokata import harness_bridge
 from mokata.cli import main
 from mokata.govern.doctor import (
     hook_resolution_findings,
@@ -72,7 +74,7 @@ def _wire_current(root):
     fixture: whatever setup writes, this writes, so it can never drift from the product."""
     path = _settings_path(root)
     plan = harness_setup.plan_setup("claude", root=str(root))
-    harness_setup._merge_hooks(path, plan.hook_commands)
+    harness_merge._merge_hooks(path, plan.hook_commands)
     return path
 
 
@@ -187,7 +189,7 @@ class TestWiringDriftVerdict(WiringCase):
     def test_the_expected_wiring_is_single_sourced_with_what_setup_writes(self):
         # The G1 property at the root: the shape drift CHECKS is the shape setup WRITES.
         plan = harness_setup.plan_setup("claude", root=str(self.root))
-        expected = harness_setup.expected_hook_wiring()
+        expected = harness_bridge.expected_hook_wiring()
         self.assertEqual(sorted(expected), sorted(plan.hook_commands))
         for event, specs in expected.items():
             wired = plan.hook_commands[event]
@@ -373,7 +375,7 @@ class TestTroubleshootingDocs(unittest.TestCase):
 
 
 class TestWhichCommandWhenDocs(unittest.TestCase):
-    PAGE = DOCS / "how-to" / "which-setup-command.md"
+    PAGE = DOCS / "how-to" / "install-mokata.md"   # absorbed which-setup-command.md (0.0.31 C0-docs)
 
     def test_the_decision_table_names_all_three_routes(self):
         self.assertTrue(self.PAGE.exists(), self.PAGE)
@@ -388,16 +390,12 @@ class TestWhichCommandWhenDocs(unittest.TestCase):
         self.assertIn("upgrade", text)
         self.assertIn("mokata update", text)
 
-    def test_it_is_in_the_nav(self):
-        nav = (ROOT / "mkdocs.yml").read_text(encoding="utf-8")
-        self.assertIn("how-to/which-setup-command.md", nav)
-
     def test_the_canonical_pages_do_not_conflate_init_with_setup(self):
         # The live confusion: docs that present `mokata init` as if it wired the harness.
         # Every canonical entry page must point at the decision table so the two never blur.
-        for name in ("getting-started.md", "quickstart.md"):
+        for name in ("getting-started.md",):
             text = (DOCS / name).read_text(encoding="utf-8")
-            self.assertIn("which-setup-command", text, name)
+            self.assertIn("which-setup-command-do-i-need", text, name)
 
 
 if __name__ == "__main__":

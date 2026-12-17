@@ -90,7 +90,7 @@ class TestTheChannelsAreGone(unittest.TestCase):
         # empty repo.
         self.assertTrue(R.live_probe("mokata.memory.backends"))
         self.assertTrue(R.live_probe("mokata.memory.backends:SQLiteBackend"))
-        self.assertTrue(R.live_probe("mokata.memory.backends:PostgresBackend"))
+        self.assertTrue(R.live_probe("mokata.memory.backends_postgres:PostgresBackend"))
         self.assertTrue(R.live_probe("mokata.memory.backends:MemoryBackend"))
 
     def test_no_removed_channel_is_still_reachable_by_any_declared_target(self):
@@ -209,7 +209,7 @@ class TestAnExistingStoreRefusesLoudly(unittest.TestCase):
             before = {name: _read(vault, name) for name in written}
             with self.assertRaises(D.RemovedChannelError):
                 MemoryStore.from_surface(surface)
-            after = {name: _read(vault, name) for name in sorted(os.listdir(vault))}
+            after = {name: _read(vault, name) for name in sorted(os.listdir(_support.fixture_root(vault)))}
             self.assertEqual(after, before)
 
     def test_the_refusal_fires_EVERY_time_not_once_per_repo(self):
@@ -430,23 +430,17 @@ class TestNoSrcModuleHandTypesAReleaseAgain(unittest.TestCase):
     def _src_corpus(self):
         root = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src")
         corpus = {}
-        # CORPUS: THE WORKING TREE. The question is "does any module mokata SHIPS hand-type a
-        # release?", and what ships is what `sync-public.sh` rsyncs — the files on disk under
-        # `src/`, not the git index. An untracked module sitting in `src/` would be copied into
-        # the mirror and into a wheel, so it must be swept; a tracked-but-deleted one would not.
+        # The question is "does any module mokata SHIPS hand-type a release?": the SHIPS corpus.
         # (`test_dk_s5_docsync`'s shipped-asset walks answer the same predicate the same way.)
-        for dirpath, dirnames, filenames in os.walk(root):
-            dirnames[:] = [name for name in dirnames if name != "__pycache__"]
-            for name in filenames:
-                if name.endswith(".py"):
-                    path = os.path.join(dirpath, name)
-                    with open(path, encoding="utf-8") as fh:
-                        # ⚠ `posix_rel`, not `os.path.relpath`. These keys are NAMES, not
-                        # filesystem paths: `SRC_RELEASE_EXEMPT` and the assertions below spell
-                        # them `mokata/parity.py`, so an OS-separated key stops matching on
-                        # Windows and only on Windows. Three of the twenty failures that halted
-                        # the 0.0.18 cut were this line (tests/test_windows_shell_and_paths.py).
-                        corpus[_support.posix_rel(path, root)] = fh.read()
+        for rel, path in _support.iter_files(root, _support.SHIPS):
+            if rel.endswith(".py"):
+                with open(path, encoding="utf-8") as fh:
+                    # ⚠ The key is the door's `rel`, always `/`-spelled: these keys are NAMES, not
+                    # filesystem paths. `SRC_RELEASE_EXEMPT` and the assertions below spell them
+                    # `mokata/parity.py`, so an OS-separated key stops matching on Windows and only
+                    # on Windows. Three of the twenty failures that halted the 0.0.18 cut were that
+                    # (tests/test_windows_shell_and_paths.py).
+                    corpus[rel] = fh.read()
         return corpus
 
     def test_the_corpus_is_not_empty_and_holds_the_modules_that_talk_about_deprecation(self):

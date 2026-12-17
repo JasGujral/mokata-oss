@@ -38,6 +38,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from ..swallow import swallowed
 
 import re
 import sqlite3
@@ -139,6 +140,7 @@ def _field(value: Any) -> str:
     try:
         text = str(value).strip() if value is not None else ""
     except Exception:                     # pragma: no cover - a __str__ that raises
+        swallowed()
         return UNKNOWN
     return text or UNKNOWN
 
@@ -349,6 +351,7 @@ def assess_health(store: Any, now: Optional[str] = None) -> MemoryHealth:
         # D5 — narrowed to the classes a backend read actually raises (see `_backend_read_errors`).
         # An empty proposal list is the documented "healthy (all-zero) read" this degrades to; a
         # typo (AttributeError) in the detection path now SURFACES instead of reading as "healthy".
+        swallowed()
         proposals = []
     stats = getattr(store, "stats", None)
     reads = int(getattr(stats, "reads", 0) or 0)

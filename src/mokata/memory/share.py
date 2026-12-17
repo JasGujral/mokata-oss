@@ -72,7 +72,7 @@ def scan_export_item(item: MemoryItem) -> list:
     `for_send=True` is the point: an export is EGRESS. The share file is written to be COMMITTED and
     handed to a teammate, so it is held to the outbound bar, not the at-rest one — exactly as
     `team_journal`'s per-publish scan already holds a shared DB write."""
-    from ..govern.secrets import scan
+    from ..govern.secrets_scan import scan
     return scan(text=f"{item.subject}\n{item.value}", path=item.subject, for_send=True)
 
 

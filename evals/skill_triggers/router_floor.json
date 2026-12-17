@@ -1,0 +1,106 @@
+{
+ "chosen_on": "development",
+ "floor": 8.0,
+ "margin": 1.0,
+ "development": {
+  "measured": {
+   "top1": 0.8813,
+   "top3": 0.9912,
+   "confusion": 1.0,
+   "false_hint": 0.02,
+   "precision": 0.9743,
+   "fire": 0.7692,
+   "n": {
+    "positives": 455,
+    "off_topic": 100,
+    "confusions": 318
+   }
+  },
+  "floors": {
+   "top1": 0.8513,
+   "top3": 0.9612,
+   "confusion": 0.97
+  },
+  "false_hint_ceiling": 0.04
+ },
+ "heldout": {
+  "measured": {
+   "top1": 0.7487,
+   "top3": 0.8586,
+   "confusion": 0.9242,
+   "false_hint": 0.0142,
+   "precision": 0.912,
+   "fire": 0.6545,
+   "n": {
+    "positives": 191,
+    "off_topic": 141,
+    "confusions": 66
+   }
+  },
+  "floors": {
+   "top1": 0.7187,
+   "top3": 0.8286,
+   "confusion": 0.8942
+  },
+  "false_hint_ceiling": 0.0342
+ },
+ "hint": {
+  "false_hint_max": 0.05,
+  "precision_min": 0.9,
+  "clears": true
+ },
+ "listing": {
+  "chars": 17260,
+  "units": [
+   "api",
+   "backend-nestjs",
+   "brainstorm",
+   "browser-testing",
+   "chain",
+   "ci-cd",
+   "debug",
+   "decompose",
+   "deprecation",
+   "develop",
+   "docs",
+   "docs-adr",
+   "docsync",
+   "doctor",
+   "enter",
+   "exec",
+   "explain",
+   "frontend-a11y",
+   "frontend-react",
+   "git",
+   "govern",
+   "init",
+   "mcp-repair",
+   "menu",
+   "mode",
+   "onboard",
+   "performance",
+   "playbook",
+   "progress",
+   "reconfigure",
+   "refine",
+   "resume",
+   "review",
+   "review-window",
+   "security",
+   "session",
+   "setup",
+   "ship",
+   "skill-author",
+   "spec",
+   "stacks",
+   "sync",
+   "team",
+   "test",
+   "tour",
+   "update",
+   "vault",
+   "version",
+   "watch"
+  ]
+ }
+}

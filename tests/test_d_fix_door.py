@@ -123,7 +123,7 @@ def fix_sites(source: str) -> Counter:
 
 def tree_sites() -> Dict[Tuple[str, str, str], int]:
     sites: Dict[Tuple[str, str, str], int] = {}
-    for p in sorted(SRC.rglob("*.py")):
+    for p in _support.files(SRC, "*.py", _support.SHIPS):
         rel = p.relative_to(SRC).as_posix()
         if rel == "fixes.py":
             continue
@@ -336,7 +336,7 @@ class StaticHasNoFix(unittest.TestCase):
         """A download size is the door's (`fixes.MODEL_SIZE`, served as `fetch_label`); a file
         size the page computes (`(f.size / 1048576)… MB`) is a measurement, not a cost."""
         bad = []
-        for p in sorted((SRC / "ide" / "static").rglob("*.js")):
+        for p in _support.files(SRC / "ide" / "static", "*.js", _support.SHIPS):
             for n, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
                 if self.SIZE.search(line):
                     bad.append(f"{p.name}:{n}  {line.strip()[:90]}")
@@ -355,7 +355,7 @@ class StaticHasNoFix(unittest.TestCase):
         """Per static file: CODE lines (not `//` comments) that type a backticked `mokata` command
         or a `pip install` line — text the page shows that the door did not build."""
         out: Dict[str, int] = {}
-        for p in sorted((SRC / "ide" / "static").rglob("*.js")):
+        for p in _support.files(SRC / "ide" / "static", "*.js", _support.SHIPS):
             n = sum(1 for line in p.read_text(encoding="utf-8").splitlines()
                     if cls.CMD.search(line) and not line.lstrip().startswith("//"))
             if n:

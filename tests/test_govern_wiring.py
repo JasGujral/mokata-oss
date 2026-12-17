@@ -13,6 +13,7 @@ Both degrade clean (no toggle / nothing to compress / no constitution -> pass-th
 
 import os
 import shutil
+import subprocess
 import tempfile
 import unittest
 
@@ -99,9 +100,10 @@ class TestPlaybookDenseSurface(unittest.TestCase):
         `make_surface()` roots at "." and the playbook PERSISTS a whole run there (an approved
         "add a slugify helper" approach, its plan file, memory, ledger): every suite run left one
         more run in the real repo's `.mokata/temp_local/` — 2,375 of them on the maintainer's
-        machine, burying real runs in `mokata ide`'s Plan view. Same filesystem as the cwd (a
-        sub-directory of it), so the sandbox SQLite guard above still describes this disk."""
-        d = tempfile.mkdtemp(prefix=".mk-playbook-", dir=os.getcwd())
+        machine, burying real runs in `mokata ide`'s Plan view. 0.0.31 X1: under the system temp
+        dir, not the cwd — a sub-directory of the checkout resolves to the MAIN checkout's store
+        from a linked worktree. The SQLite guard probes the tests' scratch (`_support`), too."""
+        d = tempfile.mkdtemp(prefix="mk-playbook-")
         old = os.getcwd()
         os.chdir(d)
         self.addCleanup(shutil.rmtree, d, True)
@@ -122,14 +124,22 @@ class TestPlaybookDenseSurface(unittest.TestCase):
 
     @unittest.skipUnless(sqlite_disk_ok(), _SANDBOX_SKIP)
     def test_the_playbook_tests_leave_the_checkout_untouched(self):
-        # CORPUS: THE WORKING TREE — the run-state dir of the checkout the suite runs from.
-        here = os.path.join(os.getcwd(), ".mokata")
-        before = sorted(os.listdir(os.path.join(here, "temp_local", "state"))) \
-            if os.path.isdir(os.path.join(here, "temp_local", "state")) else []
+        # The run-state dir of the checkout the suite runs from. It is IGNORED state, outside any
+        # corpus, so its entries are asked of git (`status --ignored`), never listed from disk: the
+        # same set of names the old listing compared. (A `stat` mtime stamp was tried at 0.0.31 M0
+        # and false-redded in CI: a transient entry added and removed moves the mtime.)
+        state = os.path.join(".mokata", "temp_local", "state")
+        checkout = os.getcwd()
+
+        def _stamp():
+            out = subprocess.run(
+                ["git", "status", "--porcelain", "--ignored=traditional", "--untracked-files=all", "--", state],
+                cwd=checkout, capture_output=True, text=True, stdin=subprocess.DEVNULL)
+            return sorted(out.stdout.splitlines()) if out.returncode == 0 else None
+        before = _stamp()
         self._scratch_cwd()
         run_playbook(make_surface())
-        after = sorted(os.listdir(os.path.join(here, "temp_local", "state"))) \
-            if os.path.isdir(os.path.join(here, "temp_local", "state")) else []
+        after = _stamp()
         self.assertEqual(before, after, "the playbook wrote run state into the checkout")
 
 

@@ -1,0 +1,34 @@
+{
+ "command": "windows",
+ "triggers": [
+  "which are alive or stale",
+  "several Claude Code windows are open"
+ ],
+ "positive": [
+  "Several Claude Code windows are open on this repo; which are alive?",
+  "Which windows are alive or stale and what phase is each in",
+  "Show the live Claude Code windows",
+  "Is the other Claude Code window still alive",
+  "List the open windows on this repo"
+ ],
+ "near_miss": [
+  {
+   "prompt": "List the pipeline runs",
+   "expect": "sessions"
+  },
+  {
+   "prompt": "Open a new browser window"
+  },
+  {
+   "prompt": "Give this window its own worktree",
+   "expect": "worktree"
+  },
+  {
+   "prompt": "Watch the run live",
+   "expect": "watch"
+  },
+  {
+   "prompt": "Resize the window"
+  }
+ ]
+}

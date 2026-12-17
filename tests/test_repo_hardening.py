@@ -2,10 +2,10 @@
 carry the intended (least-privilege) shape. YAML is PARSED, and PyYAML is a required test
 dependency (requirements/ci.txt) — its absence raises, it does not skip."""
 
-import glob
 import os
 import unittest
 
+import _support
 from _support import sample_manifest_data  # noqa: F401  (path fix side-effect)
 from _workflow_pins import safe_load
 
@@ -32,10 +32,10 @@ class TestRepoHardening(unittest.TestCase):
     def test_all_github_yaml_parses(self):
         # This test IS the parse. Skipping it when the parser is absent reported "every .github
         # YAML is valid" having read none of them (PYYAML-SKIP-CLUSTER); `safe_load` raises.
-        # CORPUS: THE WORKING TREE. These files are shipped assets — `rsync` copies whatever is on
-        # disk, so a stray untracked one is published and belongs in this check. An extra file makes
-        # the assertion STRICTER, never more likely to pass, so the walk cannot hide a violation.
-        files = set(glob.glob(os.path.join(ROOT, ".github/**/*.yml"), recursive=True))
+        # SHIPS: these files are shipped assets, and the mirror carries an untracked, not-ignored
+        # one too.
+        files = {str(p) for p in _support.files(os.path.join(ROOT, ".github"), "*.yml",
+                                                _support.SHIPS)}
         files.add(os.path.join(ROOT, ".github/dependabot.yml"))
         for path in sorted(files):
             with self.subTest(file=path):

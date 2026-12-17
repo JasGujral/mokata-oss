@@ -25,7 +25,8 @@ import _e1_keys as K
 from test_e1_every_site_redacts import HOOK, _repo, key_kinds
 
 from mokata.govern import secret_ignore as SI
-from mokata.govern.secrets import KEY_FIRM, KEY_TOLERANT, scan
+from mokata.govern.secrets import KEY_FIRM, KEY_TOLERANT
+from mokata.govern.secrets_scan import scan
 from mokata.ide import context as CX
 from mokata.ide import usages as U
 

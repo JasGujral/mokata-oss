@@ -7,6 +7,7 @@ the plan, one confirm, the installer's command, then the vendored skills and wir
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 import os
 import platform
@@ -51,6 +52,7 @@ def detect_install_method(home: Optional[str] = None,
         # empty"), so this handler guards a contract that is already never-raise. Any exception
         # reaching it is by definition one the callee promised could not happen; there is no honest
         # class to enumerate, and `install_method` is cosmetic (it labels a `mokata version` line).
+        swallowed()
         root = None
     if root:
         src = os.path.abspath(os.path.join(root, "src"))

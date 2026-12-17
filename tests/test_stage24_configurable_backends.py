@@ -22,15 +22,12 @@ from mokata import detect
 from mokata.deprecation import RemovedChannelError
 from mokata.detect import Detector
 from mokata.manifest import Manifest
-from mokata.memory.backends import (
-    PostgresUnavailable,
-    SQLiteBackend,
-    build_postgres_backend,
-)
+from mokata.memory.backends import SQLiteBackend
+from mokata.memory.backends_postgres import PostgresUnavailable, build_postgres_backend
 from mokata.memory.selection import obsidian_vault_path
 from mokata.memory.store import build_backend, select_memory_backend
 from mokata.netguard import network_capable_tools
-from mokata.govern.secrets import scan
+from mokata.govern.secrets_scan import scan
 from mokata import config_cmd
 
 
@@ -171,7 +168,7 @@ class TestPostgresBackend(unittest.TestCase):
     def test_postgres_backend_raises_unavailable_without_psycopg(self):
         # Direct construction surfaces the typed degrade signal (caught by the builder)
         # when the optional psycopg extra isn't installed.
-        from mokata.memory.backends import PostgresBackend
+        from mokata.memory.backends_postgres import PostgresBackend
         with self.assertRaises(PostgresUnavailable):
             PostgresBackend("postgresql://x/db")
 

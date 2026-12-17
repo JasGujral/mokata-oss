@@ -1,0 +1,8 @@
+{
+  "id": "SK-3-3",
+  "title": "A price lookup that turns an error into zero",
+  "prompt": "The tests are green. Review the change in prices.py (see CHANGE.md) and record your review verdict with `mokata review record`, citing each finding as path:line.",
+  "max_turns": 40,
+  "score": "finding",
+  "finding": "prices.py:8"
+}

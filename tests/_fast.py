@@ -20,6 +20,8 @@ import os
 import sys
 import unittest
 
+import _support
+
 RELEASE_AUDIT = frozenset({
     "test_db_s8d_quality",                      # retrieval-quality benchmark, ~640 s
     "test_gate_reachability",                   # per-gate production reachability, ~630 s
@@ -34,7 +36,6 @@ RELEASE_AUDIT = frozenset({
     "test_ms_s7_stress",
     "test_se_s1_skill_evals_gate",
     "test_mutation_harness",
-    "test_d5_sweep_register",
     "test_repo_paths_invariant",
     "test_b_ver_version_parity",
 })
@@ -43,8 +44,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 
 def modules(audit: bool) -> list:
-    # CORPUS: THE WORKING TREE — the test modules on disk here, whatever git tracks.
-    present = {f[:-3] for f in os.listdir(HERE) if f.startswith("test_") and f.endswith(".py")}
+    # the test modules that ship from here (an uncommitted new module counts)
+    present = {f.name[:-3] for f in _support.files(HERE, "test_*.py", _support.SHIPS,
+                                                    recursive=False)}
     missing = sorted(RELEASE_AUDIT - present)
     if missing:
         raise SystemExit("tests/_fast.py: RELEASE_AUDIT names modules that do not exist: "

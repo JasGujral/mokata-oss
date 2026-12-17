@@ -107,7 +107,7 @@ class TestRouteResolution(unittest.TestCase):
 
     def test_path_map_marks_surface_pages_both(self):
         for p in ("docs/reference/command-surfaces.md", "docs/reference/cli.md",
-                  "docs/how-to/use-the-plugin.md", "docs/how-to/install-plugin.md",
+                  "docs/how-to/use-the-plugin.md", "docs/how-to/install-mokata.md",
                   "docs/how-to/use-mokata-in-cowork.md"):
             self.assertEqual(resolve_command_route("# doc\n", p), ROUTE_BOTH, p)
 

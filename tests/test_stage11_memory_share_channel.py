@@ -111,22 +111,18 @@ def _run(argv):
 
 def _src_files():
     """Every shipped `src/` module, as `{repo-relative path: text}` — a SUPPLIED corpus."""
-    # CORPUS: THE WORKING TREE — deliberately, and the choice is load-bearing rather than
-    # incidental. The question this walk answers is "can any module still REACH the removed
-    # channel", and the modules that run are the ones ON DISK: a builder who reintroduced the
-    # filename and had not yet staged it would be invisible to the index, and is exactly the state
-    # a hiding check exists to catch. `src/` carries no untracked churn (unlike `tests/`), so the
-    # two corpora differ here only while someone is mid-edit — which is when this guard is most
-    # worth having.
+    # SHIPS — deliberately, and the choice is load-bearing rather than incidental. The question this
+    # walk answers is "can any module still REACH the removed channel", and the modules that run
+    # are the ones ON DISK: a builder who reintroduced the filename and had not yet staged it would
+    # be invisible to the index, and is exactly the state a hiding check exists to catch. `src/`
+    # carries no untracked churn (unlike `tests/`), so the two corpora differ here only while
+    # someone is mid-edit — which is when this guard is most worth having.
     root = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src")
     found = {}
-    for dirpath, _dirs, files in os.walk(root):
-        for name in files:
-            if not name.endswith(".py"):
-                continue
-            full = os.path.join(dirpath, name)
+    for rel, full in _support.iter_files(root, _support.SHIPS):
+        if rel.endswith(".py"):
             with open(full, encoding="utf-8") as fh:
-                found[_support.posix_rel(full, root).replace(os.sep, "/")] = fh.read()
+                found[rel] = fh.read()
     return found
 
 

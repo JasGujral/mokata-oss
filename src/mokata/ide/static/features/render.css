@@ -17,8 +17,13 @@
 .mk-chunk.mk-pending { min-height: 600px; }
 .mk-mermaid { margin: 10px 0; padding: 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); overflow: auto; }
 .mk-m-img { display: block; max-width: 100%; height: auto; }
-.mk-m-wait { color: var(--muted); font-size: 12px; }
-.mk-m-err { color: var(--amber); font-size: 12px; margin: 0 0 6px; }
+/* 0.0.31 S4: a diagram shows as its source until the opaque frame hands back a picture */
+.mk-m-src { margin: 0; }
+.mk-m-src figcaption { color: var(--muted); font-size: 12px; margin: 0 0 6px; }
+.mk-m-src figcaption.mk-m-err { color: var(--amber); }
+.mk-m-src pre { margin: 0; }
+/* a relative link that climbs above the repo root: text, saying why on hover */
+.mk-link-off { color: var(--muted); text-decoration: underline dotted; cursor: help; }
 /* the hidden layout frame: laid out (Mermaid measures text) but never seen or focused */
 .mk-mermaid-frame { position: absolute; left: -10000px; top: 0; width: 1200px; height: 900px; border: 0; visibility: hidden; }
 

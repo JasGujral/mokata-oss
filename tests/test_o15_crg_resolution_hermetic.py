@@ -326,11 +326,11 @@ class NoCrgTouchingModuleBorrowsAnOutsideBinary(unittest.TestCase):
     ENTRY_POINTS = ("Surface.load", "KnowledgeLayer", "select_backends", "crg_", "graph_adopt",
                     "find_command", "code-review-graph")
 
-    # CORPUS: THE WORKING TREE — the modules on disk are the ones `unittest` would run.
+    # SHIPS: the modules on disk are the ones `unittest` would run (tests/ ships, untracked included).
     def _modules(self):
         here = os.path.dirname(os.path.abspath(__file__))
         mods = []
-        for fn in sorted(os.listdir(here)):
+        for fn in _support.listdir(here, _support.SHIPS):
             if not (fn.startswith("test_o1") or fn.startswith("test_gr_s2")
                     or fn.startswith("test_o11") or fn.startswith("test_g1_")):
                 continue

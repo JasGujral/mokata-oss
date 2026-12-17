@@ -192,19 +192,20 @@ def _r8_meaning_index(t, rel):
 
 def _r9_source_text(t, rel):
     from mokata.ide import lsp as L
+    from mokata.ide import lsp_host as LR
     out = []
     try:
         out.append(L.source_text(t.root, rel))
     except OSError:
         pass
-    out.append(L._Lines(t.root).line(os.path.join(t.root, *rel.split("/")), 3))
+    out.append(LR._Lines(t.root).line(os.path.join(t.root, *rel.split("/")), 3))
     return "\n".join(out), None
 
 
 def _r10_call_lines(t, rel):
-    from mokata.ide import lsp as L
+    from mokata.ide import lsp_host as LR
     ab = os.path.join(t.root, *rel.split("/"))
-    lines = L.CallLines(t.root)
+    lines = LR.CallLines(t.root)
     lines.want(ab, 3)
     lines.load()
     return lines.line(ab, 3) or "", None

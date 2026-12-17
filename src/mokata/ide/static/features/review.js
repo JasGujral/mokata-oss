@@ -65,6 +65,36 @@
   }
   MK.testsByAC = { mount: mountTests, load: loadTests };
 
+  // 0.0.31 S4 (b) — the run's brainstorm (proposal) and review pages, linked by the sidecar's
+  // run_id (the server's list, never page text); each opens in MK.explain's script-less frame.
+  const KIND = new Map([["proposal", "brainstorm page"], ["review", "review page"]]);  // no prototype keys
+  function runPages(run) {
+    const box = el("section", "rv-pages");
+    box.id = "rv-pages";
+    box.setAttribute("aria-label", "this run's brainstorm and review pages");
+    if (!run) return box;
+    const list = el("ul", "rv-pages-list");
+    box.append(el("h3", "small", "Pages"), list);
+    MK.api("/api/explain/list?" + new URLSearchParams({ run })).catch((e) => ({ error: "unreachable", note: String(e) })).then((r) => {
+      list.replaceChildren();
+      if (r.error) { list.append(el("li", "warn small", MK.whyFailed(r, "list the run's pages"))); return; }
+      const rows = r.reviews || [];
+      if (!rows.length) list.append(el("li", "dim small", "No brainstorm or review page for this run yet."));
+      for (const p of rows) {
+        const li = el("li", "rv-page");
+        const when = (p.generated_at || "").replace("T", " ").replace("Z", "") || p.id;
+        if (p.state === "unreadable") li.append(el("span", "warn small", `${when} · ${p.why || "unreadable — regenerate"}`));
+        else {
+          const b = btn(`${KIND.get(p.page_kind) || "page"} · ${when}`, "link small", "open this page (it runs no script)");
+          b.onclick = () => MK.explain.open(p.id);
+          li.append(b, el("span", "dim small", " " + p.state));
+        }
+        list.append(li);
+      }
+    });
+    return box;
+  }
+
   function paintTests() {
     const d = rv.data || {};
     host.replaceChildren();
@@ -99,6 +129,7 @@
                  ap.approved_at ? ` (${String(ap.approved_at).slice(0, 16).replace("T", " ")})` : "", ` · spec v${ap.spec_version || "?"}`);
     } else why.append(el("span", "warn", "No approved plan on this run — nothing records who let this change in."));
     host.append(why);
+    host.append(runPages(d.run || rv.run));
     if (d.state !== "ok") { host.append(el("p", "warn", d.note || d.state)); return; }
     const specBtn = btn("Rendered spec diff", "pill-link", "this run's spec, two versions rendered side by side, with the ACs that changed");
     specBtn.id = "rv-spec-diff";
@@ -565,31 +596,37 @@
     blameInto(box, f, h, revs, true);
   };
 
-  // =========================================================================== Code view: preview .md
-  let prevBtn = null, preview = null;
+  // =========================================================================== Code view: a .md renders
+  // 0.0.31 S4 (IDE-MARKDOWN-RENDER): a Markdown file opened with no line target shows RENDERED; one
+  // opened at a line shows its source there (nav.js calls MK.markdownView before it scrolls). One
+  // toggle, "Rendered", pressed while the rendered view shows; focus stays on it.
+  let prevBtn = null, preview = null, shownFor = null;
   function mountPreview() {
     const bar = document.querySelector("#view-navigate .bar");
     if (!bar || prevBtn) return;
-    prevBtn = btn("Preview", "pill-link rv-preview-btn", "render this Markdown file (Mermaid included)");
+    prevBtn = btn("Rendered", "pill-link rv-preview-btn", "show this Markdown file rendered (pressed) or as its source");
     prevBtn.id = "rv-preview";
     prevBtn.hidden = true;
-    prevBtn.onclick = () => togglePreview();
+    prevBtn.setAttribute("aria-pressed", "false");
+    prevBtn.onclick = () => setRendered(prevBtn.getAttribute("aria-pressed") !== "true");
     bar.append(prevBtn);
     preview = el("div", "rv-md-preview");
     preview.id = "rv-md-preview";
     preview.hidden = true;
     MK.$("code-scroll").append(preview);
+    // a file shown before this feature mounted (a restored view) is decided here, once
     const code = MK.$("code");
-    if (code) new MutationObserver(syncPreview).observe(code, { childList: true });
+    if (code) new MutationObserver(() => { const n = MK.nav; if (n && n.path && n.path !== shownFor) markdownView(n.path, (n.line || 1) > 1); })
+      .observe(code, { childList: true });
   }
-  function syncPreview() {
-    const path = MK.nav && MK.nav.path;
+  function markdownView(path, atLine) {
+    if (!prevBtn) return;
+    shownFor = path;
     const isMd = !!path && MD.test(path);
     prevBtn.hidden = !isMd;
-    if (!preview.hidden && preview.dataset.path !== path) {
-      if (isMd) renderPreview(path); else togglePreview(false);
-    }
+    setRendered(isMd && !atLine);
   }
+  MK.markdownView = markdownView;
   async function renderPreview(path) {
     preview.dataset.path = path;
     preview.replaceChildren(el("p", "dim small", "rendering…"));
@@ -599,14 +636,14 @@
     preview.replaceChildren();
     MK.render.markdown(preview, d.text, { basePath: path });
   }
-  function togglePreview(on) {
-    const want = on === undefined ? preview.hidden : on;
-    preview.hidden = !want;
-    MK.$("code").hidden = want;
-    prevBtn.classList.toggle("active", want);
-    prevBtn.textContent = want ? "Source" : "Preview";
-    if (want) renderPreview(MK.nav.path);
-    else preview.dataset.path = "";
+  function setRendered(on) {
+    const was = !preview.hidden;
+    preview.hidden = !on;
+    MK.$("code").hidden = on;
+    prevBtn.classList.toggle("active", on);
+    prevBtn.setAttribute("aria-pressed", String(on));
+    if (on && (!was || preview.dataset.path !== MK.nav.path)) { renderPreview(MK.nav.path); MK.$("code-scroll").scrollTop = 0; }
+    else if (!on) preview.dataset.path = "";
   }
 
   // =========================================================================== wiring
@@ -622,7 +659,7 @@
     id: "review",
     commands: [
       { id: "review.specdiff", title: "Review: rendered spec diff of the run", run: async () => { if (!rv.run) { const r = await MK.api("/api/runs"); rv.run = r && r.default; } openSpecDiff(rv.run); } },
-      { id: "review.preview", title: "Markdown: preview the open file", run: () => { if (prevBtn && !prevBtn.hidden) togglePreview(); } },
+      { id: "review.preview", title: "Markdown: show the open file rendered or as source", run: () => { if (prevBtn && !prevBtn.hidden) setRendered(prevBtn.getAttribute("aria-pressed") !== "true"); } },
     ],
   });
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mount); else mount();

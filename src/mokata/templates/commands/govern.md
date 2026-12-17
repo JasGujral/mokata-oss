@@ -4,6 +4,7 @@ description: mokata · See the governed state — rules, memory-by-kind, read/wr
 when_to_use: Engage when the user wants to see the governed state (active rules, memory by kind, the read/write ratio, or pending self-healing proposals), when they ask what mokata is currently enforcing or remembering, or when reviewing governance before a decision. Do NOT engage to change a rule or memory from the view — it edits nothing, and a change goes through `mokata memory edit` — or to run a pipeline phase.
 argument-hint: ""
 allowed-tools: mcp__mokata__govern, Bash, Read
+group: governance
 ---
 
 # mokata · govern (a clickable view of the governed state)

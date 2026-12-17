@@ -20,6 +20,7 @@ several worktrees each point the window at themselves).
 """
 
 from __future__ import annotations
+from ..swallow import swallowed
 
 import json
 import os
@@ -395,6 +396,7 @@ def _open(rec: dict, targets: Dict[str, Any], browser: bool) -> bool:
         import webbrowser
         return bool(webbrowser.open(uri, new=2))
     except Exception:  # noqa: BLE001 — `say` prints the person's fallback either way
+        swallowed()
         return False
 
 

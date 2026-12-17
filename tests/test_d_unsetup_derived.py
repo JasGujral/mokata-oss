@@ -17,6 +17,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 import _support  # noqa: F401  (puts src/ on the path)
+from _support import fixture_root  # noqa: E402
 from mokata.repo_paths import name_of  # noqa: E402
 
 import json
@@ -28,6 +29,7 @@ from pathlib import Path
 from unittest import mock
 
 from mokata import harness_setup as HS
+from mokata import harness_apply
 from mokata import human_acts
 from mokata.harness_paths import MCP_TOOL_PERMISSION
 
@@ -71,7 +73,7 @@ class _Repo(unittest.TestCase):
         self.root = os.path.realpath(tmp.name)
         self.prefix = _tool_env()
         self.addCleanup(shutil.rmtree, self.prefix, True)
-        no_model = mock.patch.object(HS, "_model_cache_dir", return_value=None)
+        no_model = mock.patch.object(harness_apply, "_model_cache_dir", return_value=None)
         no_model.start()
         self.addCleanup(no_model.stop)
 
@@ -83,11 +85,11 @@ class _Repo(unittest.TestCase):
         return json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}
 
     def setup_claude(self):
-        return HS.setup_harness("claude", root=self.root, home=self.home, assume_yes=True,
+        return harness_apply.setup_harness("claude", root=self.root, home=self.home, assume_yes=True,
                                 out=QUIET)
 
     def unsetup(self, harness="claude", out=QUIET):
-        return HS.unsetup_harness(harness, root=self.root, home=self.home, assume_yes=True,
+        return harness_apply.unsetup_harness(harness, root=self.root, home=self.home, assume_yes=True,
                                   out=out, env_prefix=self.prefix)
 
 
@@ -111,12 +113,12 @@ class UnsetupDerivedByMark(_Repo):
         self.assertFalse(stale.exists(), "a marked command from an older release survived unsetup")
         self.assertTrue(own_doctor.is_file(), "unsetup removed the user's own doctor.md")
         self.assertTrue(own_spec.is_file(), "unsetup removed an unmarked file because of its name")
-        left = sorted(p.name for p in cmds.iterdir())
+        left = sorted(p.name for p in Path(fixture_root(cmds)).iterdir())
         self.assertEqual(["doctor.md", "spec.md"], left, "a marked mokata command survived")
         self.assertIn(str(stale), res.removed)
 
     def test_another_harness_strips_by_mark_too(self):
-        HS.setup_harness("gemini", root=self.root, home=self.home, assume_yes=True, out=QUIET)
+        harness_apply.setup_harness("gemini", root=self.root, home=self.home, assume_yes=True, out=QUIET)
         cmds = Path(self.root, ".gemini", "commands")
         stale = cmds / "retired.toml"
         stale.write_text('description = "mokata · retired"\nprompt = \'\'\'x\'\'\'\n',
@@ -124,7 +126,7 @@ class UnsetupDerivedByMark(_Repo):
         own = cmds / "mine.toml"
         own.write_text('description = "mine"\nprompt = \'\'\'x\'\'\'\n', encoding="utf-8")
         self.unsetup("gemini")
-        self.assertEqual(["mine.toml"], sorted(p.name for p in cmds.iterdir()))
+        self.assertEqual(["mine.toml"], sorted(p.name for p in Path(fixture_root(cmds)).iterdir()))
 
 
 class UnsetupDerivedByRecord(_Repo):
@@ -194,7 +196,7 @@ class UnsetupDerivedByRecord(_Repo):
 
     def test_the_plan_names_the_recorded_entries(self):
         self.setup_claude()
-        text = HS.render_unsetup_plan(HS.plan_unsetup("claude", self.root, "project", self.home))
+        text = harness_apply.render_unsetup_plan(harness_apply.plan_unsetup("claude", self.root, "project", self.home))
         self.assertIn("setup recorded adding", text)
         self.assertIn(MCP_TOOL_PERMISSION, text)
 
@@ -278,7 +280,7 @@ class UnsetupDerivedOwnedValues(_Repo):
     def test_the_plan_names_the_recorded_server_and_base_ref(self):
         self._git_init()
         self.setup_claude()
-        text = HS.render_unsetup_plan(HS.plan_unsetup("claude", self.root, "project", self.home))
+        text = harness_apply.render_unsetup_plan(harness_apply.plan_unsetup("claude", self.root, "project", self.home))
         self.assertIn("mcpServers.mokata", text)
         self.assertIn('worktree.baseRef: "head"', text)
 
@@ -323,7 +325,7 @@ class SetupKeepsYourValues(_Repo):
         self.addCleanup(lambda: cj.unlink() if cj.exists() else None)
         text = self._plan_text("user")
         self.assertIn("Keeping your existing MCP server entry 'mokata'", text)
-        HS.setup_harness("claude", root=self.root, scope="user", home=self.home, assume_yes=True,
+        harness_apply.setup_harness("claude", root=self.root, scope="user", home=self.home, assume_yes=True,
                          out=QUIET)
         self.assertEqual(self.MINE, json.loads(cj.read_text(encoding="utf-8"))["mcpServers"]["mokata"])
 
@@ -361,7 +363,7 @@ class UnsetupDerivedPlanSubtractsRecords(_Repo):
 
     def test_recorded_entries_are_not_listed_as_unresolved(self):
         self.setup_claude()
-        plan = HS.plan_unsetup("claude", self.root, "project", self.home)
+        plan = harness_apply.plan_unsetup("claude", self.root, "project", self.home)
         listed = {(p, json.dumps(v, sort_keys=True)) for _f, p, v in plan.unresolved}
         self.assertNotIn(("permissions.allow", json.dumps(MCP_TOOL_PERMISSION)), listed)
         self.assertNotIn(("enabledMcpjsonServers", json.dumps("mokata")), listed)
@@ -385,7 +387,7 @@ class UnsetupDerivedNoFollow(_Repo):
             os.symlink(str(target), str(d / "link"), target_is_directory=True)
         except OSError:
             self.skipTest("symlinks are not permitted here")
-        files, size = HS.measure_tree(str(d))
+        files, size = harness_apply.measure_tree(str(d))
         self.assertEqual(2, files, "the walk followed a symlink into another tree")
         self.assertLess(size, 5000)
 
@@ -401,7 +403,7 @@ class UnsetupDerivedNoRmOnTheInterpreter(_Repo):
         from mokata import install_route
         with mock.patch.object(install_route, "detect_installer",
                                return_value=install_route.NO_INSTALLER):
-            cmd = HS._uninstall_command(bare)
+            cmd = harness_apply._uninstall_command(bare)
         self.assertNotIn("rm -rf", cmd)
         self.assertNotIn("Remove-Item", cmd)
         self.assertIn("pip uninstall mokata", cmd)
@@ -434,7 +436,7 @@ class UnsetupDerivedLedgerGone(_Repo):
     def test_the_plan_says_so_before_the_yes(self):
         self.setup_claude()
         shutil.rmtree(os.path.join(self.root, ".mokata"))
-        text = HS.render_unsetup_plan(HS.plan_unsetup("claude", self.root, "project", self.home))
+        text = harness_apply.render_unsetup_plan(harness_apply.plan_unsetup("claude", self.root, "project", self.home))
         self.assertIn("could not tell yours from mokata's", text)
 
     def test_reset_plan_says_unsetup_first(self):
@@ -450,7 +452,7 @@ class UnsetupDerivedLedgerGone(_Repo):
 
 def _tree(root, skip=(".mokata",)):
     files, dirs = {}, set()
-    for dirpath, dirnames, filenames in os.walk(root):
+    for dirpath, dirnames, filenames in os.walk(fixture_root(root)):
         rel = str(name_of(dirpath, root))
         dirnames[:] = sorted(d for d in dirnames if not (rel == "." and d in skip))
         if rel != ".":
@@ -488,23 +490,23 @@ class UnsetupDerivedByteIdentical(_Repo):
 class UnsetupDerivedBothDirections(_Repo):
 
     def test_every_row_has_a_strip(self):
-        self.assertTrue(HS.WIRING, "WIRING is empty")
-        for row in HS.WIRING:
+        self.assertTrue(harness_apply.WIRING, "WIRING is empty")
+        for row in harness_apply.WIRING:
             self.assertTrue(callable(row.strip), f"WIRING row {row.id!r} has no strip")
             self.assertTrue(callable(row.write), f"WIRING row {row.id!r} has no write")
             self.assertTrue(row.routes and row.harnesses, row.id)
-        self.assertEqual(len({r.id for r in HS.WIRING}), len(HS.WIRING), "duplicate row ids")
+        self.assertEqual(len({r.id for r in harness_apply.WIRING}), len(harness_apply.WIRING), "duplicate row ids")
 
     def test_a_row_without_a_strip_reds(self):
-        row = HS.WIRING[0]
+        row = harness_apply.WIRING[0]
         with self.assertRaises(TypeError):
-            HS.WiringRow(id="no-strip", target=row.target, write=row.write, strip=None,
+            harness_apply.WiringRow(id="no-strip", target=row.target, write=row.write, strip=None,
                          routes=row.routes, harnesses=row.harnesses, describe=row.describe)
 
     def test_every_path_setup_writes_belongs_to_a_row(self):
         res = self.setup_claude()
         t = res.plan.targets
-        owned = [Path(p) for row in HS.WIRING if "claude" in row.harnesses
+        owned = [Path(p) for row in harness_apply.WIRING if "claude" in row.harnesses
                  for p in row.target(t, self.root)]
         mokata_dir = Path(self.root, ".mokata")
         for p in map(Path, res.touched):
@@ -515,14 +517,14 @@ class UnsetupDerivedBothDirections(_Repo):
 
     def test_unsetup_iterates_the_rows(self):
         calls = []
-        rows = tuple(HS.WiringRow(id=r.id, target=r.target, write=r.write,
+        rows = tuple(harness_apply.WiringRow(id=r.id, target=r.target, write=r.write,
                                   strip=(lambda ctx, _r=r: calls.append(_r.id) or _r.strip(ctx)),
                                   routes=r.routes, harnesses=r.harnesses, describe=r.describe)
-                     for r in HS.WIRING)
+                     for r in harness_apply.WIRING)
         self.setup_claude()
-        with mock.patch.object(HS, "WIRING", rows):
+        with mock.patch.object(harness_apply, "WIRING", rows):
             self.unsetup()
-        self.assertEqual([r.id for r in HS.WIRING if "claude" in r.harnesses], calls)
+        self.assertEqual([r.id for r in harness_apply.WIRING if "claude" in r.harnesses], calls)
 
 
 class UnsetupDerivedLeftBehind(_Repo):
@@ -577,7 +579,7 @@ class UnsetupDerivedLeftBehind(_Repo):
         Path(self.home, ".mokata", "plugin-root").write_text("/x\n", encoding="utf-8")
         self.addCleanup(os.remove, os.path.join(self.home, ".mokata", "plugin-root"))
         self.setup_claude()
-        with mock.patch.object(HS, "_model_cache_dir", return_value=str(model)):
+        with mock.patch.object(harness_apply, "_model_cache_dir", return_value=str(model)):
             res = self.unsetup()
         paths = {os.path.realpath(i.path) for i in res.left_behind}
         self.assertIn(os.path.realpath(str(model)), paths)
@@ -615,7 +617,7 @@ class UnsetupDerivedLeftBehind(_Repo):
             sub.mkdir(exist_ok=True)
             (sub / f"f{i}").write_bytes(b"z" * i)
         seen = []
-        files, size = HS.measure_tree(str(d), progress=lambda n, b: seen.append((n, b)),
+        files, size = harness_apply.measure_tree(str(d), progress=lambda n, b: seen.append((n, b)),
                                        every=10)
         self.assertEqual(25, files)
         self.assertEqual(sum(range(25)), size)
@@ -642,7 +644,7 @@ class UnsetupDerivedLeftBehindScale(unittest.TestCase):
             for j in range(1000):
                 (sub / f"f{j}").write_bytes(b"")
         seen = []
-        files, _size = HS.measure_tree(str(d), progress=lambda n, b: seen.append(n))
+        files, _size = harness_apply.measure_tree(str(d), progress=lambda n, b: seen.append(n))
         self.assertEqual(n, files)
         self.assertTrue(seen, "a million-file walk said nothing while it ran")
 

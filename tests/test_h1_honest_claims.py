@@ -38,7 +38,7 @@ from mokata import claims as C
 ROOT = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
 #: B's note (internal: not on the mirror, so the class that reads it is guarded by the decorator shape).
-_B_NOTE = os.path.join(ROOT, "docs", "build", "handoff", "0030-design", "B-approval-and-red.md")
+_B_NOTE = os.path.join(ROOT, "docs", "build", "archive", "handoff", "0030-design", "B-approval-and-red.md")
 
 
 def _read(rel):
@@ -68,13 +68,13 @@ _SKIP_SUFFIXES = (".bak",)
 #: Machine-read JSON (a contract, a compatibility table, a certification matrix, a lock): its string values are
 #: field descriptions for a program, never text a person is shown. The manifests a reader meets (plugin,
 #: marketplace, `package.json`, the MCP entry) are not in this set.
-_JSON_DATA = re.compile(r"(?:contract|compat|matrix|\.lock)\.json$|(?:^|/)[\w.-]*_contract\.json$|(?:^|/)[\w.-]*_compat\.json$")
+_JSON_DATA = re.compile(r"(?:^|/)mokata/catalog\.json$|(?:contract|compat|matrix|\.lock)\.json$|(?:^|/)[\w.-]*_contract\.json$|(?:^|/)[\w.-]*_compat\.json$")
 #: A skill whose text is advice about the user's own application (a framework, a browser, CI), and every
 #: skill's `references/` notes: the agent is told how to build or test the user's code, which says nothing about
 #: what mokata writes. The mokata-specific text those skills carry (the grounding line, the gates they cite) is
 #: rendered from `claims.py` / `skill_contracts.py`, which are read.
 _ADVICE_SKILLS = ("api", "backend-nestjs", "browser-testing", "ci-cd", "deprecation", "docs-adr", "frontend-a11y",
-                  "frontend-perf", "frontend-react", "frontend-security", "performance")
+                  "frontend-react", "performance")
 #: Python is read for the text a person or the model is shown: every string constant, and the docstring of each
 #: MCP tool function (`mcp/server.py` hands `fn.__doc__` to the client as the tool's description). A docstring
 #: anywhere else is developer text and is not read (a named limit).
@@ -114,32 +114,51 @@ def _excluded_prefixes():
         return frozenset()
 
 
-def walk_corpus(root, excluded, history=_HISTORY):
-    """`(files, unreadable_dirs)`: every shipped text file under `root`. A directory that cannot be listed is
-    NOT_CHECKABLE (reported, never skipped silently)."""
-    # CORPUS: THE WORKING TREE (every shipped file as it is on disk, minus the mirror's excludes)
-    unreadable = []
+def _pruned_dir(rel_dir, d, excluded):
+    """True when the directory `rel_dir/d` is never part of the shipped prose corpus."""
+    rel = rel_dir + "/" + d if rel_dir else d
+    return (d in _SKIP_DIRS or _is_build_output(rel_dir, d)
+            or any(rel == e or rel.startswith(e + "/") for e in excluded)
+            or (not rel_dir and d in _SKIP_TOP))
+
+
+def _candidates(root, excluded, unreadable):
+    """`(rel, abs)` for every shipped file under `root`, directories pruned by `_pruned_dir`. This repo: the
+    door's SHIPS corpus (every shipped file as it is on disk, minus the mirror's excludes), never a disk walk.
+    A fixture root a test built: walked, and a directory that cannot be listed is appended to `unreadable`
+    (the door's fixture walk has no error channel, and the unreadable-directory grade needs one)."""
+    if _support.inside_repo(root):
+        for rel, ab in _support.iter_files(root, _support.SHIPS):
+            parts = rel.split("/")
+            if not any(_pruned_dir("/".join(parts[:i]), parts[i], excluded) for i in range(len(parts) - 1)):
+                yield rel, ab
+        return
 
     def onerror(err):
         unreadable.append(_support.posix_rel(err.filename, root))
-    found = []
-    for dirpath, dirnames, filenames in os.walk(root, onerror=onerror):
+    for dirpath, dirnames, filenames in os.walk(_support.fixture_root(root), onerror=onerror):
         rel_dir = "" if dirpath == root else _support.posix_rel(dirpath, root)
-        dirnames[:] = sorted(
-            d for d in dirnames if d not in _SKIP_DIRS and not _is_build_output(rel_dir, d)
-            and not any((rel_dir + "/" + d if rel_dir else d) == e or (rel_dir + "/" + d if rel_dir else d).startswith(e + "/")
-                        for e in excluded)
-            and not (not rel_dir and d in _SKIP_TOP))
+        dirnames[:] = sorted(d for d in dirnames if not _pruned_dir(rel_dir, d, excluded))
         for name in sorted(filenames):
-            rel = (rel_dir + "/" + name) if rel_dir else name
-            if (rel in history or name in _SKIP_FILES or rel.endswith(_SKIP_SUFFIXES + (".min.js",)) or _JSON_DATA.search(rel)
-                    or _is_advice(rel) or any(rel == e or rel.startswith(e + "/") for e in excluded)):
-                continue
-            if rel.endswith((".py", ".js")) and not rel.startswith("src/mokata/"):
-                continue
-            if not _is_text_file(os.path.join(root, rel)):
-                continue
-            found.append(rel)
+            yield ((rel_dir + "/" + name) if rel_dir else name), os.path.join(dirpath, name)
+
+
+def walk_corpus(root, excluded, history=_HISTORY):
+    """`(files, unreadable_dirs)`: every shipped text file under `root`. A directory that cannot be listed is
+    NOT_CHECKABLE (reported, never skipped silently). `unreadable_dirs` is only ever non-empty for a fixture
+    root: this repo is answered from git, which has no directory to fail to list."""
+    unreadable = []
+    found = []
+    for rel, ab in _candidates(root, excluded, unreadable):
+        name = rel.rsplit("/", 1)[-1]
+        if (rel in history or name in _SKIP_FILES or rel.endswith(_SKIP_SUFFIXES + (".min.js",)) or _JSON_DATA.search(rel)
+                or _is_advice(rel) or any(rel == e or rel.startswith(e + "/") for e in excluded)):
+            continue
+        if rel.endswith((".py", ".js")) and not rel.startswith("src/mokata/"):
+            continue
+        if not _is_text_file(ab):
+            continue
+        found.append(rel)
     return sorted(found), sorted(unreadable)
 
 
@@ -786,19 +805,16 @@ class TheProbesAreTrue(unittest.TestCase):
 
     def test_egress_sites_are_graded_both_ways_against_the_source(self):
         pat = re.compile(C.EGRESS_PATTERN)
-        # CORPUS: THE WORKING TREE (every module under src/mokata)
+        # every module under src/mokata, as it ships
         src = os.path.join(ROOT, "src", "mokata")
         hits = set()
-        for dirpath, dirnames, filenames in os.walk(src):
-            dirnames[:] = [d for d in dirnames if d != "__pycache__"]
-            for name in filenames:
-                if name.endswith(".py"):
-                    path = os.path.join(dirpath, name)
-                    if name == "claims.py":      # it names the pattern it greps for
-                        continue
-                    with open(path, encoding="utf-8") as fh:
-                        if pat.search(fh.read()):
-                            hits.add(_support.posix_rel(path, src))
+        for rel, path in _support.iter_files(src, _support.SHIPS):
+            name = rel.rsplit("/", 1)[-1]
+            if not name.endswith(".py") or name == "claims.py":      # claims.py names the pattern it greps for
+                continue
+            with open(path, encoding="utf-8") as fh:
+                if pat.search(fh.read()):
+                    hits.add(rel)
         self.assertEqual(set(), hits - set(C.EGRESS_SITES), "a module opens a connection and is not named")
         self.assertEqual(set(), set(C.EGRESS_SITES) - hits, "a named site no longer opens one")
 
@@ -1237,8 +1253,8 @@ class TheRefusalSetIsDriven(unittest.TestCase):
             self.assertEqual(C.VISIBLE, C.probe_agent_approval())
 
     def test_deny_rules_for_every_act_are_required_not_any_one(self):
-        from mokata import harness_setup, human_acts
-        real = harness_setup._merge_grant
+        from mokata import harness_merge, human_acts
+        real = harness_merge._merge_grant
 
         def partial(path):
             import json
@@ -1247,7 +1263,7 @@ class TheRefusalSetIsDriven(unittest.TestCase):
             data["permissions"]["deny"] = [r for r in data["permissions"]["deny"] if "settings.python" not in r]
             json.dump(data, open(path, "w", encoding="utf-8"))
             return out
-        with mock.patch.object(harness_setup, "_merge_grant", side_effect=partial):
+        with mock.patch.object(harness_merge, "_merge_grant", side_effect=partial):
             self.assertFalse(C._deny_rules_written())
         self.assertGreater(len(human_acts.deny_rules()), 3)
 
@@ -1301,10 +1317,10 @@ class TheCodeGatesAreAllProbed(unittest.TestCase):
                 self.assertFalse(C.probe_code_writes())
 
     def test_a_missing_secret_guard_wiring_drops_the_hars_clause(self):
-        from mokata import harness_setup
+        from mokata import harness_bridge
         wiring = {e: [s for s in specs if s["script"] != "secret_guard.py"]
-                  for e, specs in harness_setup._EXPECTED_HOOK_WIRING.items()}
-        with mock.patch.object(harness_setup, "_EXPECTED_HOOK_WIRING", wiring):
+                  for e, specs in harness_bridge._EXPECTED_HOOK_WIRING.items()}
+        with mock.patch.object(harness_bridge, "_EXPECTED_HOOK_WIRING", wiring):
             self.assertFalse(C.probe_secret_guard())
             f = C.facts()
         self.assertNotIn("run the secret guard", _render("HAR-1", f))
@@ -1322,7 +1338,7 @@ class _Reach:
 
     def __init__(self):
         import _writer_classes as W
-        self.sites = {(f, q.split(".")[-1]) for f, q in W.CLASSES}
+        self.sites = {(f, q.split(".")[-1]) for f, q in W.CLASSES if f != "swallow.py"}  # X2a: _writegraph.CLOSURE_STOPS
         self.doors = set(C.WRITE_DOORS)
         self._mods = {}
 
@@ -1804,9 +1820,9 @@ _NET_ABS = re.compile(r"\b(?:never|nothing|no one|nobody|always|(?<!-)only|canno
 #: (`_STRONG_S`). Broad on purpose: it is cheap, deterministic and needs no phrasing; the cost is a larger
 #: reviewed list, and these files are few. The rest of the corpus uses the narrower proximity rule above.
 STRICT_FILES = ("README.md", "SECURITY.md", "PRIVACY.md", "llms.txt", "docs/index.md", "docs/security.md",
-                "docs/quickstart.md", "docs/getting-started.md", "overrides/home.html", "editors/vscode/README.md",
+                "docs/getting-started.md", "overrides/home.html", "editors/vscode/README.md",
                 "editors/vscode/package.json", "editors/vscode/mcp/mokata.mcp.json", "docs/how-to/review-agent-work.md",
-                "docs/how-to/use-mokata-in-vs-code.md", ".claude-plugin/plugin.json", ".claude-plugin/marketplace.json",
+                ".claude-plugin/plugin.json", ".claude-plugin/marketplace.json",
                 "pyproject.toml", "packaging/homebrew/mokata.rb")
 STRICT_PLANTED = "planted.md"          # the self-test plants its sentences in a file that is read strictly
 LOOSE_PLANTED = "planted-loose.md"     # ... and in one the narrower proximity rule reads (a non-strict file)
@@ -1841,7 +1857,7 @@ _U_NEAR = re.compile(
 
 #: The number of exemption rows (tier F only), pinned with `==`: a fix deletes its row and lowers this, a new
 #: row raises it in the same diff where a reviewer sees both.
-EXEMPTION_COUNT = 265
+EXEMPTION_COUNT = 255
 MIN_REASON_WORDS = 10
 
 
@@ -2984,18 +3000,14 @@ class TheScanReadsWhatAReaderMeets(unittest.TestCase):
 
     def test_every_shipped_suffix_is_read_unless_a_named_skip_covers_it(self):
         shipped = set()
-        # CORPUS: THE WORKING TREE (every shipped file, to compare its suffixes with what the scan reads)
-        for dirpath, dirnames, filenames in os.walk(ROOT):
-            rel_dir = "" if dirpath == ROOT else _support.posix_rel(dirpath, ROOT)
-            dirnames[:] = [d for d in dirnames if d not in _SKIP_DIRS and not _is_build_output(rel_dir, d)
-                           and not (not rel_dir and d in _SKIP_TOP)
-                           and not any((rel_dir + "/" + d if rel_dir else d) == e for e in _excluded_prefixes())]
-            for name in filenames:
-                rel = (rel_dir + "/" + name) if rel_dir else name
-                if name in _SKIP_FILES or name.endswith(_SKIP_SUFFIXES):
-                    continue            # the mutation harness's own lock and snapshots: named skips
-                if _is_text_file(os.path.join(ROOT, rel)) and not any(rel == e or rel.startswith(e + "/") for e in _excluded_prefixes()):
-                    shipped.add(os.path.splitext(name)[1] or name)
+        # every shipped file, to compare its suffixes with what the scan reads
+        excluded = _excluded_prefixes()
+        for rel, ab in _candidates(ROOT, excluded, []):
+            name = rel.rsplit("/", 1)[-1]
+            if name in _SKIP_FILES or name.endswith(_SKIP_SUFFIXES):
+                continue            # the mutation harness's own lock and snapshots: named skips
+            if _is_text_file(ab) and not any(rel == e or rel.startswith(e + "/") for e in excluded):
+                shipped.add(os.path.splitext(name)[1] or name)
         read = {os.path.splitext(f)[1] or f.rsplit("/", 1)[-1] for f in corpus()}
         self.assertEqual(set(), shipped - read, "a shipped text suffix the scan never reads: name the skip or read it")
 
@@ -3016,7 +3028,7 @@ class TheScanReadsWhatAReaderMeets(unittest.TestCase):
         self.assertIn("### What writes directly", text)
 
     def test_the_vscode_extension_makes_no_cli_wide_promise_of_its_own(self):
-        for rel in ("editors/vscode/README.md", "editors/vscode/package.json", "docs/how-to/use-mokata-in-vs-code.md"):
+        for rel in ("editors/vscode/README.md", "editors/vscode/package.json"):
             with self.subTest(file=rel):
                 text = " ".join(_read(rel).split())
                 self.assertNotIn("defers every change", text)
@@ -3027,10 +3039,11 @@ class TheScanReadsWhatAReaderMeets(unittest.TestCase):
     def test_the_prompt_injection_row_names_the_skills_that_really_carry_the_tier_rule(self):
         from mokata import skills as _skills
         grounded = {sk.name for sk in _skills._SKILLS if sk.ground}
-        # CORPUS: THE WORKING TREE (the shipped skill folders)
-        shipped = [d for d in sorted(os.listdir(os.path.join(ROOT, "src", "mokata", "skills")))
-                   if os.path.isfile(os.path.join(ROOT, "src", "mokata", "skills", d, "SKILL.md"))]
-        carrying = {d for d in shipped if "Trust tiers for the data" in _read("src/mokata/skills/%s/SKILL.md" % d)}
+        skills_dir = os.path.join(ROOT, "src", "mokata", "skills")
+        shipped = [d for d in _support.listdir(skills_dir, _support.SHIPS)
+                   if os.path.isfile(os.path.join(skills_dir, d, "SKILL.md"))]
+        tiers = "Trust tiers for the data" in _read("src/mokata/skills/_shared/grounding.md")  # SX-5: one layer
+        carrying = {d for d in shipped if tiers and _skills.GROUNDING_SHARED in _read("src/mokata/skills/%s/SKILL.md" % d)}
         self.assertLessEqual(grounded & set(shipped), carrying, "a pipeline skill marked `ground` without the trust-tier rule")
         self.assertTrue(carrying < set(shipped), "if every skill carried it, the row could say every skill")
         page = " ".join(_read("docs/security.md").split())
@@ -3124,7 +3137,7 @@ class TheRunStateGatesAreSaidOnce(unittest.TestCase):
             for lineno, sent in run_gate_scope_sentences(strip_atoms(swept_text(rel))):
                 offenders.append((rel, lineno, sent[:120]))
         self.assertGreater(len(scanned), 50, "the scan must read the shipped prose files, not skip them")
-        for rel in ("README.md", "llms.txt", "docs/reference/cli.md", "docs/tutorials/mokata-complete-guide.md"):
+        for rel in ("README.md", "llms.txt", "docs/reference/cli.md", "docs/tutorials/run-a-story.md"):
             self.assertIn(rel, scanned)
         self.assertEqual([], offenders, "a sentence restates the run-state gates' scope: delete it, or carry the "
                                         "RUN-GATES atom in a marked block")
@@ -3273,7 +3286,7 @@ class TheTranscriptsAreProse(unittest.TestCase):
 
     def test_the_five_stale_transcripts_are_gone_and_the_tutorials_say_what_the_code_prints(self):
         pages = {rel: _read(rel) for rel in ("docs/tutorials/differentiators-in-action.md", "docs/tutorials/catches-a-bad-change.md",
-                                              "docs/tutorials/mokata-complete-guide.md", "docs/concepts/memory.md")}
+                                              "docs/concepts/memory.md")}
         blob = "\n".join(" ".join(t.split()) for t in pages.values())
         for gone in ("human-gated, secret-scanned, provenance-stamped", "nothing changes until you approve",
                      "Nothing is stored unless you approve", "no longer commit: an approval is MINTED BY A HUMAN",
@@ -3540,7 +3553,7 @@ class TheTrustVocabularyIsRedInAnyPosition(unittest.TestCase):
         self.assertEqual([], found)
 
     def test_the_product_descriptor_carries_no_trust_adjective_on_any_surface(self):
-        for rel in ("assets/brand/BRAND.md", "docs/assets/brand/BRAND.md", "docs/assets/brand/pdf-cover.html", "mkdocs.yml",
+        for rel in ("assets/brand/BRAND.md", "docs/assets/brand/BRAND.md", "mkdocs.yml",
                     "README.md", "llms.txt", "pyproject.toml"):
             text = " ".join(_read(rel).split())
             with self.subTest(file=rel):

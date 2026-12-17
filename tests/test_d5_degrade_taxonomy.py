@@ -6,8 +6,8 @@ instance of a whole class; this stage sweeps the class.
 
 Doc 74 counted "168 `except Exception` / ~25 bare `pass`". Re-counted at the head of this stage:
 **210 `except Exception`, 2 `except BaseException`, ZERO bare `except:`** — the codebase grew, and
-the bare-except count was simply wrong (there were none). The honest numbers, and the disposition
-of every one of them, are in `test_d5_sweep_register.py`.
+the bare-except count was simply wrong (there were none). Since 0.0.31 X2a every broad handler
+re-raises or records itself through one door: `test_x2_errors_recorded.py` grades that.
 
 What this file proves:
 
@@ -88,6 +88,10 @@ DEGRADE_FAMILY = {
 # and `failure_class` is "" — honest, because there is no remediation to name. Listed explicitly
 # so that adding a class forces a decision about which side of the line it is on.
 HARD_ERRORS = {
+    # 0.0.31 H3 — a routing declaration (group / neighbour / signals) missing, malformed or
+    # contradicting its twin. HARD: the catalog build refuses and names the unit; a guessed group
+    # would be a wrong --help, and there is no floor to fall back to.
+    "CatalogError",
     # 0.0.30 G5 — the committed spec changed on disk while an amend in a fresh clone waited for the
     # human: refused inside the gate's commit, nothing written, no floor to fall back to.
     "CommittedCopyMoved",
@@ -126,7 +130,12 @@ HARD_ERRORS = {
     # 0.0.27 P13 — a proof trace asked of a target that cannot be traced (no such run, a bad ref).
     # HARD: the route answers it as a refusal; a trace of a guessed target would be a false proof.
     "TraceRefused",
-    "MokataError", "AuthoringError", "BrainstormError", "BrainstormGateError", "BugError",
+    # 0.0.31 X1 (SX-6) — `settings.small_route.test_roots` that is not a list of literal directories
+    # (HARD: the route is refused; guessing a test root would exempt files from the bound), and a
+    # git read the small-route measure needed (HARD inside `small_route`: each entry turns it into
+    # `Unknown`, so the route is refused — never a measured number).
+    "TestRootsInvalid", "_GitFailed",
+    "MokataError", "AuthoringError", "BrainstormError", "BrainstormGateError",
     # 0.0.23 D15 — an intention's due condition that cannot be STORED (no condition, a date that
     # is not a date). HARD: the remember call returns an error and writes nothing — there is no
     # floor, since a reminder stored with a guessed due date is a wrong reminder.
@@ -134,7 +143,7 @@ HARD_ERRORS = {
     # 0.0.23 D12 — the certification rig's stdio client lost its server (no answer, exit, non-JSON).
     # HARD: the criterion it was grading is reported FAIL with this message; nothing falls back.
     "McpClientError",
-    "ConfigCommandError", "ConfigError", "DebugError",
+    "ConfigCommandError", "ConfigError",
     # DB.S7a — an edge kind outside the CLOSED typed set. HARD, and deliberately not a degrade:
     # there is no floor to fall to. Coercing an unknown kind to a default would store a relation no
     # traversal knows how to interpret, and dropping it silently would lose an assertion the caller
@@ -147,14 +156,17 @@ HARD_ERRORS = {
     "FinishRefused",
     "GraphDegradedError", "LockTimeout",
     "ManifestError",
-    "ManifestShareError", "MeasureFirstError", "MemoryDisabledError", "MemoryDocTooNew",
-    "MemoryError", "MemoryShareError", "MigrateError", "NetworkEgressBlocked", "OptimizeError",
+    "ManifestShareError", "MemoryDisabledError", "MemoryDocTooNew",
+    "MemoryError", "MemoryShareError", "MigrateError", "NetworkEgressBlocked",
     "PhaseError", "PlanError", "ProvisionError", "RedBeforeGreenError", "RefineError",
     "RefineGateError",
     # 0.0.26 R4 — the review loop is over its cap (five failed rounds in a row). HARD: round six is
     # not recorded and there is no floor — the CLI exits 3 (ESCALATE), the MCP twin answers
     # `status: "escalate"`, and the human decides (`mokata gate override review-loop`).
     "ReviewLoopCapped",
+    # 0.0.31 S3 — a review verdict below the kept High+Med on the run's saved review pages.
+    # HARD: the verdict is not recorded; the MCP twin answers a `blocking` ValidationError.
+    "ReviewPageFloor",
     # DB.S4 — the re-embed migration could not OPEN the vector index. Hard, not degraded, and
     # deliberately unlike every other memory path: a recall has a floor to fall to (lexical), a
     # MIGRATION has none. Silently doing nothing while reporting success is how a user ends up
@@ -167,7 +179,10 @@ HARD_ERRORS = {
     # `TimeoutError` — every caller that already wrapped `os.path.relpath` in `except ValueError`
     # keeps working, which is what makes routing a producer a one-line change.
     "NotARepoName",
-    "ReproRequiredError", "RevertError", "RootCauseRequiredError",
+    "RevertError",
+    # 0.0.31 S0 — a spec `domains` value no registry entry names. HARD: there is no floor — a
+    # dropped domain is a skill silently not loaded; it carries `ValueError` for existing catchers.
+    "UnknownDomain",
     "SessionBundleError", "SetupError", "ConfigWriteRefused", "HarvestError", "SkillNotFound", "SkillSourceError", "StackError",
     # MCP-R.D1d — a caller-side bad ARGUMENT on the MCP surface. Hard, not degraded: nothing fell
     # back to a floor and no weaker answer was substituted, the call simply did not run. It
@@ -336,37 +351,34 @@ def _exception_classes():
     """Every exception class defined in src/, by AST — so a new one cannot be added without this
     test seeing it. Keyed by name → (relpath, base names)."""
     found = {}
-    # CORPUS: THE WORKING TREE. This asks what mokata SHIPS, and `sync-public.sh` mirrors
-    # with `rsync`, which copies the working tree — an untracked `.py` under `src/` really is
-    # published. The index would be blind to exactly the file most likely to break the rule.
-    for root, _dirs, files in os.walk(SRC):
-        for name in sorted(files):
-            if not name.endswith(".py"):
+    # This asks what mokata SHIPS, and `sync-public.sh` mirrors with `rsync`, so an untracked
+    # `.py` under `src/` really is published: the corpus is what ships, not what is committed.
+    for rel, path in _support.iter_files(SRC, _support.SHIPS):
+        if not rel.endswith(".py"):
+            continue
+        rel = os.path.normpath(rel)
+        with open(path, "r", encoding="utf-8") as fh:
+            tree = ast.parse(fh.read(), filename=path)
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.ClassDef):
                 continue
-            path = os.path.join(root, name)
-            rel = os.path.relpath(path, SRC)
-            with open(path, "r", encoding="utf-8") as fh:
-                tree = ast.parse(fh.read(), filename=path)
-            for node in ast.walk(tree):
-                if not isinstance(node, ast.ClassDef):
-                    continue
-                bases = [b.id for b in node.bases if isinstance(b, ast.Name)]
-                bases += [b.attr for b in node.bases if isinstance(b, ast.Attribute)]
-                looks_like_error = (
-                    node.name.endswith(("Error", "Unavailable", "Timeout", "Blocked", "NotFound"))
-                    or any(b.endswith(("Error", "Exception", "Unavailable")) for b in bases)
-                    # after D5 a re-parented class's base is MokataError/DegradedCapability, which
-                    # the suffix rules above would miss (`DsnUnset` names neither) — the sweep must
-                    # still SEE it, or a re-parented class reads as "stale" and gets deleted.
-                    or "DegradedCapability" in bases or "MokataError" in bases
-                    # DB.S6 — a control-flow signal names neither error base and its own name
-                    # matches no suffix rule, so without this the sweep would go BLIND to the one
-                    # family that is allowed out of the error taxonomy — and "allowed out" would
-                    # quietly become "unnoticed".
-                    or "ControlSignal" in bases)
-                if looks_like_error and node.name not in ("DegradedCapability", "MokataError",
-                                                          "ControlSignal"):
-                    found[node.name] = (rel, bases)
+            bases = [b.id for b in node.bases if isinstance(b, ast.Name)]
+            bases += [b.attr for b in node.bases if isinstance(b, ast.Attribute)]
+            looks_like_error = (
+                node.name.endswith(("Error", "Unavailable", "Timeout", "Blocked", "NotFound"))
+                or any(b.endswith(("Error", "Exception", "Unavailable")) for b in bases)
+                # after D5 a re-parented class's base is MokataError/DegradedCapability, which
+                # the suffix rules above would miss (`DsnUnset` names neither) — the sweep must
+                # still SEE it, or a re-parented class reads as "stale" and gets deleted.
+                or "DegradedCapability" in bases or "MokataError" in bases
+                # DB.S6 — a control-flow signal names neither error base and its own name
+                # matches no suffix rule, so without this the sweep would go BLIND to the one
+                # family that is allowed out of the error taxonomy — and "allowed out" would
+                # quietly become "unnoticed".
+                or "ControlSignal" in bases)
+            if looks_like_error and node.name not in ("DegradedCapability", "MokataError",
+                                                      "ControlSignal"):
+                found[node.name] = (rel, bases)
     return found
 
 
@@ -471,9 +483,6 @@ class TestReParentingChangedNoBehaviour(unittest.TestCase):
         live = _live_classes()
         self.assertTrue(issubclass(live["BrainstormGateError"], live["BrainstormError"]))
         self.assertTrue(issubclass(live["MemoryDisabledError"], live["MemoryError"]))
-        self.assertTrue(issubclass(live["ReproRequiredError"], live["BugError"]))
-        self.assertTrue(issubclass(live["RootCauseRequiredError"], live["DebugError"]))
-        self.assertTrue(issubclass(live["MeasureFirstError"], live["OptimizeError"]))
         self.assertTrue(issubclass(live["RefineGateError"], live["RefineError"]))
 
     def test_raising_sites_still_construct_the_same_way(self):
@@ -493,7 +502,7 @@ class TestReParentingChangedNoBehaviour(unittest.TestCase):
     def test_an_instance_may_override_the_class_stamp(self):
         """D1's per-instance stamp: the SAME PostgresUnavailable means UNREACHABLE from a dead host
         and SCHEMA from a denied CREATE, and the remediation differs. The instance wins."""
-        from mokata.memory.backends import PostgresUnavailable
+        from mokata.memory.backends_postgres import PostgresUnavailable
         exc = PostgresUnavailable("relation does not exist")
         self.assertEqual(failure_class_of(exc), FAILURE_UNREACHABLE)
         exc.failure_class = FAILURE_SCHEMA
@@ -675,12 +684,16 @@ def _live_classes():
     from mokata import harvest
     # 0.0.23 D12/D15 — `McpClientError` (the cert rig's stdio client), `IntentionError` (PM.S1).
     from mokata import harness_cert
+    # 0.0.31 H3 — `CatalogError`, the catalog build's refusal of a bad routing declaration.
+    from mokata import catalog
     from mokata.memory import intentions
     from mokata import config, config_cmd, brainstorm, dsn, manifest, pipeline, plans, refine
     from mokata import agent_skills, harness_setup, session_bundle, session_transport, share
     # SIMP.S3 (0.0.18 stage 10) — `RemovedChannelError` lives here, beside the REMOVED registry
     # whose refusal it carries.
     from mokata import deprecation
+    # 0.0.31 X1 — `TestRootsInvalid`, `_GitFailed` (the small route's two hard errors).
+    from mokata import small_route, test_roots  # noqa: F401
     from mokata.execmode import tasks
     from mokata.govern import authoring, graph_required, revert, secret_ignore, tdd
     from mokata.knowledge import crg_client, query
@@ -711,9 +724,8 @@ def _live_classes():
     from mokata.memory import private as _private  # noqa: F401
     # DB.S4 adds `embed` (ModelUnavailable) and `reembed` (ReembedError) to the sweep's reach.
     # DB.S7a adds `edges` (EdgeKindError — the closed typed-edge set's hard refusal).
-    from mokata.memory import (backends, edges, embed, item, migrate, reembed,
-                               share as mshare, store, vector)
-    from mokata.modes import bug, debug, optimize
+    from mokata.memory import (backends, backends_postgres, edges, embed, item, migrate, reembed,
+                               share as mshare, store, store_types, vector)
     # MCP-R.D1d — the MCP surface's input-validation fault (SDK-free to import).
     from mokata.mcp import validation as mcp_validation
     # 0.0.23 C1 — `PathRefused`, the IDE's path containment refusal.
@@ -738,8 +750,10 @@ def _live_classes():
     from mokata.ide import imagediff as _ide_imagediff  # noqa: F401
     # 0.0.27 P14 — `HintRefused` (a cite-less hint) and `_Unknown` (the ladder's control signal).
     from mokata import hints as _hints  # noqa: F401
+    from mokata import domains as _domains  # noqa: F401  (0.0.31 S0 — `UnknownDomain`)
     # 0.0.28 E1 — `KeyRunTooLong` (the key walker cannot hold a run back).
     from mokata.govern import secrets as _secrets  # noqa: F401
+    from mokata import human_acts_scan, team_journal_flush  # noqa: F401  (ScanError, _GroupRollback moved here)
 
     mods = (netguard, oslock, skills, stacks, teamdb, team_audit, team_events, team_journal,
             vault, config,
@@ -747,10 +761,12 @@ def _live_classes():
             harness_setup, session_bundle, session_transport, share, deprecation, tasks,
             authoring,
             graph_required, revert, secret_ignore, tdd,
-            crg_client, query, backends, edges, embed, item,
-            migrate, reembed, mshare, store, vector, bug, debug, optimize, mcp_validation,
+            crg_client, query, backends, backends_postgres, edges, embed, item,
+            migrate, reembed, mshare, store, store_types, vector, mcp_validation,
             progress_events, harvest, harness_cert, intentions)
-    mods += (human_acts, test_runs)
+    mods += (human_acts, test_runs, human_acts_scan, team_journal_flush)
+    mods += (catalog,)
+    mods += (_domains,)
     mods += (_amend,)
     mods += (ide_nav,)
     mods += (ide_usages,)
@@ -773,6 +789,7 @@ def _live_classes():
     mods += (crg_nodes,)
     mods += (baseline,)
     mods += (git_safe, merge_gate, merge_lock, merge_spec, merge_suite)
+    mods += (small_route, test_roots)
     live = {"MokataError": MokataError}
     for mod in mods:
         for name in dir(mod):

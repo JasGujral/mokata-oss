@@ -1,0 +1,35 @@
+{
+ "command": "skill",
+ "triggers": [
+  "from the shell or a CI script",
+  "mokata skill author"
+ ],
+ "positive": [
+  "Create a new mokata skill from the shell with a content file",
+  "In my CI script, author a skill: mokata skill author lint-rules --content-file rules.md",
+  "Author a skill from the terminal and require it to mention the gate",
+  "Script the creation of a new skill from the shell",
+  "Run mokata skill author with a content file"
+ ],
+ "near_miss": [
+  {
+   "prompt": "List the skills catalog",
+   "expect": "skills"
+  },
+  {
+   "prompt": "Run the debug skill standalone",
+   "expect": "run"
+  },
+  {
+   "prompt": "Teach mokata our conventions",
+   "expect": "onboard"
+  },
+  {
+   "prompt": "Improve my cooking skill"
+  },
+  {
+   "prompt": "Which command fits what I want",
+   "expect": "suggest"
+  }
+ ]
+}

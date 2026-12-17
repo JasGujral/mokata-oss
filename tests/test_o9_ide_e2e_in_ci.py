@@ -337,9 +337,9 @@ class TheCoreFlowsAreHarnessFlows(unittest.TestCase):
 
     def _flows(self):
         found = {}
-        # CORPUS: THE WORKING TREE — the flows ci.yml's `ide-e2e` job runs from the checkout; an
-        # untracked flow module would run there too, so it must be graded here.
-        for name in sorted(os.listdir(E2E)):
+        # The flows ci.yml's `ide-e2e` job runs from the checkout; an untracked flow module would
+        # run there too, so it must be graded here: the corpus is what SHIPS.
+        for name in _support.listdir(E2E, _support.SHIPS):
             if not (name.startswith("test_") and name.endswith(".py")):
                 continue
             tree = ast.parse(_read(os.path.join(E2E, name)))

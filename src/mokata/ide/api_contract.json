@@ -317,6 +317,40 @@
    ]
   },
   {
+   "path": "/static/vendor/mermaid.min.js",
+   "method": "GET",
+   "kind": "static",
+   "auth": false,
+   "params": {},
+   "responses": {
+    "200": {
+     "media": "js"
+    }
+   },
+   "probes": [
+    {
+     "status": 200
+    }
+   ]
+  },
+  {
+   "path": "/static/mermaid-frame.js",
+   "method": "GET",
+   "kind": "static",
+   "auth": false,
+   "params": {},
+   "responses": {
+    "200": {
+     "media": "js"
+    }
+   },
+   "probes": [
+    {
+     "status": 200
+    }
+   ]
+  },
+  {
    "path": "/",
    "method": "GET",
    "kind": "page",
@@ -3097,12 +3131,18 @@
        "max",
        "open",
        "programs",
-       "reason"
+       "reason",
+       "relocks_at",
+       "unlocked"
       ],
       "properties": {
        "available": {
         "type": "boolean"
        },
+       "unlocked": {
+        "type": "boolean"
+       },
+       "relocks_at": {},
        "max": {
         "type": "number"
        },
@@ -3133,12 +3173,13 @@
    "kind": "action",
    "params": {
     "body": {
-     "passphrase": "the person's approval passphrase (JSON body only; never echoed)",
+     "passphrase": "the person's approval passphrase (JSON body only; never echoed); optional while this session's unlock is live",
      "program": "claude|shell",
      "cols": "int",
      "rows": "int",
      "resume": "session id",
-     "attach": "a terminal id this session opened (re-attach after a reload)"
+     "attach": "a terminal id this session opened (re-attach after a reload, while the unlock is live or with the passphrase)",
+     "lock": "true: end this session's unlock now (kills nothing)"
     }
    },
    "responses": {

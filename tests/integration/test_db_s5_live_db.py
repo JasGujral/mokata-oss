@@ -64,7 +64,7 @@ class LiveLifecycleSchemaTest(unittest.TestCase):
         _pg.reset_manager()
 
     def _backend(self):
-        from mokata.memory.backends import PostgresBackend
+        from mokata.memory.backends_postgres import PostgresBackend
         return PostgresBackend(project=None, conn=self.conn)
 
     def _row(self, rid):
@@ -178,7 +178,7 @@ class LiveLifecycleSchemaTest(unittest.TestCase):
     def test_usage_is_project_scoped(self):
         """A usage counter is as tenant-scoped as the row it counts — one project must neither
         stamp nor read another's."""
-        from mokata.memory.backends import PostgresBackend
+        from mokata.memory.backends_postgres import PostgresBackend
         from mokata.memory.item import now_iso
         a = PostgresBackend(project="proj-a", conn=self.conn)
         b = PostgresBackend(project="proj-b", conn=self.conn)

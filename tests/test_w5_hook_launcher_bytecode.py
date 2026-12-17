@@ -46,7 +46,7 @@ CLEAN = ("secret-guard", "--text", "print(1)", "--path", "ok.py")
 
 def _files(top):
     out = set()
-    for d, dirs, names in os.walk(top):
+    for d, dirs, names in os.walk(_support.fixture_root(top)):
         out.update(os.path.relpath(os.path.join(d, n), top) for n in names)
         out.update(os.path.relpath(os.path.join(d, n), top) + os.sep for n in dirs)
     return out
@@ -65,7 +65,9 @@ class _CopiedPlugin(unittest.TestCase):
         cls.t = os.path.realpath(cls._t.name)
         cls.src = os.path.join(cls.t, "plugin", "src")
         for pkg in ("mokata", "mokata_emit"):
-            shutil.copytree(os.path.join(SRC, pkg), os.path.join(cls.src, pkg),
+            # SHIPS: the plugin is built from what ships (the snapshot has no bytecode, no caches).
+            shutil.copytree(os.path.join(_support.corpus_snapshot(_support.SHIPS), "src", pkg),
+                            os.path.join(cls.src, pkg),
                             ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
         cls.launcher = os.path.join(cls.src, "mokata", "hooks", "mokata-hook-launch")
         os.chmod(cls.launcher, os.stat(cls.launcher).st_mode | stat.S_IXUSR)
@@ -144,7 +146,7 @@ class TheHookLauncherCachesBytecodeInMokatasUserCache(_CopiedPlugin):
                                         "pycache")
                 self.assertTrue(_pyc(rule), f"bytecode under the user-cache rule's {rule}")
                 self.assertEqual({rule}, {os.path.join(home, d, "mokata", "pycache")
-                                          for d in os.listdir(home)
+                                          for d in os.listdir(_support.fixture_root(home))
                                           if os.path.isdir(os.path.join(home, d, "mokata",
                                                                         "pycache"))},
                                  "and nowhere else under the user's home")

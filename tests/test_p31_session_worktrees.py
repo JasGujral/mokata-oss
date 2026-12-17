@@ -499,7 +499,7 @@ class TheEmitterSkipsWorktreeBash(_Repo):
 class SetupWritesClaudeCodesWorktreeSettings(_Repo):
 
     def _setup(self):
-        from mokata.harness_setup import setup_harness
+        from mokata.harness_apply import setup_harness
         out = []
         res = setup_harness("claude", root=self.main, scope="project", assume_yes=True,
                             out=out.append, home=os.path.join(self._t.name, "home"))
@@ -547,7 +547,7 @@ class UnsetupLeavesNoResidue(unittest.TestCase):
 
     def _tree(self):
         out = {}
-        for dirpath, dirnames, files in os.walk(self.main):
+        for dirpath, dirnames, files in os.walk(_support.fixture_root(self.main)):
             dirnames[:] = [d for d in dirnames if d not in (".git", ".mokata")]
             for f in files:
                 full = os.path.join(dirpath, f)
@@ -558,7 +558,7 @@ class UnsetupLeavesNoResidue(unittest.TestCase):
         return out
 
     def _wire_then_unwire(self):
-        from mokata.harness_setup import setup_harness, unsetup_harness
+        from mokata.harness_apply import setup_harness, unsetup_harness
         before = self._tree()
         res = setup_harness("claude", root=self.main, scope="project", assume_yes=True,
                             out=lambda _: None, home=self.home)
@@ -616,7 +616,7 @@ class UnsetupLeavesNoResidue(unittest.TestCase):
         self.assertEqual(lookalike, after[".gitignore"])
 
     def test_the_plan_the_human_approves_lists_what_will_be_removed(self):
-        from mokata.harness_setup import plan_unsetup, render_unsetup_plan, setup_harness
+        from mokata.harness_apply import plan_unsetup, render_unsetup_plan, setup_harness
         setup_harness("claude", root=self.main, scope="project", assume_yes=True,
                       out=lambda _: None, home=self.home)
         text = render_unsetup_plan(plan_unsetup("claude", self.main, "project", self.home))

@@ -54,7 +54,7 @@ SRC = str(Path(__file__).resolve().parents[1] / "src")
 
 def _home_files(home):
     out = []
-    for dp, _dn, fns in os.walk(home):
+    for dp, _dn, fns in os.walk(_support.fixture_root(home)):
         out += [os.path.relpath(os.path.join(dp, f), home) for f in fns]
     return sorted(out)
 

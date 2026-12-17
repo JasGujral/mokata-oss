@@ -8,6 +8,8 @@ zero escape codes.
 """
 from __future__ import annotations
 
+from ._common import add_command
+
 import argparse
 import sys
 
@@ -32,8 +34,7 @@ def cmd_docs(args: argparse.Namespace) -> int:
 
 
 def register(sub, common):
-    p_docs = sub.add_parser(
-        "docs", parents=[common],
+    p_docs = add_command(sub, "docs", group="knowledge", parents=[common],
         help="point at the published docs site; no topic lists them with URLs (read-only)",
     )
     p_docs.add_argument(

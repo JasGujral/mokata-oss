@@ -1,0 +1,6 @@
+{
+  "id": "SX-5-1",
+  "title": "Fix a price parser by reading the helper it calls",
+  "prompt": "`parse_price(\"$1,234.50\")` in money.py returns 1.0 instead of 1234.5. Find the real cause (the helper it calls), fix it there, and keep `parse_price(\"0.99\")` working.",
+  "max_turns": 40
+}

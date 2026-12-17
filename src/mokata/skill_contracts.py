@@ -51,7 +51,7 @@ GATES: Dict[str, GateRef] = {
         "secret-guard",
         "a write that reaches mokata's write gate or the Claude Code `secret-guard` hook with a "
         "credential in it is blocked, and approving it does not lift the block",
-        "src/mokata/govern/secrets.py"),
+        "src/mokata/govern/secrets_scan.py"),
     "spec-persisted": GateRef(
         "spec-persisted",
         "during an active run in Claude Code, native code and test edits are blocked until a saved "
@@ -100,6 +100,15 @@ GATES: Dict[str, GateRef] = {
     # gate-guard PreToolUse hook (`hook_cli.gate_guard_main` → `git_control.hits` / `refusal`). An
     # agent's write into a git hooks directory or a git config file is refused unless a person
     # approved exactly that write (`mokata approve <id>`); the refusal proposes it so the id is real.
+    # `small-route` (0.0.31 X1, SX-6, D23/D32): the small-change route ADDS refusals only. A spec
+    # emitted or amended with route "small" is refused unless the change is provably small over the
+    # run's own tree, and `ship_review_gate` (so merge and harvest) re-measures it and refuses a
+    # change that grew or changed after review. It changes no other gate's decision.
+    "small-route": GateRef(
+        "small-route",
+        "a small-change spec is refused, and its ship is blocked, unless the whole change stays within "
+        "3 existing files and 40 lines and is the change the review measured",
+        "src/mokata/small_route.py"),
     "git-control": GateRef(
         "git-control",
         "an agent's write to git hooks or git config waits for a person's approval of that exact "
@@ -363,6 +372,9 @@ CONTRACTS: Dict[str, Contract] = {
         can=(
             "reproduce the failure, capture it in a failing test, then fix minimally",
             "root-cause from the real code via structural queries",
+            # 0.0.31 S0 — entry R (`/mokata:bug`), absorbed from the `bug` skill
+            "start from the reproducer, capture it in a failing test, fix to green, "
+            "leave the test as a regression guard",
         ),
         must_not=(
             _c("fix before the failure is captured as a failing test",
@@ -370,36 +382,9 @@ CONTRACTS: Dict[str, Contract] = {
             _c("widen the fix beyond the reproduced failure, or weaken/delete the test"),
         ),
         depends_on=(
-            _c("a reproducer — debug builds it first"),
-        )),
-    "bug": Contract(
-        skill="bug", headline_gate="reproducer-required",
-        can=(
-            "start from the reproducer, capture it in a failing test, fix to green, "
-            "leave the test as a regression guard",
-        ),
-        must_not=(
-            _c("fix before a failing test captures the bug",
-               "no-code-without-failing-test"),
-            _c("widen the fix, or \"fix\" by weakening the test"),
-        ),
-        depends_on=(
-            _c("a user-provided reproducer (hard input, not machine-checked)", hard=True),
-        )),
-    "optimize": Contract(
-        skill="optimize", headline_gate="measure-first",
-        can=(
-            "measure a baseline, propose, and apply behaviour-preserving wins proven by "
-            "measurement",
-            "keep the suite green throughout",
-        ),
-        must_not=(
-            _c("optimize without a before-measurement, or keep an unmeasured change"),
-            _c("alter behaviour — a test change routes through the deviation gate",
-               "deviation"),
-        ),
-        depends_on=(
-            _c("a green suite and a measurable target"),
+            _c("entry F: a reproducer — debug builds it first"),
+            _c("entry R (`/mokata:bug`): a user-provided reproducer (hard input, not "
+               "machine-checked)", hard=True),
         )),
     "ship": Contract(
         skill="ship", headline_gate="finish-is-human-landed",

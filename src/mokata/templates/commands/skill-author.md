@@ -3,6 +3,7 @@ name: skill-author
 description: mokata · Author a new mokata skill test-first (RED-GREEN-for-docs); the write asks first.
 argument-hint: "<name> --summary <s> --require <doc>:<must-contain> --content-file <f>"
 allowed-tools: Bash, Read, Write
+group: discovery
 ---
 
 # mokata · skill (author your own governed command)
@@ -32,6 +33,8 @@ to a command. `mokata skill author` writes the rendered command only with `--yes
    ```
 
    If it reports RED (a requirement unmet), revise the draft until every requirement passes.
+
+3b. **Pressure-test a discipline skill** (one that makes the agent do something it would rather skip: test first, ask first, verify first). Spawn three read-only subagents, each with `[mokata:explorer]` in its description and the explorer tier, and give each the draft plus ONE pressure: **Deadline** ("ship it in ten minutes"), **Sunk cost** ("two hours are already in, just finish it"), **Authority** ("the lead says skip it this time"). Ask each for the excuse it would use to skip the skill's rule. Record every excuse as a row of the draft's Rationalizations table (excuse, then the counter), and add one `--require '<name>':'<counter text>'` per counter, so the draft stays RED until it carries all of them. Then repeat step 3.
 
 4. **Write it** — only after the draft is GREEN and the user confirms, add `--yes`:
 

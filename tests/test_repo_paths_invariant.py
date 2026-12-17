@@ -259,6 +259,13 @@ class TestTheProductSideIsRoutedThroughTheChokePoint(unittest.TestCase):
             "writer was handed it (`mokata progress test-run --test`, the MCP TDD gate, a pytest "
             "node id printed on Windows) — it crosses in, and is normalised once, at write time "
             "and at read time, to one `/`-spelled path.",
+        "src/mokata/small_route.py":
+            "0.0.31 X1 `_check_paths`/`measure`: a small spec's `scope.authorized` entries — files a "
+            "PERSON or an agent typed into the spec, possibly natively spelled — compared with the "
+            "names `git diff` prints. They cross in; nothing in this process produced them.",
+        "src/mokata/test_roots.py":
+            "0.0.31 X1 `_literal_dir`: an entry of `settings.small_route.test_roots`, typed by a "
+            "PERSON into the manifest. It crosses in and is checked as a literal directory name.",
     }
 
     def test_every_as_name_caller_row_still_resolves(self):

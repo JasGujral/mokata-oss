@@ -98,9 +98,9 @@ _RUNS_THE_SWEEP = "run_sweep("
 def _prompt_reaching_modules():
     """The module names the sweep must cover, DERIVED from the tree."""
     found = []
-    # CORPUS: THE WORKING TREE — an UNCOMMITTED module that runs the sweep is exactly the one
-        # whose recursion would hang the guard, so the index would be the wrong corpus here.
-    for name in sorted(os.listdir(_TESTS)):
+    # An UNCOMMITTED module that runs the sweep is exactly the one whose recursion would hang the
+    # guard, so SHIPS (it carries an untracked module); TRACKED would be the wrong corpus here.
+    for name in _support.listdir(_TESTS, _support.SHIPS):
         if not (name.startswith("test_") and name.endswith(".py")):
             continue
         with io.open(os.path.join(_TESTS, name), encoding="utf-8") as probe:
@@ -153,8 +153,8 @@ class AComputedTestListCannotBecomeTheWholeSuite(unittest.TestCase):
         calls grades nothing; the guard for the OTHER row is a harness that computes a test list,
         which is exactly the shape this hazard needs."""
         consumers = []
-        # CORPUS: THE WORKING TREE — same reason as above.
-        for name in sorted(os.listdir(_TESTS)):
+        # SHIPS, same reason as `_prompt_reaching_modules`.
+        for name in _support.listdir(_TESTS, _support.SHIPS):
             if not name.endswith(".py") or name == "_graded_invocation.py":
                 continue
             with io.open(os.path.join(_TESTS, name), encoding="utf-8") as fh:
@@ -231,24 +231,20 @@ def _runner_corpus():
         root = os.path.join(_REPO, rel)
         if not os.path.isdir(root):
             continue
-        # CORPUS: THE WORKING TREE — a harness added and not yet committed is precisely the one
-            # that could carry a bare invocation, so this asks the tree rather than the index.
-        for dirpath, dirnames, filenames in os.walk(root):
-            dirnames[:] = [d for d in dirnames
-                           if d not in ("__pycache__", ".mokata", "_tty_sweep")]
-            for name in sorted(filenames):
-                if not name.endswith((".py", ".sh", ".yml", ".yaml")):
-                    continue
-                path = os.path.join(dirpath, name)
-                try:
-                    with io.open(path, encoding="utf-8") as fh:
-                        # ⚠ `_support.posix_rel` — ONE place converts a repo-relative NAME in
-                        # this tree, and `test_repo_paths_invariant` convicted my hand-rolled
-                        # `.replace(os.sep, "/")` the first time it ran. Two spellings of the same
-                        # conversion is the drift that detector exists for.
-                        corpus[_support.posix_rel(path, _REPO)] = fh.read()
-                except (OSError, UnicodeDecodeError):
-                    continue
+        # A harness added and not yet committed is precisely the one that could carry a bare
+        # invocation, so SHIPS (it carries untracked files), not TRACKED.
+        for _rel, path in _support.iter_files(root, _support.SHIPS, skip_dirs=("_tty_sweep",)):
+            if not path.endswith((".py", ".sh", ".yml", ".yaml")):
+                continue
+            try:
+                with io.open(path, encoding="utf-8") as fh:
+                    # ⚠ `_support.posix_rel` — ONE place converts a repo-relative NAME in
+                    # this tree, and `test_repo_paths_invariant` convicted my hand-rolled
+                    # `.replace(os.sep, "/")` the first time it ran. Two spellings of the same
+                    # conversion is the drift that detector exists for.
+                    corpus[_support.posix_rel(path, _REPO)] = fh.read()
+            except (OSError, UnicodeDecodeError):
+                continue
     return corpus
 
 

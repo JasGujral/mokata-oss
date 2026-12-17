@@ -22,6 +22,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from ..swallow import swallowed
 
 import os
 import time
@@ -147,6 +148,7 @@ def cached_line(root: str, surface=None, spawn: bool = True):
         line = data.get("line")
         return (line + STALE_SUFFIX if line else None), started
     except Exception:  # noqa: BLE001 — the briefing must start even if this line cannot
+        swallowed()
         return None, False
 
 
@@ -211,6 +213,7 @@ def warm_main(argv: list) -> int:
         store(root, graph_structure_line(Surface.load(root)))
         return 0
     except Exception:  # noqa: BLE001 — nobody to tell; the next briefing says it is still pending
+        swallowed()
         return 1
     finally:
         _release(d)

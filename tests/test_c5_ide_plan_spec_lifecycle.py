@@ -543,42 +543,19 @@ class Page(unittest.TestCase):
         js = self._read("plan.js")
         for bad in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write"):
             self.assertNotIn(bad, js)
-        self.assertIn("mdLite", js)
+        self.assertNotIn("mdLite", js, "0.0.31 S4: one Markdown door — the plan has no parser of its own")
 
-    def test_md_lite_never_makes_markup(self):
-        node = shutil.which("node")
-        if not node:
-            self.skipTest("node is not on PATH — mdLite is exercised in the browser smoke instead")
+    def test_run_text_renders_through_the_one_markdown_door(self):
+        """0.0.31 S4 (M9): the approach summary, every AC's text and a saved plan file render as
+        Markdown through MK.render (tables included); every one-line text (pros, cons, decisions,
+        questions, the spec title) through its inline door. Its safety is the renderer's
+        (test_p7_ide_review_context, e2e test_markdown_render M6)."""
         js = self._read("plan.js")
-        m = re.search(r"// --- mdLite ---(.*?)// --- end mdLite ---", js, re.S)
-        self.assertIsNotNone(m)
-        prog = """
-const made = [];
-const node = (tag) => ({ tag, kids: [], text: "", append(...k) { this.kids.push(...k); } });
-globalThis.document = {
-  createElement: (t) => { const n = node(t); made.push(t); return n; },
-  createTextNode: (t) => ({ tag: "#text", text: t }),
-  createDocumentFragment: () => node("#frag"),
-};
-Object.defineProperty(Object.prototype, "textContent", {
-  set(v) { this.text = v; }, get() { return this.text; }, configurable: true });
-const el = (tag, cls, text) => { const n = document.createElement(tag); if (text !== undefined) n.textContent = String(text); return n; };
-""" + m.group(1) + """
-const f = mdLite("hello **<b>x</b>** and `<script>`\\n\\n- one\\n- <img onerror=1>");
-const texts = []; const walk = (n) => { if (n.tag === "#text") texts.push(n.text); if (n.text) texts.push(n.text); (n.kids || []).forEach(walk); };
-walk(f);
-console.log(JSON.stringify({ made: [...new Set(made)].sort(), texts }));
-"""
-        out = subprocess.run(_support.node_argv(prog), capture_output=True, text=True,
-                             timeout=120, stdin=subprocess.DEVNULL, encoding="utf-8")
-        self.assertEqual(0, out.returncode, out.stderr)
-        res = json.loads(out.stdout)
-        self.assertTrue(set(res["made"]) <= {"p", "ul", "li", "b", "code", "h4"}, res["made"])
-        joined = "".join(res["texts"])
-        self.assertIn("<b>x</b>", joined)
-        self.assertIn("<script>", joined)
-        self.assertIn("<img onerror=1>", joined)
-
+        for call in ("MK.render.markdown(sum, a.summary", "MK.render.markdown(txt, c.text",
+                     "MK.render.markdown(md, res.text"):
+            self.assertIn(call, js)
+        for field in ("q.text", "q.answer", "d.statement", "s.title", "d.summary"):
+            self.assertRegex(js, r"MK\.render\.inline\(el\([^)]*\), %s" % field.replace(".", r"\."))
 
 if __name__ == "__main__":
     unittest.main()

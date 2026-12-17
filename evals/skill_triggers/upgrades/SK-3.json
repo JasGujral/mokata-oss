@@ -1,0 +1,48 @@
+{
+ "upgrade": "SK-3",
+ "host": "review",
+ "positive": [
+  "Review my diff for swallowed exceptions and silent fallbacks",
+  "Review the error handling in my diff: does any catch hide a failure?",
+  "Tests are green; review my diff's retry logic for errors that get logged and ignored",
+  "Review the diff for except blocks that return None on error",
+  "Review the change for silent failures before I merge it",
+  "Does my diff swallow any errors? Review the error paths",
+  "Review every catch in my diff before merging: does any hide a failure?",
+  "Review my diff before merging: does the new fallback hide a broken data source?",
+  "Review my diff for log-and-continue error handling before merging",
+  "Tests are green; review the error handling in the diff for silent failure"
+ ],
+ "near_miss": [
+  {
+   "prompt": "Explain what a Python exception hierarchy is"
+  },
+  {
+   "prompt": "Reproduce the KeyError in the importer and fix it"
+  },
+  {
+   "prompt": "Write failing tests for the retry behaviour in the spec"
+  },
+  {
+   "prompt": "Implement the fallback the failing test expects"
+  },
+  {
+   "prompt": "Add structured logging to the whole service"
+  },
+  {
+   "prompt": "Plan the rollout and rollback thresholds for launch"
+  },
+  {
+   "prompt": "Scan the repository for leaked secrets"
+  },
+  {
+   "prompt": "Brainstorm an error-handling strategy for a new service"
+  },
+  {
+   "prompt": "Measure how long the retry loop takes"
+  },
+  {
+   "prompt": "Teach mokata our team's logging conventions"
+  }
+ ]
+}

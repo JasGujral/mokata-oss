@@ -421,12 +421,16 @@ class TestProse(_Base):
         self.assertIn("an in-chat approval does not license a merge", text)
 
     def test_crg_nav_navigation_clause_is_undisturbed(self):
-        """WT.S4 LAYERS ON — it must not have overwritten CRG-NAV's clause in either file."""
-        from mokata.skills import NAVIGATION_GRAPH_FIRST
+        """WT.S4 LAYERS ON — it must not have overwritten CRG-NAV's clause in either file. Since
+        0.0.31 SX-5 the clause lives in the shared grounding layer each body points at."""
+        from mokata.skills import GROUNDING_CORE, GROUNDING_SHARED, NAVIGATION_GRAPH_FIRST
+        shared = (_SKILLS_DIR / "_shared" / "grounding.md").read_text(encoding="utf-8")
+        self.assertIn(NAVIGATION_GRAPH_FIRST.strip(), shared)
         for name in ("develop", "ship"):
             with self.subTest(skill=name):
                 md = (_SKILLS_DIR / name / "SKILL.md").read_text(encoding="utf-8")
-                self.assertIn(NAVIGATION_GRAPH_FIRST.strip(), md)
+                self.assertIn(GROUNDING_CORE, md)
+                self.assertIn(GROUNDING_SHARED, md)
 
     def test_shipped_templates_match_their_single_source(self):
         """A stage that edits skills.py but ships a stale template hands the agent the OLD prose."""

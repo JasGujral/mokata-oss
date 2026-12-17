@@ -3,6 +3,7 @@ name: progress
 description: mokata · Show where the run is — the 5 user-stage arc + 7-phase tracker + parallel lanes (read-only).
 argument-hint: "[--lanes] [--run <id>]"
 allowed-tools: mcp__mokata__progress, mcp__mokata__lanes, Bash, Read
+group: sessions
 ---
 
 # mokata · progress (where is the run, and what are the agents doing?)

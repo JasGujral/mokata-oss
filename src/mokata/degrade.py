@@ -38,6 +38,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 import sys
 from dataclasses import dataclass
@@ -365,6 +366,7 @@ def resolve_read_routing(surface: Any, *, tool: Optional[str] = None,
     try:
         verdict = team_health.check(surface, environ=environ, probe=probe, now=now, force=force)
     except Exception:
+        swallowed()
         verdict = team_health.HealthVerdict(team_health.OFFLINE, "health check failed")
 
     # The resolved DSN env-var NAME (never the value), via the ONE resolver (CM.S1) — and

@@ -29,7 +29,7 @@ ide/lsp.py	_watch_say	note_degraded	1
 ide/source.py	DemoSource.hints	hint	1
 knowledge/freshness.py	FreshnessController.ensure_fresh	note_degraded	1
 mcp/server.py	_registry_degraded	note_degraded	1
-memory/backends.py	PostgresBackend._read_edges_present	note_degraded	1
+memory/backends_postgres.py	PostgresBackend._read_edges_present	note_degraded	1
 memory/consolidation.py	_note_drafter_degraded	note_degraded	1
 memory/embed.py	measure_noise_floor	note_degraded	1
 memory/item.py	downgrade_refusal	note_degraded	1
@@ -39,9 +39,9 @@ memory/selection.py	_identity_and_access_for	note_degraded	2
 memory/selection.py	_note_vector_degrade	note_degraded	2
 memory/selection.py	_select_raw_backend	kw	1
 memory/staleness.py	read_index_epoch	note_degraded	1
-memory/store.py	MemoryStore._attach_subgraph	note_degraded	1
-memory/store.py	MemoryStore._cross_writer_conflicts	note_degraded	1
-memory/store.py	MemoryStore._moved_code_anchors	note_degraded	1
+memory/store_healing.py	_HealingMixin._attach_subgraph	note_degraded	1
+memory/store_healing.py	_HealingMixin._cross_writer_conflicts	note_degraded	1
+memory/store_healing.py	_HealingMixin._moved_code_anchors	note_degraded	1
 memory/store.py	MemoryStore.overlap_for	note_degraded	1
 memory/tiered.py	_expansion_tier	note_degraded	2
 memory/tiered.py	_nominate	note_degraded	1
@@ -55,9 +55,9 @@ run_mode.py	_db_checks	kw	5
 run_mode.py	team_preflight	kw	2
 session_registry.py	list_sessions	note_degraded	2
 subagent_contract.py	_say_degraded	note_degraded	1
-team_journal.py	_apply_approval_group._apply	note_degraded	1
-team_journal.py	_apply_group_without_transaction	note_degraded	1
-team_journal.py	_conflict_resolver	note_degraded	1
+team_journal_flush.py	_apply_approval_group._apply	note_degraded	1
+team_journal_flush.py	_apply_group_without_transaction	note_degraded	1
+team_journal_flush.py	_conflict_resolver	note_degraded	1
 team_journal.py	_edges_present	note_degraded	1
 teamdb.py	ensure_schema	attr	3
 vault.py	_record_integrity_failure	note_degraded	1

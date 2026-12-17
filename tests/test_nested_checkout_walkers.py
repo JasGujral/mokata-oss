@@ -129,9 +129,10 @@ class TestTheRuleIsDefinedOnce(unittest.TestCase):
         wanted = repo_walk.is_checkout_boundary.__name__
         hits = []
         for base in ("src", "tests"):
-            # CORPUS: THE WORKING TREE. The walker IS the subject here — this pins `iter_worktree_files`'
-            # own nested-checkout boundary, so reading the index instead would delete the test.
-            for rel, ab in _support.iter_worktree_files(os.path.join(_REPO, base)):
+            # SHIPS, through the door (`iter_files`): a nested checkout is in neither corpus, so a
+            # parked worktree cannot add a second definition — the boundary this module pins on
+            # the PRODUCT walkers (`repo_walk`) holds for the test-side door too.
+            for rel, ab in _support.iter_files(os.path.join(_REPO, base), _support.SHIPS):
                 if not rel.endswith(".py"):
                     continue
                 with open(ab, encoding="utf-8", errors="replace") as fh:

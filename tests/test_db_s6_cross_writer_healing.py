@@ -281,6 +281,7 @@ def _plant_conflict(surface, *, key="m1", mine="mine", theirs="theirs", base_rev
     """Journal a team write, then plant a DIVERGED remote row and flush — which produces exactly
     the state this stage is about: an approved local write that lost the CAS."""
     from mokata import team_health, team_journal, teamdb
+    from mokata import team_journal_flush
     from test_tm_s5_journal import _FakeMemPg
     doc = json.dumps(MemoryItem(subject=key, value=mine, id=key, mtype=PERSISTENT,
                                 status=ACTIVE).to_doc())
@@ -292,7 +293,7 @@ def _plant_conflict(surface, *, key="m1", mine="mine", theirs="theirs", base_rev
     pg = _FakeMemPg()
     pg.plant(key, json.dumps(MemoryItem(subject=key, value=theirs, id=key, mtype=PERSISTENT,
                                         status=ACTIVE).to_doc()), revision=remote_revision)
-    team_journal.flush(surface,
+    team_journal_flush.flush(surface,
                        health=team_health.HealthVerdict(team_health.HEALTHY, "reachable"),
                        connect=lambda *a, **k: pg)
     return pg
@@ -342,7 +343,7 @@ class TestI6ProposeOnly(unittest.TestCase):
 
     def _tree(self, root):
         out = {}
-        for base, dirs, files in os.walk(root):
+        for base, dirs, files in os.walk(_support.fixture_root(root)):
             for name in dirs:
                 out[os.path.join(base, name)] = None
             for name in files:
@@ -412,10 +413,11 @@ class TestI8OneResolver(unittest.TestCase):
         }
 
     def _via_sync(self, d, keep_local):
-        from mokata import team_health, team_journal
+        from mokata import team_health
+        from mokata import team_journal_flush
         surface = _team_repo(d)
         pg = _plant_conflict(surface)
-        team_journal.sync(surface,
+        team_journal_flush.sync(surface,
                           health=team_health.HealthVerdict(team_health.HEALTHY, "reachable"),
                           connect=lambda *a, **k: pg, confirm=lambda _p: keep_local)
         return self._end_state(surface, pg)
@@ -427,8 +429,9 @@ class TestI8OneResolver(unittest.TestCase):
         proposal = next(p for p in store.detect_issues() if p.kind == CROSS_WRITER)
         store.apply_proposal(proposal, "approve" if keep_local else "discard", assume_yes=True)
         if keep_local:
-            from mokata import team_health, team_journal
-            team_journal.flush(surface,
+            from mokata import team_health
+            from mokata import team_journal_flush
+            team_journal_flush.flush(surface,
                                health=team_health.HealthVerdict(team_health.HEALTHY, "reachable"),
                                connect=lambda *a, **k: pg)
         return self._end_state(surface, pg)
@@ -446,9 +449,12 @@ class TestI8OneResolver(unittest.TestCase):
         journal's own primitive; the MODULE-level sync path may not call it."""
         import ast
         import mokata.team_journal as tj
-        with open(tj.__file__, encoding="utf-8") as fh:
-            tree = ast.parse(fh.read())
-        fn = next(n for n in tree.body
+        # X2b2: `sync` moved out of `team_journal.py`; read every `team_journal*.py` beside it, so a
+        # guard on the module-level sync path cannot go blind to code that moved to a sibling.
+        import pathlib
+        fn = next(n for f in _support.files(pathlib.Path(tj.__file__).parent, "team_journal*.py",
+                                            _support.SHIPS, recursive=False)
+                  for n in ast.parse(f.read_text(encoding="utf-8")).body
                   if isinstance(n, ast.FunctionDef) and n.name == "sync")
         calls = {ast.unparse(n.func) for n in ast.walk(fn) if isinstance(n, ast.Call)}
         self.assertNotIn("journal.resolve", calls,
@@ -514,7 +520,7 @@ class TestI3NoClobber(unittest.TestCase):
     def test_discard_is_rejected_on_a_non_conflict_proposal(self):
         """`discard` throws away an approved write; it must not be reachable on an ordinary
         healing proposal, where callers legitimately pass a decision through from a prompt."""
-        from mokata.memory.store import MemoryError as StoreMemoryError
+        from mokata.memory.store_types import MemoryError as StoreMemoryError
         with tempfile.TemporaryDirectory() as d:
             surface = _team_repo(d)
             store = _store(surface)
@@ -575,8 +581,9 @@ def _journal(surface, key, value, *, ledger_id, base_revision, status=ACTIVE):
 
 
 def _flush(surface, pg):
-    from mokata import team_health, team_journal
-    return team_journal.flush(
+    from mokata import team_health
+    from mokata import team_journal_flush
+    return team_journal_flush.flush(
         surface, health=team_health.HealthVerdict(team_health.HEALTHY, "reachable"),
         connect=lambda *a, **k: pg)
 
@@ -649,6 +656,7 @@ class TestI1GroupAtomicApply(unittest.TestCase):
         """`None` (no ledger) and the shared `floor-recovery` marker must NOT collapse unrelated
         writes into one transaction — a conflict in one would then block every other."""
         from mokata import team_journal
+        from mokata import team_journal_flush
         with tempfile.TemporaryDirectory() as d:
             surface = _team_repo(d)
             _journal(surface, "a", "v", ledger_id=None, base_revision=1)
@@ -656,7 +664,7 @@ class TestI1GroupAtomicApply(unittest.TestCase):
             _journal(surface, "c", "v", ledger_id="floor-recovery", base_revision=1)
             _journal(surface, "e", "v", ledger_id="floor-recovery", base_revision=1)
             pend = team_journal.TeamJournal.for_surface(surface).pending()
-            groups = team_journal._approval_groups(pend)
+            groups = team_journal_flush._approval_groups(pend)
             self.assertEqual([1, 1, 1, 1], [len(g) for g in groups])
 
     def test_a_secret_in_one_member_publishes_no_member(self):
@@ -670,7 +678,8 @@ class TestI1GroupAtomicApply(unittest.TestCase):
             _journal(surface, "a", "clean", ledger_id=7, base_revision=1)
             _journal(surface, "b", "secret", ledger_id=7, base_revision=1)
             from mokata import team_health, team_journal
-            res = team_journal.flush(
+            from mokata import team_journal_flush
+            res = team_journal_flush.flush(
                 surface, health=team_health.HealthVerdict(team_health.HEALTHY, "reachable"),
                 connect=lambda *a, **k: pg,
                 scan=lambda e: ["finding"] if e.key == "b" else [])
@@ -695,8 +704,9 @@ class TestI1GroupAtomicApply(unittest.TestCase):
             _journal(surface, "b", "mine", ledger_id=7, base_revision=1)
             degrade.reset_degrade_notices()
             lines = []
-            from mokata import team_health, team_journal
-            res = team_journal.flush(
+            from mokata import team_health
+            from mokata import team_journal_flush
+            res = team_journal_flush.flush(
                 surface, health=team_health.HealthVerdict(team_health.HEALTHY, "reachable"),
                 connect=lambda *a, **k: pg, out=lines.append)
             self.assertEqual((1, 1), (res.flushed, res.conflicts), "partial, as this path admits")
@@ -712,6 +722,7 @@ class TestI1TheHealPathIsOneGroup(unittest.TestCase):
 
     def test_approving_a_contradiction_journals_one_approval_group(self):
         from mokata import team_journal
+        from mokata import team_journal_flush
         from mokata.memory.healing import CONTRADICTION, HealingProposal
         with tempfile.TemporaryDirectory() as d:
             surface = _team_repo(d)
@@ -730,7 +741,7 @@ class TestI1TheHealPathIsOneGroup(unittest.TestCase):
             self.assertEqual(2, len(pend), "a contradiction heal is two durable writes")
             self.assertEqual(1, len({e.ledger_id for e in pend}),
                              "both writes must carry ONE approval id — that is the atomic unit")
-            self.assertEqual([2], [len(g) for g in team_journal._approval_groups(pend)],
+            self.assertEqual([2], [len(g) for g in team_journal_flush._approval_groups(pend)],
                              "and the flush must see them as ONE group")
 
 
@@ -861,7 +872,7 @@ class TestTheRollbackSignalIsControlFlowNotAnError(unittest.TestCase):
     def test_a_broad_except_MokataError_does_not_catch_the_rollback_signal(self):
         """MUTATION: re-base `_GroupRollback` on `MokataError` and this goes RED."""
         from mokata.errors import MokataError
-        from mokata.team_journal import _GroupRollback
+        from mokata.team_journal_flush import _GroupRollback
         reached = []
         try:
             try:
@@ -877,7 +888,7 @@ class TestTheRollbackSignalIsControlFlowNotAnError(unittest.TestCase):
 
     def test_it_is_outside_the_error_taxonomy_entirely(self):
         from mokata.errors import ControlSignal, DegradedCapability, MokataError
-        from mokata.team_journal import _GroupRollback
+        from mokata.team_journal_flush import _GroupRollback
         self.assertTrue(issubclass(_GroupRollback, ControlSignal),
                         "a control-flow signal carries the control-signal base, so the D5 sweep "
                         "still SEES it and a new one cannot be added unclassified")

@@ -23,6 +23,7 @@ Stdlib-only. Copyright 2026 MoStack. Licensed under the Apache License, Version 
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 import os
 from dataclasses import dataclass
@@ -115,6 +116,7 @@ def _pid_alive_windows(pid: int) -> bool:
         finally:
             k32.CloseHandle(handle)
     except Exception:  # noqa: BLE001 — no probe is "gone", never a crash
+        swallowed()
         return False
 
 
@@ -236,6 +238,7 @@ def list_sessions(surface: Any, prune: bool = True) -> List[SessionEntry]:
         # again in doctor's "degraded this session" block, and carries the exception text as its
         # `detail` (which is what the structured MCP marker reports; `render()` deliberately keeps
         # the printed line class-only).
+        swallowed()
         from .degrade import FAILURE_LOCAL_IO, note_degraded
         snapshot = {}
         note_degraded("session-registry", FAILURE_LOCAL_IO,

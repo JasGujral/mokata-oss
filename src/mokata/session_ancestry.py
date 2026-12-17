@@ -66,6 +66,7 @@ Stdlib-only. Copyright 2026 MoStack. Licensed under the Apache License, Version 
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 import os
 import sys
@@ -386,6 +387,7 @@ def system_lookup() -> Optional[ProcLookup]:
         if "bsd" in sys.platform:
             return _ps_lookup()
     except Exception:  # noqa: BLE001 — ancestry is an optimisation; no chain is today's behaviour
+        swallowed()
         return None
     return None
 
@@ -421,6 +423,7 @@ def ancestors(lookup: Optional[ProcLookup], pid: Optional[int] = None,
             chain.append((ppid, pinfo))
             cur, info = ppid, pinfo
     except Exception:  # noqa: BLE001 — a lookup that throws is an empty chain, never a raise
+        swallowed()
         return chain
     return chain
 
@@ -429,6 +432,7 @@ def _alive_as(lookup: ProcLookup, pid: int, token: str) -> bool:
     try:
         info = lookup(int(pid))
     except Exception:  # noqa: BLE001 — unreadable reads as ALIVE: the guard must fail closed
+        swallowed()
         return True
     return info is not None and info.token == token
 
@@ -485,6 +489,7 @@ def record_session(root: str, session_id: Optional[str], *, lookup: Optional[Pro
                    for p, info in durable):
                 return False                      # unchanged and fresh: no write this turn
         except Exception:  # noqa: BLE001 — an unreadable map is simply rewritten below
+            swallowed()
             pass
         branch = [[self_pid, self_info.token if self_info else ""]]
         fresh: Dict[str, dict] = {}
@@ -511,6 +516,7 @@ def record_session(root: str, session_id: Optional[str], *, lookup: Optional[Pro
                 try:
                     info = lookup(int(key))
                 except Exception:  # noqa: BLE001 — unreadable: keep it, the reader re-checks
+                    swallowed()
                     info = ProcInfo(0, entry.get("token"), 0.0)
                 if info is not None and info.token == entry.get("token"):
                     kept[key] = entry
@@ -523,6 +529,7 @@ def record_session(root: str, session_id: Optional[str], *, lookup: Optional[Pro
         store.update(MAP_KEY, merge, default={})
         return True
     except Exception:  # noqa: BLE001 — observability-class write; the reader then finds nothing
+        swallowed()
         return False
 
 
@@ -621,6 +628,7 @@ def session_for_process(root: str, *, lookup: Optional[ProcLookup] = None,
             return sid
         return None
     except Exception:  # noqa: BLE001 — no answer is the strict answer; the caller falls back
+        swallowed()
         return None
 
 

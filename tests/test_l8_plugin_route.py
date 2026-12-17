@@ -323,7 +323,7 @@ class ThePluginRouteReachesTheFullEndState(unittest.TestCase):
         # The plugin IS the wiring: no hooks, commands, skills or MCP copy in the project. The ONE
         # thing in .claude/ is Claude Code's own session-worktree setting (0.0.26 P31, ruling 2:
         # worktrees branch from HEAD) — a project setting a plugin cannot carry.
-        self.assertEqual(["settings.json"], sorted(os.listdir(os.path.join(repo, ".claude"))))
+        self.assertEqual(["settings.json"], sorted(os.listdir(_support.fixture_root(os.path.join(repo, ".claude")))))
         with open(os.path.join(repo, ".claude", "settings.json"), encoding="utf-8") as fh:
             self.assertEqual({"worktree": {"baseRef": "head"}}, json.load(fh),
                              "the plugin IS the wiring")

@@ -271,7 +271,7 @@ class LiveRecallTest(_LiveEdgeCase):
     """`PostgresBackend.expand_from` against the real table — the seam a recall actually calls."""
 
     def test_the_backend_seam_walks_on_postgres(self):
-        from mokata.memory.backends import PostgresBackend
+        from mokata.memory.backends_postgres import PostgresBackend
         backend = PostgresBackend(project=_PROJECT, conn=_pg_conn(self.dsn))
         self.assertTrue(backend.supports_edges)
         rows = [tuple(r) for r in backend.expand_from(["a"], X.MAX_HOPS)]
@@ -279,7 +279,7 @@ class LiveRecallTest(_LiveEdgeCase):
 
     def test_a_v4_store_degrades_to_no_expansion(self):
         """An un-migrated team must get `[]`, not a raise over a table it never provisioned."""
-        from mokata.memory.backends import PostgresBackend
+        from mokata.memory.backends_postgres import PostgresBackend
         backend = PostgresBackend(project=_PROJECT, conn=_pg_conn(self.dsn))
         backend._edges_ready = False                     # what a v4 probe answers
         self.assertEqual([], backend.expand_from(["a"], X.MAX_HOPS))

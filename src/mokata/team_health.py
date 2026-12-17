@@ -18,6 +18,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 import json
 import os
@@ -190,6 +191,7 @@ def store(surface: Any, verdict: HealthVerdict) -> None:
         # look healthy (the un-cached read is UNKNOWN, which shows no ⚠ and claims nothing) nor a
         # healthy one look broken. Broad because it spans atomic-replace IO across three OSes and
         # json serialisation, and observability must never break the operation it observes.
+        swallowed()
         pass
 
 
@@ -238,6 +240,7 @@ def check(surface: Any, *, environ: Optional[dict] = None,
     try:
         res = pf(dsn)
     except Exception as exc:  # the probe is itself fail-closed, but never trust it to be
+        swallowed()
         v = HealthVerdict(OFFLINE, f"probe failed: {exc}", checked_at=t)
         store(surface, v)
         return v

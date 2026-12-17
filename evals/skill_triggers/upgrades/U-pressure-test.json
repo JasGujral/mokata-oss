@@ -1,0 +1,28 @@
+{
+ "upgrade": "U-pressure-test",
+ "host": "skill-author",
+ "positive": [
+  "Author a new mokata skill test-first that forces verifying before claiming done",
+  "Write a governed mokata skill and pressure-test it against a deadline excuse",
+  "Author my own discipline skill so it holds when someone says there is no time",
+  "Create a new mokata skill test-first and add a rationalizations table to it",
+  "Author a skill that makes the agent ask first, and check it RED then GREEN",
+  "New mokata skill please, test-first, that survives a sunk-cost excuse",
+  "Draft and author a discipline skill whose rule holds even if the lead says skip it",
+  "Author a new skill test-first with a --require for every counter to an excuse",
+  "Write a mokata skill that enforces test-first and pressure-test the draft",
+  "Author a governed command test-first and harden it against excuses to skip it"
+ ],
+ "near_miss": [
+  {"prompt": "Write failing tests for the approved acceptance criteria"},
+  {"prompt": "Review the finished diff against the spec"},
+  {"prompt": "Find a governed stack for my FastAPI project"},
+  {"prompt": "List the slash commands I can type here"},
+  {"prompt": "Capture our team's coding rules into memory"},
+  {"prompt": "Help me hit a tight deadline on this release"},
+  {"prompt": "Explain what a sunk cost fallacy is"},
+  {"prompt": "Why does my pytest suite run slowly?"},
+  {"prompt": "Turn this problem into acceptance criteria"},
+  {"prompt": "Upgrade the installed mokata version"}
+ ]
+}

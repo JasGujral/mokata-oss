@@ -12,17 +12,8 @@ import _support  # noqa: F401  (puts src/ on the path)
 
 from mokata import MOKATA_DIR
 from mokata.cli import build_parser, main
-from mokata.harness_setup import (
-    MCP_SERVER_NAME,
-    apply_setup,
-    apply_unsetup,
-    plan_setup,
-    plan_unsetup,
-    resolve_targets,
-    resolved_mcp_command,
-    setup_harness,
-    unsetup_harness,
-)
+from mokata.harness_setup import MCP_SERVER_NAME, plan_setup, resolve_targets, resolved_mcp_command
+from mokata.harness_apply import apply_setup, apply_unsetup, plan_unsetup, setup_harness, unsetup_harness
 
 
 def run_cli(argv):

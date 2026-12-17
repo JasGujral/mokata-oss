@@ -420,24 +420,23 @@ class TestEveryWriteRequestNamesItsWriter(unittest.TestCase):
         src = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                            "src", "mokata")
         anonymous = []
-        # CORPUS: THE WORKING TREE. This asks what mokata SHIPS, and `sync-public.sh` mirrors
-        # with `rsync`, which copies the working tree — an untracked `.py` under `src/` really is
-        # published. The index would be blind to exactly the file most likely to break the rule.
-        for root, _dirs, files in os.walk(src):
-            for name in sorted(f for f in files if f.endswith(".py")):
-                p = os.path.join(root, name)
-                with open(p, encoding="utf-8") as fh:
-                    tree = ast.parse(fh.read(), filename=p)
-                for node in ast.walk(tree):
-                    if not isinstance(node, ast.Call):
-                        continue
-                    fn = node.func
-                    if getattr(fn, "id", None) != "WriteRequest" and \
-                            getattr(fn, "attr", None) != "WriteRequest":
-                        continue
-                    if not any(kw.arg == "tool" for kw in node.keywords):
-                        rel = os.path.relpath(p, src)
-                        anonymous.append(f"{rel}:{node.lineno}")
+        # SHIPS: this asks what mokata SHIPS, and `sync-public.sh` mirrors with `rsync`, which
+        # copies the working tree — an untracked `.py` under `src/` really is published. The index
+        # would be blind to exactly the file most likely to break the rule.
+        for p in _support.files(src, "*.py", _support.SHIPS):
+            p = str(p)
+            with open(p, encoding="utf-8") as fh:
+                tree = ast.parse(fh.read(), filename=p)
+            for node in ast.walk(tree):
+                if not isinstance(node, ast.Call):
+                    continue
+                fn = node.func
+                if getattr(fn, "id", None) != "WriteRequest" and \
+                        getattr(fn, "attr", None) != "WriteRequest":
+                    continue
+                if not any(kw.arg == "tool" for kw in node.keywords):
+                    rel = os.path.relpath(p, src)
+                    anonymous.append(f"{rel}:{node.lineno}")
         self.assertEqual(anonymous, [],
                          "these WriteRequest constructions are anonymous — the trust dial cannot "
                          "see who is writing, so it cannot govern them: " + ", ".join(anonymous))

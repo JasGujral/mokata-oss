@@ -62,6 +62,15 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EVAL_DIR = os.path.join("evals", "skill_triggers")
 CORPUS_DIR = os.path.join(EVAL_DIR, "corpus")
 REPLAY_FILE = os.path.join(EVAL_DIR, "replay", "decisions.json")
+#: R1 (0.0.31) — CLI commands are a SECOND corpus kind under the same rules (they are never in
+#: Claude's listing, so the listing lint D1-D4/D6 has nothing to grade; D5 and C1-C4/P1/N1/N2 do).
+CLI_CORPUS_DIR = os.path.join(EVAL_DIR, "cli")
+#: The router's measured floors, FLOOR/MARGIN (chosen on development data) and the RT-4 listing.
+FLOOR_FILE = os.path.join(EVAL_DIR, "router_floor.json")
+#: The verifier's held-out set. Opened only by `route --record` and test_r1_router_heldout.py.
+HELDOUT_FILE = os.path.join(EVAL_DIR, "heldout", "route-heldout.json.gz")
+#: The builder's own off-topic development prompts (never the held-out set's).
+DEV_OFFTOPIC_FILE = os.path.join(EVAL_DIR, "router_dev_offtopic.json")
 
 #: Claude Code truncates `description` + `when_to_use` at this many characters in the listing.
 LISTING_CAP = 1536
@@ -82,22 +91,14 @@ REPLAY_DRIFT = 0.5
 LIVE_THRESHOLD = 0.8
 
 UNIT_NAME = re.compile(r"^[a-z0-9][a-z0-9-]*$")
-PREFIX = re.compile(r"^\s*mokata\s*·\s*", re.I)
 NEGATION = re.compile(r"\bdo not\b", re.I)
-NEGATION_WORD = re.compile(r"\b(?:do not|not|never)\b", re.I)
-CLAUSE = re.compile(r"(?<=[.;])\s+")
 
-STOPWORDS = frozenset("""
-a about above after again against all already also am an and any are as at be because been before
-being below between both but by can could did do does doing done down during each either else etc
-every few for from further had has have having he her here hers him his how i if in into is it its
-itself just me more most my no nor not now of off on once only or other our ours out over own per
-same she should so some such than that the their theirs them then there these they this those
-through to too under until up upon us very via was we were what whatever when where whether which
-while who whom why will with within without would yet you your yours e.g i.e eg ie
-mokata engage user asks ask want wants wanted please let lets make sure its it's i'm i've don't
-can't won't let's s t
-""".split())
+# The scorer lives in the package (R1, 0.0.31: the router and this gate share ONE scorer). This
+# checkout's own `src/` wins over any installed mokata, so the gate grades the tree it ships in.
+if os.path.isdir(os.path.join(ROOT, "src", "mokata")) and os.path.join(ROOT, "src") not in sys.path:
+    sys.path.insert(0, os.path.join(ROOT, "src"))
+from mokata.skill_router import (CLAUSE, NEGATION_WORD, PREFIX, STOPWORDS, Model,  # noqa: E402,F401
+                                 Unit, bigrams, stem, tokens)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -112,44 +113,6 @@ def _frontmatter(md: str) -> Dict[str, str]:
         sys.path.insert(0, os.path.join(ROOT, "src"))
         from mokata.agent_skills import parse_frontmatter
     return parse_frontmatter(md)
-
-
-@dataclass
-class Unit:
-    name: str
-    kinds: List[str]                    # "skill" and/or "command"
-    paths: List[str]                    # repo-relative, '/'-separated
-    description: str
-    when_to_use: str
-    twins_agree: bool = True
-
-    @property
-    def listing(self) -> str:
-        """The text Claude Code shows for the unit (description + when_to_use)."""
-        return (self.description + " " + self.when_to_use).strip()
-
-    def _split(self) -> Tuple[str, str]:
-        """(engage half, boundary half). A clause (split at `.`/`;`) is cut at its first
-        negation (`do not`, `not`, `never`): the words after it are a boundary — `Repair, not
-        first-time setup` must not count `setup` as a reason to fire."""
-        body = PREFIX.sub("", self.description) + " " + self.when_to_use
-        pos, neg = [], []
-        for clause in CLAUSE.split(body):
-            m = NEGATION_WORD.search(clause)
-            if m:
-                pos.append(clause[:m.start()])
-                neg.append(clause[m.end():])
-            else:
-                pos.append(clause)
-        return " . ".join(pos), " . ".join(neg)
-
-    @property
-    def engage_text(self) -> str:
-        return self._split()[0]
-
-    @property
-    def negative_text(self) -> str:
-        return self._split()[1]
 
 
 def plugin_dirs(root: str) -> Tuple[str, str]:
@@ -190,43 +153,18 @@ def load_units(root: str = ROOT) -> Dict[str, Unit]:
     return units
 
 
-# ---------------------------------------------------------------------------------------------
-# The lexical selector model.
-# ---------------------------------------------------------------------------------------------
-
-_WORD = re.compile(r"[a-z0-9][a-z0-9+#]*")
-_DOUBLE = re.compile(r"([b-df-hj-kmnp-rtv-y])\1$")
-
-
-def stem(word: str) -> str:
-    w = word.lower()
-    if len(w) > 4 and w.endswith("ies"):
-        w = w[:-3] + "y"
-    elif len(w) > 3 and w.endswith("s") and not w.endswith("ss"):
-        w = w[:-1]
-    for suffix in ("ing", "ed"):
-        if len(w) > len(suffix) + 2 and w.endswith(suffix):
-            w = w[:-len(suffix)]
-            if _DOUBLE.search(w):
-                w = w[:-1]
-            break
-    if len(w) > 3 and w.endswith("e"):
-        w = w[:-1]
-    return w
-
-
-def tokens(text: str) -> List[str]:
-    """Content stems in order (stopwords dropped). Hyphen/slash/underscore split words."""
-    out = []
-    for raw in _WORD.findall(text.lower().replace("_", " ")):
-        if raw in STOPWORDS or len(raw) < 2:
-            continue
-        out.append(stem(raw))
+def entry_hosts(root: str = ROOT) -> Dict[str, str]:
+    """{entry unit: host} from the `entry_of:` front-matter key (0.0.31 S0: `bug` -> `debug`)."""
+    _skills, commands_dir = plugin_dirs(root)
+    out: Dict[str, str] = {}
+    if os.path.isdir(commands_dir):
+        for fname in sorted(os.listdir(commands_dir)):
+            if fname.endswith(".md"):
+                with open(os.path.join(commands_dir, fname), encoding="utf-8") as fh:
+                    host = _frontmatter(fh.read()).get("entry_of")
+                if host:
+                    out[fname[:-3]] = host
     return out
-
-
-def bigrams(seq: Sequence[str]) -> set:
-    return {(a, b) for a, b in zip(seq, seq[1:])}
 
 
 def _norm_phrase(text: str) -> str:
@@ -237,68 +175,12 @@ def phrase_present(phrase: str, text: str) -> bool:
     return _norm_phrase(phrase) in _norm_phrase(text)
 
 
-class Model:
-    """IDF-weighted lexical overlap between a prompt and each unit's listing text."""
-
-    BIGRAM_WEIGHT = 1.5
-    NEGATIVE_WEIGHT = 0.5
-
-    def __init__(self, units: Dict[str, Unit]):
-        self.units = units
-        self.pos: Dict[str, set] = {}
-        self.neg: Dict[str, set] = {}
-        self.pos_bi: Dict[str, set] = {}
-        for name, u in units.items():
-            seq = tokens(name.replace("-", " ")) + tokens(u.engage_text)
-            self.pos[name] = set(seq)
-            self.pos_bi[name] = bigrams(tokens(u.engage_text))
-            self.neg[name] = set(tokens(u.negative_text)) - self.pos[name]
-        n = len(units)
-        df: Dict[str, int] = {}
-        for s in self.pos.values():
-            for t in s:
-                df[t] = df.get(t, 0) + 1
-        self.idf = {t: math.log((n + 1) / (c + 0.5)) for t, c in df.items()}
-        self._default_idf = math.log((n + 1) / 0.5)
-
-    def w(self, t: str) -> float:
-        return self.idf.get(t, self._default_idf)
-
-    def score(self, prompt: str, name: str) -> float:
-        seq = tokens(prompt)
-        ts = set(seq)
-        s = sum(self.w(t) for t in ts & self.pos[name])
-        s += self.BIGRAM_WEIGHT * len(bigrams(seq) & self.pos_bi[name])
-        s -= self.NEGATIVE_WEIGHT * sum(self.w(t) for t in ts & self.neg[name])
-        return round(s, 4)
-
-    def ranking(self, prompt: str) -> List[Tuple[str, float]]:
-        scored = [(name, self.score(prompt, name)) for name in self.units]
-        return sorted(scored, key=lambda x: (-x[1], x[0]))
-
-    def rank(self, prompt: str, name: str) -> int:
-        for i, (n, _s) in enumerate(self.ranking(prompt), 1):
-            if n == name:
-                return i
-        return len(self.units) + 1
-
-    def overlap(self, a: str, b: str) -> float:
-        sa, sb = self.pos[a], self.pos[b]
-        union = sum(self.w(t) for t in sa | sb)
-        return round(sum(self.w(t) for t in sa & sb) / union, 4) if union else 0.0
-
-    def overlaps(self) -> List[Tuple[float, str, str]]:
-        names = sorted(self.units)
-        out = [(self.overlap(a, b), a, b) for i, a in enumerate(names) for b in names[i + 1:]]
-        return sorted(out, reverse=True)
-
-
 # ---------------------------------------------------------------------------------------------
 # Corpus + replay.
 # ---------------------------------------------------------------------------------------------
 
-def load_corpus(root: str = ROOT) -> Dict[str, dict]:
-    d = os.path.join(root, CORPUS_DIR)
+def load_corpus(root: str = ROOT, corpus_dir: str = CORPUS_DIR) -> Dict[str, dict]:
+    d = os.path.join(root, corpus_dir)
     out: Dict[str, dict] = {}
     if os.path.isdir(d):
         for fname in sorted(os.listdir(d)):
@@ -428,10 +310,17 @@ def lint(units: Dict[str, Unit], corpus: Dict[str, dict], model: Model, rep: Rep
 
 
 def check_corpus(units: Dict[str, Unit], corpus: Dict[str, dict], model: Model,
-                 rep: Report) -> None:
+                 rep: Report, *, corpus_dir: str = CORPUS_DIR,
+                 known: Optional[Iterable[str]] = None,
+                 entries: Optional[Dict[str, str]] = None) -> None:
+    """One corpus kind against its units: the 5/5/1 counts, no file without a unit and no unit
+    without a file, positives in the top ranks, near-misses never carrying a whole trigger, and
+    every confusion's expected unit outranking the target. `known` (default: `units`) is the set a
+    confusion's `expect` may name — the CLI kind's rivals are every routable unit."""
+    known = set(units) if known is None else set(known)
     for name in units:
         if name not in corpus:
-            rep.add("C1-no-corpus", name, f"no {CORPUS_DIR}/{name}.json: every shipped "
+            rep.add("C1-no-corpus", name, f"no {corpus_dir}/{name}.json: every shipped "
                     "skill/command needs eval cases")
     seen: Dict[str, str] = {}
     for name, entry in corpus.items():
@@ -463,6 +352,10 @@ def check_corpus(units: Dict[str, Unit], corpus: Dict[str, dict], model: Model,
         tally[1] += 1
         if case["kind"] == "positive":
             r = model.rank(p, t)
+            host = (entries or {}).get(t)
+            if host and (r > POSITIVE_MAX_RANK or model.score(p, t) <= 0):
+                r = model.rank(p, host)      # an entry's positive may land on its host (S0)
+                t = host
             if r > POSITIVE_MAX_RANK or model.score(p, t) <= 0:
                 top = ", ".join(f"{n}={s}" for n, s in model.ranking(p)[:3])
                 rep.add("P1-positive-unmatched", t,
@@ -476,18 +369,20 @@ def check_corpus(units: Dict[str, Unit], corpus: Dict[str, dict], model: Model,
                         f"near-miss {p!r} contains every word of trigger {trig!r}")
         x = case["expect"]
         if x:
-            if x not in units:
+            if x not in known:
                 rep.add("N2-confusion", t, f"expect {x!r} is not a shipped unit ({p!r})")
             elif model.score(p, x) <= model.score(p, t):
                 rep.add("N2-confusion", t, f"{x} ({model.score(p, x)}) does not outrank {t} "
                         f"({model.score(p, t)}) for {p!r}")
     # Informational, not gated: how sharply the lexical model separates the corpus at top-1.
-    rep.stats["lexical_positive_top1"] = f"{top1['positive'][0]}/{top1['positive'][1]}"
-    rep.stats["lexical_near_miss_not_top1"] = f"{top1['near_miss'][0]}/{top1['near_miss'][1]}"
+    key = "" if corpus_dir == CORPUS_DIR else "cli_"
+    rep.stats[key + "lexical_positive_top1"] = f"{top1['positive'][0]}/{top1['positive'][1]}"
+    rep.stats[key + "lexical_near_miss_not_top1"] = (f"{top1['near_miss'][0]}/"
+                                                     f"{top1['near_miss'][1]}")
 
 
 def check_replay(units: Dict[str, Unit], corpus: Dict[str, dict], model: Model, replay: dict,
-                 rep: Report) -> None:
+                 rep: Report, entries: Optional[Dict[str, str]] = None) -> None:
     cases = {(c["target"], c["kind"], c["prompt"]) for c in iter_cases(corpus)}
     decisions = replay.get("decisions", [])
     recorded = set()
@@ -516,6 +411,8 @@ def check_replay(units: Dict[str, Unit], corpus: Dict[str, dict], model: Model, 
                         "description no longer contains")
         snap = d.get("lexical", {})
         score, rank = model.score(p, t), model.rank(p, t)
+        if d["kind"] == "positive" and (entries or {}).get(t):
+            rank = min(rank, model.rank(p, entries[t]))    # an entry's host answers for it (S0)
         if d["kind"] == "positive" and good:
             floor = snap.get("target_score", 0) * (1 - REPLAY_DRIFT)
             if rank > POSITIVE_MAX_RANK or score < floor:
@@ -552,9 +449,262 @@ def gate(root: str = ROOT) -> Report:
     rep.stats["units"] = len(units)
     rep.stats["cases"] = sum(1 for _ in iter_cases(corpus))
     lint(units, corpus, model, rep)
-    check_corpus(units, corpus, model, rep)
-    check_replay(units, corpus, model, load_replay(root), rep)
+    check_corpus(units, corpus, model, rep, entries=entry_hosts(root))
+    check_replay(units, corpus, model, load_replay(root), rep, entries=entry_hosts(root))
+    check_cli_kind(root, rep)
+    check_upgrades(units, corpus, model, rep, root)
     return rep
+
+
+#: 0.0.31 S1 — one trigger corpus per skills upgrade (`upgrades/<id>.json`: `upgrade`, `host`,
+#: `positive` (>= 10), `near_miss` (>= 10)). Positives rank the host top-3; near-misses never put
+#: the host first; no prompt repeats a unit corpus prompt (the host's own positives keep passing
+#: under the unit gate above).
+UPGRADES_DIR = os.path.join(EVAL_DIR, "upgrades")
+MIN_UPGRADE_CASES = 10
+
+
+def load_upgrades(root: str = ROOT) -> Dict[str, dict]:
+    d = os.path.join(root, UPGRADES_DIR)
+    out: Dict[str, dict] = {}
+    for fn in sorted(os.listdir(d)) if os.path.isdir(d) else []:
+        if fn.endswith(".json"):
+            with open(os.path.join(d, fn), encoding="utf-8") as fh:
+                out[fn[:-len(".json")]] = json.load(fh)
+    return out
+
+
+def check_upgrades(units: Dict[str, Unit], corpus: Dict[str, dict], model: Model, rep: Report,
+                   root: str = ROOT) -> None:
+    known = {c["prompt"] for c in iter_cases(corpus)}
+    ups = load_upgrades(root)
+    rep.stats["upgrades"] = len(ups)
+    for uid, e in ups.items():
+        host, pos = e.get("host"), e.get("positive", [])
+        nms = [n["prompt"] if isinstance(n, dict) else n for n in e.get("near_miss", [])]
+        if e.get("upgrade") != uid or host not in units:
+            rep.add("U1-upgrade-shape", uid, f"`upgrade` must equal the file name and `host` "
+                    f"({host!r}) name a shipped unit")
+            continue
+        if len(pos) < MIN_UPGRADE_CASES or len(nms) < MIN_UPGRADE_CASES:
+            rep.add("U2-upgrade-counts", uid, f"{len(pos)} positives / {len(nms)} near-misses "
+                    f"(need {MIN_UPGRADE_CASES} each)")
+        for p in pos + nms:
+            if p in known:
+                rep.add("C4-duplicate", uid, f"prompt also in a unit corpus: {p!r}")
+        for p in pos:
+            r = model.rank(p, host)
+            if r > POSITIVE_MAX_RANK or model.score(p, host) <= 0:
+                top = ", ".join(f"{n}={s}" for n, s in model.ranking(p)[:3])
+                rep.add("U3-upgrade-positive", uid, f"rank {r} for {p!r} (top: {top})")
+        for p in nms:
+            if model.ranking(p)[0][0] == host:
+                rep.add("U4-upgrade-near-miss", uid, f"near-miss puts {host} first: {p!r}")
+
+
+# ---------------------------------------------------------------------------------------------
+# R1 (0.0.31) — the CLI corpus kind and the router's measured floors.
+# ---------------------------------------------------------------------------------------------
+
+def router_catalog(root: str = ROOT) -> dict:
+    """The catalog built from `root`'s own sources (never the packaged copy)."""
+    from pathlib import Path
+    from mokata import catalog
+    return catalog.build(root, pkg=Path(root) / "src" / "mokata")
+
+
+def cli_units(cat: dict) -> Dict[str, Unit]:
+    """The CLI corpus kind's units: routable catalog units with a CLI kind and no plugin twin."""
+    from mokata.catalog import router_unit
+    return {n: router_unit(u) for n, u in sorted(cat["units"].items())
+            if u["routable"] and "cli" in u["kinds"] and not {"skill", "slash"} & set(u["kinds"])}
+
+
+def router_model(cat: dict) -> Model:
+    from mokata import catalog
+    return catalog.router_model_from_units(cat["units"])
+
+
+def lint_triggers(units: Dict[str, Unit], corpus: Dict[str, dict], rep: Report) -> None:
+    for name, u in units.items():
+        for trig in corpus.get(name, {}).get("triggers", []):
+            if not phrase_present(trig, u.listing):
+                rep.add("D5-trigger-removed", name,
+                        f"corpus trigger {trig!r} is no longer in the help + engage text")
+
+
+def check_cli_kind(root: str, rep: Report) -> None:
+    from mokata.catalog import CatalogError
+    try:
+        cat = router_catalog(root)
+    except CatalogError as exc:
+        rep.add("H1-catalog", "catalog", str(exc))
+        return
+    units = cli_units(cat)
+    corpus = load_corpus(root, CLI_CORPUS_DIR)
+    model = router_model(cat)
+    rep.stats["cli_units"] = len(units)
+    rep.stats["cli_cases"] = sum(1 for _ in iter_cases(corpus))
+    lint_triggers(units, corpus, rep)
+    check_corpus(units, corpus, model, rep, corpus_dir=CLI_CORPUS_DIR,
+                 known=[n for n, u in cat["units"].items() if u["routable"]])
+    floors = load_floor(root)
+    if floors is None:
+        rep.notes.append(f"{FLOOR_FILE} not recorded yet: the router's floors are unchecked")
+        return
+    dev = grade(cat, **dev_sets(root, cat), floor=floors["floor"], margin=floors["margin"])
+    rep.stats["router_dev"] = dev
+    for k in ("top1", "top3", "confusion"):
+        if dev[k] < floors["development"]["floors"][k]:
+            rep.add("F1-dev-floor", k, f"development {k} {dev[k]} < recorded floor "
+                    f"{floors['development']['floors'][k]}")
+    if dev["false_hint"] > floors["development"]["false_hint_ceiling"]:
+        rep.add("F1-dev-floor", "false_hint", f"development false-hint {dev['false_hint']} > "
+                f"ceiling {floors['development']['false_hint_ceiling']}")
+
+
+#: Floors sit this far below the measured rate (about one standard error at n ~ 180, p ~ 0.8)...
+FLOOR_DROP = 0.03
+#: ...and the false-hint ceiling this far above it.
+CEILING_RISE = 0.02
+#: D29: the RT-7 hint ships ON only when held-out false hints <= 5 % and precision >= 90 %.
+HINT_FALSE_MAX = 0.05
+HINT_PRECISION_MIN = 0.90
+#: The development grid FLOOR/MARGIN are chosen on (never on held-out data). MARGIN starts at 1:
+#: a tie between the top two is never a confident match (RT-9), whatever the data prefers.
+FLOOR_GRID = (5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0)
+MARGIN_GRID = (1.0, 2.0, 3.0, 4.0)
+#: Development targets the chosen pair must meet with headroom under D29's held-out bar.
+DEV_FALSE_MAX = 0.02
+DEV_PRECISION_MIN = 0.95
+
+
+def load_floor(root: str = ROOT) -> Optional[dict]:
+    path = os.path.join(root, FLOOR_FILE)
+    if not os.path.isfile(path):
+        return None
+    with open(path, encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+def dev_sets(root: str, cat: dict) -> dict:
+    """The builder's development data: both corpus kinds' positives and confusions, plus the
+    builder's own off-topic prompts."""
+    pos, conf = [], []
+    for corpus in (load_corpus(root), load_corpus(root, CLI_CORPUS_DIR)):
+        for c in iter_cases(corpus):
+            if c["kind"] == "positive":
+                pos.append({"unit": c["target"], "prompt": c["prompt"]})
+            elif c["expect"]:
+                conf.append({"prompt": c["prompt"], "correct": c["expect"], "rival": c["target"]})
+    with open(os.path.join(root, DEV_OFFTOPIC_FILE), encoding="utf-8") as fh:
+        off = [{"prompt": p} for p in json.load(fh)["off_topic"]]
+    return {"positives": pos, "off_topic": off, "confusions": conf}
+
+
+def grade(cat: dict, *, positives: Sequence[dict], off_topic: Sequence[dict],
+          confusions: Sequence[dict], floor: float, margin: float) -> dict:
+    """The router's rates on one data set. Names resolve through `catalog.resolve`. Only
+    aggregates come back — never a prompt (the held-out set is graded by this function too).
+      top1 / top3   positives whose unit ranks first / in the first three (no context);
+      confusion     confusions whose correct unit outscores the rival;
+      false_hint    off-topic prompts the router answers with `match`;
+      precision     positives that fire (`match`) whose top candidate is the unit;
+      fire          positives that fire at all."""
+    from mokata import catalog
+    from mokata.skill_router import MATCH, route
+    r = lambda n: catalog.resolve(n, cat) or n  # noqa: E731
+    model = catalog.router_model(cat)
+    t1 = t3 = fired = right = 0
+    for c in positives:
+        hit = catalog.hits(c["unit"], cat) or {c["unit"]}     # an entry's host is a hit (S0)
+        ranked = [n for n, _s in model.ranking(c["prompt"])[:3]]
+        t1 += bool(hit & set(ranked[:1]))
+        t3 += bool(hit & set(ranked))
+        a = route(c["prompt"], None, cat, floor=floor, margin=margin)
+        if a.status == MATCH:
+            fired += 1
+            right += a.candidates[0]["name"] in hit
+    fh = sum(route(c["prompt"], None, cat, floor=floor, margin=margin).status == MATCH
+             for c in off_topic)
+    # S0: a pair whose two sides now share a hit (`bug` vs `debug`, `frontend-perf` vs
+    # `performance`) was MERGED — one skill answers both, so it is no longer a confusion to grade.
+    hs = lambda n: catalog.hits(n, cat) or {r(n)}  # noqa: E731
+    best = lambda p, units: max(model.score(p, u) for u in units)  # noqa: E731
+    live = [c for c in confusions if not hs(c["correct"]) & hs(c["rival"])]
+    cw = sum(best(c["prompt"], hs(c["correct"])) > best(c["prompt"], hs(c["rival"])) for c in live)
+    q = lambda a, b: round(a / b, 4) if b else 0.0  # noqa: E731
+    return {"top1": q(t1, len(positives)), "top3": q(t3, len(positives)),
+            "confusion": q(cw, len(live)), "false_hint": q(fh, len(off_topic)),
+            "precision": q(right, fired), "fire": q(fired, len(positives)),
+            "n": {"positives": len(positives), "off_topic": len(off_topic),
+                  "confusions": len(live)}}
+
+
+def choose_floor_margin(cat: dict, sets: dict) -> Tuple[float, float, dict]:
+    """FLOOR and MARGIN from the DEVELOPMENT grid: the pair with the most positives firing whose
+    development false-hint rate <= DEV_FALSE_MAX and precision >= DEV_PRECISION_MIN (ties: the
+    higher floor, then the higher margin). Falls back to the strictest pair when none qualifies."""
+    best = None
+    for f in FLOOR_GRID:
+        for m in MARGIN_GRID:
+            g = grade(cat, **sets, floor=f, margin=m)
+            ok = g["false_hint"] <= DEV_FALSE_MAX and g["precision"] >= DEV_PRECISION_MIN
+            key = (ok, g["fire"] if ok else 0.0, f, m)
+            if best is None or key > best[0]:
+                best = (key, f, m, g)
+    return best[1], best[2], best[3]
+
+
+def _floors(measured: dict, old: Optional[dict]) -> dict:
+    """measured - FLOOR_DROP per rate, ratcheted: a re-record raises a floor, never lowers one."""
+    out = {k: round(max(0.0, measured[k] - FLOOR_DROP), 4) for k in ("top1", "top3", "confusion")}
+    ceiling = round(min(1.0, measured["false_hint"] + CEILING_RISE), 4)
+    if old:
+        out = {k: max(v, old["floors"].get(k, 0.0)) for k, v in out.items()}
+        ceiling = min(ceiling, old.get("false_hint_ceiling", 1.0))
+    return {"measured": measured, "floors": out, "false_hint_ceiling": ceiling}
+
+
+def hint_clears(measured: dict) -> bool:
+    return (measured["false_hint"] <= HINT_FALSE_MAX
+            and measured["precision"] >= HINT_PRECISION_MIN)
+
+
+def listing_now(root: str = ROOT) -> dict:
+    """RT-4: the always-loaded (model-invocable) listing: its units and its characters."""
+    cat = router_catalog(root)
+    units = load_units(root)
+    inv = sorted(n for n, u in cat["units"].items() if u["model_invocable"])
+    return {"chars": sum(len(n) + len(units[n].listing) for n in inv), "units": inv}
+
+
+def record(root: str = ROOT, heldout: Optional[dict] = None) -> dict:
+    """Grade development and held-out data ONCE and write FLOOR_FILE (aggregates only)."""
+    import gzip
+    cat = router_catalog(root)
+    sets = dev_sets(root, cat)
+    old = load_floor(root)
+    if old:
+        floor, margin = old["floor"], old["margin"]
+        dev = grade(cat, **sets, floor=floor, margin=margin)
+    else:
+        floor, margin, dev = choose_floor_margin(cat, sets)
+    if heldout is None:
+        with gzip.open(os.path.join(root, HELDOUT_FILE), "rt", encoding="utf-8") as fh:
+            heldout = json.load(fh)
+    held = grade(cat, positives=heldout["positives"], off_topic=heldout["off_topic"],
+                 confusions=heldout["confusions"], floor=floor, margin=margin)
+    data = {
+        "chosen_on": "development", "floor": floor, "margin": margin,
+        "development": _floors(dev, (old or {}).get("development")),
+        "heldout": _floors(held, (old or {}).get("heldout")),
+        "hint": {"false_hint_max": HINT_FALSE_MAX, "precision_min": HINT_PRECISION_MIN,
+                 "clears": hint_clears(held)},
+        "listing": (old or {}).get("listing") or listing_now(root),
+    }
+    write_json(os.path.join(root, FLOOR_FILE), data)
+    return data
 
 
 # ---------------------------------------------------------------------------------------------
@@ -658,6 +808,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     sub.add_parser("overlap", help="the ten most-overlapping unit pairs")
     sub.add_parser("seed-replay", help="(re)write the replay fixtures from the corpus "
                    "expectations, labelled source=seed")
+    ro = sub.add_parser("route", help="the router: --record grades development + held-out data "
+                        "once and writes router_floor.json (aggregates only)")
+    ro.add_argument("--record", action="store_true")
     gen = sub.add_parser("generate-plugin-eval", help="write a `claude plugin eval` suite")
     gen.add_argument("out_dir")
     gen.add_argument("--runs", type=int, default=3)
@@ -671,6 +824,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         data = seed_replay(args.root)
         write_json(os.path.join(args.root, REPLAY_FILE), data)
         print(f"wrote {len(data['decisions'])} seed decision(s) to {REPLAY_FILE}")
+        return 0
+    if args.cmd == "route":
+        if not args.record:
+            print(json.dumps(load_floor(args.root), indent=1))
+            return 0
+        data = record(args.root)
+        print(json.dumps({k: data[k] for k in ("floor", "margin", "chosen_on", "hint")}, indent=1))
+        for kind in ("development", "heldout"):
+            print(kind, json.dumps(data[kind]["measured"]))
         return 0
     units = load_units(args.root)
     model = Model(units)

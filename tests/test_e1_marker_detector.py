@@ -28,6 +28,7 @@ from test_e1_every_site_redacts import LineSites, _put, _tmp, key_kinds
 
 from mokata.explain import ground as G
 from mokata.govern import secrets as S
+from mokata.govern import secrets_scan
 from mokata.govern.secrets import KEY_FIRM, KEY_TOLERANT
 from mokata.ide import context as CX
 from mokata.ide import usages as U
@@ -202,13 +203,13 @@ class MangledSplit(LineSites):
                      first.format(a=ea, b=b), second.format(a=ea, b=b), "y = 1"]
             text = NL.join(lines) + NL
             self.assert_line_sites(text, [x.strip('"\\n') for x in body], name, copy=False)
-            kinds = [f.kind for f in S.scan(text) if f.line == 3]
+            kinds = [f.kind for f in secrets_scan.scan(text) if f.line == 3]
             self.assertIn(KEY_TOLERANT, kinds, f"{name}: the completing line is not flagged")
 
     def test_a_marker_split_mid_keyword_completes_on_the_second_line(self):
         a, b = K.D5 + K.BEGIN[:3], K.BEGIN[3:] + " " + K.RSA + " " + K.PRIVATE + " " + K.KEY + K.D5
         text = 'k = ("%s"%s     "%s")%s' % (a, NL, b, NL)
-        self.assertEqual([2], [f.line for f in S.scan(text) if f.kind == KEY_TOLERANT])
+        self.assertEqual([2], [f.line for f in secrets_scan.scan(text) if f.kind == KEY_TOLERANT])
 
     def test_the_disclosed_misses_are_misses(self):
         """Disclosed (note §3c.6): shell `"$A$B"`, a `%s` template, and a three-way split whose
@@ -1084,7 +1085,7 @@ class Formats(LineSites):
     inside a body, a UTF-16LE file (refused as binary)."""
 
     def test_ppk_is_sensitive_by_suffix(self):
-        self.assertTrue(any(f.layer == "path" for f in S.scan("", path="keys/server.ppk")))
+        self.assertTrue(any(f.layer == "path" for f in secrets_scan.scan("", path="keys/server.ppk")))
         d = _tmp(self)
         _put(d, "keys/server.ppk", "PuTTY-User-Key-File-3: ssh-ed25519" + NL)
         with self.assertRaises(CX.ContextRefused):
@@ -1164,23 +1165,20 @@ class OneDetector(unittest.TestCase):
     TAIL = re.compile(r"(?i)" + K.PRIVATE + "|" + K.KEY + r"|-{3}|-\{")
 
     def test_no_second_marker_pattern_in_src(self):
-        # CORPUS: THE WORKING TREE. The question is what `src/` holds and ships (`sync-public.sh`
-        # mirrors the working tree), so the disk is ground truth, not the index.
+        # SHIPS: the question is what `src/` holds and ships (`sync-public.sh` mirrors the tree).
         hits = []
-        for base, _dirs, files in os.walk(os.path.join(SRC, "mokata")):
-            for fn in files:
-                if not fn.endswith(".py"):
-                    continue
-                p = os.path.join(base, fn)
-                with open(p, encoding="utf-8") as fh:
-                    tree = ast.parse(fh.read())
-                docs = {id(n.value) for n in ast.walk(tree)
-                        if isinstance(n, ast.Expr) and isinstance(n.value, ast.Constant)}
-                for n in ast.walk(tree):
-                    if isinstance(n, ast.Constant) and isinstance(n.value, str) \
-                            and id(n) not in docs and self.WORD.search(n.value) \
-                            and self.TAIL.search(n.value):
-                        hits.append(f"{os.path.relpath(p, SRC)}:{n.lineno}")
+        for rel_in, p in _support.iter_files(os.path.join(SRC, "mokata"), _support.SHIPS):
+            if not rel_in.endswith(".py"):
+                continue
+            with open(p, encoding="utf-8") as fh:
+                tree = ast.parse(fh.read())
+            docs = {id(n.value) for n in ast.walk(tree)
+                    if isinstance(n, ast.Expr) and isinstance(n.value, ast.Constant)}
+            for n in ast.walk(tree):
+                if isinstance(n, ast.Constant) and isinstance(n.value, str) \
+                        and id(n) not in docs and self.WORD.search(n.value) \
+                        and self.TAIL.search(n.value):
+                    hits.append(f"{os.path.relpath(p, SRC)}:{n.lineno}")
         self.assertEqual([], hits)
 
     def test_every_redactor_calls_the_detector(self):

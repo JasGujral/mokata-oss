@@ -83,7 +83,7 @@ def _rel(p: Path) -> str:
 
 
 def _registry() -> Set[str]:
-    return {p.stem for p in (SRC / "templates" / "commands").glob("*.md")}
+    return {p.stem for p in _support.files(SRC / "templates" / "commands", "*.md", _support.SHIPS, recursive=False)}
 
 
 def _docstring_ids(tree: ast.AST) -> Set[int]:
@@ -176,7 +176,7 @@ def census() -> Dict[str, object]:
     """Every command reference on the tree: slash tokens by surface, and the routed/allowlisted split."""
     py_unrouted: List[Tuple[str, int, str]] = []
     py_rendered = py_allowed = 0
-    for p in sorted(SRC.rglob("*.py")):
+    for p in _support.files(SRC, "*.py", _support.SHIPS):
         rel = _rel(p)
         for line, text, rendered, recogniser in _literals(p):
             if not _has_ref(text):
@@ -191,7 +191,7 @@ def census() -> Dict[str, object]:
                 py_unrouted.append((rel, line, text.strip()[:90]))
     js_unrouted: List[Tuple[str, int, str]] = []
     js_allowed = 0
-    for p in sorted((SRC / "ide" / "static").rglob("*.js")):
+    for p in _support.files(SRC / "ide" / "static", "*.js", _support.SHIPS):
         rel = _rel(p)
         for line, text in _js_lines(p):
             if NAME_TOKEN.search(text):
@@ -207,21 +207,21 @@ class TheSlashNamesAreRegistered(unittest.TestCase):
     """Derivation 1: a `/mokata:<name>` anywhere a human reads names a command that exists."""
 
     def _tokens(self) -> Iterator[Tuple[str, int, str]]:
-        for p in sorted(SRC.rglob("*.py")):
+        for p in _support.files(SRC, "*.py", _support.SHIPS):
             for line, text, _r, recogniser in _literals(p):
                 if recogniser:
                     continue
                 for m in NAME_TOKEN.finditer(text):
                     yield _rel(p), line, m.group(1)
-        for p in sorted(SRC.rglob("*.md")):
+        for p in _support.files(SRC, "*.md", _support.SHIPS):
             for n, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
                 for m in NAME_TOKEN.finditer(line):
                     yield _rel(p), n, m.group(1)
-        for p in sorted((SRC / "ide" / "static").rglob("*.js")):
+        for p in _support.files(SRC / "ide" / "static", "*.js", _support.SHIPS):
             for n, line in _js_lines(p):
                 for m in NAME_TOKEN.finditer(line):
                     yield _rel(p), n, m.group(1)
-        for p in sorted(SRC.rglob("*.json")):
+        for p in _support.files(SRC, "*.json", _support.SHIPS):
             for n, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
                 for m in NAME_TOKEN.finditer(line):
                     yield _rel(p), n, m.group(1)
@@ -302,7 +302,7 @@ class TheCliNamesAreRealCommands(unittest.TestCase):
     def test_every_cli_reference_resolves_against_the_parser(self):
         tree = skill_lints._cli_tree()
         bad: List[str] = []
-        for p in sorted(SRC.rglob("*.py")):
+        for p in _support.files(SRC, "*.py", _support.SHIPS):
             rel = _rel(p)
             for line, text, _r, _c in _literals(p):
                 if "mokata " not in text:
@@ -409,7 +409,7 @@ def _fed_constants() -> Dict[str, Set[str]]:
     """module-level constants whose literal carries a command AND that reach a `localize_commands(...)`
     call in their own file: name -> files that define them."""
     out: Dict[str, Set[str]] = {}
-    for p in sorted(SRC.rglob("*.py")):
+    for p in _support.files(SRC, "*.py", _support.SHIPS):
         tree = ast.parse(p.read_text(encoding="utf-8"))
         fed: Set[str] = set()
         for node in ast.walk(tree):
@@ -434,7 +434,7 @@ class ARenderedConstantIsNeverUsedRaw(unittest.TestCase):
         consts = _fed_constants()
         self.assertGreaterEqual(len(consts), 8)
         bad: List[str] = []
-        for p in sorted(SRC.rglob("*.py")):
+        for p in _support.files(SRC, "*.py", _support.SHIPS):
             tree = ast.parse(p.read_text(encoding="utf-8"))
             inside: Set[int] = set()
             for node in ast.walk(tree):

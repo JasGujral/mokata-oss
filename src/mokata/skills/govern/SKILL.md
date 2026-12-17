@@ -2,6 +2,7 @@
 name: govern
 description: mokata · See the governed state — rules, memory-by-kind, read/write ratio, pending proposals. Edits no rule or memory.
 when_to_use: Engage when the user wants to see the governed state (active rules, memory by kind, the read/write ratio, or pending self-healing proposals), when they ask what mokata is currently enforcing or remembering, or when reviewing governance before a decision. Do NOT engage to change a rule or memory from the view — it edits nothing, and a change goes through `mokata memory edit` — or to run a pipeline phase.
+group: governance
 ---
 
 > **mokata Agent Skill.** This is mokata's `govern` capability, surfaced so Claude can engage it

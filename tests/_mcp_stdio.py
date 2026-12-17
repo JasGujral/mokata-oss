@@ -412,7 +412,12 @@ class McpStdio:
             raise AssertionError(f"tool {name} was not answered: {v!r}")
         return payload(self.reply(rid))
 
-    def tools_list(self) -> List[Dict[str, Any]]:
+    def tools_list(self, *, load_all: bool = True) -> List[Dict[str, Any]]:
+        """The protocol listing. By default every group is loaded first (`tools_load all`, 0.0.31
+        R4): the first listing is only the core tier, and these tests mean the whole registry.
+        `load_all=False` reads the first (core) listing as a client sees it."""
+        if load_all:
+            self.request("tools/call", {"name": "tools_load", "arguments": {"group": "all"}})
         return self.request("tools/list")["result"]["tools"]
 
     # ------------------------------------------------------------------ diagnostics

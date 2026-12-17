@@ -76,7 +76,7 @@ class _ScaleLiveCase(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         from mokata import teamdb
-        from mokata.memory.backends import PostgresBackend
+        from mokata.memory.backends_postgres import PostgresBackend
         cls.dsn = _pg_dsn()
         teamdb.provision(cls.dsn)                     # idempotent DDL — the only DDL path (C4)
         _conn(cls.dsn).execute(f"DELETE FROM {teamdb.MEMORY_TABLE}")

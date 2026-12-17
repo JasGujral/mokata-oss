@@ -6,7 +6,6 @@ Rows (doc 84): `A-SENTENCE-ABOUT-A-COMMAND-IS-NOT-A-COMMAND` (one shared comment
 (a header's claimed ids are held to its call sites, and a withdrawn one must be named).
 """
 import datetime
-import glob
 import os
 import sys
 import unittest
@@ -20,10 +19,9 @@ from _workflow_pins import safe_load
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TESTS = os.path.join(ROOT, "tests")
 
-#: The two readers that inspect `#` lines for a DIFFERENT question than "drop the prose": the corpus
-#: sweep looks FOR a declaration comment, and f8a counts comment lines. Named, with the reason.
+#: The reader that inspects `#` lines for a DIFFERENT question than "drop the prose": f8a counts
+#: comment lines. Named, with the reason.
 NOT_A_STRIPPER = {
-    "_corpus_sweep.py": "reads a `# CORPUS:` declaration comment — it wants the comment, not the code",
     "test_f8a_preview_covers_the_write.py": "skips comment lines while scanning for a write call",
 }
 
@@ -33,8 +31,8 @@ class ASentenceAboutACommandIsNotACommand(unittest.TestCase):
     def test_a_sentence_about_a_command_is_not_a_command_one_reader(self):
         """No test-tree module carries its own comment-stripping predicate any more."""
         offenders = []
-        # CORPUS: THE WORKING TREE — what a person running the suite here would load.
-        for path in sorted(glob.glob(os.path.join(TESTS, "*.py"))):
+        # SHIPS: what a person running the suite here would load (tests/ ships, untracked included).
+        for path in _support.files(TESTS, "*.py", _support.SHIPS, recursive=False):
             name = os.path.basename(path)
             if name in ("_code_lines.py", os.path.basename(__file__)) or name in NOT_A_STRIPPER:
                 continue
@@ -68,9 +66,9 @@ class ASentenceAboutACommandIsNotACommand(unittest.TestCase):
 class MutantDriverHeaderOverClaimed(unittest.TestCase):
 
     def _corpus(self):
-        # CORPUS: THE WORKING TREE — the drivers a person can run from this checkout.
+        # SHIPS: the drivers a person can run from this checkout.
         out = {}
-        for p in glob.glob(os.path.join(TESTS, "_*mutants*.sh")):
+        for p in _support.files(TESTS, "_*mutants*.sh", _support.SHIPS, recursive=False):
             with open(p, encoding="utf-8") as fh:
                 out[os.path.basename(p)] = fh.read()
         return out
@@ -123,7 +121,13 @@ class InternalOnlyTestsRunOnNoRunner(unittest.TestCase):
     def test_an_empty_derivation_refuses(self):
         import _internal_subject as ISUB
         dev = ISUB.TreeReport(ISUB.TREE_DEV)
+        # the script's own `_corpus` listdirs `<repo>/tests`; hand it the same answer through the door
+        corpus = {}
+        for path in _support.files(TESTS, "test_*.py", _support.SHIPS, recursive=False):
+            with open(path, encoding="utf-8") as fh:
+                corpus[path.name] = fh.read()
         with mock.patch.object(ISUB, "tree_state", return_value=dev), \
+                mock.patch.object(self.IS, "_corpus", return_value=corpus), \
                 mock.patch.object(ISUB, "guarded_classes", return_value=()):
             self.assertEqual(2, self.IS.main([]))
 

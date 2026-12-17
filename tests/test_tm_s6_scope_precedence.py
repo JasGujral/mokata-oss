@@ -27,7 +27,8 @@ from mokata.memory import item as I
 from mokata.memory.item import MemoryItem
 from mokata.memory import scope as S
 from mokata.memory import precedence as P
-from mokata.memory.backends import PostgresBackend, SQLiteBackend
+from mokata.memory.backends import SQLiteBackend
+from mokata.memory.backends_postgres import PostgresBackend
 from mokata.memory.store import MemoryStore
 from mokata import teamdb
 

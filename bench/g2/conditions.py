@@ -20,6 +20,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 from dataclasses import dataclass, field
@@ -62,6 +63,15 @@ class Condition:
     disallowed_tools: List[str] = field(default_factory=list)
     #: Declared surface for AXI-LEAN reporting: "none" | "full" | "lean".
     surface: str = "none"
+    #: The `src/` this condition's mokata RUNS from — its hooks and MCP server, not only its setup.
+    #: The venv's `mokata-hook`/`mokata-mcp` import whatever the interpreter finds first; without
+    #: this an editable install of another checkout answers for every arm, and a minus arm keeps
+    #: the very code its revert removed (a tie, which the gain rule reverts).
+    runtime_src: Optional[str] = None
+
+    def run_env(self) -> Dict[str, str]:
+        """Environment the agent process must carry so hooks and MCP import `runtime_src`."""
+        return {"PYTHONPATH": self.runtime_src} if self.runtime_src else {}
 
     def fingerprint(self) -> str:
         """Hash of everything that defines the treatment — archived so a STUDY.md reader can tell
@@ -89,6 +99,13 @@ class Condition:
         project_mcp = os.path.join(workdir, ".mcp.json")
         if self.expect_mokata and os.path.exists(project_mcp):
             mcp_config = project_mcp
+            if self.runtime_src:          # the MCP server too, not only what inherits the env
+                with open(project_mcp, encoding="utf-8") as fh:
+                    cfg = json.load(fh)
+                for server in cfg.get("mcpServers", {}).values():
+                    server.setdefault("env", {}).update(self.run_env())
+                with open(project_mcp, "w", encoding="utf-8") as fh:
+                    json.dump(cfg, fh, indent=2)
         else:
             mcp_config = os.path.join(run_dir, "mcp-config.json")
             with open(mcp_config, "w", encoding="utf-8") as fh:
@@ -128,13 +145,114 @@ def bare() -> Condition:
                      expect_mokata=False, claude_md=BASELINE_CLAUDE_MD, surface="none")
 
 
-def mokata_on() -> Condition:
+def mokata_on(runtime_src: Optional[str] = None) -> Condition:
+    """mokata-on. With `runtime_src`, set up AND run from that tree (the A/B harness passes the
+    benchmarked tree's `src/`); without it, the installed package (G2's study)."""
+    setup = ([["{python}", "-c", _SETUP_FROM_TREE, runtime_src, "{workdir}"],
+              ["{python}", "-c", _WORKTREES_OFF_FROM_TREE, runtime_src]] if runtime_src else
+             [["{python}", "-m", "mokata.cli", "setup", "claude", "--path", "{workdir}",
+               "--scope", "project", "--yes"]])
     return Condition(
         name="mokata", description="mokata-on: `mokata setup claude --scope project` (MCP + hooks).",
         expect_mokata=True, claude_md=BASELINE_CLAUDE_MD + MOKATA_CLAUDE_MD,
-        setup=[["{python}", "-m", "mokata.cli", "setup", "claude", "--path", "{workdir}",
-                "--scope", "project", "--yes"]],
-        surface="full")
+        setup=setup, surface="full", runtime_src=runtime_src)
+
+
+#: Runs `mokata setup` from ANOTHER tree's `src/` (the revert tree), not the installed package.
+_SETUP_FROM_TREE = ("import sys; sys.path.insert(0, sys.argv[1]); from mokata.cli import main; "
+                    "sys.exit(main(['setup', 'claude', '--path', sys.argv[2], '--scope', 'project', "
+                    "'--yes']))")
+
+
+#: Session worktrees off in the workdir (run with cwd = workdir). The hidden suite grades the workdir;
+#: with the policy on, mokata sends the agent into `.claude/worktrees/<name>/` before its first edit
+#: and the fix never reaches what is graded — every arm scores 0, every upgrade ties, and a tie is
+#: reverted. The policy is session plumbing, not a skill: both arms get the same setting.
+_WORKTREES_OFF_FROM_TREE = ("import sys; sys.path.insert(0, sys.argv[1]); from mokata.cli import main; "
+                            "sys.exit(main(['config', 'set', 'settings.sessions.worktree', 'off', "
+                            "'--yes']))")
+
+
+def upgrade_commit(upgrade_id: str, repo: str) -> str:
+    """The ONE commit carrying the `Upgrade: <id>` trailer (refuses none, or more than one)."""
+    out = subprocess.run(["git", "-C", repo, "log", "--format=%H", "-E",
+                          f"--grep=^Upgrade: {upgrade_id}$"], capture_output=True, text=True,
+                         stdin=subprocess.DEVNULL).stdout.split()
+    if len(out) != 1:
+        raise ValueError(f"upgrade {upgrade_id!r}: {len(out)} commits carry its trailer (need 1)")
+    return out[0]
+
+
+def revert_tree(upgrade_id: str, repo: str, base: str) -> str:
+    """A throwaway worktree of HEAD with that upgrade's commit reverted: the minus arm's mokata."""
+    tree = os.path.join(base, f"minus-{upgrade_id}")
+    if os.path.isdir(tree):
+        return tree
+    sha = upgrade_commit(upgrade_id, repo)
+    proc = subprocess.run(["git", "-C", repo, "worktree", "add", "--detach", tree, "HEAD"],
+                          capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    if proc.returncode != 0:
+        raise RuntimeError(f"minus:{upgrade_id}: worktree add failed: {proc.stderr}")
+    bad = revert_and_regenerate(tree, sha)
+    if bad:
+        raise RuntimeError(f"minus:{upgrade_id}: the revert conflicts in source files {bad}")
+    return tree
+
+
+#: Files `python -m mokata.catalog --write` owns: a revert conflict here is settled by regenerating.
+GENERATED = re.compile(r"^(src/mokata/(templates/commands/[^/]+\.md|skills/[^/]+/SKILL\.md|"
+                       r"skills/_shared/[^/]+\.md|catalog\.json)|docs/.*\.md|README\.md)$")
+
+
+def revert_and_regenerate(tree: str, sha: str) -> List[str]:
+    """`git revert --no-commit <sha>` in `tree`; a conflict in a GENERATED file takes HEAD's side
+    and the catalog regenerates it from the reverted sources. Returns the conflicted SOURCE paths
+    (empty = the upgrade removes cleanly — removal is one revert, plus regenerate)."""
+    def git(*a: str) -> "subprocess.CompletedProcess[str]":
+        return subprocess.run(["git", "-C", tree, *a], capture_output=True, text=True,
+                              stdin=subprocess.DEVNULL)
+    git("revert", "--no-commit", sha)
+    conflicted = git("diff", "--name-only", "--diff-filter=U").stdout.split()
+    # A file the upgrade ADDED and a later commit MOVED unchanged conflicts as rename/delete;
+    # reverting an addition needs no source decision: remove it (e.g. evidence a release cut archived).
+    added = {ln.split()[3] for ln in git("diff-tree", "-r", "--no-commit-id", "--diff-filter=A",
+                                          sha).stdout.splitlines() if len(ln.split()) > 4}
+    for p in list(conflicted):
+        existed = git("cat-file", "-e", sha + "^:" + p).returncode == 0   # a pre-existing file is a source
+        if not existed and git("rev-parse", "HEAD:" + p).stdout.strip() in added:
+            git("rm", "-q", "--", p)
+            conflicted.remove(p)
+    bad = [p for p in conflicted if not GENERATED.match(p)]
+    if bad:
+        return bad
+    for p in conflicted:
+        git("checkout", "--ours", "--", p)
+    src = os.path.join(tree, "src")
+    if not os.path.isfile(os.path.join(src, "mokata", "catalog.py")):
+        return []                                   # not a mokata tree: nothing is generated
+    proc = subprocess.run([sys.executable, "-c", "import sys; sys.path.insert(0, sys.argv[1]); "
+                           "from mokata import catalog; catalog.write(sys.argv[2])", src, tree],
+                          capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    if proc.returncode != 0:
+        return [f"(regenerate failed: {proc.stderr.strip()[-300:]})"]
+    return []
+
+
+#: Where `minus()` builds revert trees; the gain run sets it (a temp dir it removes).
+MINUS_BASE: Dict[str, str] = {}
+
+
+def minus(upgrade_id: str, tree: Optional[str] = None) -> Condition:
+    """The minus arm: the mokata condition, installed from the revert tree. Everything else —
+    CLAUDE.md, flags, surface — is byte-equal to `mokata_on()`, so the upgrade is the only delta."""
+    if tree is None:
+        tree = revert_tree(upgrade_id, MINUS_BASE["repo"], MINUS_BASE["base"])
+    src = os.path.join(tree, "src")
+    on = mokata_on(runtime_src=src)
+    return Condition(name=f"minus:{upgrade_id}", description=f"mokata with {upgrade_id} reverted",
+                     expect_mokata=True, claude_md=on.claude_md, setup=on.setup,
+                     disallowed_tools=list(on.disallowed_tools), surface=on.surface,
+                     runtime_src=src)
 
 
 def _mokata_lean() -> Condition:

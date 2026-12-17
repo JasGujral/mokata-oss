@@ -67,6 +67,7 @@ SNAPSHOT_FULL = [
     'evidence_commit',                 # 0.0.27 G3-EVIDENCE — a run record (gated), appended
     # 0.0.30 J5 — the in-chat `approve` tool is DELETED (an approval takes the passphrase).
     'vault_pull',                      # 0.0.30 D21 — a dest is a write; appended
+    'tools_load',                      # 0.0.31 R4 — the tier loader (read), appended
 ]
 SNAPSHOT_WRITE = [
     'remember', 'import_stack', 'reset', 'apply_proposal', 'memory_export', 'memory_import',

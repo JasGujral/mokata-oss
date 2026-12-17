@@ -42,6 +42,14 @@ sys.path.insert(0, os.path.join(ROOT, "scripts"))
 import ci_ceiling as CC  # noqa: E402
 import shard_tests as ST  # noqa: E402
 
+
+def _real_modules():
+    """What `ST.list_modules` answers for this checkout's tests/ (the top-level `test*.py` modules,
+    a not-yet-committed one included), computed through the door: a test never lets a `scripts/`
+    helper list the repo itself."""
+    return sorted(n[:-3] for n in _support.listdir(TESTS, _support.SHIPS)
+                  if n.startswith("test") and n.endswith(".py"))
+
 #: How much of the suite may be costed at the median before the record must be re-measured.
 MAX_UNRECORDED_SHARE = 0.15
 #: The worst shard may exceed the mean by at most this much on the recorded box.
@@ -101,7 +109,7 @@ class TheAssignmentIsAPartition(unittest.TestCase):
 class TheRealRecordBalancesTheRealSuite(unittest.TestCase):
     def setUp(self):
         self.record = ST.load_record()
-        self.modules = ST.list_modules(TESTS)
+        self.modules = _real_modules()
         self.n = _ci_shards()
 
     def test_the_record_still_describes_this_suite(self):
@@ -390,7 +398,7 @@ class CiYmlRunsEveryShard(unittest.TestCase):
         imbalance = float(record["ci_scale"].get("provisional_imbalance", 1.0))
         oses = {ST.runner_os(o) for o in self.matrix["os"]}
         oses |= {ST.runner_os(e["os"]) for e in self.matrix.get("include") or [] if "os" in e}
-        worst = ST.worst_shard_ci_seconds(ST.list_modules(TESTS), record, self.n, sorted(oses))
+        worst = ST.worst_shard_ci_seconds(_real_modules(), record, self.n, sorted(oses))
         ceiling = CC.job_ceiling(_read(CI_YML), "test")
         if imbalance > 1.0:
             # An allowance for an UNMEASURED imbalance must say it is provisional, and how it ends.

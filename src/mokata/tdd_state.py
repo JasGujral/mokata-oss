@@ -19,8 +19,7 @@ The persisted key — granularity
     tdd_phase__<run_id>          (one JSON file per run, in the state dir)
 
 Per RUN, holding a set of test ids — because that is the granularity the guard already had. RED and
-GREEN are recorded against a `test_id` (`TddGuard.record_red("test_login")`, and `BugFlow` uses
-`bug:<id>`), and every enforcement question is asked about a test id (`allow_implementation(test)`).
+GREEN are recorded against a `test_id` (`TddGuard.record_red("test_login")`), and every enforcement question is asked about a test id (`allow_implementation(test)`).
 There is no per-spec or per-AC dimension in the guard to persist. The RUN is the scope that owns
 those ids: `run_id == session_id` (see `session.py`), so a per-run key is session-scoped for free —
 window A's RED cannot leak into window B's run — exactly like the `pipeline_run__<run_id>`

@@ -25,6 +25,7 @@ Stdlib-only. Copyright 2026 MoStack. Licensed under the Apache License, Version 
 """
 
 from __future__ import annotations
+from ..swallow import swallowed
 
 from dataclasses import dataclass
 from typing import Any, List, Optional
@@ -159,6 +160,7 @@ def _semantic_engine(surface: Any) -> str:
         # DEGRADE_CLEAN: doctor is the command you run WHEN things are broken, so a duck-typed or
         # half-written surface must yield `unknown` rather than an exception — a diagnostic that
         # crashes on a broken repo is a diagnostic that is never there when it is needed.
+        swallowed()
         return UNKNOWN
 
 
@@ -174,6 +176,7 @@ def _lexical_engine(surface: Any) -> str:
         store = MemoryStore.from_surface(surface, knowledge=False, load_model=False)
         return getattr(store.backend, "lexical_mode", LEXICAL_MODE_JACCARD)
     except Exception:
+        swallowed()
         return UNKNOWN
     finally:
         try:
@@ -181,6 +184,7 @@ def _lexical_engine(surface: Any) -> str:
                 store.close()
         except Exception:
             # Teardown of a diagnostic read: nothing to degrade to and nothing a user could act on.
+            swallowed()
             pass
 
 
@@ -189,6 +193,7 @@ def _memory_tool(surface: Any) -> Optional[str]:
         res = surface.router.resolve("memory_store")
         return res.tool if (res is not None and res.available) else None
     except Exception:
+        swallowed()
         return None
 
 

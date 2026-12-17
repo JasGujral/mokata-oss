@@ -16,6 +16,7 @@ Pure stdlib, never raises. Copyright 2026 MoStack. Licensed under the Apache Lic
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 import re
 from typing import Any, Dict, Iterable, List, Optional
@@ -72,6 +73,7 @@ def with_remedy(payload: Any) -> Any:
                 payload["remedyCommand"] = cmd
         return payload
     except Exception:  # noqa: BLE001 — an ergonomics field must never cost a tool its answer
+        swallowed()
         return payload
 
 

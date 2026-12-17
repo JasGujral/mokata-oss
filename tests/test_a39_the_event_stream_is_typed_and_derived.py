@@ -82,8 +82,9 @@ def a_ledger(root):
 class TheVocabularyIsClosedAndTyped(unittest.TestCase):
 
     def test_the_seven_types_doc_42_names_all_exist(self):
-        self.assertEqual(len(EVENT_TYPES), 7)
-        self.assertEqual(len(PAYLOAD_TYPES), 7)
+        # 0.0.31 X1 (RT-10): + `route_decision`, the eighth (names only; `route_ledger`).
+        self.assertEqual(len(EVENT_TYPES), 8)
+        self.assertEqual(len(PAYLOAD_TYPES), 8)
         self.assertEqual({p.TYPE for p in PAYLOAD_TYPES}, set(EVENT_TYPES))
 
     def test_every_declared_type_has_a_payload_class(self):
@@ -233,23 +234,22 @@ class TheStoreIsAppendOnlyAndDerived(unittest.TestCase):
         about SQLite — anyone holding the file can rewrite it, and pretending otherwise would
         be the fail-open class (§7e). The honest integrity story is the `ledger_seq` below."""
         offenders = []
-        # CORPUS: THE WORKING TREE — the claim is about the code that SHIPS, and `sync-public.sh`
-        # mirrors `src/` with `rsync`, so an untracked `.py` under `src/mokata/events` is
-        # published whether or not the index knows about it.
-        for base, _dirs, files in os.walk(os.path.join(SRC, "events")):
-            if "__pycache__" in base:
+        # The claim is about the code that SHIPS, and `sync-public.sh` mirrors `src/` with `rsync`,
+        # so an untracked `.py` under `src/mokata/events` is published whether or not the index
+        # knows about it.
+        for rel, path in _support.iter_files(os.path.join(SRC, "events"), _support.SHIPS):
+            fn = rel.rsplit("/", 1)[-1]
+            if not fn.endswith(".py"):
                 continue
-            for fn in sorted(f for f in files if f.endswith(".py")):
-                path = os.path.join(base, fn)
-                with io.open(path, encoding="utf-8") as fh:
-                    tree = ast.parse(fh.read(), filename=path)
-                for node in ast.walk(tree):
-                    for part in ([node.value] if isinstance(node, ast.Constant) else []):
-                        if not isinstance(part, str):
-                            continue
-                        up = part.upper()
-                        if "UPDATE EVENTS" in up or "DELETE FROM EVENTS" in up:
-                            offenders.append((fn, part[:40]))
+            with io.open(path, encoding="utf-8") as fh:
+                tree = ast.parse(fh.read(), filename=path)
+            for node in ast.walk(tree):
+                for part in ([node.value] if isinstance(node, ast.Constant) else []):
+                    if not isinstance(part, str):
+                        continue
+                    up = part.upper()
+                    if "UPDATE EVENTS" in up or "DELETE FROM EVENTS" in up:
+                        offenders.append((fn, part[:40]))
         self.assertEqual(offenders, [], f"the store has a non-append verb: {offenders}")
 
     def test_a_ledger_backed_event_is_distinguishable_from_one_that_is_not(self):
@@ -991,7 +991,7 @@ _PRINT_REGISTER = {
                               "(`python -m mokata.knowledge.crg_build`) whose stdout IS the "
                               "build log file `_spawn_worker` opens; progress lines + one verdict "
                               "line (0.0.26 O13)",
-    "harness_setup.py": "`_stderr_progress`: `mokata unsetup`'s left-behind sizing walk says its "
+    "harness_apply.py": "`_stderr_progress`: `mokata unsetup`'s left-behind sizing walk says its "
                         "progress on stderr (files + size so far) — visible long work at scale, "
                         "CLI command output, never a diagnostic (0.0.30 D, FR-5 §3e)",
     "tour.py": "`build_tour`'s progress line (`tour: files n/N`) on stderr while the one streamed "
@@ -1006,28 +1006,25 @@ _PRINT_REGISTER = {
                  "(0.0.26 L2)",
 }
 
-_CLI_SURFACES = ("cli.py", "menu.py", "onboard.py", "onboarding.py")
+#: 0.0.31 H3: `catalog.py` is the `python -m mokata.catalog --check|--write` maintainer CLI; its
+#: three prints are that command's own output (what it wrote, what is stale, why it refused).
+_CLI_SURFACES = ("cli.py", "menu.py", "onboard.py", "onboarding.py", "catalog.py")
 
 
 def _print_sites():
-    """Every `print()` call in src/, grouped by module. CORPUS: THE WORKING TREE — this asks what
-    mokata SHIPS, and `sync-public.sh` mirrors with `rsync`, so an untracked `.py` under `src/`
-    really is published."""
+    """Every `print()` call in src/, grouped by module. This asks what mokata SHIPS, and
+    `sync-public.sh` mirrors with `rsync`, so an untracked `.py` under `src/` really is published."""
     out = {}
-    # CORPUS: THE WORKING TREE — see the docstring; a declaration in prose absolves nothing.
-    for base, _dirs, files in os.walk(SRC):
-        if "__pycache__" in base:
+    for rel, path in _support.iter_files(SRC, _support.SHIPS):
+        if not rel.endswith(".py"):
             continue
-        for fn in sorted(f for f in files if f.endswith(".py")):
-            path = os.path.join(base, fn)
-            rel = _support.posix_rel(path, SRC)
-            with io.open(path, encoding="utf-8") as fh:
-                tree = ast.parse(fh.read(), filename=path)
-            n = sum(1 for node in ast.walk(tree)
-                    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
-                    and node.func.id == "print")
-            if n:
-                out[rel] = n
+        with io.open(path, encoding="utf-8") as fh:
+            tree = ast.parse(fh.read(), filename=path)
+        n = sum(1 for node in ast.walk(tree)
+                if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                and node.func.id == "print")
+        if n:
+            out[rel] = n
     return out
 
 
@@ -1083,20 +1080,18 @@ class TheTreeHasNoInternalPrintDiagnostics(unittest.TestCase):
         """The negative half: the swap was not quietly half-done somewhere. Zero modules in
         `src/mokata` import `logging`, which is the other side of the same measurement."""
         importers = []
-        # CORPUS: THE WORKING TREE — the same corpus as `_print_sites`, for the same reason.
-        for base, _dirs, files in os.walk(SRC):
-            if "__pycache__" in base:
+        # The same corpus as `_print_sites` (what SHIPS), for the same reason.
+        for rel, path in _support.iter_files(SRC, _support.SHIPS):
+            if not rel.endswith(".py"):
                 continue
-            for fn in sorted(f for f in files if f.endswith(".py")):
-                path = os.path.join(base, fn)
-                with io.open(path, encoding="utf-8") as fh:
-                    tree = ast.parse(fh.read(), filename=path)
-                for node in ast.walk(tree):
-                    if isinstance(node, ast.Import):
-                        if any(a.name == "logging" for a in node.names):
-                            importers.append(_support.posix_rel(path, SRC))
-                    elif isinstance(node, ast.ImportFrom) and node.module == "logging":
-                        importers.append(_support.posix_rel(path, SRC))
+            with io.open(path, encoding="utf-8") as fh:
+                tree = ast.parse(fh.read(), filename=path)
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Import):
+                    if any(a.name == "logging" for a in node.names):
+                        importers.append(rel)
+                elif isinstance(node, ast.ImportFrom) and node.module == "logging":
+                    importers.append(rel)
         self.assertEqual(sorted(set(importers)), [],
                          "a module imports `logging` — if the structured-logging swap is being "
                          f"built after all, this guard and R1.S1d's re-grade both need revisiting: {importers}")

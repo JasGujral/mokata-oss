@@ -1,58 +1,47 @@
-"""CORPUS-IS-A-FILESYSTEM-WALK-NOT-THE-INDEX — which tree is each sweep's question about?
+"""The STATIC net of 0.0.31 M0 (`CORPUS-WALKS-READ-UNTRACKED`): every repo-tree read in test SOURCE.
 
-The defect, stated plainly: a test whose corpus is a filesystem walk sees untracked and
-gitignored files, so its verdict depends on what happens to be sitting on the disk it runs on.
-Measured in this repo at stage 3, `test_pin_drift`'s corpus was 11,912 paths of which 11,404
-were untracked — 11,327 of them `.mokata/temp_local/*.json` left behind by earlier suite runs.
-It passed only because none of them contained the pin string it greps for. That is the whole
-class: *index-equivalent today by luck, not by construction.*
+THE RULE. A test that reads this repo's own tree reads one of two declared corpora — TRACKED (what
+git tracks) or SHIPS (what the mirror sync copies) — through ONE door, `_support.iter_files(root,
+corpus=...)` (or `_support.corpus_snapshot(corpus)` when it needs a directory). A stray file, a
+gitignored file or a parked worktree cannot move a verdict, because neither corpus contains one.
 
-⚠ CONVERTING EVERY WALK WOULD BE WRONG, AND THAT IS THE POINT OF THIS MODULE. `sync-public.sh`
-mirrors with `rsync`, which copies the WORKING TREE — an untracked `tests/foo.py` really does
-ship to the public mirror. So `_shipped_reads` and `test_suite_count_integrity` must stay disk
-reads; converting them to the index would reintroduce `SHIPPED-TEST-READS-INTERNAL-FILE` from
-the blind side. There are two legitimate corpora, and FOUR answers a site can give:
+TWO NETS, ONE RULE. The runtime net is the audit hook in `_support` (it sees every shape, every
+alias, a `scripts/` callee, a computed argv, at the moment it runs). THIS module is the half for
+code no platform runs here — a test skipped on this OS still ships and still runs somewhere — so it
+reads source, and it is deliberately the stricter of the two:
 
-    "what does GIT TRACK?"        -> the index is truth; a walk is the bug   ASKS_INDEX
-    "what will RSYNC SHIP?"       -> the disk is truth; the index is blind   ASKS_WORKING_TREE
-    "neither — I built this tree" -> a fixture is its own ground truth       ASKS_NEITHER
-    "I cannot tell — my CALLER
-     picks the root"              -> undecidable HERE, and counted as such   ASKS_UNKNOWN
+    REPO-anchored  the walk root traces to `__file__` / `os.getcwd()`        red outside the door
+    UNRESOLVED     the trace did not bottom out (a parameter, a helper's     red unless the root is
+                   return value, two origins)                                `fixture_root(p)` or the
+                                                                             site is inside the door
+    FIXTURE        traces to `mkdtemp` / `TemporaryDirectory` / a fixture    green
+                   builder, `fixture_root(p)` or `corpus_snapshot(...)`
+    SYSTEM         an absolute literal outside the repo (`/proc`, `/dev/fd`)  green
 
-WHAT IS SWEPT IS THE QUESTION, NOT THE CALL — the same move stage 2 made when it graded the
-DISPOSITION of a PyYAML conditional rather than its import style, which is why that sweep held.
-`os.walk` is not evidence of anything on its own: `test_nested_checkout_boundary` walks the disk
-on purpose because the walker is its subject.
+"UNRESOLVED is red" is what makes the static net an ALLOWLIST rather than a list of known-bad
+forms: a root nobody can trace must SAY it is a fixture, and `fixture_root` checks that claim at
+runtime (it raises when the path is inside the repo). The stage-3 version of this module kept
+`# CORPUS:` comments and checked them against the code; the comment and the check are gone because
+the door's `corpus=` argument is the claim and the code at once (pre-1.0: delete).
 
-EVERY BUCKET IS EXPOSED, NONE FOLDED. Two thirds of this repo's sites are not in the defect
-class at all — some because the test built the tree, some because the function is a helper whose
-root its caller supplies. Those are DIFFERENT facts (§7g) and the sweep reported them as one
-until mutant M02 of its own batch survived and showed it: 60 sites were reading as "a fixture,
-not in the class", among them `_shipped_reads.shipped_test_sources`, the single site the row
-names by hand as must-not-convert. A count that folds "I could not tell" into "nothing to see
-here" is not a measurement, it is a reassurance.
+WHAT IT SEES. Calls by dotted name THROUGH import aliases (`from os import walk`, `import os as
+_o`, `from glob import glob`, `from shutil import copytree`): `os.walk`, `os.fwalk`, `os.listdir`,
+`os.scandir`, `glob.glob`/`iglob`, `shutil.copytree`; the methods `.rglob`, `.glob`, `.iterdir` and
+a zero-argument `.walk()` (`Path.walk`); the readers `iter_files`/`iter_tracked_files`; and a
+`subprocess` call whose LITERAL argv runs a recursive tree tool (the same predicate the runtime net
+uses, `_support._tree_tool_argv`).
 
-HOW A SITE'S QUESTION IS DECIDED — derivation, then declaration, then a cross-check:
+WHAT IT CANNOT SEE (bounded, said, and counted in the stage report): a shape no static name covers
+(`getattr(os, "walk")`) in code skipped on every CI leg, and a child process that enumerates the repo
+itself (doc 84 `CORPUS-CHILD-PROCESS-WALKS`).
 
- 1. `anchor_of` traces the walk's ROOT expression back through assignments to its origin. A root
-    that bottoms out in `__file__` or `os.getcwd()` is REPO_ANCHORED; one that bottoms out in
-    `mkdtemp`/`TemporaryDirectory`/a `tmp()` helper is FIXTURE_ANCHORED. This is data flow, not a
-    regex over variable names: `ROOT` and `root` and `d` tell you nothing, and a sweep that
-    trusted them would be the typed-scope mistake (doc 85 §7j) one level down.
- 2. A REPO_ANCHORED site must DECLARE its question with a `CORPUS: THE INDEX` / `CORPUS: THE
-    WORKING TREE` comment in the enclosing scope. An undeclared repo-anchored walk is an
-    offender — not because it is necessarily wrong, but because nobody has said which tree it
-    means, and that silence is what let 48 sites accumulate.
- 3. THE DECLARATION IS CHECKED AGAINST THE CODE. A site declaring THE INDEX must read the index;
-    one declaring THE WORKING TREE must not. This is why the rule is a predicate and not an
-    allow-list: you cannot satisfy it by writing your name in a register, because the call has
-    to match the claim. An allow-list here would be the per-caller `skip_dirs` mistake — the one
-    this row already names — one level up.
+WHICH CORPUS (M0 fix round 1). A door call over this repo that reads TRACKED — spelled, or by
+omitting `corpus=` — carries a `# TRACKED: <reason>` comment on its statement (`tracked_sites`).
+SHIPS is what a working-tree read became; TRACKED misses an uncommitted module, so choosing it is a
+narrowing that must be said where it is made.
 
-PURE FUNCTIONS OVER A SUPPLIED CORPUS (doc 85 §7i). Once the offenders are converted the tree
-holds none, so a guard that walked the real tree would pass whether or not it worked. Every
-function here takes its corpus as an argument; `tests/test_stage3_corpus_walk.py` feeds it
-planted sites, one per shape, including the two that must NOT be flagged.
+PURE FUNCTIONS OVER A SUPPLIED CORPUS (doc 85 §7i): `tests/test_stage3_corpus_walk.py` feeds planted
+sources, one per shape, including the shapes that must NOT be flagged.
 
 Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
@@ -64,76 +53,76 @@ import os
 import re
 import _support
 
-# --- what tree the site's question is about ------------------------------------------------
-ASKS_INDEX = "ASKS_INDEX"                  # git is truth; a walk here is the defect
-ASKS_WORKING_TREE = "ASKS_WORKING_TREE"    # the disk is truth (rsync ships it); correct as-is
-ASKS_NEITHER = "ASKS_NEITHER"              # a fixture tree the test built; not in the class
-ASKS_UNKNOWN = "ASKS_UNKNOWN"              # the CALLER supplies the root — undecidable here
-UNDECLARED = "UNDECLARED"                  # repo-anchored and nobody said which — the offender
-
-# ⚠ ASKS_UNKNOWN AND ASKS_NEITHER ARE DIFFERENT FACTS AND MUST NOT SHARE A REPRESENTATION (§7g).
-# "the test built this tree, so tracked has no meaning" and "this is a helper whose root its
-# CALLER picks, so I cannot tell from here" are not the same claim, and only one of them is a
-# reassurance. Folding the second into the first is what this sweep did until mutant M02 of its
-# own batch survived and exposed it — 60 sites, including `_shipped_reads.shipped_test_sources`,
-# the one site the row names by hand as must-not-convert, were reading as "not in the class".
-
 # --- where the walk's root came from -------------------------------------------------------
 REPO_ANCHORED = "repo-anchored"            # traces back to __file__ / os.getcwd()
-FIXTURE_ANCHORED = "fixture-anchored"      # traces back to mkdtemp / TemporaryDirectory
-UNRESOLVED = "unresolved"                  # the trace did not bottom out — surfaced, not guessed
+FIXTURE_ANCHORED = "fixture-anchored"      # traces back to mkdtemp / a fixture builder / fixture_root
+SYSTEM_ANCHORED = "system"                 # an absolute literal outside this repo
+UNRESOLVED = "unresolved"                  # the trace did not bottom out — red unless wrapped
+
+# --- the verdict ---------------------------------------------------------------------------
+OFFENDER = "offender"
+DOOR = "door"                              # the door's own read, or a call OF the door
+GREEN = "green"
 
 # --- the idioms, named so a failure says WHICH shape it found ------------------------------
 WALK = "os.walk"
+FWALK = "os.fwalk"
 LISTDIR = "os.listdir"
 SCANDIR = "os.scandir"
 GLOB = "glob"
 RGLOB = "rglob"
 ITERDIR = "iterdir"
-WORKTREE_READER = "iter_worktree_files"
+PATH_WALK = "Path.walk"
+COPYTREE = "shutil.copytree"
+TREE_TOOL = "tree-tool subprocess"
+DOOR_READER = "iter_files"
 INDEX_READER = "iter_tracked_files"
-RELATIVE_EXISTS = "relative-path-exists"   # the shape the stage-29 AST scope MISSED (§7j)
 
-# Calls that read a directory's contents off the disk. `ast.walk` is deliberately absent — it
-# walks a syntax tree, not a filesystem, and counting it was a live risk when this list was
-# first written.
+# Calls that read a directory's contents off the disk, by CANONICAL dotted name (aliases resolved
+# first). `ast.walk` is deliberately absent — it walks a syntax tree, not a filesystem.
 _DIR_CALLS = {
     "os.walk": WALK,
+    "os.fwalk": FWALK,
     "os.listdir": LISTDIR,
     "os.scandir": SCANDIR,
     "glob.glob": GLOB,
     "glob.iglob": GLOB,
+    "shutil.copytree": COPYTREE,
 }
 _DIR_METHODS = {"rglob": RGLOB, "glob": GLOB, "iterdir": ITERDIR}
-_READERS = {"iter_worktree_files": WORKTREE_READER, "iter_tracked_files": INDEX_READER}
+_READERS = {"iter_files": DOOR_READER, "iter_tracked_files": INDEX_READER}
+_SPAWNS = {"subprocess.run", "subprocess.Popen", "subprocess.check_output", "subprocess.call",
+           "subprocess.check_call"}
+_ALIASABLE = ("os", "glob", "shutil", "subprocess", "_support")
 
-# Existence checks. Harmless against an absolute path; against a RELATIVE one they are resolved
-# against the process CWD, so the verdict depends on where the runner was invoked from. This
-# class is in the sweep because stage 2 found exactly such a site
-# (`test_ph_gate_s0`: FAILED from `tests/`, OK from the root) and the stage-29 AST scope did not
-# contain it — `os.path.exists` was not in the call list that derived "50 sites". A derivation
-# that types its own scope derives a subset (doc 85 §7j).
-_EXISTS_CALLS = {"os.path.exists", "os.path.isfile", "os.path.isdir", "os.path.lexists"}
+#: The door: these functions of `_support.py`, by identity of (module, name) — a helper elsewhere
+#: whose name merely starts like one is not the door.
+DOOR_MODULE = "_support.py"
+DOOR_SCOPES = frozenset({"iter_files", "files", "listdir", "_walk_fixture", "corpus_snapshot",
+                         "_corpus_rels", "iter_tracked_files"})
+#: A CALL of the door (resolved through `import _support as S` / `from _support import files`): a door
+#: read whatever its root.
+_DOOR_CALLS = {"_support.iter_files", "_support.files", "_support.listdir",
+               "_support.corpus_snapshot", "_support.iter_tracked_files"}
 
-_DECLARATION = re.compile(r"CORPUS:\s*THE\s+(INDEX|WORKING\s+TREE|FIXTURE)\b", re.I)
+_REPO = os.path.normcase(os.path.realpath(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 
 class Site:
     """One corpus read, with enough provenance to name it in a failure message."""
 
-    __slots__ = ("module", "line", "question", "idiom", "anchor", "scope")
+    __slots__ = ("module", "line", "idiom", "anchor", "scope", "verdict")
 
-    def __init__(self, module, line, question, idiom, anchor, scope=""):
+    def __init__(self, module, line, idiom, anchor, scope="", verdict=GREEN):
         self.module = module
         self.line = line
-        self.question = question
         self.idiom = idiom
         self.anchor = anchor
         self.scope = scope
+        self.verdict = verdict
 
     def __repr__(self):
-        return "%s:%d %s (%s, %s)" % (
-            self.module, self.line, self.question, self.idiom, self.anchor)
+        return "%s:%d %s (%s, %s)" % (self.module, self.line, self.verdict, self.idiom, self.anchor)
 
     def __eq__(self, other):
         return isinstance(other, Site) and repr(self) == repr(other)
@@ -156,26 +145,47 @@ def _dotted(node):
     return ".".join(parts)
 
 
+def _aliases(tree):
+    """{local name: canonical dotted prefix} for `import os as X` / `from os import walk as w`."""
+    out = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for a in node.names:
+                if a.name in _ALIASABLE:
+                    out[a.asname or a.name] = a.name
+        elif isinstance(node, ast.ImportFrom) and node.module in _ALIASABLE:
+            for a in node.names:
+                out[a.asname or a.name] = "%s.%s" % (node.module, a.name)
+    return out
+
+
+def _canonical(name, aliases):
+    head, _, rest = name.partition(".")
+    if head in aliases:
+        return aliases[head] + ("." + rest if rest else "")
+    return name
+
+
 # ─────────────────────────────────────────────────────── 1. where did the root come from?
 
 _FIXTURE_ORIGINS = {
     "mkdtemp", "TemporaryDirectory", "TemporaryFile", "NamedTemporaryFile",
     "mkstemp", "tmp", "tmp_path", "make_repo", "_make_repo", "write_sample_repo",
-    "write_polyglot_repo",
+    "write_polyglot_repo", "fixture_root", "corpus_snapshot",
 }
 # Traversals that keep you inside whatever tree you started in, so the origin is unchanged.
 _TRANSPARENT = {
     "dirname", "abspath", "realpath", "normpath", "join", "relpath", "expanduser",
-    "resolve", "parent", "absolute", "Path", "PurePath", "as_posix", "rstrip", "strip",
+    "resolve", "parent", "parents", "absolute", "Path", "PurePath", "as_posix", "rstrip", "strip",
+    "fspath", "fsdecode", "str",
 }
 
 
 def _assignments(tree):
     """{name: [value_expr, …]} for every simple assignment anywhere in one module.
 
-    Deliberately scope-BLIND. A scope-accurate resolver is a bigger machine than this needs,
-    and being blind here is the SAFE direction: it can only widen what a name might mean, and a
-    widened trace that reaches two different origins reports UNRESOLVED rather than picking one.
+    Deliberately scope-BLIND: being blind can only widen what a name might mean, and a widened trace
+    that reaches two different origins reports UNRESOLVED rather than picking one.
     """
     out = {}
     for node in ast.walk(tree):
@@ -200,27 +210,47 @@ def _assignments(tree):
     return out
 
 
-def anchor_of(expr, assigns, _depth=0):
-    """REPO_ANCHORED / FIXTURE_ANCHORED / UNRESOLVED for a walk-root expression.
+def _support_assignments():
+    """`_support.py`'s own assignments — the names (`REPO`, `ROOT`, `SRC`) test modules import."""
+    global _SUPPORT_ASSIGNS
+    if _SUPPORT_ASSIGNS is None:
+        with open(_support.__file__, encoding="utf-8") as fh:
+            _SUPPORT_ASSIGNS = _assignments(ast.parse(fh.read()))
+    return _SUPPORT_ASSIGNS
 
-    Traces the expression back through assignments to its ORIGIN, rather than reading its name.
-    `ROOT`, `root`, `src`, `d` are all just names; what decides the class is whether the value
-    was computed from `__file__` (this checkout) or from `mkdtemp` (a tree the test built).
 
-    ⚠ `_depth` is the ONLY termination guard, and that is deliberate. `_assignments` is
-    scope-blind, so `path = os.path.join(path, name)` is a real cycle in the name graph — this
-    module crashed on it at first contact with the real tree. A visited-set guard was written
-    alongside the depth limit and then DELETED: measured over all 429 test modules it changed
-    not one verdict, so it was a second code path nothing could grade, and mutant M08 of this
-    stage's own batch survived precisely because the depth limit already covered it.
-    """
+_SUPPORT_ASSIGNS = None
+
+
+def _is_system_literal(value):
+    if not os.path.isabs(value) or len(value) < 2:
+        return False
+    p = os.path.normcase(os.path.realpath(value))
+    return not (p == _REPO or p.startswith(_REPO + os.sep))
+
+
+def anchor_of(expr, assigns, _depth=0, fallback=None):
+    """REPO / FIXTURE / SYSTEM / UNRESOLVED for a walk-root expression, by data flow, never by name.
+
+    `fallback` is a second assignment table (`_support`'s) for names not assigned in this module.
+    `_depth` is the only termination guard: the name graph is scope-blind, so
+    `path = os.path.join(path, name)` is a real cycle."""
     if _depth > 12:
         return UNRESOLVED
+    if fallback is None:
+        fallback = _support_assignments()
+
+    if isinstance(expr, ast.Constant) and isinstance(expr.value, str):
+        return SYSTEM_ANCHORED if _is_system_literal(expr.value) else UNRESOLVED
 
     if isinstance(expr, ast.Name):
         if expr.id == "__file__":
             return REPO_ANCHORED
-        found = {anchor_of(v, assigns, _depth + 1) for v in assigns.get(expr.id, [])}
+        values = assigns.get(expr.id)
+        table = assigns
+        if not values and fallback is not assigns:
+            values, table = fallback.get(expr.id, []), fallback
+        found = {anchor_of(v, table, _depth + 1, fallback) for v in values or ()}
         found.discard(UNRESOLVED)
         if len(found) == 1:
             return found.pop()
@@ -230,114 +260,44 @@ def anchor_of(expr, assigns, _depth=0):
         if expr.attr == "__file__":                # mokata.__file__ — inside the package
             return REPO_ANCHORED
         if expr.attr in _TRANSPARENT:
-            return anchor_of(expr.value, assigns, _depth + 1)
-        return anchor_of(ast.Name(id=expr.attr, ctx=ast.Load()), assigns, _depth + 1)
+            return anchor_of(expr.value, assigns, _depth + 1, fallback)
+        return anchor_of(ast.Name(id=expr.attr, ctx=ast.Load()), assigns, _depth + 1, fallback)
 
     if isinstance(expr, ast.Call):
         name = _dotted(expr.func)
         tail = name.split(".")[-1]
         if tail in _FIXTURE_ORIGINS:
             return FIXTURE_ANCHORED
-        if name in ("os.getcwd", "getcwd"):
+        if name in ("os.getcwd", "getcwd", "Path.cwd", "pathlib.Path.cwd"):
             return REPO_ANCHORED                   # the process CWD IS a checkout under test
-        if tail in _TRANSPARENT and expr.args:
-            found = {anchor_of(a, assigns, _depth + 1) for a in expr.args}
-            found.discard(UNRESOLVED)
-            if len(found) == 1:
-                return found.pop()
-            return UNRESOLVED
+        if tail in _TRANSPARENT:
+            if expr.args:
+                found = {anchor_of(a, assigns, _depth + 1, fallback) for a in expr.args}
+                found.discard(UNRESOLVED)
+                if len(found) == 1:
+                    return found.pop()
+                return UNRESOLVED
+            if isinstance(expr.func, ast.Attribute):   # `ROOT.resolve()` — follow the receiver
+                return anchor_of(expr.func.value, assigns, _depth + 1, fallback)
         return UNRESOLVED
 
     if isinstance(expr, ast.Subscript):            # Path(__file__).parents[1]
-        return anchor_of(expr.value, assigns, _depth + 1)
+        return anchor_of(expr.value, assigns, _depth + 1, fallback)
 
     if isinstance(expr, ast.BinOp):                # ROOT / "docs"  and  ROOT + "/docs"
-        left = anchor_of(expr.left, assigns, _depth + 1)
-        return left if left != UNRESOLVED else anchor_of(expr.right, assigns, _depth + 1)
+        left = anchor_of(expr.left, assigns, _depth + 1, fallback)
+        return left if left != UNRESOLVED else anchor_of(expr.right, assigns, _depth + 1, fallback)
+
+    if isinstance(expr, ast.JoinedStr):            # f"{ROOT}/docs"
+        for v in expr.values:
+            if isinstance(v, ast.FormattedValue):
+                return anchor_of(v.value, assigns, _depth + 1, fallback)
+        return UNRESOLVED
 
     return UNRESOLVED
 
 
-# ─────────────────────────────────────────────────────── 2. what did the site DECLARE?
-
-def _scopes(tree):
-    """[(node, name)] for every module/class/function scope, innermost last."""
-    out = [(tree, "<module>")]
-    for node in ast.walk(tree):
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-            out.append((node, node.name))
-    return out
-
-
-def _declaration_on(line):
-    """The question a single source line declares, or None. It must be a COMMENT.
-
-    A `CORPUS:` inside a docstring or an error message is prose ABOUT the rule, not an
-    assertion of it — this module's own header would otherwise declare every site in it.
-    """
-    m = _DECLARATION.search(line)
-    if not m or not line.lstrip().startswith("#"):
-        return None
-    token = re.sub(r"\s+", " ", m.group(1).upper())
-    return {"INDEX": ASKS_INDEX,
-            "WORKING TREE": ASKS_WORKING_TREE,
-            "FIXTURE": ASKS_NEITHER}[token]
-
-
-def declared_question(source, lineno, tree=None):
-    """The `CORPUS:` declaration governing `lineno`, or None.
-
-    SCOPED BY THE AST, not by counting lines. A declaration governs a site when it sits either
-    inside the site's enclosing scope above it, or in the contiguous comment block directly
-    above that scope's `def`/`class` (where a reader naturally writes it). Failing that the
-    search widens to the next scope out, and finally to the module header.
-
-    The scoping is the whole point: a line-counting version of this let one `CORPUS:` comment
-    near the top of a module absolve every walk below it, which is an allow-list with extra
-    steps — precisely the thing this sweep exists not to be.
-    """
-    lines = source.splitlines()
-    if lineno > len(lines) or lineno < 1:
-        return None
-    if tree is None:
-        tree = ast.parse(source)
-
-    # innermost enclosing scope first, then outward
-    scopes = []
-    for node in ast.walk(tree):
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-            end = getattr(node, "end_lineno", None) or node.lineno
-            if node.lineno <= lineno <= end:
-                scopes.append(node)
-    scopes.sort(key=lambda n: -n.lineno)
-
-    for node in scopes:
-        # (a) inside the body, above the site
-        for i in range(lineno - 2, node.lineno - 1, -1):
-            found = _declaration_on(lines[i])
-            if found:
-                return found
-        # (b) the comment block directly above the def/class (above its decorators)
-        top = min([d.lineno for d in getattr(node, "decorator_list", [])] or [node.lineno])
-        for i in range(top - 2, -1, -1):
-            stripped = lines[i].strip()
-            if not stripped:
-                continue                      # blank lines do not break the block
-            if not stripped.startswith("#"):
-                break                         # real code — the block has ended
-            found = _declaration_on(lines[i])
-            if found:
-                return found
-
-    if not scopes:                            # a module-level site
-        for i in range(lineno - 2, -1, -1):
-            found = _declaration_on(lines[i])
-            if found:
-                return found
-            if lines[i].strip() and not lines[i].strip().startswith("#"):
-                break
-    return None
-
+# ─────────────────────────────────────────────────────── 2. the sweep itself
 
 def _enclosing_scope_name(tree, lineno):
     best, best_line = "<module>", -1
@@ -349,93 +309,90 @@ def _enclosing_scope_name(tree, lineno):
     return best
 
 
-# ─────────────────────────────────────────────────────── 3. the sweep itself
+def _literal_argv(node):
+    """The literal string words of a spawn's first argument, or None."""
+    if not node.args:
+        return None
+    a = node.args[0]
+    if isinstance(a, (ast.List, ast.Tuple)):
+        words = [e.value for e in a.elts if isinstance(e, ast.Constant) and isinstance(e.value, str)]
+        return words or None
+    if isinstance(a, ast.Constant) and isinstance(a.value, str):
+        return ["sh", "-c", a.value]
+    return None
+
+
+def _spawn_is_tree_tool(words):
+    return any(_support._tree_tool_argv(seg) for seg in _support._segments(words))
+
+
+def _spawn_root(node):
+    for kw in node.keywords:
+        if kw.arg == "cwd":
+            return kw.value
+    return None
+
+
+def _verdict(module, scope, idiom, anchor):
+    if module == DOOR_MODULE and scope in DOOR_SCOPES:
+        return DOOR
+    if idiom in (DOOR_READER, INDEX_READER):
+        return DOOR
+    if anchor in (FIXTURE_ANCHORED, SYSTEM_ANCHORED):
+        return GREEN
+    return OFFENDER
+
 
 def corpus_sites(module, source):
     """Every corpus read in one module's source, classified. Pure; touches no filesystem."""
     tree = ast.parse(source, filename=module)
     assigns = _assignments(tree)
+    aliases = _aliases(tree)
     sites = []
 
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call):
             continue
-        name = _dotted(node.func)
-        tail = name.split(".")[-1]
+        raw = _dotted(node.func)
+        name = _canonical(raw, aliases)
+        tail = raw.split(".")[-1]
 
         idiom = root = None
+        anchor = None
         if name in _DIR_CALLS:
             idiom = _DIR_CALLS[name]
             root = node.args[0] if node.args else None
-        elif tail in _READERS:
-            idiom = _READERS[tail]
+            if root is None and idiom in (LISTDIR, SCANDIR):
+                anchor = REPO_ANCHORED             # `os.listdir()` is the process cwd
+        elif name in _DOOR_CALLS or tail in _READERS:
+            idiom = _READERS.get(tail, DOOR_READER)
             root = node.args[0] if node.args else None
-        elif tail in _DIR_METHODS and isinstance(node.func, ast.Attribute):
+        elif isinstance(node.func, ast.Attribute) and tail in _DIR_METHODS \
+                and _canonical(_dotted(node.func.value), aliases) not in ("glob", "os"):
             idiom = _DIR_METHODS[tail]
             root = node.func.value
-        elif name in _EXISTS_CALLS and node.args:
-            # Only the RELATIVE form is a corpus question. An absolute path answers the same
-            # everywhere; a relative one silently re-roots itself at the process CWD.
-            if _is_relative_literal_chain(node.args[0], assigns):
-                sites.append(Site(module, node.lineno, ASKS_INDEX, RELATIVE_EXISTS,
-                                  REPO_ANCHORED, _enclosing_scope_name(tree, node.lineno)))
-            continue
-
+        elif isinstance(node.func, ast.Attribute) and tail == "walk" and not node.args \
+                and _canonical(_dotted(node.func.value), aliases) not in ("os", "ast"):
+            idiom = PATH_WALK
+            root = node.func.value
+        elif name in _SPAWNS:
+            words = _literal_argv(node)
+            if not words or not _spawn_is_tree_tool(words):
+                continue
+            idiom = TREE_TOOL
+            root = _spawn_root(node)
+            if root is None:
+                anchor = REPO_ANCHORED             # no cwd: the process cwd, a checkout under test
         if idiom is None:
             continue
 
-        anchor = anchor_of(root, assigns) if root is not None else UNRESOLVED
+        if anchor is None:
+            anchor = anchor_of(root, assigns) if root is not None else UNRESOLVED
         scope = _enclosing_scope_name(tree, node.lineno)
-
-        if anchor == FIXTURE_ANCHORED:
-            question = ASKS_NEITHER
-        elif anchor == UNRESOLVED:
-            # NOT an offender — the root is the caller's choice, so there is nothing this site
-            # could truthfully declare on its own. But it is counted and reported, so the
-            # population cannot grow in silence.
-            question = declared_question(source, node.lineno, tree) or ASKS_UNKNOWN
-        else:
-            question = declared_question(source, node.lineno, tree) or UNDECLARED
-
-        sites.append(Site(module, node.lineno, question, idiom, anchor, scope))
+        sites.append(Site(module, node.lineno, idiom, anchor, scope,
+                          _verdict(module, scope, idiom, anchor)))
 
     return sorted(sites, key=lambda s: (s.module, s.line))
-
-
-def _is_relative_literal_chain(expr, assigns, _depth=0, _seen=frozenset()):
-    """True when this path expression is a bare relative string — no root, no `__file__`.
-
-    `os.path.exists("src/mokata/gate_hook.py")` and `os.path.exists(GATE.enforcement_point)`
-    both qualify when the value traces to a string literal that does not start at `/` and is
-    not joined onto an anchored root.
-
-    Carries the same cycle + depth guard as `anchor_of`, and for the same reason: `_assignments`
-    is scope-blind, so `path = os.path.join(path, name)` inside a loop is a real cycle in the
-    name graph and recursion through it does not terminate on its own.
-    """
-    if _depth > 12:
-        return False
-
-    if isinstance(expr, ast.Constant) and isinstance(expr.value, str):
-        return not os.path.isabs(expr.value) and ("/" in expr.value or "\\" in expr.value)
-    if isinstance(expr, ast.Name):
-        if expr.id in _seen:
-            return False
-        _seen = _seen | {expr.id}
-        return any(_is_relative_literal_chain(v, assigns, _depth + 1, _seen)
-                   for v in assigns.get(expr.id, []))
-    if isinstance(expr, ast.Attribute):
-        # GATE.enforcement_point — resolve through the attribute name, same as anchor_of does
-        if expr.attr in _seen:
-            return False
-        _seen = _seen | {expr.attr}
-        return any(_is_relative_literal_chain(v, assigns, _depth + 1, _seen)
-                   for v in assigns.get(expr.attr, []))
-    if isinstance(expr, ast.Call):
-        name = _dotted(expr.func)
-        if name in ("os.path.join", "join") and expr.args:
-            return _is_relative_literal_chain(expr.args[0], assigns, _depth + 1, _seen)
-    return False
 
 
 def sweep(corpus):
@@ -446,55 +403,153 @@ def sweep(corpus):
     return out
 
 
-def undeclared_sites(corpus):
-    """The offenders: repo-anchored corpus reads where nobody said which tree they mean."""
-    return [s for s in sweep(corpus) if s.question == UNDECLARED]
+def offenders(corpus):
+    """The red sites: a repo-anchored or unresolved read outside the door."""
+    return [s for s in sweep(corpus) if s.verdict == OFFENDER]
 
 
-def mismatched_sites(corpus):
-    """Sites whose DECLARATION contradicts the call they make.
+# ─────────────────────────────────────────────────────── 4. which corpus a door call reads
 
-    The half that makes this a predicate rather than a register. A site can claim `CORPUS: THE
-    INDEX` and still walk the disk — that claim is exactly the false green this row is about,
-    and it must go red on the claim, not on the absence of one.
-    """
-    bad = []
+#: A door call over THIS repo that reads TRACKED must say why, in a comment on the call's statement
+#: (the comment lines directly above it, or a trailing comment on any of its lines). SHIPS — the
+#: index plus what is untracked and not ignored, minus the mirror's rules — is what a working-tree
+#: read became; TRACKED is the narrower answer: it misses an uncommitted test module, workflow or
+#: source file. So TRACKED is for a reason SHIPS cannot serve (the file is internal and SHIPS drops
+#: it; the question is about the index by design; a cell that grades the door itself). M0 fix
+#: round 1: nine-plus sites whose base comment said "an uncommitted file must be caught" were
+#: converted to TRACKED with that sentence deleted; the reason marker is what makes the silent
+#: narrowing red instead of a reviewer's catch.
+#: Anchored at the comment's start: prose such as "SHIPS, not TRACKED: asking the index would ..."
+#: (the restored b4 rationale) argues AGAINST TRACKED and must not read as a reason for it.
+TRACKED_REASON = re.compile(r"^#\s*TRACKED:\s*\S")
+UNREASONED_TRACKED = "unreasoned-tracked"
+
+#: The positional index of each door form's `corpus` argument.
+_CORPUS_POS = {"iter_files": 1, "files": 2, "listdir": 1, "corpus_snapshot": 0}
+
+
+def _corpus_of(node, tail, aliases):
+    """TRACKED / SHIPS for a door call's corpus, or None when the site does not decide it (a
+    parameter the CALLER supplies). Omitting the argument is TRACKED: the default is a choice."""
+    if tail == "iter_tracked_files":
+        return _support.TRACKED
+    expr = next((kw.value for kw in node.keywords if kw.arg == "corpus"), None)
+    if expr is None:
+        i = _CORPUS_POS[tail]
+        if len(node.args) <= i:
+            return _support.TRACKED
+        expr = node.args[i]
+    if isinstance(expr, ast.Constant) and expr.value in _support.CORPORA:
+        return expr.value
+    leaf = _canonical(_dotted(expr), aliases).split(".")[-1]
+    return {"TRACKED": _support.TRACKED, "SHIPS": _support.SHIPS}.get(leaf)
+
+
+def _comment_lines(source):
+    """{lineno: comment text} — real comments only, never a string that merely contains '#'."""
+    import io
+    import tokenize
+    out = {}
+    try:
+        for tok in tokenize.generate_tokens(io.StringIO(source).readline):
+            if tok.type == tokenize.COMMENT:
+                out[tok.start[0]] = tok.string
+    except (tokenize.TokenError, IndentationError):
+        pass
+    return out
+
+
+def _statement_start(tree, lineno):
+    """First line of the innermost statement whose span holds `lineno`."""
+    best = lineno
+    best_span = None
+    for node in ast.walk(tree):
+        if isinstance(node, ast.stmt):
+            end = getattr(node, "end_lineno", None) or node.lineno
+            if node.lineno <= lineno <= end and (best_span is None or end - node.lineno < best_span):
+                best, best_span = node.lineno, end - node.lineno
+    return best
+
+
+def _has_tracked_reason(comments, lines, start, end):
+    for n in range(start, end + 1):
+        if TRACKED_REASON.search(comments.get(n, "")):
+            return True
+    n = start - 1
+    while n >= 1 and lines[n - 1].strip().startswith("#"):
+        if TRACKED_REASON.search(comments.get(n, "")):
+            return True
+        n -= 1
+    return False
+
+
+def tracked_sites(module, source):
+    """Every door call over this repo (any anchor but FIXTURE / SYSTEM) that reads TRACKED with no
+    `# TRACKED: <reason>` on its statement. Pure; touches no filesystem."""
+    if module == DOOR_MODULE:
+        return []
+    tree = ast.parse(source, filename=module)
+    assigns = _assignments(tree)
+    aliases = _aliases(tree)
+    comments = _comment_lines(source)
+    lines = source.splitlines()
+    out = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        raw = _dotted(node.func)
+        name = _canonical(raw, aliases)
+        tail = raw.split(".")[-1]
+        # The door by import, never by name: a module's own `iter_files` is not the door.
+        if name not in _DOOR_CALLS:
+            continue
+        if tail not in _CORPUS_POS and tail != "iter_tracked_files":
+            continue
+        if _corpus_of(node, tail, aliases) != _support.TRACKED:
+            continue
+        if tail == "corpus_snapshot":
+            anchor = REPO_ANCHORED
+        else:
+            root = node.args[0] if node.args else None
+            anchor = anchor_of(root, assigns) if root is not None else UNRESOLVED
+        if anchor in (SYSTEM_ANCHORED, FIXTURE_ANCHORED):
+            continue
+        end = getattr(node, "end_lineno", None) or node.lineno
+        if _has_tracked_reason(comments, lines, _statement_start(tree, node.lineno), end):
+            continue
+        out.append(Site(module, node.lineno, tail, anchor,
+                        _enclosing_scope_name(tree, node.lineno), UNREASONED_TRACKED))
+    return sorted(out, key=lambda s: (s.module, s.line))
+
+
+def unreasoned_tracked(corpus):
+    """corpus: {module_name: source_text} -> every TRACKED door read that does not say why."""
+    out = []
+    for module in sorted(corpus):
+        out.extend(tracked_sites(module, corpus[module]))
+    return out
+
+
+def by_anchor(corpus):
+    """{anchor: [site, …]} — every population reported separately, never folded."""
+    out = {REPO_ANCHORED: [], FIXTURE_ANCHORED: [], SYSTEM_ANCHORED: [], UNRESOLVED: []}
     for s in sweep(corpus):
-        if s.question == ASKS_INDEX and s.idiom not in (INDEX_READER, RELATIVE_EXISTS):
-            bad.append(s)
-        elif s.question == ASKS_WORKING_TREE and s.idiom == INDEX_READER:
-            bad.append(s)
-    return bad
-
-
-def by_question(corpus):
-    """{question: [site, …]} — every population reported separately, never folded."""
-    out = {ASKS_INDEX: [], ASKS_WORKING_TREE: [], ASKS_NEITHER: [],
-           ASKS_UNKNOWN: [], UNDECLARED: []}
-    for s in sweep(corpus):
-        out[s.question].append(s)
+        out[s.anchor].append(s)
     return out
 
 
 def read_corpus(directory, recursive=False):
-    """{name: source} for every .py under `directory`. The ONLY function here that touches disk.
-
-    CORPUS: THE WORKING TREE — deliberately. This reads whatever the caller hands it, including
-    the planted fixtures `test_stage3_corpus_walk.py` writes into a tempdir, so it must not
-    require its argument to be a checkout at all.
-    """
+    """{rel: source} for every .py under `directory`. The ONLY function here that touches disk, and
+    it reads through the door: inside this repo it is what SHIPS (an untracked, not-ignored test
+    module ships AND runs, so it must be swept); outside it, the fixture a test planted."""
     corpus = {}
-    for dirpath, dirnames, filenames in os.walk(directory):
-        dirnames[:] = sorted(d for d in dirnames if d not in ("__pycache__", ".git"))
-        for name in sorted(filenames):
-            if not name.endswith(".py"):
-                continue
-            path = os.path.join(dirpath, name)
-            rel = _support.posix_rel(path, directory).replace(os.sep, "/")
-            with open(path, encoding="utf-8") as fh:
-                corpus[rel] = fh.read()
-        if not recursive:
-            break
+    for rel, path in _support.iter_files(directory, _support.SHIPS):
+        if not rel.endswith(".py") or "__pycache__" in rel.split("/"):
+            continue
+        if not recursive and "/" in rel:
+            continue
+        with open(path, encoding="utf-8") as fh:
+            corpus[rel] = fh.read()
     return corpus
 
 

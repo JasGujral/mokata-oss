@@ -32,6 +32,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from ..swallow import swallowed
 
 from dataclasses import dataclass, field
 from typing import Any, Dict, FrozenSet, Optional, Set
@@ -127,6 +128,7 @@ class AccessPolicy:
                         held.add(role)
             return _expand(held)
         except Exception:
+            swallowed()
             return set()                # deny on doubt (fail-closed)
 
     @staticmethod

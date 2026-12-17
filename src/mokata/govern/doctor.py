@@ -7,6 +7,7 @@ schema validator, router, adapter contract, and rules.
 """
 
 from __future__ import annotations
+from ..swallow import swallowed
 
 import os
 from dataclasses import dataclass, field
@@ -208,7 +209,7 @@ def token_calibration_findings(surface: Any) -> List[DoctorFinding]:
     read-only and guarded, and it creates nothing."""
     try:
         from .. import TEMP_LOCAL_DIRNAME
-        from ..memory.store import MEMORY_STATS_KEY
+        from ..memory.store_types import MEMORY_STATS_KEY
         from ..state import StateStore
         from ..tdd_state import STATE_DIRNAME
         from .calibration import CALIBRATION_MIN_ESTIMATE_TOKENS, calibration_of
@@ -338,7 +339,7 @@ def windows_shim_findings(root: str, home: Any, hooks: List[Any]) -> List[Doctor
     gates DO fire, so this is a warning, not an error; the one fix is re-running setup, which now
     wires the real `.exe`. Reads files only; spawns nothing."""
     import json as _json
-    from ..harness_setup import is_windows_shim
+    from ..harness_merge import is_windows_shim
     from ..hook_wiring import SETUP_REMEDY
     hits: List[str] = []
     for h in hooks:
@@ -615,6 +616,7 @@ def graph_floor_verdict(surface: Any, need: str = "code_graph", detector: Any = 
         # An unreadable manifest is NOT "your chain is fine". `diagnose` already reports a broken
         # manifest as an ERROR through `schema.validate_manifest`, so this returns the state that
         # says the question was not asked rather than adding a second voice for the same fault.
+        swallowed()
         return FLOOR_UNDECIDABLE, ()
 
     candidates = tuple(t for t in _embedded_floors_for(need) if t not in chain)
@@ -643,6 +645,7 @@ def graph_floor_verdict(surface: Any, need: str = "code_graph", detector: Any = 
             # Broad because `is_present` spans every detect strategy in the catalog: a filesystem
             # walk, a PATH lookup and an importlib probe, whose failure classes have nothing in
             # common and none of which may crash a read-only diagnostic.
+            swallowed()
             return FLOOR_UNDECIDABLE, candidates
     if not answering:
         return FLOOR_NOT_APPLICABLE, candidates
@@ -692,6 +695,7 @@ def ts_parser_verdict(root: str, available=None, walker=None) -> tuple:
     except Exception:                                 # noqa: BLE001 — see below
         # ⛔ An unwalkable tree is UNDECIDABLE, not "no TypeScript here". Reporting the absence of
         # something you could not look for is the collapse this module refuses everywhere else.
+        swallowed()
         return TS_UNDECIDABLE, 0
     if count < TS_MINIMUM_FILES:
         return TS_NOT_APPLICABLE, count
@@ -699,6 +703,7 @@ def ts_parser_verdict(root: str, available=None, walker=None) -> tuple:
     try:
         installed = bool(have())
     except Exception:                                 # noqa: BLE001 — a probe is not a verdict
+        swallowed()
         return TS_UNDECIDABLE, count
     return (TS_PARSED if installed else TS_UNPARSED), count
 
@@ -987,7 +992,8 @@ def ide_bridge_version_findings(surface: Any, *, version: Any = None) -> List[Do
     Claude Code is absent, or it is new enough. `version` is the test seam."""
     from pathlib import Path
     from ..claude_code_version import MANIFEST, fmt, installed_version, parse
-    from ..harness_setup import LOCAL_SETTINGS, ide_bridge_surfaces
+    from ..harness_setup import LOCAL_SETTINGS
+    from ..harness_bridge import ide_bridge_surfaces
     used = ide_bridge_surfaces(Path(surface.root) / ".claude" / LOCAL_SETTINGS)
     if not used:
         return []
@@ -1014,6 +1020,7 @@ def unused_settings_findings(surface: Any) -> List[DoctorFinding]:
         mcp = surface.manifest.setting("mcp", {})
         flat = surface.manifest.setting("mcp.test_timeout_seconds")
     except Exception:  # noqa: BLE001 — informational; a bad manifest is reported elsewhere
+        swallowed()
         return []
     if flat is None and not (isinstance(mcp, dict) and "test_timeout_seconds" in mcp):
         return []
@@ -1157,6 +1164,7 @@ def state_door_dirs(root: str, user_home: Optional[str] = None) -> List[str]:
         sd = state_dir(root)
         dirs += [sd, os.path.dirname(sd)]        # the store, and temp_local/ (flush liveness)
     except Exception:  # noqa: BLE001 — a root the resolver cannot place has no store to list
+        swallowed()
         pass
     for probe in ("session_index", "team_events"):
         try:
@@ -1167,6 +1175,7 @@ def state_door_dirs(root: str, user_home: Optional[str] = None) -> List[str]:
                 from ..team_events import publish_marks_path
                 dirs.append(os.path.dirname(publish_marks_path(root)))
         except Exception:  # noqa: BLE001 — an optional surface; nothing to list for it
+            swallowed()
             pass
     dirs.append(os.path.join(user_home or os.path.expanduser("~"), ".mokata"))
     seen, out = set(), []

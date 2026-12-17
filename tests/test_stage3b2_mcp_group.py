@@ -20,6 +20,7 @@ from pathlib import Path
 import _support  # noqa: F401  (path fix: puts src/ on sys.path)
 
 from mokata import harness_setup as HS
+from mokata import harness_merge
 from mokata import mcp_admin
 from mokata.cli import build_parser
 
@@ -61,7 +62,7 @@ class TestInstallMerge(unittest.TestCase):
 
     def test_install_writes_registration(self):
         with tempfile.TemporaryDirectory() as d:
-            path = HS.mcp_install("project", d)
+            path = harness_merge.mcp_install("project", d)
             self.assertEqual(Path(path).resolve(), (Path(d) / ".mcp.json").resolve())
             data = json.loads(Path(path).read_text(encoding="utf-8"))
             entry = data["mcpServers"][HS.MCP_SERVER_NAME]
@@ -70,9 +71,9 @@ class TestInstallMerge(unittest.TestCase):
 
     def test_install_is_idempotent(self):
         with tempfile.TemporaryDirectory() as d:
-            path = Path(HS.mcp_install("project", d))
+            path = Path(harness_merge.mcp_install("project", d))
             first = path.read_text(encoding="utf-8")
-            HS.mcp_install("project", d)
+            harness_merge.mcp_install("project", d)
             second = path.read_text(encoding="utf-8")
             self.assertEqual(first, second)  # second run == byte-identical, no diff
 
@@ -83,7 +84,7 @@ class TestInstallMerge(unittest.TestCase):
                 "mcpServers": {"other": {"command": "other-mcp"}},
                 "unrelatedKey": {"keep": "me"},
             }), encoding="utf-8")
-            HS.mcp_install("project", d)
+            harness_merge.mcp_install("project", d)
             data = json.loads(p.read_text(encoding="utf-8"))
             self.assertEqual(data["mcpServers"]["other"], {"command": "other-mcp"})
             self.assertEqual(data["unrelatedKey"], {"keep": "me"})
@@ -94,7 +95,7 @@ class TestInstallMerge(unittest.TestCase):
         # only `mcp install` opts into the resolved absolute path.
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / ".mcp.json"
-            HS._merge_mcp(p)  # default command
+            harness_merge._merge_mcp(p)  # default command
             data = json.loads(p.read_text(encoding="utf-8"))
             self.assertEqual(data["mcpServers"][HS.MCP_SERVER_NAME]["command"],
                              HS.MCP_COMMAND)
@@ -111,7 +112,7 @@ class TestConfigWriteSafety(unittest.TestCase):
             p.write_text("{ this is : not json ", encoding="utf-8")
             before = p.read_text(encoding="utf-8")
             with self.assertRaises(HS.SetupError):
-                HS.mcp_install("project", d)
+                harness_merge.mcp_install("project", d)
             # the whole point: the unparseable file is byte-for-byte unchanged
             self.assertEqual(p.read_text(encoding="utf-8"), before)
 
@@ -132,7 +133,7 @@ class TestConfigWriteSafety(unittest.TestCase):
             p.write_text('["not", "an", "object"]', encoding="utf-8")
             before = p.read_text(encoding="utf-8")
             with self.assertRaises(HS.SetupError):
-                HS.mcp_install("project", d)
+                harness_merge.mcp_install("project", d)
             self.assertEqual(p.read_text(encoding="utf-8"), before)
 
     def test_missing_file_is_still_fresh(self):
@@ -148,7 +149,7 @@ class TestConfigWriteSafety(unittest.TestCase):
                 "mcpServers": {"other": {"command": "/x"}},
                 "unrelatedKey": {"keep": "me"},
             }), encoding="utf-8")
-            HS.mcp_install("project", d)
+            harness_merge.mcp_install("project", d)
             data = json.loads(p.read_text(encoding="utf-8"))
             self.assertEqual(data["mcpServers"]["other"], {"command": "/x"})
             self.assertEqual(data["unrelatedKey"], {"keep": "me"})
@@ -165,7 +166,7 @@ class TestConfigWriteSafety(unittest.TestCase):
 
     def test_write_leaves_no_temp_files_behind(self):
         with tempfile.TemporaryDirectory() as d:
-            HS.mcp_install("project", d)
+            harness_merge.mcp_install("project", d)
             # only the final .mcp.json should remain — no stray .*.tmp turds.
             names = os.listdir(d)
             self.assertIn(".mcp.json", names)

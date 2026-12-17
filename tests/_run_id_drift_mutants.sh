@@ -82,8 +82,8 @@ mutant "M05 SINGLE drops below LIVE — the gate hook's no-extra-registry-read b
 # ---- THE REFUSAL. The whole defect was picking where narrowing could not narrow. ---------------
 
 mutant "M06 ambiguity degrades back into a PICK — OSS #44, restored" "$R" \
-  '        return RunResolution(None, BASIS_AMBIGUOUS, tuple(sorted(candidates)))' \
-  '        return RunResolution(sorted(candidates)[0], BASIS_AMBIGUOUS, tuple(sorted(candidates)))' "$D"
+  '        return RunResolution(None, BASIS_AMBIGUOUS, tuple(sorted(narrowest)))' \
+  '        return RunResolution(sorted(narrowest)[0], BASIS_AMBIGUOUS, tuple(sorted(narrowest)))' "$D"
 
 mutant "M07 live-narrowing takes the first of MANY survivors instead of demanding exactly one" "$R" \
   '        if len(survivors) == 1:' '        if len(survivors) >= 1:' "$D"

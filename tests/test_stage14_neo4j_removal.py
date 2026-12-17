@@ -493,7 +493,7 @@ class TestWhatSurvives(unittest.TestCase):
         from mokata.errors import DegradedCapability, MokataError
         from mokata.knowledge.crg_client import CrgUnavailable
         from mokata.knowledge.query import BackendError
-        from mokata.memory.backends import PostgresUnavailable
+        from mokata.memory.backends_postgres import PostgresUnavailable
         for cls in (CrgUnavailable, BackendError, PostgresUnavailable):
             self.assertTrue(issubclass(cls, DegradedCapability), cls.__name__)
         self.assertTrue(issubclass(DegradedCapability, MokataError))
@@ -502,29 +502,26 @@ class TestWhatSurvives(unittest.TestCase):
     def test_no_src_module_catches_degraded_capability_generically(self):
         # Derived over the AST of every `src/` module, not grepped: the claim above is only worth
         # anything if nothing anywhere relied on catching the family rather than a member.
-        # CORPUS: THE WORKING TREE. The question is "does the code that will be BUILT catch this
-        # family generically", and what gets built is the tree on disk — an index read would miss
-        # an uncommitted handler, which is precisely the state this stage is in.
+        # SHIPS: the question is "does the code that will be BUILT catch this family generically",
+        # and what gets built includes an uncommitted handler — precisely the state this stage is in.
         offenders = []
-        for base, _dirs, files in os.walk(os.path.join(SRC, "mokata")):
-            for name in files:
-                if not name.endswith(".py"):
+        for rel, path in _support.iter_files(os.path.join(SRC, "mokata"), _support.SHIPS):
+            if not rel.endswith(".py"):
+                continue
+            with open(path, encoding="utf-8") as fh:
+                try:
+                    tree = ast.parse(fh.read())
+                except SyntaxError:              # pragma: no cover
                     continue
-                path = os.path.join(base, name)
-                with open(path, encoding="utf-8") as fh:
-                    try:
-                        tree = ast.parse(fh.read())
-                    except SyntaxError:              # pragma: no cover
-                        continue
-                for node in ast.walk(tree):
-                    if not isinstance(node, ast.ExceptHandler) or node.type is None:
-                        continue
-                    names = ([node.type] if not isinstance(node.type, ast.Tuple)
-                             else list(node.type.elts))
-                    for n in names:
-                        label = n.attr if isinstance(n, ast.Attribute) else getattr(n, "id", "")
-                        if label == "DegradedCapability":
-                            offenders.append((os.path.relpath(path, SRC), node.lineno))
+            for node in ast.walk(tree):
+                if not isinstance(node, ast.ExceptHandler) or node.type is None:
+                    continue
+                names = ([node.type] if not isinstance(node.type, ast.Tuple)
+                         else list(node.type.elts))
+                for n in names:
+                    label = n.attr if isinstance(n, ast.Attribute) else getattr(n, "id", "")
+                    if label == "DegradedCapability":
+                        offenders.append((os.path.relpath(path, SRC), node.lineno))
         self.assertEqual(offenders, [], "a generic DegradedCapability catch exists: removing a "
                                         "subclass may have changed behaviour there")
 
@@ -560,7 +557,7 @@ class TestWhatSurvives(unittest.TestCase):
         # form is gradable where the wording is not: no comment or docstring in `src/` may cite a
         # `mokata` module file that does not exist.
         #
-        # CORPUS: THE WORKING TREE — a citation added in an uncommitted file is just as false.
+        # SHIPS: a citation added in an uncommitted file is just as false.
         self.assertEqual(cited_missing_modules(_src_corpus()), ())
 
     def test_the_citation_sweep_finds_a_planted_offender(self):
@@ -597,18 +594,16 @@ CITATION_EXEMPT = {
 
 def _src_corpus():
     """`{relpath: text}` for every `src/mokata` module."""
-    # CORPUS: THE WORKING TREE — a comment added and not yet committed cites just as falsely.
+    # SHIPS: a comment added and not yet committed cites just as falsely.
     out = {}
-    for base, _dirs, files in os.walk(os.path.join(SRC, "mokata")):
-        for name in sorted(files):
-            if not name.endswith(".py"):
-                continue
-            path = os.path.join(base, name)
-            with open(path, encoding="utf-8") as fh:
-                # ⚠ `posix_rel`, not `os.path.relpath`. `CITATION_EXEMPT` is keyed
-                # `mokata/gate_hook.py`, so an OS-separated key `KeyError`s on Windows and only on
-                # Windows (tests/test_windows_shell_and_paths.py, cause B).
-                out[_support.posix_rel(path, SRC)] = fh.read()
+    for rel, path in _support.iter_files(os.path.join(SRC, "mokata"), _support.SHIPS):
+        if not rel.endswith(".py"):
+            continue
+        with open(path, encoding="utf-8") as fh:
+            # ⚠ `posix_rel`, not `os.path.relpath`. `CITATION_EXEMPT` is keyed
+            # `mokata/gate_hook.py`, so an OS-separated key `KeyError`s on Windows and only on
+            # Windows (tests/test_windows_shell_and_paths.py, cause B).
+            out[_support.posix_rel(path, SRC)] = fh.read()
     return out
 
 
@@ -627,16 +622,14 @@ def _repo_module_names():
     derived and the SCOPE was typed, so "the repo" quietly meant "the repo plus a copy of last
     release". An ALLOW-list of source roots cannot acquire a build directory the way a blocklist
     can fail to exclude one."""
-    # CORPUS: THE WORKING TREE. Whether a cited module is there to be OPENED is answered by the
-    # tree on disk — a module added and not yet committed is just as citable. ⚠ And an untracked
-    # directory is exactly what got this wrong the first time, which is why the scope is NAMED
-    # (`_SOURCE_ROOTS`) rather than filtered: an index read would have been the other principled
-    # answer, and it would have missed a module this stage itself has not committed.
+    # SHIPS: whether a cited module is there to be OPENED is answered by what ships — a module
+    # added and not yet committed is just as citable, and a stale build snapshot is in no corpus.
+    # The scope is still NAMED (`_SOURCE_ROOTS`) rather than filtered.
     names = set()
     for root in _SOURCE_ROOTS:
-        for base, dirs, files in os.walk(os.path.join(REPO, root)):
-            dirs[:] = [d for d in dirs if d != "__pycache__"]
-            names.update(f for f in files if f.endswith(".py"))
+        for rel, _ab in _support.iter_files(os.path.join(REPO, root), _support.SHIPS):
+            if rel.endswith(".py"):
+                names.add(rel.rsplit("/", 1)[-1])
     return names
 
 
@@ -797,28 +790,26 @@ class TestNothingStillSellsIt(unittest.TestCase):
 class TestBackcompatSweepOnThisStage(unittest.TestCase):
     def test_no_module_still_imports_the_deleted_backend(self):
         self.assertIsNone(importlib.util.find_spec("mokata.knowledge.neo4j_backend"))
-        # CORPUS: THE WORKING TREE. Same question, same answer: an import of a deleted module in
-        # an uncommitted file would still break the build, so the tree is the honest corpus.
+        # SHIPS: same question, same answer: an import of a deleted module in an uncommitted file
+        # would still break the build.
         offenders = []
-        for base, _dirs, files in os.walk(os.path.join(SRC, "mokata")):
-            for name in files:
-                if not name.endswith(".py"):
-                    continue
-                path = os.path.join(base, name)
-                with open(path, encoding="utf-8") as fh:
-                    text = fh.read()
-                try:
-                    tree = ast.parse(text)
-                except SyntaxError:                  # pragma: no cover
-                    continue
-                for node in ast.walk(tree):
-                    mod = ""
-                    if isinstance(node, ast.ImportFrom):
-                        mod = node.module or ""
-                    elif isinstance(node, ast.Import):
-                        mod = ",".join(a.name for a in node.names)
-                    if "neo4j" in mod:
-                        offenders.append((os.path.relpath(path, SRC), node.lineno))
+        for rel, path in _support.iter_files(os.path.join(SRC, "mokata"), _support.SHIPS):
+            if not rel.endswith(".py"):
+                continue
+            with open(path, encoding="utf-8") as fh:
+                text = fh.read()
+            try:
+                tree = ast.parse(text)
+            except SyntaxError:                  # pragma: no cover
+                continue
+            for node in ast.walk(tree):
+                mod = ""
+                if isinstance(node, ast.ImportFrom):
+                    mod = node.module or ""
+                elif isinstance(node, ast.Import):
+                    mod = ",".join(a.name for a in node.names)
+                if "neo4j" in mod:
+                    offenders.append((os.path.relpath(path, SRC), node.lineno))
         self.assertEqual(offenders, [])
 
 

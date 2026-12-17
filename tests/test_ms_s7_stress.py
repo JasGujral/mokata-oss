@@ -270,6 +270,7 @@ def _stress_worker(root, db, wid, seed, n_ops, go, barrier, q):
     _sq._stderr = degrades.append
 
     from mokata import flush_liveness, session_registry, session_save, team_health, team_journal
+    from mokata import team_journal_flush
     from mokata import session as S
     from mokata.brainstorm import Approach, BrainstormSession
     from mokata.config import Surface as Sf
@@ -346,7 +347,7 @@ def _stress_worker(root, db, wid, seed, n_ops, go, barrier, q):
             elif op == "journal_flush":
                 pg = SharedPg(db)
                 try:
-                    res = team_journal.flush(
+                    res = team_journal_flush.flush(
                         surface, health=team_health.HealthVerdict(team_health.HEALTHY, "reachable"),
                         connect=lambda *a, **k: pg)
                     rep["flushes"].append(
@@ -450,8 +451,9 @@ class TwoProcessStress(unittest.TestCase):
 
         # Drain whatever the storm left pending, so the exactly-once assertions see the final state.
         from mokata import team_health, team_journal
+        from mokata import team_journal_flush
         pg = SharedPg(cls.db)
-        cls.final_flush = team_journal.flush(
+        cls.final_flush = team_journal_flush.flush(
             cls.surface, health=team_health.HealthVerdict(team_health.HEALTHY, "reachable"),
             connect=lambda *a, **k: pg)
         cls.backend_ids = pg.ids()
@@ -498,7 +500,7 @@ class TwoProcessStress(unittest.TestCase):
     def test_every_state_file_on_disk_is_valid_json(self):
         """No torn write survived the storm — every state file parses, in full."""
         sd = _state_dir(self.surface)
-        for name in os.listdir(sd):
+        for name in os.listdir(_support.fixture_root(sd)):
             if not name.endswith(".json"):
                 continue
             with open(os.path.join(sd, name), encoding="utf-8") as fh:

@@ -73,8 +73,8 @@ def _healthy():
 
 def _flush(surface):
     """A REAL flush: no injected connection — it resolves the DSN and opens psycopg itself."""
-    from mokata import team_journal
-    return team_journal.flush(surface, health=_healthy())
+    from mokata import team_journal_flush
+    return team_journal_flush.flush(surface, health=_healthy())
 
 
 def _store(surface):
@@ -350,11 +350,11 @@ class TestI1GroupAtomicOnRealPostgres(_LivePgCase):
         posture is `autocommit=True`, and psycopg3 must still give a real BEGIN/ROLLBACK block on
         it. If a driver upgrade ever removed that, everything above would silently fall back to
         the detect-and-surface path — so the premise gets its own pin."""
-        from mokata import team_journal
+        from mokata import team_journal_flush
         from mokata.memory import _pg
         conn = _pg.get_connection(self.dsn, RuntimeError)
         self.assertTrue(conn.autocommit, "mokata connects with autocommit — that is the premise")
-        self.assertIsNotNone(team_journal._group_transaction(conn),
+        self.assertIsNotNone(team_journal_flush._group_transaction(conn),
                              "psycopg no longer offers a transaction block on an autocommit "
                              "connection — group-atomic apply has silently stopped preventing")
 

@@ -276,7 +276,7 @@ class TestR5RetireWhen(_Fixture):
         self.assertIsNone(self.store.get(item.id))
 
     def test_R5_generic_approve_cannot_retire(self):
-        from mokata.memory.store import MemoryError as StoreMemoryError
+        from mokata.memory.store_types import MemoryError as StoreMemoryError
         self._land(retire_when=["deleted:src/billing.py"])
         with self.assertRaises(StoreMemoryError):
             self.store.apply_proposal(self._due(), "approve", assume_yes=True)

@@ -19,11 +19,12 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import _internal_scope
 import _support  # noqa: F401  (puts src/ on the path)
 
 from mokata import claude_code_version as CC
 from mokata import harness_setup as HS
+from mokata import harness_bridge
+from mokata import harness_apply
 
 ROOT = Path(__file__).resolve().parents[1]
 PKG = ROOT / "src" / "mokata"
@@ -111,18 +112,14 @@ class ThePluginFilesValidate(_Live):
         cls._stage = tempfile.mkdtemp(prefix="mokata-shipped-")
         for base in (".claude-plugin", "skills", "commands", "agents", "hooks", "src", "docs",
                      "README.md", "LICENSE"):
-            src = os.path.join(str(ROOT), base)
+            # The SHIPS corpus is exactly what `is_shipped` admits, as a directory.
+            src = os.path.join(_support.corpus_snapshot(_support.SHIPS), base)
             if not os.path.exists(src):
                 continue
             if os.path.isfile(src):
-                if _internal_scope.is_shipped(str(ROOT), src):
-                    shutil.copy2(src, os.path.join(cls._stage, base))
+                shutil.copy2(src, os.path.join(cls._stage, base))
                 continue
-            shutil.copytree(
-                src, os.path.join(cls._stage, base),
-                ignore=lambda d, names: [n for n in names
-                                         if not _internal_scope.is_shipped(
-                                             str(ROOT), os.path.join(d, n))])
+            shutil.copytree(src, os.path.join(cls._stage, base))
         cls.shipped = Path(cls._stage)
 
     @classmethod
@@ -161,7 +158,7 @@ class TheGeneratedSettingsValidate(_Live):
         home.mkdir()
         plan = HS.plan_setup("claude", root=str(repo), home=str(home), ide_bridge=True,
                              http_gates=True)
-        HS.apply_setup(plan, assume_yes=True, out=_silent)
+        harness_apply.apply_setup(plan, assume_yes=True, out=_silent)
         merged = {}
 
         def add(hooks):
@@ -173,8 +170,8 @@ class TheGeneratedSettingsValidate(_Live):
         add(settings["hooks"])
         add(local["hooks"])
         # both bridge shapes, whatever OS this runs on (the settings file holds only this OS's)
-        add(HS.ide_bridge_hooks("http://127.0.0.1:5/api/bus", "t", str(repo), windows=True))
-        add(HS.ide_bridge_hooks("http://127.0.0.1:5/api/bus", "t", str(repo), windows=False))
+        add(harness_bridge.ide_bridge_hooks("http://127.0.0.1:5/api/bus", "t", str(repo), windows=True))
+        add(harness_bridge.ide_bridge_hooks("http://127.0.0.1:5/api/bus", "t", str(repo), windows=False))
         self.assertIn("statusLine", settings)
         return merged
 
@@ -195,8 +192,9 @@ class TheGeneratedSettingsValidate(_Live):
         types = {h.get("type") for groups in hooks.values() for g in groups for h in g["hooks"]}
         self.assertEqual({"command", "http"}, types)
         d = self._plugin(hooks)
-        shutil.copytree(PKG / "skills", d / "skills")
-        shutil.copytree(PKG / "templates" / "commands", d / "commands")
+        shipped = Path(_support.corpus_snapshot(_support.SHIPS)) / "src" / "mokata"
+        shutil.copytree(shipped / "skills", d / "skills")
+        shutil.copytree(shipped / "templates" / "commands", d / "commands")
         code, _report, problems = self.validate(d)
         self.assertEqual([], problems)
         self.assertEqual(0, code)

@@ -35,6 +35,7 @@ from test_p24_ide_lsp_readonly import _Repo, boot, lsp_get, wait_for
 
 from mokata.ide import jobs as J
 from mokata.ide import lsp as L
+from mokata.ide import lsp_host as LR
 from mokata.ide import nav
 from mokata.ide import trust as T
 from mokata.knowledge.ast_backend import AstBackend
@@ -177,7 +178,7 @@ class EveryRung(_Calls):
 
     def test_server_error(self):
         c, state, srv = self.serve()
-        with mock.patch.object(L, "call_edges", side_effect=L.ServerError("fake: boom (code -32603)")):
+        with mock.patch.object(LR, "call_edges", side_effect=L.ServerError("fake: boom (code -32603)")):
             a = out_of(c, CORE, 8)
         self._assert_graph_callees(a, "server-error")
         self.assertEqual(-32603, a["lsp"]["code"])

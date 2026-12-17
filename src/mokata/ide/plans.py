@@ -27,6 +27,7 @@ actually holds). Anything else is a `BadRequest` (HARD, 400).
 """
 
 from __future__ import annotations
+from ..swallow import swallowed
 
 import os
 import re
@@ -494,6 +495,7 @@ def team_runs(root: str) -> Dict[str, Any]:
     try:
         bundles = _team_bundles(root)
     except Exception as exc:  # noqa: BLE001 — ANY DB/driver/DSN fault is the explicit state
+        swallowed()
         return _unreachable(exc)
     rows: Dict[str, Dict[str, Any]] = {}
     for tag, b in bundles:
@@ -547,6 +549,7 @@ def _team_plan(root: str, rid: str, version: int) -> Dict[str, Any]:
     try:
         bundles = _team_bundles(root)
     except Exception as exc:  # noqa: BLE001 — ANY DB/driver/DSN fault is the explicit state
+        swallowed()
         return _unreachable(exc)
     mine = [(t, b) for t, b in bundles if _bundle_run(b) == rid]
     if not mine:

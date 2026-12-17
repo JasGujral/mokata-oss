@@ -37,6 +37,7 @@ Never raises: every reader degrades to "say nothing extra".
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 import time
 from dataclasses import asdict, dataclass, field
@@ -104,6 +105,7 @@ def position(root: str, session_id: Optional[str]) -> Position:
                         store.exists(SPEC_PREFIX + rid), len(red), finished,
                         tuple(sorted(read_override(root, rid))))
     except Exception:  # noqa: BLE001 — a re-anchor that cannot read says nothing extra
+        swallowed()
         return Position("none")
 
 
@@ -118,6 +120,7 @@ def write_anchor(root: str, session_id: str) -> Optional[Position]:
         StateStore(state_dir(root)).write(ANCHOR_PREFIX + session_id,
                                           {"at": time.time(), "position": pos.facts()})
     except Exception as exc:  # noqa: BLE001
+        swallowed()
         try:
             from .degrade import FAILURE_LOCAL_IO, note_degraded
             note_degraded("compaction-anchor", FAILURE_LOCAL_IO, detail=str(exc),
@@ -126,6 +129,7 @@ def write_anchor(root: str, session_id: str) -> Optional[Position]:
                                    "whether anything moved",
                           fix="check permissions/disk under `.mokata/temp_local/`")
         except Exception:  # noqa: BLE001
+            swallowed()
             pass
     return pos
 
@@ -134,6 +138,7 @@ def _read_anchor(root: str, session_id: str) -> Optional[Dict[str, Any]]:
     try:
         data = StateStore(state_dir(root)).read(ANCHOR_PREFIX + session_id)
     except Exception:  # noqa: BLE001
+        swallowed()
         return None
     pos = data.get("position") if isinstance(data, dict) else None
     return pos if isinstance(pos, dict) else None
@@ -159,6 +164,7 @@ def next_write(root: str, session_id: str, pos: Position) -> str:
             if impl:
                 probe, label = impl[-1], f"`{impl[-1]}`"
         except Exception:  # noqa: BLE001 — fall back to the new-file probe
+            swallowed()
             pass
     import os
     out = check_write(root, os.path.join(root, probe), session_id=session_id)
@@ -194,6 +200,7 @@ def build_reanchor(root: str, session_id: Optional[str], source: Optional[str]) 
             from .working_set import working_set
             lines.append("- " + working_set(root, pos.run_id).line())
         except Exception:  # noqa: BLE001 — the working set is a convenience on this block
+            swallowed()
             pass
     if source == "compact":
         before = _read_anchor(root, session_id)

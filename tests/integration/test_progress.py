@@ -51,6 +51,11 @@ class TestProgressMcpTool(unittest.TestCase):
             # is the playbook's own. A synthetic id beside that run was only ever findable because
             # the scan counted a narrower set of files than the resolver (and the gate) do.
             run_id = current_run_id()
+            # 0.0.31 X1 (SX-7 B1): the playbook finishes the run it created ("discarded"), so a
+            # self-test leaves no idle run behind. Work that resumes on it enters a stage, as the
+            # pipeline does, and a stage entered after the finish makes the run active again.
+            from mokata.progress_events import STAGE_ENTER, ProgressLog
+            ProgressLog.from_surface(surface).append_event(STAGE_ENTER, "spec", run_id=run_id)
             cp = PipelineCheckpoint(surface.state, run_id)
             for phase in PIPELINE_PHASES[:4]:
                 cp.mark_passed(phase)

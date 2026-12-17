@@ -32,6 +32,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 import json
 import os
@@ -101,6 +102,7 @@ def load_state(surface: Any) -> LivenessState:
         with open(path, encoding="utf-8") as fh:
             return LivenessState.from_dict(json.load(fh))
     except Exception:
+        swallowed()
         return LivenessState()
 
 
@@ -115,6 +117,7 @@ def store_state(surface: Any, state: LivenessState) -> None:
     try:
         atomic_write_text(path, json.dumps(state.to_dict()))
     except Exception:  # pragma: no cover - best-effort persistence
+        swallowed()
         pass
 
 
@@ -147,6 +150,7 @@ def update_state(surface: Any, mutator: Callable[[LivenessState], LivenessState]
                  render=lambda d: json.dumps(d), lock_path=lock_path_for(path))
         return box["state"]
     except Exception:  # noqa: BLE001 — best-effort persistence; a refusal left its sidecar
+        swallowed()
         return box.get("state") or load_state(surface)
 
 
@@ -163,6 +167,7 @@ def clear_state(surface: Any) -> None:
         # end state ("no backlog → no machinery"). A stale one costs at most one extra backoff read;
         # nothing is lost and there is nothing to announce, so a failure to unlink is genuinely
         # nothing to say — and a notice here would be noise on the drained/HAPPY path.
+        swallowed()
         pass
 
 
@@ -196,12 +201,13 @@ def flush_with_liveness(surface: Any, *, ledger: Any = None, environ: Optional[d
     not a failure — it engages no backoff at all (see below). `connect`/`health`/`probe`/`scan`/
     `now`/`jitter` are injectable for tests."""
     from . import team_journal
+    from . import team_journal_flush
     import time as _time
     clock = now or _time.time
     rnd = jitter or (lambda: random.uniform(0.0, BACKOFF_BASE_S))
 
     def _flush():
-        return team_journal.flush(surface, environ=environ, health=health, probe=probe,
+        return team_journal_flush.flush(surface, environ=environ, health=health, probe=probe,
                                   connect=connect, ledger=ledger, scan=scan, out=out)
 
     # Local / zero-config: no team write path → pure passthrough (byte-identical to today).
@@ -377,6 +383,7 @@ def badge_segment(surface: Any, *, ascii_only: bool = False,
         # never print — a notice here would be shouted into a rendering context that is not a log.
         # The authoritative surface for this failure is `pending_status`, which doctor/MCP call and
         # which DOES announce it (above); the badge merely goes quiet.
+        swallowed()
         return ""
     if pending <= 0:
         return ""

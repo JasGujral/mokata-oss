@@ -71,10 +71,9 @@ class TestActivationLineIsSingleSourced(unittest.TestCase):
         # The single source: the `SKILL_GLYPH = "⛭"` constant is ASSIGNED only in progress.py, and
         # the renderer DELEGATES to active_skill_line rather than constructing its own line.
         src = os.path.join(_REPO, "src", "mokata")
-        # CORPUS: THE WORKING TREE. This asks what mokata SHIPS, and `sync-public.sh` mirrors
-        # with `rsync`, which copies the working tree — an untracked `.py` under `src/` really is
-        # published. The index would be blind to exactly the file most likely to break the rule.
-        assigners = [rel for rel in os.listdir(src)
+        # SHIPS: this asks what mokata SHIPS, and `sync-public.sh` mirrors with `rsync` — an
+        # untracked `.py` under `src/` really is published.
+        assigners = [rel for rel in _support.listdir(src, _support.SHIPS)
                      if rel.endswith(".py")
                      and f'SKILL_GLYPH = "{SKILL_GLYPH}"' in _read(os.path.join(src, rel))]
         self.assertEqual(assigners, ["progress.py"],
@@ -183,7 +182,7 @@ class TestNoUnbackedEnforcement(unittest.TestCase):
         # PH-GATE.S0 (0.0.14) backed `approach-approval`, so brainstorm's HEADLINE gate is now a
         # code gate — it drops out of the prose-only set (doc 76 FU-1).
         prose_only = set(sc.prose_only_headline_skills())
-        expected = {"refine", "test", "debug", "bug", "optimize", "review",
+        expected = {"refine", "test", "debug", "review",
                     "ship", "onboard", "govern", "session", "playbook", "mcp-repair",
                     "docsync"}
         self.assertEqual(prose_only, expected,
@@ -207,9 +206,8 @@ class TestNoShippedSkillLeaksAnInternalDocPath(unittest.TestCase):
         names = self._all_shipped_skill_names()
         # Derived (0.0.25 Lane D): the curated pipeline set plus every domain id that ships a skill
         # — the literal "+ 10" went red the first time a domain batch landed after DK.S4.
-        from mokata.domains import DOMAIN_SKILLS
-        self.assertEqual(len(names), len(CURATED_SKILLS) + len(DOMAIN_SKILLS),
-                         "expected every curated pipeline skill + every shipped domain skill")
+        self.assertEqual(len(names), len(set(names)),
+                         "a shipped skill is curated OR domain-owned, never both")
         for name in names:
             with self.subTest(skill=name):
                 self.assertTrue(os.path.isfile(os.path.join(_SKILLS_DIR, name, "SKILL.md")))

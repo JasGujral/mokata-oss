@@ -97,8 +97,8 @@ mutant "K07 ★★ the other direction — metavar advertises the removed channe
 
 mutant "K08 ★★ the guard stops seeing a hand-typed registry copy — the scan that makes the helper
        stick becomes decoration" "tests/test_a11_deprecation_arm_is_reachable.py" \
-  '                        if len(overlap) >= _COPY_THRESHOLD:' \
-  '                        if False:' "$T"
+  '                    if len(overlap) >= _COPY_THRESHOLD:' \
+  '                    if False:' "$T"
 
 printf '\n================================================================================\n'
 printf 'STAGE-11 DEPRECATION-ARM MUTANTS: %s ran of %s — %s RED / %s GREEN\n' \

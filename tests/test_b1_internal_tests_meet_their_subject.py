@@ -514,8 +514,10 @@ class TestTheRuntimeDecidedSkipsAreCountedToo(unittest.TestCase):
         self.assertEqual(
             sorted({r.filename for r in rows}),
             ["tests/test_a15_docs_index_next_free_is_derived.py",
+             "tests/test_c0_build_docs_one_home.py",
              "tests/test_s11_bookkeeping_derived.py",
              "tests/test_s12_release_publisher.py",
+             "tests/test_s1_upgrades.py",   # 0.0.31 cell 11: an upgrade revert needs history
              "tests/test_s27_preflight_parity.py",
              "tests/test_tag_is_not_a_publish.py"],
             "the §7g companion population changed: %s" % sorted(r.key for r in rows))

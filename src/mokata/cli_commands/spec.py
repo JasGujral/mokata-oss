@@ -12,10 +12,14 @@ pipeline runs; re-invoked, never reimplemented.
 Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 from __future__ import annotations
+from ..swallow import swallowed
+
+from ._common import add_command
 
 import argparse
 import json
 import sys
+from typing import Any, Optional
 
 from ._common import AuditLedger, _load_surface
 from ..plugin_runtime import localize_commands
@@ -133,6 +137,7 @@ def _emit_knowledge_layer(surface):
         from ..knowledge.layer import KnowledgeLayer
         return KnowledgeLayer.from_surface(surface)
     except Exception:                       # noqa: BLE001 — no graph is a valid answer, not a fault
+        swallowed()
         return None
 
 
@@ -207,6 +212,25 @@ def _consent_criteria(spec: "object", payload: "object") -> list:
     return out
 
 
+def _small_route_cli(root: str, run_id: Any, spec: Any, route: str,
+                     amend: bool = False) -> Optional[str]:
+    """0.0.31 X1 (SX-6) — the small route's refusals at the CLI: the preview lead, or None after
+    printing the refusal (nothing written)."""
+    from ..small_route import at_amend, at_emit
+    if amend:
+        from ..plan_tasks import read_run_spec
+        out, lead = at_amend(root, run_id, spec, route or "", read_run_spec(root, run_id or ""))
+    else:
+        out, lead = at_emit(root, run_id, spec, route)
+    if out is None:
+        return lead
+    print(f"[BLOCK] {out['gate']} — {out['reason']}")
+    for r in out["refusals"]:
+        print(f"  {r}")
+    print(out["hint"])
+    return None
+
+
 def cmd_spec_emit(args: argparse.Namespace) -> int:
     """Emit the spec through the real gates — completeness, then the human write gate."""
     from .. import approval
@@ -224,6 +248,9 @@ def cmd_spec_emit(args: argparse.Namespace) -> int:
     store, run_id, err = _run_scoped_store(surface)
     if err:
         print(f"error: {err}", file=sys.stderr)
+        return 1
+    small_lead = _small_route_cli(surface.root, run_id, spec, "small" if getattr(args, "small", False) else "")
+    if small_lead is None:
         return 1
 
     # GR-PA-WIRE — the prior-art step-ran gate at the CLI emit seam (mirrors the gate-computation
@@ -273,6 +300,8 @@ def cmd_spec_emit(args: argparse.Namespace) -> int:
                  "tests": [{"name": t.name, "ac_ids": list(t.ac_ids)} for t in tests],
                  "approach": spec.approach, "domains": list(spec.domains),
                  "scope": payload.get("scope") or {}}
+    if getattr(args, "small", False):
+        emit_args["route"] = "small"
     proposal_id = (approval.proposal_id_for(run_id, approval.content_hash(EMIT_TOOL, emit_args))
                    if run_id else "")
     decisions: list = []
@@ -312,6 +341,8 @@ def cmd_spec_emit(args: argparse.Namespace) -> int:
     from ..committed_specs import resolution_lines
     for line in resolution_lines(tests):
         print(f"test resolved to its file: {line}")
+    if small_lead:
+        print(small_lead)
     if committed:
         print(f"approving also commits the spec to {committed} (settings.specs.commit — tracked "
               f"in git).")
@@ -732,6 +763,11 @@ def cmd_spec_amend(args: argparse.Namespace) -> int:
     except (OSError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
+    leaving = _small_route_cli(surface.root, run_id, spec, getattr(args, "route", "") or "", amend=True)
+    if leaving is None:
+        return 1
+    if leaving:
+        print(leaving)
 
     from ..knowledge import KnowledgeLayer
     layer = KnowledgeLayer.from_surface(surface)
@@ -800,8 +836,7 @@ def cmd_spec_amend(args: argparse.Namespace) -> int:
 
 
 def register(sub, common):
-    p_spec = sub.add_parser(
-        "spec", parents=[common],
+    p_spec = add_command(sub, "spec", group="pipeline", parents=[common],
         help="emit / amend the spec — development is gated on the persisted spec",
     )
     ssub = p_spec.add_subparsers(dest="spec_command", required=True)
@@ -811,6 +846,9 @@ def register(sub, common):
         help="emit a spec: completeness gate (every AC maps to a test), then a confirmation (or a proposal for `mokata approve`)")
     p_emit.add_argument("--file", required=True,
                         help="the spec as JSON (title + criteria + tests); '-' reads stdin")
+    p_emit.add_argument("--small", action="store_true",
+                        help="the small-change route: at most 3 existing files, 3 criteria, 1 task, "
+                             "40 lines; no brainstorm; re-measured at review, ship and merge")
     p_emit.add_argument("--yes", action="store_true",
                         help="answer yes to the confirmation without prompting (for CI or a "
                              "script; an agent with a shell can pass it too)")
@@ -826,6 +864,8 @@ def register(sub, common):
                          help="why the approved scope must change (recorded to the audit ledger)")
     p_amend.add_argument("--item", default="",
                          help="the id of the deferred item being released, if any (e.g. D1)")
+    p_amend.add_argument("--route", default="", choices=("", "standard"),
+                         help="`standard` leaves the small route (a person approves it)")
     p_amend.add_argument("--abort", action="store_true",
                          help="abandon an amendment in progress and unblock development writes "
                               "(changes no spec; ledgered)")

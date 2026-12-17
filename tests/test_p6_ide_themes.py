@@ -43,6 +43,12 @@ from mokata.ide import workspace as W
 ROOT = Path(__file__).resolve().parents[1]
 STATIC = ROOT / "src" / "mokata" / "ide" / "static"
 THEMES_CSS = STATIC / "themes.css"
+
+
+def _static(pattern, sub=""):
+    """The shipped stylesheets/scripts of the IDE's `static/` (or one sub-directory), sorted: what
+    SHIPS, through the door."""
+    return _support.files(STATIC / sub if sub else STATIC, pattern, _support.SHIPS, recursive=False)
 THEMES = ("dark", "light", "hc-dark", "hc-light")
 
 
@@ -148,9 +154,9 @@ def js_colour_literals(js: str):
 
 
 def swept_files():
-    css = [p for p in sorted(STATIC.glob("*.css")) + sorted((STATIC / "features").glob("*.css"))
+    css = [p for p in sorted(_static("*.css")) + sorted(_static("*.css", "features"))
            if p.name != "themes.css"]
-    js = [p for p in sorted(STATIC.glob("*.js")) + sorted((STATIC / "features").glob("*.js"))]
+    js = [p for p in sorted(_static("*.js")) + sorted(_static("*.js", "features"))]
     return css, js
 
 
@@ -217,12 +223,12 @@ class EveryVariableIsDefinedInEveryTheme(unittest.TestCase):
 
     def test_every_var_a_stylesheet_reads_is_a_token_or_declared_where_it_is_used(self):
         union = set(tokens()["dark"])
-        css = list(STATIC.glob("*.css")) + list((STATIC / "features").glob("*.css"))
+        css = list(_static("*.css")) + list(_static("*.css", "features"))
         body = "\n".join(re.sub(r"/\*.*?\*/", "", p.read_text(encoding="utf-8"), flags=re.S) for p in css)
         declared = set(re.findall(r"(--[a-z0-9-]+)\s*:", body))
         used = set(re.findall(r"var\((--[a-z0-9-]+)", body))
         js = "\n".join(p.read_text(encoding="utf-8") for p in
-                       list(STATIC.glob("*.js")) + list((STATIC / "features").glob("*.js")))
+                       list(_static("*.js")) + list(_static("*.js", "features")))
         used |= set(re.findall(r'css\("(--[a-z0-9-]+)"\)', js)) | set(re.findall(r'g\("(--[a-z0-9-]+)"\)', js))
         declared |= set(re.findall(r'setProperty\("(--[a-z0-9-]+)"', js))        # set on one element by the page
         self.assertEqual([], sorted(used - union - declared), "a var() no theme defines paints nothing")
@@ -330,7 +336,7 @@ def removed_rings_in(css: str):
 
 
 def focus_rules():
-    css = list(STATIC.glob("*.css")) + list((STATIC / "features").glob("*.css"))
+    css = list(_static("*.css")) + list(_static("*.css", "features"))
     out = []
     for p in sorted(css):
         out += focus_rules_in(p.read_text(encoding="utf-8"), p.name)
@@ -428,7 +434,7 @@ class WcagAAInEveryTheme(unittest.TestCase):
                     self.assertGreaterEqual(r, need, "%s: --%s on --%s" % (theme, tok, surf))
 
     def test_no_stylesheet_takes_a_focus_ring_away_without_putting_one_back(self):
-        css = list(STATIC.glob("*.css")) + list((STATIC / "features").glob("*.css"))
+        css = list(_static("*.css")) + list(_static("*.css", "features"))
         text = "\n".join(p.read_text(encoding="utf-8") for p in css)
         self.assertEqual([], removed_rings_in(text))
         self.assertEqual([".x:focus"], removed_rings_in(".x:focus { outline: none; }"))
@@ -444,7 +450,7 @@ class WcagAAInEveryTheme(unittest.TestCase):
                           ("e:focus-visible", ["focus"]), ("g:focus", ["muted"])]), sorted(got))
 
     def test_green_text_in_the_stylesheets_is_the_ink_green(self):
-        css = list(STATIC.glob("*.css")) + list((STATIC / "features").glob("*.css"))
+        css = list(_static("*.css")) + list(_static("*.css", "features"))
         for p in css:
             text = p.read_text(encoding="utf-8")
             self.assertIsNone(re.search(r"(^|[\s;{])color:\s*var\(--accent\)", text), p.name)

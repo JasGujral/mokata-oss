@@ -36,6 +36,7 @@ Stdlib only. Copyright 2026 MoStack. Licensed under the Apache License, Version 
 """
 
 from __future__ import annotations
+from ..swallow import swallowed
 
 import json
 import os
@@ -662,8 +663,9 @@ def _scan_tail(lines: List[str]) -> str:
     if not text:
         return ""
     try:
-        from ..govern.secrets import scan
+        from ..govern.secrets_scan import scan
     except Exception:                         # noqa: BLE001 — fail CLOSED
+        swallowed()
         return "(output withheld: it could not be checked for secrets)"
     if scan(text=text):
         return "(output withheld: it contained secret-shaped content)"
@@ -1008,6 +1010,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         print(("built: " + res.detail) if res.ok else ("failed: " + res.error), flush=True)
         return 0 if res.ok else 1
     except Exception as exc:  # noqa: BLE001 — a worker that dies must still leave a verdict
+        swallowed()
         _record(root, ok=False, error=f"{type(exc).__name__}: {exc}")
         return 1
     finally:

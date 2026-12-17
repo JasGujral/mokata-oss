@@ -163,12 +163,10 @@ def scan_text(text: str, rel: str) -> List[Finding]:
 
 def iter_files(root: str) -> Iterable[Tuple[str, str]]:
     """(absolute path, repo-relative `/` path) for every file under `root`, skipping caches."""
+    import _support
     base = os.path.dirname(os.path.dirname(root))   # the repo root (root is <repo>/src/mokata)
-    for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = sorted(d for d in dirnames if d != "__pycache__")
-        for fn in sorted(filenames):
-            full = os.path.join(dirpath, fn)
-            yield full, os.path.relpath(full, base).replace(os.sep, "/")
+    for _own, full in _support.iter_files(root, _support.SHIPS):
+        yield full, os.path.relpath(full, base).replace(os.sep, "/")
 
 
 def sweep(root: str) -> Tuple[List[Finding], Dict[str, int], List[str]]:

@@ -97,20 +97,15 @@ class NoCallerOutsideTheBackendTouchesEdges(unittest.TestCase):
 
     def test_source_scan(self):
         offenders = []
-        # CORPUS: THE WORKING TREE — what mokata SHIPS (`sync-public.sh` rsyncs the tree), so an
-        # untracked module reaching into `_edges` is exactly the one this must see.
-        for dirpath, _dirs, files in os.walk(SRC):
-            for fn in files:
-                if not fn.endswith(".py"):
-                    continue
-                path = os.path.join(dirpath, fn)
-                rel = _support.posix_rel(path, SRC)
-                if rel == OWNER:
-                    continue
-                with open(path, encoding="utf-8") as fh:
-                    for n, line in enumerate(fh, 1):
-                        if self.PRIVATE.search(line):
-                            offenders.append(f"{rel}:{n}: {line.strip()}")
+        # What mokata SHIPS (`sync-public.sh` rsyncs the tree), so an untracked module reaching into
+        # `_edges` is exactly the one this must see.
+        for rel, path in _support.iter_files(SRC, _support.SHIPS):
+            if not rel.endswith(".py") or rel == OWNER:
+                continue
+            with open(path, encoding="utf-8") as fh:
+                for n, line in enumerate(fh, 1):
+                    if self.PRIVATE.search(line):
+                        offenders.append(f"{rel}:{n}: {line.strip()}")
         self.assertEqual([], offenders, "private AstBackend._edges read outside the backend")
 
     def test_the_scan_would_catch_the_old_spelling(self):

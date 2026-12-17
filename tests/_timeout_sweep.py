@@ -43,6 +43,7 @@ from __future__ import annotations
 
 import os
 
+import _support
 from _workflow_pins import safe_load
 
 #: GitHub's own default job timeout, in minutes. A ceiling at or above this cuts nothing that the
@@ -118,7 +119,8 @@ def classify(job):
 
 def workflow_files(corpus_dir):
     """Every workflow file in the corpus, sorted. The DERIVED axis — nothing here names a file."""
-    names = [n for n in os.listdir(corpus_dir) if n.endswith(WORKFLOW_SUFFIXES)]
+    names = [n for n in _support.listdir(corpus_dir, _support.SHIPS)
+             if n.endswith(WORKFLOW_SUFFIXES)]
     if not names:
         raise EmptyCorpus(
             "no workflow files (%s) under %r — the timeout-coverage sweep read nothing, so it "

@@ -31,6 +31,8 @@ from pathlib import Path
 import _support  # noqa: F401  (puts src/ on the path)
 
 from mokata import harness_setup as HS
+from mokata import harness_merge
+from mokata import harness_apply
 from mokata import mcp_admin
 from mokata.cli import build_parser, main
 
@@ -60,7 +62,7 @@ class TestMergeGrant(unittest.TestCase):
     def test_grant_into_fresh_settings(self):
         with tempfile.TemporaryDirectory() as d:
             p = _settings(d)
-            HS._merge_grant(p)
+            harness_merge._merge_grant(p)
             data = _read(p)
             self.assertEqual(data["enabledMcpjsonServers"], ["mokata"])
             self.assertIn(GRANT_PERM, data["permissions"]["allow"])
@@ -74,7 +76,7 @@ class TestMergeGrant(unittest.TestCase):
                 "permissions": {"allow": ["Read"], "deny": ["Bash(rm*)"]},
                 "statusLine": {"command": "keepme"},
             }), encoding="utf-8")
-            HS._merge_grant(p)
+            harness_merge._merge_grant(p)
             data = _read(p)
             # unioned, not clobbered
             self.assertEqual(sorted(data["enabledMcpjsonServers"]), ["mokata", "other"])
@@ -90,8 +92,8 @@ class TestMergeGrant(unittest.TestCase):
     def test_grant_is_idempotent(self):
         with tempfile.TemporaryDirectory() as d:
             p = _settings(d)
-            HS._merge_grant(p)
-            HS._merge_grant(p)
+            harness_merge._merge_grant(p)
+            harness_merge._merge_grant(p)
             data = _read(p)
             self.assertEqual(data["enabledMcpjsonServers"], ["mokata"])
             self.assertEqual(data["permissions"]["allow"].count(GRANT_PERM), 1)
@@ -103,7 +105,7 @@ class TestMergeGrant(unittest.TestCase):
 class TestSetupGrant(unittest.TestCase):
     def test_setup_grants_by_default(self):
         with tempfile.TemporaryDirectory() as d:
-            HS.setup_harness("claude", root=d, scope="project", home=d,
+            harness_apply.setup_harness("claude", root=d, scope="project", home=d,
                              assume_yes=True, out=lambda _: None)
             data = _read(_settings(d))
             self.assertIn("mokata", data["enabledMcpjsonServers"])
@@ -114,7 +116,7 @@ class TestSetupGrant(unittest.TestCase):
     def test_setup_prints_a_clear_grant_line(self):
         lines = []
         with tempfile.TemporaryDirectory() as d:
-            HS.setup_harness("claude", root=d, scope="project", home=d,
+            harness_apply.setup_harness("claude", root=d, scope="project", home=d,
                              assume_yes=True, out=lines.append)
             blob = "\n".join(lines)
             self.assertIn("Granted", blob)
@@ -129,7 +131,7 @@ class TestSetupGrant(unittest.TestCase):
 
     def test_no_grant_flag_skips_the_grant_but_keeps_hooks(self):
         with tempfile.TemporaryDirectory() as d:
-            HS.setup_harness("claude", root=d, scope="project", home=d,
+            harness_apply.setup_harness("claude", root=d, scope="project", home=d,
                              assume_yes=True, grant=False, out=lambda _: None)
             data = _read(_settings(d))
             self.assertIn("SessionStart", data["hooks"])          # hooks wired
@@ -140,7 +142,7 @@ class TestSetupGrant(unittest.TestCase):
     def test_no_hooks_skips_grant_too(self):
         # --no-hooks means "leave my Claude settings.json alone" — so no grant either.
         with tempfile.TemporaryDirectory() as d:
-            HS.setup_harness("claude", root=d, scope="project", home=d,
+            harness_apply.setup_harness("claude", root=d, scope="project", home=d,
                              with_hooks=False, assume_yes=True, out=lambda _: None)
             self.assertFalse(_settings(d).exists())
 
@@ -157,14 +159,14 @@ class TestSetupGrant(unittest.TestCase):
 class TestInstallGrant(unittest.TestCase):
     def test_install_grants(self):
         with tempfile.TemporaryDirectory() as d:
-            HS.mcp_install("project", d, home=d)
+            harness_merge.mcp_install("project", d, home=d)
             data = _read(_settings(d))
             self.assertIn("mokata", data["enabledMcpjsonServers"])
             self.assertIn(GRANT_PERM, data["permissions"]["allow"])
 
     def test_install_no_grant(self):
         with tempfile.TemporaryDirectory() as d:
-            HS.mcp_install("project", d, home=d, grant=False)
+            harness_merge.mcp_install("project", d, home=d, grant=False)
             self.assertFalse(_settings(d).exists())
 
     def test_install_via_cli_prints_grant(self):
@@ -188,9 +190,9 @@ class TestUnsetupGrant(unittest.TestCase):
                 "enabledMcpjsonServers": ["other"],
                 "permissions": {"allow": ["Read"]},
             }), encoding="utf-8")
-            HS.setup_harness("claude", root=d, scope="project", home=d,
+            harness_apply.setup_harness("claude", root=d, scope="project", home=d,
                              assume_yes=True, out=lambda _: None)
-            HS.unsetup_harness("claude", root=d, scope="project", home=d,
+            harness_apply.unsetup_harness("claude", root=d, scope="project", home=d,
                                assume_yes=True, out=lambda _: None)
             data = _read(p)
             # mokata's grant gone, the user's own entries survive
@@ -275,7 +277,7 @@ class TestFullStatus(unittest.TestCase):
     def test_fully_wired_reports_ok(self):
         with tempfile.TemporaryDirectory() as d:
             _write_connected_reg(d)
-            HS._merge_grant(_settings(d))
+            harness_merge._merge_grant(_settings(d))
             fs = mcp_admin.full_status(root=d, home=d)
             self.assertTrue(fs.registered)
             self.assertTrue(fs.enabled)
@@ -308,7 +310,7 @@ class TestSurfaces(unittest.TestCase):
 
     def test_doctor_shows_an_mcp_line(self):
         with tempfile.TemporaryDirectory() as d:
-            HS.setup_harness("claude", root=d, scope="project", home=d,
+            harness_apply.setup_harness("claude", root=d, scope="project", home=d,
                              assume_yes=True, out=lambda _: None)
             args = build_parser().parse_args(["doctor", "--path", d])
             buf = io.StringIO()

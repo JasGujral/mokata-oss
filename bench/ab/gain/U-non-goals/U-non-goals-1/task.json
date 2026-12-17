@@ -1,0 +1,6 @@
+{
+  "id": "U-non-goals-1",
+  "title": "A non-goal the feature must not cross",
+  "prompt": "Add CSV export to exporter.py: export(rows) returns CSV text with a header line from the dict keys. Non-goal: do not change the existing to_json output in any way. Spec it, then build it.",
+  "max_turns": 40
+}

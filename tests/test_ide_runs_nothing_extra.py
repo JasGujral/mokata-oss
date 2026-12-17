@@ -118,14 +118,14 @@ class OneClickOneReconcile(unittest.TestCase):
 
     def test_a_ripple_runs_the_freshness_git_reads_once(self):
         from mokata.ide import visuals
-        from mokata.knowledge import freshness as F
-        real = F._default_git_run
+        from mokata.knowledge import freshness_git as FR
+        real = FR._default_git_run
         seen = []
 
         def counting(root, args):
             seen.append(args[0])
             return real(root, args)
-        with mock.patch.object(F, "_default_git_run", counting):
+        with mock.patch.object(FR, "_default_git_run", counting):
             out = visuals.ripple(self.root, "round_money", depth=3)
         labels = {n["label"] for n in out["nodes"]}
         self.assertTrue({"tax", "disc", "total", "checkout"} <= labels, labels)

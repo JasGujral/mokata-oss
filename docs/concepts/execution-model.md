@@ -46,7 +46,7 @@ graph + memory) — it does not reason about your problem; a brain would do that
 
 > **The CLI alone does not give you mokata *inside* Claude Code.** Installing the CLI puts the
 > `mokata` command in your terminal (Approach B). To drive the pipeline *with Claude as
-> the brain* (Approach A), install the [plugin](../how-to/install-plugin.md) (two in-app
+> the brain* (Approach A), install the [plugin](../how-to/install-mokata.md#install-the-claude-code-plugin) (two in-app
 > commands) or run [`mokata setup claude`](../how-to/use-without-plugin.md) — one command.
 
 ## Which should I use?

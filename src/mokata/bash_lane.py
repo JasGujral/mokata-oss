@@ -34,6 +34,7 @@ Never raises: an unexpected fault returns "nothing seen", and the hook's own fai
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 import os
 import re
@@ -142,6 +143,7 @@ def analyze(command: Optional[str], cwd: str) -> BashWrites:
         return BashWrites(tuple(dict.fromkeys(targets)), tuple(dict.fromkeys(reasons)),
                           tuple(dict.fromkeys(mutates)))
     except Exception:  # noqa: BLE001 — a parser fault sees nothing; the hook's floor holds
+        swallowed()
         return BashWrites()
 
 

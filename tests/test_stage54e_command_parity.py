@@ -90,7 +90,7 @@ def _repo(d, profile="standard"):
 
 def _state_snapshot(surface):
     root = surface.state.root
-    return sorted(os.listdir(root)) if os.path.isdir(root) else []
+    return sorted(os.listdir(_support.fixture_root(root))) if os.path.isdir(root) else []
 
 
 # ===================================================================== the parity guard

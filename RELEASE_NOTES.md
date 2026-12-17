@@ -1,4 +1,4 @@
-mokata **0.0.30**. Set up or upgrade with one instruction, in your repo:
+mokata **0.0.31**. Set up or upgrade with one instruction, in your repo:
 `uv tool install --upgrade "mokata[full]"` (or `pipx install --force "mokata[full]"`), then
 `mokata setup claude --mode full`.
 Requires **Python ≥ 3.12**, and for the Claude Code integration **Claude Code ≥ 2.1.295**. The plugin
@@ -6,31 +6,38 @@ route needs **[`uv`](https://docs.astral.sh/uv/) on your PATH**.
 
 ---
 
-## 0.0.30 — "An agent cannot approve its own work, a hook that is down says so, and setup ends in a real result."
+## 0.0.31 — "mokata points you to the right skill, gets a second opinion on your review, and keeps a local count of the errors its broad error handlers catch."
 
-**⚠ Before you upgrade.** Approvals (`mokata approve`, `gate override`, `progress test-run`, trusted `config
-set` keys and the IDE's approval card) now ask for an approval passphrase you set once with `mokata approve
---set-passphrase`; `--yes` and `--actor` are gone from them and the in-chat `approve` tool is deleted. A failing
-test counts only when mokata ran it. Claude Code 2.1.295 or newer is required. The IDE takes no `--token`:
-the window is paired through a one-time page, and its terminal needs the passphrase. Setup no longer builds the
-meaning-search index while you wait.
+**⚠ Before you upgrade.** Thirty skills are now twenty-five (`bug`, `optimize`, `frontend-perf`,
+`frontend-security` and `shipping` live inside `debug`, `performance`, `security` and `ship`; every earlier name
+still resolves, and `mokata setup claude` removes the retired folders). The first MCP tool list is the core 38 of
+74 tools; `tools_load` adds the rest. The docs site is 50 pages, from 63, with redirects, and the Complete Guide
+PDF is gone. The routing suggestion and the whole-code review pass are on by default. The IDE terminal asks for
+the passphrase once per window session and locks after 10 idle minutes.
 
-**Approvals rest on a passphrase.** An agent's shell is refused for the approving commands, a file an agent
-could write cannot grant an approval, and a test failure counts only if mokata observed it.
+**Finding the right skill.** `mokata --help` opens with a start-here list and groups every command. A prompt can
+draw one line, `mokata: this looks like …`, naming the skill it resembles; it only suggests, and says nothing
+unless one command is a clear match.
 
-**Failing loud.** A hook that cannot run says so at every session start, in `mokata doctor` and on the status
-line; the secret guard ends in allow, block or ask and never allows because it could not scan; a state file
-that cannot be read is never written over.
+**Skills.** Twenty-five skills with sixteen upgrades, described in the changelog. Nothing here is a measured
+gain: the live comparison ran three times per task, too few to publish one, and most upgrades tied.
 
-**First run.** One plan, one approval, then the tour runs on your own repository; setup ends with
-`mokata-setup-wiring: ok` or `incomplete`; `mokata unsetup claude` removes only what setup added.
+**Review and brainstorm.** Brainstorm can draw its proposal as a page, and the spec stays incomplete until each
+item on the approved page is covered or deferred. Review adds an independent pass that reads the change against
+the whole code; its High and Medium findings fail the review, and `ship` says whether the pass ran on a
+different model.
 
-**🔒 Security.** The IDE pairing token is off the command line, out of browser history and out of any
-replayable cookie; IDE file reads cannot be redirected by a symlink or swap; a secret split across lines is
-blocked; a test result is not evidence if the test changed while it ran.
+**The IDE.** Brainstorm and review pages open in the window; Markdown and Mermaid render; the terminal opens
+from the top bar or one keystroke.
 
-**Honest wording.** The docs, the help text and the briefing now say which writes wait for your approval and
-which do not. One generated security page carries it, and a test fails when the text and the code differ.
+**A small change can take a short route.** At most 3 files, 3 criteria, 1 task and 40 lines, measured again at
+review, ship and merge, and at most 3 per branch.
+
+**Errors mokata's broad error handlers catch are counted locally.** Type and code location only, never the message; a process killed
+before it exits loses its counts.
+
+**🔒 Security.** The IDE terminal's unlock is a server-side grant tied to the window session; Mermaid renders in
+an opaque frame; the page store is a guarded record.
 
 ## Known limitations
 - **Approval residue.** The passphrase stops an agent that cannot see you type. It cannot stop a tool that
@@ -130,7 +137,7 @@ which do not. One generated security page carries it, and a test fails when the 
   references have no silence limit; they wait behind their job's Cancel.
 - **Very large TypeScript repositories:** the first ripple page is fast, but the fully resolved
   picture (Continue) still takes about 195 seconds on the measured tree.
-- **Review window.** The image pixel difference is shown but feeds no gate. About 51 controls show
+- **Review window.** The image pixel difference is shown but feeds no gate. Some controls show
   the browser's default focus ring instead of mokata's, and the editor tabs have no arrow-key
   movement. A table count that fails with no reason prints `not counted: undefined`.
 - **Setup.** `mokata unsetup` reformats a `settings.json` that uses an inline array or object
@@ -168,3 +175,33 @@ which do not. One generated security page carries it, and a test fails when the 
   previous re-entry behaviour until a new run is registered; a restarted MCP server is recognised
   only within two launcher processes of Claude's hooks; the clean-machine install workflow has not
   run on a release runner.
+- **Asking the review window to explain a change starts a model run without the passphrase.** A paired
+  window (including a view-only one) can start the `claude` run behind it. Nobody can type into that run, so
+  it can do only what your Claude Code settings let a session do without asking, and it spends your model
+  tokens.
+- **An unlocked IDE terminal is a shell the gates do not see.** After you type the passphrase it stays
+  unlocked until you press Lock or type nothing for 10 minutes; typing at least once every 10 minutes keeps
+  it unlocked with no upper limit. While it is unlocked, an agent driving your browser, or another process
+  running as you, can use it. Browsers do not keep the unlock cookie apart per port.
+- **The first MCP tool list is the core 38 of 74 tools.** A client that ignores the list-changed notice
+  sees only those until it calls `tools_load`; every tool can still be called by name.
+- **The routing suggestion is a word-matching guess.** It can name the wrong command, and it says nothing
+  when no command is a clear match. It only suggests; set `settings.route.hint` to `off` to silence it.
+- **The skill upgrades are not shown to improve results.** A live comparison with and without each upgrade
+  ran three times per task: too few runs to publish a gain, and on most of its tasks both versions did
+  equally well. The change that loads the skills' shared text once could not be compared.
+- **The small route can refuse a small change.** It refuses when it cannot find the run's own tree or the
+  branch's base, when the change touches the files that enforce mokata's gates, and after three small specs
+  on a branch since the last standard one; two branches cut from the same commit share that count.
+- **Caught errors are counted, not shown.** The count files are local; only `mokata audit --routes` (and the `audit`
+  tool's `routes` option) reads them, to say how many event writes failed.
+  The helper `mokata update` runs outside the package records none, and a process killed before it exits
+  (a hook stopped at its timeout) loses its counts.
+- **The independent review pass can run on the same model as the work.** It uses a different model family
+  when one is available; otherwise it runs anyway and `ship` says "same model". Its High and Medium
+  findings fail the review; `settings.review.whole_code` set to `off` skips it.
+- **A brainstorm page is bounded.** It follows calls to a fixed depth and count; where a bound is hit the
+  page says `truncated`. A saved page whose record is missing or unreadable is listed as "unreadable,
+  regenerate" and never opened.
+- **Non-goals are asked for, not required.** The spec skill tells the model to record them as deferred
+  items; `spec_emit` accepts a spec that has none.

@@ -15,6 +15,7 @@ import unittest
 
 import _tr_support as T
 from mokata import human_acts as H
+from mokata import human_acts_scan
 
 #: (tool, tool_input) the hook must REFUSE (exit 2).
 REFUSE = [
@@ -186,7 +187,7 @@ class SecretReadsNormalised(unittest.TestCase):
         cls.user = os.path.basename(cls.home)
 
     def refused(self, c):
-        return "secret-read" in H.tool_acts("Bash", {"command": c})
+        return "secret-read" in human_acts_scan.tool_acts("Bash", {"command": c})
 
     def test_every_listed_spelling_is_refused(self):
         r, c, leaf, f, home = self.rel, self.cfg, self.leaf, H.PASSPHRASE_FILENAME, self.home
@@ -304,9 +305,9 @@ class FailsOpenLoud(unittest.TestCase):
         small = "true; " * 1000 + "mokata approve p"
         big = "true; " * 10000 + "mokata approve p"
         t0 = time.perf_counter()
-        self.assertEqual(["approve"], H.command_acts(small))
+        self.assertEqual(["approve"], human_acts_scan.command_acts(small))
         t1 = time.perf_counter()
-        self.assertEqual(["approve"], H.command_acts(big))
+        self.assertEqual(["approve"], human_acts_scan.command_acts(big))
         t2 = time.perf_counter()
         self.assertLess(t2 - t1, max(1.0, 30 * (t1 - t0)))
 
@@ -333,7 +334,7 @@ class MatcherCoversTheTools(unittest.TestCase):
         plugin = [h["matcher"] for h in data["hooks"]["PreToolUse"]
                   if any("gate-guard" in json.dumps(x) for x in h["hooks"])]
         for matcher in [HOOK_GATE_MATCHER] + plugin:
-            self.assertIn(H.MATCHER_FRAGMENT, matcher)
+            self.assertIn(human_acts_scan.MATCHER_FRAGMENT, matcher)
             rx = re.compile(f"^(?:{matcher})$")
             for tool in ("Bash", "PowerShell", "Monitor", "mcp__terminal__run_in_terminal",
                          "mcp__computer-use__type", "mcp__tmux__send_keys"):

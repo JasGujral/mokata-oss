@@ -42,6 +42,7 @@ Stdlib-only, never raises. Copyright 2026 MoStack. Licensed under the Apache Lic
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 import os
 import threading
@@ -137,6 +138,7 @@ def scope_for(path: str = ".", *, lookup: Any = None, pid: Optional[int] = None)
             return TreeScope(tree=ap, main=ap, basis=BASIS_AMBIGUOUS,
                              note=AMBIGUOUS_NOTE.format(n=len(live)))
     except Exception:  # noqa: BLE001 — no answer about a worktree is the strict answer
+        swallowed()
         pass
     return TreeScope(tree=ap, main=ap)
 

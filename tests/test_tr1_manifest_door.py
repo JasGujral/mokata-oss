@@ -21,6 +21,7 @@ import tempfile
 import unittest
 from unittest import mock
 
+import _support  # noqa: F401  (puts src/ on the path; the corpus door)
 import _writer_classes as WC
 import _tr_support as T
 from mokata import config_cmd, human_acts as H, share, stacks, team
@@ -235,31 +236,28 @@ def not_a_write_either(d):
 
     def test_the_door_callers_are_the_declared_ones(self):
         callers = set()
-        for dirpath, _d, files in os.walk(WC.SRC):
-            for name in files:
-                if not name.endswith(".py"):
-                    continue
-                path = os.path.join(dirpath, name)
-                rel = os.path.relpath(path, WC.SRC).replace(os.sep, "/")
-                with open(path, encoding="utf-8") as fh:
-                    tree = ast.parse(fh.read())
+        for rel, path in _support.iter_files(WC.SRC, _support.SHIPS):
+            if not rel.endswith(".py"):
+                continue
+            with open(path, encoding="utf-8") as fh:
+                tree = ast.parse(fh.read())
 
-                def visit(node, qual):
-                    for child in ast.iter_child_nodes(node):
-                        if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-                            q = qual + [child.name]
-                            if not isinstance(child, ast.ClassDef) and any(
+            def visit(node, qual):
+                for child in ast.iter_child_nodes(node):
+                    if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                        q = qual + [child.name]
+                        if not isinstance(child, ast.ClassDef) and any(
+                                isinstance(n, ast.Call) and _call_name(n) == "write_manifest"
+                                for n in ast.walk(child)
+                                if not (isinstance(n, ast.FunctionDef) and n is not child)):
+                            if not any(isinstance(g, ast.FunctionDef) and g is not child and any(
                                     isinstance(n, ast.Call) and _call_name(n) == "write_manifest"
-                                    for n in ast.walk(child)
-                                    if not (isinstance(n, ast.FunctionDef) and n is not child)):
-                                if not any(isinstance(g, ast.FunctionDef) and g is not child and any(
-                                        isinstance(n, ast.Call) and _call_name(n) == "write_manifest"
-                                        for n in ast.walk(g)) for g in ast.walk(child)):
-                                    callers.add((rel, ".".join(q)))
-                            visit(child, q)
-                        else:
-                            visit(child, qual)
-                visit(tree, [])
+                                    for n in ast.walk(g)) for g in ast.walk(child)):
+                                callers.add((rel, ".".join(q)))
+                        visit(child, q)
+                    else:
+                        visit(child, qual)
+            visit(tree, [])
         callers.discard(("human_acts.py", "write_manifest"))
         self.assertEqual(set(self.DOOR_CALLERS), callers)
 
@@ -415,18 +413,17 @@ class TheChainsAreFixed(unittest.TestCase):
 
     def test_every_open_chain_starts_at_mokata(self):
         found = []
-        for dirpath, _d, files in os.walk(WC.SRC):
-            for name in files:
-                if not name.endswith(".py") or name == "safedir.py":
-                    continue
-                path = os.path.join(dirpath, name)
-                with open(path, encoding="utf-8") as fh:
-                    tree = ast.parse(fh.read())
-                for node in ast.walk(tree):
-                    if isinstance(node, ast.Call) and _call_name(node) == "open_chain":
-                        parts = node.args[1] if len(node.args) > 1 else None
-                        first = parts.elts[0] if isinstance(parts, ast.List) and parts.elts else None
-                        found.append((name, node.lineno, getattr(first, "id", None)))
+        for rel, path in _support.iter_files(WC.SRC, _support.SHIPS):
+            name = rel.rsplit("/", 1)[-1]
+            if not name.endswith(".py") or name == "safedir.py":
+                continue
+            with open(path, encoding="utf-8") as fh:
+                tree = ast.parse(fh.read())
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Call) and _call_name(node) == "open_chain":
+                    parts = node.args[1] if len(node.args) > 1 else None
+                    first = parts.elts[0] if isinstance(parts, ast.List) and parts.elts else None
+                    found.append((name, node.lineno, getattr(first, "id", None)))
         self.assertTrue(found)
         self.assertEqual([], [f for f in found if f[2] != "MOKATA_DIR"], found)
 

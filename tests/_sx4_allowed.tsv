@@ -1,0 +1,448 @@
+# SX-4 allow rows (0.0.31 H3): token<TAB>surface<TAB>reason. surface is the shipped file the token
+# lives in; a row whose token no longer occurs there reds (tests/test_h3_sx4_internal_ids.py).
+# `non-literal` rows name an IDE text sink whose right side is not a literal: reason = the sink site.
+A-Z	src/mokata/disclosure.py	a regex character class, not an id
+A-Z	src/mokata/engine/spec_anchor.py	a regex character class, not an id
+A-Z	src/mokata/execmode/decompose.py	a regex character class, not an id
+A-Z	src/mokata/govern/secrets.py	a regex character class, not an id
+A-Z	src/mokata/govern/secrets_scan.py	a regex character class, not an id
+A-Z	src/mokata/jargon.py	a regex character class, not an id
+A-Z0-9	src/mokata/disclosure.py	a regex character class, not an id
+A-Z0-9	src/mokata/govern/secrets.py	a regex character class, not an id
+A-Z0-9	src/mokata/jargon.py	a regex character class, not an id
+A03A-E3EF65729F3D	src/mokata/human_acts.py	the tail of a Windows known-folder GUID
+ABCD-EFGH	src/mokata/ide/static/features/lsp.js	a placeholder pairing code in an input hint
+AC-1	src/mokata/ide/features/proof.py	an acceptance-criterion id in a user's own spec (example or fixture)
+AC-1	src/mokata/ide/features/review.py	an acceptance-criterion id in a user's own spec (example or fixture)
+AC-1	src/mokata/playbook.py	an acceptance-criterion id in a user's own spec (example or fixture)
+AC-1	src/mokata/test_runs.py	an acceptance-criterion id in a user's own spec (example or fixture)
+AC-2	src/mokata/ide/features/proof.py	an acceptance-criterion id in a user's own spec (example or fixture)
+AC-2	src/mokata/ide/features/review.py	an acceptance-criterion id in a user's own spec (example or fixture)
+AC-2	src/mokata/playbook.py	an acceptance-criterion id in a user's own spec (example or fixture)
+AC-3	src/mokata/ide/features/proof.py	an acceptance-criterion id in a user's own spec (example or fixture)
+AC-3	src/mokata/ide/features/review.py	an acceptance-criterion id in a user's own spec (example or fixture)
+ALWAYS-ON	src/mokata/memory/consolidation.py	an emphasised hyphenated English word, not a tracker id
+AP-4	src/mokata/claims.py	a generated-block marker name: the key of an HTML comment in the docs source, never rendered
+AP-5	src/mokata/claims.py	a generated-block marker name: the key of an HTML comment in the docs source, never rendered
+AP-MCP	src/mokata/parity.py	the maintainer command-surface matrix; its notes name the row that owns each surface
+BRANCH-PROTECTION-DEGRADED-PASS	src/mokata/branch_protection.py	the restore row a maintainer reads in the release preflight
+CLEAN-ROOM	src/mokata/domains.py	an emphasised hyphenated English word, not a tracker id
+DEK-INFO	src/mokata/govern/secrets.py	a PEM header field the secret scanner matches
+DG-7	src/mokata/packaging.py	the release preflight's own name in a maintainer release message
+DG-7	src/mokata/parity.py	the maintainer command-surface matrix; its notes name the row that owns each surface
+DOC-FRESHNESS	src/mokata/brainstorm.py	an emphasised hyphenated English word, not a tracker id
+DOC-FRESHNESS	src/mokata/skills/brainstorm/SKILL.md	an emphasised hyphenated English word, not a tracker id
+DOC-FRESHNESS	src/mokata/templates/commands/brainstorm.md	an emphasised hyphenated English word, not a tracker id
+DRIFT-CHECK	src/mokata/brainstorm.py	an emphasised hyphenated English word, not a tracker id
+DRIFT-CHECK	src/mokata/skills/brainstorm/SKILL.md	an emphasised hyphenated English word, not a tracker id
+DRIFT-CHECK	src/mokata/templates/commands/brainstorm.md	an emphasised hyphenated English word, not a tracker id
+DRIVE-RELATIVE	src/mokata/selfprotect.py	an emphasised hyphenated English word, not a tracker id
+EXIT-2	src/mokata/skills.py	an emphasised hyphenated English word, not a tracker id
+EXIT-2	src/mokata/skills/develop/SKILL.md	an emphasised hyphenated English word, not a tracker id
+EXIT-2	src/mokata/templates/commands/develop.md	an emphasised hyphenated English word, not a tracker id
+FAIL-CLOSED	src/mokata/cli_commands/setup.py	an emphasised hyphenated English word, not a tracker id
+FAIL-CLOSED	src/mokata/govern/doctor.py	an emphasised hyphenated English word, not a tracker id
+FAIL-CLOSED	src/mokata/harness_setup.py	an emphasised hyphenated English word, not a tracker id
+FAIL-CLOSED	src/mokata/parity.py	an emphasised hyphenated English word, not a tracker id
+FALSY-BUT-PRESENT	src/mokata/skills.py	an emphasised hyphenated English word, not a tracker id
+FALSY-BUT-PRESENT	src/mokata/skills/test/SKILL.md	an emphasised hyphenated English word, not a tracker id
+FALSY-BUT-PRESENT	src/mokata/templates/commands/test.md	an emphasised hyphenated English word, not a tracker id
+FIRST-CLASS	src/mokata/brainstorm.py	an emphasised hyphenated English word, not a tracker id
+FIRST-CLASS	src/mokata/skills/brainstorm/SKILL.md	an emphasised hyphenated English word, not a tracker id
+FIRST-CLASS	src/mokata/templates/commands/brainstorm.md	an emphasised hyphenated English word, not a tracker id
+FR-WT-1	src/mokata/parity.py	the maintainer command-surface matrix; its notes name the row that owns each surface
+FRESH-CONTEXT	src/mokata/skills.py	an emphasised hyphenated English word, not a tracker id
+FRESH-CONTEXT	src/mokata/skills/review/SKILL.md	an emphasised hyphenated English word, not a tracker id
+FRESH-CONTEXT	src/mokata/templates/commands/review.md	an emphasised hyphenated English word, not a tracker id
+G3-EVIDENCE	src/mokata/parity.py	the maintainer command-surface matrix; its notes name the row that owns each surface
+GATE-2	src/mokata/claims.py	a generated-block marker name: the key of an HTML comment in the docs source, never rendered
+GATE-3	src/mokata/claims.py	a generated-block marker name: the key of an HTML comment in the docs source, never rendered
+GATE-4	src/mokata/claims.py	a generated-block marker name: the key of an HTML comment in the docs source, never rendered
+GRAPH-FIRST	src/mokata/refine.py	an emphasised hyphenated English word, not a tracker id
+GRAPH-FIRST	src/mokata/skills.py	an emphasised hyphenated English word, not a tracker id
+GRAPH-FIRST	src/mokata/skills/_shared/grounding.md	an emphasised hyphenated English word, not a tracker id
+GRAPH-FIRST	src/mokata/skills/debug/SKILL.md	an emphasised hyphenated English word, not a tracker id
+GRAPH-FIRST	src/mokata/skills/develop/SKILL.md	an emphasised hyphenated English word, not a tracker id
+GRAPH-FIRST	src/mokata/skills/performance/SKILL.md	an emphasised hyphenated English word, not a tracker id
+GRAPH-FIRST	src/mokata/skills/refine/SKILL.md	an emphasised hyphenated English word, not a tracker id
+GRAPH-FIRST	src/mokata/templates/commands/debug.md	an emphasised hyphenated English word, not a tracker id
+GRAPH-FIRST	src/mokata/templates/commands/develop.md	an emphasised hyphenated English word, not a tracker id
+GRAPH-FIRST	src/mokata/templates/commands/optimize.md	an emphasised hyphenated English word, not a tracker id
+GRAPH-FIRST	src/mokata/templates/commands/refine.md	an emphasised hyphenated English word, not a tracker id
+HAR-2	src/mokata/claims.py	a generated-block marker name: the key of an HTML comment in the docs source, never rendered
+HAR-TABLE	src/mokata/claims.py	a generated-block marker name: the key of an HTML comment in the docs source, never rendered
+HARD-GATE	src/mokata/adoption_modes.py	an emphasised hyphenated English word, not a tracker id
+HARD-GATE	src/mokata/brainstorm.py	an emphasised hyphenated English word, not a tracker id
+HARD-GATE	src/mokata/engine/preview.py	an emphasised hyphenated English word, not a tracker id
+HARD-GATE	src/mokata/govern/rules.py	an emphasised hyphenated English word, not a tracker id
+HARD-GATE	src/mokata/pipeline.py	an emphasised hyphenated English word, not a tracker id
+HARD-GATE	src/mokata/refine.py	an emphasised hyphenated English word, not a tracker id
+HARD-GATE	src/mokata/session_bundle.py	an emphasised hyphenated English word, not a tracker id
+HARD-GATE	src/mokata/skill_contracts.py	an emphasised hyphenated English word, not a tracker id
+HARD-GATE	src/mokata/skills/brainstorm/SKILL.md	an emphasised hyphenated English word, not a tracker id
+HARD-GATE	src/mokata/skills/refine/SKILL.md	an emphasised hyphenated English word, not a tracker id
+HARD-GATE	src/mokata/skills/session/SKILL.md	an emphasised hyphenated English word, not a tracker id
+HARD-GATE	src/mokata/templates/commands/brainstorm.md	an emphasised hyphenated English word, not a tracker id
+HARD-GATE	src/mokata/templates/commands/refine.md	an emphasised hyphenated English word, not a tracker id
+HARD-GATE	src/mokata/templates/commands/session.md	an emphasised hyphenated English word, not a tracker id
+HARD-GATED	src/mokata/brainstorm.py	an emphasised hyphenated English word, not a tracker id
+HARD-GATED	src/mokata/cli_commands/knowledge.py	an emphasised hyphenated English word, not a tracker id
+IDE-1	src/mokata/claims.py	a generated-block marker name: the key of an HTML comment in the docs source, never rendered
+IN-PROGRESS	src/mokata/cli_commands/collab.py	an emphasised hyphenated English word, not a tracker id
+ISO-8601	src/mokata/mcp/tools_memory.py	a standard's name
+ISO-8601	src/mokata/memory/grounding.py	a standard's name
+ISO-8601	src/mokata/memory/intentions.py	a standard's name
+JSON-RPC	src/mokata/harness_cert.py	a protocol's name
+JSON-RPC	src/mokata/mcp_admin.py	a protocol's name
+LOC-1	src/mokata/claims.py	a generated-block marker name: the key of an HTML comment in the docs source, never rendered
+LOC-2	src/mokata/claims.py	a generated-block marker name: the key of an HTML comment in the docs source, never rendered
+M-4	src/mokata/parity.py	the maintainer command-surface matrix; its notes name the row that owns each surface
+MERGE-READY	src/mokata/skills.py	an emphasised hyphenated English word, not a tracker id
+MERGE-READY	src/mokata/skills/ship/SKILL.md	an emphasised hyphenated English word, not a tracker id
+MERGE-READY	src/mokata/templates/commands/ship.md	an emphasised hyphenated English word, not a tracker id
+MUST-CONTAIN	src/mokata/cli_commands/skills.py	an emphasised hyphenated English word, not a tracker id
+NON-TRIVIAL	src/mokata/skills.py	an emphasised hyphenated English word, not a tracker id
+NON-TRIVIAL	src/mokata/skills/develop/SKILL.md	an emphasised hyphenated English word, not a tracker id
+NON-TRIVIAL	src/mokata/templates/commands/develop.md	an emphasised hyphenated English word, not a tracker id
+NON-ZERO	src/mokata/skills.py	an emphasised hyphenated English word, not a tracker id
+NON-ZERO	src/mokata/skills/review/SKILL.md	an emphasised hyphenated English word, not a tracker id
+NON-ZERO	src/mokata/templates/commands/review.md	an emphasised hyphenated English word, not a tracker id
+POOLED-ENDPOINT	src/mokata/dsn_inspect.py	an emphasised description of a pooled Postgres endpoint
+PRE-APPROVES	src/mokata/templates/commands/explain.md	an emphasised hyphenated English word, not a tracker id
+PRE-MORTEM	src/mokata/brainstorm.py	an emphasised hyphenated English word, not a tracker id
+PRE-MORTEM	src/mokata/skills/brainstorm/SKILL.md	an emphasised hyphenated English word, not a tracker id
+PRE-MORTEM	src/mokata/templates/commands/brainstorm.md	an emphasised hyphenated English word, not a tracker id
+PRIOR-ART	src/mokata/brainstorm.py	an emphasised hyphenated English word, not a tracker id
+PRIOR-ART	src/mokata/govern/prior_art_gate.py	an emphasised hyphenated English word, not a tracker id
+PROC-TYPE	src/mokata/govern/secrets.py	a PEM header field the secret scanner matches
+PROPOSAL-ONLY	src/mokata/onboard.py	an emphasised hyphenated English word, not a tracker id
+PROPOSAL-ONLY	src/mokata/skills/onboard/SKILL.md	an emphasised hyphenated English word, not a tracker id
+PROPOSAL-ONLY	src/mokata/templates/commands/onboard.md	an emphasised hyphenated English word, not a tracker id
+PROPOSE-ONLY	src/mokata/templates/commands/reconfigure.md	an emphasised hyphenated English word, not a tracker id
+R-1	src/mokata/ide/features/worktrees.py	a sample run id on the IDE's demo data
+RE-BAKE	src/mokata/cli_commands/diagnostics.py	an emphasised hyphenated English word, not a tracker id
+RE-EMIT	src/mokata/mcp/tools_spec.py	an emphasised hyphenated English word, not a tracker id
+RE-GROUND	src/mokata/brainstorm.py	an emphasised hyphenated English word, not a tracker id
+RE-GROUND	src/mokata/skills/brainstorm/SKILL.md	an emphasised hyphenated English word, not a tracker id
+RE-GROUND	src/mokata/templates/commands/brainstorm.md	an emphasised hyphenated English word, not a tracker id
+RE-MAP	src/mokata/skills.py	an emphasised hyphenated English word, not a tracker id
+RE-MAP	src/mokata/skills/develop/SKILL.md	an emphasised hyphenated English word, not a tracker id
+RE-MAP	src/mokata/templates/commands/develop.md	an emphasised hyphenated English word, not a tracker id
+RE-RUN	src/mokata/skills.py	an emphasised hyphenated English word, not a tracker id
+RE-RUN	src/mokata/skills/ship/SKILL.md	an emphasised hyphenated English word, not a tracker id
+RE-RUN	src/mokata/templates/commands/ship.md	an emphasised hyphenated English word, not a tracker id
+RE-VERIFY	src/mokata/skills.py	an emphasised hyphenated English word, not a tracker id
+RE-VERIFY	src/mokata/skills/develop/SKILL.md	an emphasised hyphenated English word, not a tracker id
+RE-VERIFY	src/mokata/templates/commands/develop.md	an emphasised hyphenated English word, not a tracker id
+READ-ONLY	src/mokata/subagent_contract.py	an emphasised hyphenated English word, not a tracker id
+READ-ONLY	src/mokata/templates/commands/progress.md	an emphasised hyphenated English word, not a tracker id
+RED-GREEN	src/mokata/cli_commands/skills.py	an emphasised hyphenated English word, not a tracker id
+RED-GREEN	src/mokata/parity.py	an emphasised hyphenated English word, not a tracker id
+RED-GREEN	src/mokata/templates/commands/skill-author.md	an emphasised hyphenated English word, not a tracker id
+REVIEW-FIX	src/mokata/parity.py	the maintainer command-surface matrix; its notes name the row that owns each surface
+RUN-GATES	src/mokata/claims.py	a generated-block marker name: the key of an HTML comment in the docs source, never rendered
+RUN-GATES-H	src/mokata/claims.py	a generated-block marker name: the key of an HTML comment in the docs source, never rendered
+RUN-GATES-T	src/mokata/claims.py	a generated-block marker name: the key of an HTML comment in the docs source, never rendered
+S-1	src/mokata/ide/features/worktrees.py	a sample session id on the IDE's demo data
+S-1-5-32-544	src/mokata/winacl.py	the Windows well-known SID for Administrators
+S-2	src/mokata/ide/features/worktrees.py	a sample session id on the IDE's demo data
+SECRET-IGNORE	src/mokata/parity.py	the maintainer command-surface matrix; its notes name the row that owns each surface
+SELF-CONTAINED	src/mokata/skills.py	an emphasised hyphenated English word, not a tracker id
+SELF-CONTAINED	src/mokata/skills/review/SKILL.md	an emphasised hyphenated English word, not a tracker id
+SELF-CONTAINED	src/mokata/templates/commands/review.md	an emphasised hyphenated English word, not a tracker id
+SESSIONSTART-DERIVE-AT-LOG-BOUND	src/mokata/perf.py	the owned hook-budget gap's row name, read by maintainers grading the budget
+SESSIONSTART-REANCHOR-AT-LOG-BOUND	src/mokata/perf.py	the owned hook-budget gap's row name, read by maintainers grading the budget
+SI-DEV	src/mokata/parity.py	the maintainer command-surface matrix; its notes name the row that owns each surface
+SK-SCAN	src/mokata/claims.py	a generated-block marker name: the key of an HTML comment in the docs source, never rendered
+SQ-REGRESS	src/mokata/events/projection.py	the projection table's owning row name, a maintainer annotation
+STALE-REF	src/mokata/memory/staleness.py	the name of the staleness mode a user switches
+STG-P	src/mokata/claims.py	a generated-block marker name: the key of an HTML comment in the docs source, never rendered
+TOKEN-HASH	src/mokata/memory/embed.py	the name of the offline embedder tier a user selects
+TR-1	src/mokata/parity.py	the maintainer command-surface matrix; its notes name the row that owns each surface
+TRANSACTION-MODE	src/mokata/db_doctor.py	the pgbouncer pool-mode name the DSN check reports
+TRANSACTION-MODE	src/mokata/dsn_inspect.py	the pgbouncer pool-mode name the DSN check reports
+TRUST-PAGE	src/mokata/claims.py	a generated-block marker name: the key of an HTML comment in the docs source, never rendered
+TRUST-SUMMARY	src/mokata/claims.py	a generated-block marker name: the key of an HTML comment in the docs source, never rendered
+TRUST-SUMMARY-H	src/mokata/claims.py	a generated-block marker name: the key of an HTML comment in the docs source, never rendered
+TRUST-SUMMARY-T	src/mokata/claims.py	a generated-block marker name: the key of an HTML comment in the docs source, never rendered
+UN-DEFERRED	src/mokata/engine/amend.py	an emphasised hyphenated English word, not a tracker id
+USER-FACING	src/mokata/parity.py	an emphasised hyphenated English word, not a tracker id
+UTF-32	src/mokata/ide/tableview.py	an encoding's name
+WAI-ARIA	src/mokata/skills/frontend-a11y/SKILL.md	a standard's name
+WAI-ARIA	src/mokata/skills/frontend-a11y/references/wcag-aa.md	a standard's name
+WALL-CLOCK	src/mokata/parity.py	an emphasised hyphenated English word, not a tracker id
+WATCH-FOLD	src/mokata/parity.py	the maintainer command-surface matrix; its notes name the row that owns each surface
+WCAG-AA	src/mokata/skills/frontend-a11y/SKILL.md	a standard's name (accessibility level)
+WT-LIST	src/mokata/parity.py	the maintainer command-surface matrix; its notes name the row that owns each surface
+YYYY-MM-DD	src/mokata/mcp/tools_memory.py	a date-format placeholder
+YYYY-MM-DD	src/mokata/memory/grounding.py	a date-format placeholder
+YYYY-MM-DD	src/mokata/teamdb.py	a date-format placeholder
+Z0-9	src/mokata/memory/grounding.py	a regex character class, not an id
+docs/build	src/mokata/docsync.py	docs-sync names the internal docs it skips, and prints a user doc's own section number
+handoff/	src/mokata/jargon.py	the detector's own pattern names what it detects
+§	src/mokata/docsync.py	docs-sync names the internal docs it skips, and prints a user doc's own section number
+§	src/mokata/jargon.py	the detector's own pattern names what it detects
+§	src/mokata/skills/api/SKILL.md	an RFC 9110 section citation
+§	src/mokata/skills/api/references/api-contracts.md	an RFC 9110 section citation
+non-literal	src/mokata/ide/static/app.js	.textContent = String(text)
+non-literal	src/mokata/ide/static/app.js	.title = structural ? `${b} — the call graph holds this (proved, not guessed)`
+non-literal	src/mokata/ide/static/app.js	setAttribute("aria-label", (TABS.find((t)
+non-literal	src/mokata/ide/static/app.js	.textContent = ui.focus ? `session ${shortOf(ui.focus)}` : "no session selected"
+non-literal	src/mokata/ide/static/app.js	.textContent = ui.view === "between" ? `Now: ${v.label} (picked on the Sessions screen).` : ""
+non-literal	src/mokata/ide/static/app.js	.textContent = "Viewing: " + v.label
+non-literal	src/mokata/ide/static/app.js	.title = v.title + " — click to change what Review, the Code gutter and Search's session scope show"
+non-literal	src/mokata/ide/static/app.js	.textContent = v.kind === "live" ? "vs HEAD" : `vs ${v.label}`
+non-literal	src/mokata/ide/static/app.js	.textContent = d.title || "Changes"
+non-literal	src/mokata/ide/static/app.js	.textContent = d.files ? `${d.files.length} file(s) · +${d.added} −${d.removed}` : ""
+non-literal	src/mokata/ide/static/app.js	.textContent = d.note || ""
+non-literal	src/mokata/ide/static/app.js	.textContent = ui.showMokata ? "Showing the files mokata setup wrote." : `${hid} file(s) mokata setup wrote are hidden.`
+non-literal	src/mokata/ide/static/app.js	.textContent = ui.showMokata ? "hide them" : "show them"
+non-literal	src/mokata/ide/static/app.js	.textContent = EMPTY_WHY[ui.view] || EMPTY_WHY.live
+non-literal	src/mokata/ide/static/app.js	.textContent = ui.files.length ? String(ui.files.length) : ""
+non-literal	src/mokata/ide/static/app.js	.title = seen ? "seen" : "not seen yet"
+non-literal	src/mokata/ide/static/app.js	.title = x.path
+non-literal	src/mokata/ide/static/app.js	.textContent = ui.diff && ui.diff.error ? "Could not read the changes — see the main view."
+non-literal	src/mokata/ide/static/app.js	.textContent = ui.files.length ? `${pos >= 0 ? pos + 1 : "–"} of ${vis.length}` : ""
+non-literal	src/mokata/ide/static/app.js	.textContent = f.old_path ? `${f.old_path} → ${dir}` : dir
+non-literal	src/mokata/ide/static/app.js	.textContent = name
+non-literal	src/mokata/ide/static/app.js	.textContent = f.status
+non-literal	src/mokata/ide/static/app.js	.textContent = note
+non-literal	src/mokata/ide/static/app.js	.textContent = im.is_test ? "a test file" : (im.note || "no changed symbol the graph can name")
+non-literal	src/mokata/ide/static/app.js	.textContent = cur.name
+non-literal	src/mokata/ide/static/app.js	.title = im.cap_note || ""
+non-literal	src/mokata/ide/static/app.js	.title = im.graph_note
+non-literal	src/mokata/ide/static/app.js	.title = "walks this symbol's whole blast radius — up to a minute
+non-literal	src/mokata/ide/static/app.js	createTextNode( `${cur.name}'s callers and tests were not calculated automatically (a file with many changed definitions gets the first ${(im.symbols || [])
+non-literal	src/mokata/ide/static/app.js	.textContent = budget === "full" ? "walking the full blast radius…" : "calculating…"
+non-literal	src/mokata/ide/static/app.js	.textContent = MK.jobs.line(j)
+non-literal	src/mokata/ide/static/app.js	.textContent = res && res.cancelled ? "cancelled — retry" : "failed — retry"
+non-literal	src/mokata/ide/static/app.js	.title = (res && res.note) || ""
+non-literal	src/mokata/ide/static/app.js	.textContent = MK.jobs.line(j)
+non-literal	src/mokata/ide/static/app.js	.textContent = state.repo || ""
+non-literal	src/mokata/ide/static/boot.js	.textContent = c.graph || "—"
+non-literal	src/mokata/ide/static/boot.js	.textContent = c.matcher || "—"
+non-literal	src/mokata/ide/static/bridge.js	.textContent = text
+non-literal	src/mokata/ide/static/bridge.js	.title = s.alive === true ? "live (its process is running)" : s.alive === false ? "not running" : "seen in snapshots"
+non-literal	src/mokata/ide/static/bridge.js	.title = "focus and follow this session
+non-literal	src/mokata/ide/static/bridge.js	.title = "claude --resume " + s.id
+non-literal	src/mokata/ide/static/combo.js	.textContent = String(text)
+non-literal	src/mokata/ide/static/combo.js	setAttribute("aria-label", host.dataset.label || id);
+non-literal	src/mokata/ide/static/combo.js	.placeholder = host.dataset.placeholder || "type to filter"
+non-literal	src/mokata/ide/static/combo.js	setAttribute("aria-label", host.dataset.label || id);
+non-literal	src/mokata/ide/static/features/activity.js	.textContent = t
+non-literal	src/mokata/ide/static/features/activity.js	.textContent = line(j)
+non-literal	src/mokata/ide/static/features/activity.js	.textContent = label
+non-literal	src/mokata/ide/static/features/activity.js	.textContent = count
+non-literal	src/mokata/ide/static/features/activity.js	setAttribute("aria-label", "Jobs: " + label);
+non-literal	src/mokata/ide/static/features/activity.js	.title = (act.length ? act.map(line).join("\n") : bad.length ? bad.map(line).join("\n") : "nothing running") + "\n. opens the jobs list"
+non-literal	src/mokata/ide/static/features/activity_panel.js	.title = `${s.stage}: ${s.status}` + (s.blocks ? ` · ${s.blocks} gate block(s)` : "")
+non-literal	src/mokata/ide/static/features/activity_panel.js	.title = (s.activity && s.activity.text) || ""
+non-literal	src/mokata/ide/static/features/activity_panel.js	.title = s.status_basis || ""
+non-literal	src/mokata/ide/static/features/activity_panel.js	.title = (a.text || "") + (a.basis ? " — " + a.basis : "")
+non-literal	src/mokata/ide/static/features/activity_panel.js	.title = "derived from " + h.cites.map((c) => c.source + ": " + c.ref).join(" · ")
+non-literal	src/mokata/ide/static/features/activity_panel.js	.textContent = P.items.length ? "loading older…" : "loading…"
+non-literal	src/mokata/ide/static/features/activity_panel.js	.textContent = MK.whyFailed(d, "load the history")
+non-literal	src/mokata/ide/static/features/activity_panel.js	.textContent = `${P.items.length} shown · ${t.events || 0} event(s) · ${t.writes || 0} write(s)` + ((d.joined || []).length > 1 ? ` · joined ${d.joined.length} session(s)` : "") + (d.next ? " · scroll for older" : " · complete")
+non-literal	src/mokata/ide/static/features/activity_panel.js	.title = i.title + ((i.detail || {}).snap ? " — shift-click a second write to compare the two moments" : "")
+non-literal	src/mokata/ide/static/features/activity_panel.js	.title = why
+non-literal	src/mokata/ide/static/features/activity_panel.js	.textContent = MK.whyFailed(d, "read the activity")
+non-literal	src/mokata/ide/static/features/activity_panel.js	.textContent = (d.bridge && d.bridge.note) || ""
+non-literal	src/mokata/ide/static/features/approvals.js	.title = text
+non-literal	src/mokata/ide/static/features/approvals.js	.textContent = label
+non-literal	src/mokata/ide/static/features/approvals.js	.textContent = text
+non-literal	src/mokata/ide/static/features/approvals.js	.textContent = text
+non-literal	src/mokata/ide/static/features/approvals.js	.textContent = (r && r.note) || "refused"
+non-literal	src/mokata/ide/static/features/approvals.js	.textContent = n ? String(n) : ""
+non-literal	src/mokata/ide/static/features/approvals.js	.textContent = top ? `${top.tool || "a durable write"} — ${top.summary || top.proposal_id}`
+non-literal	src/mokata/ide/static/features/approvals.js	.textContent = cmd || ""
+non-literal	src/mokata/ide/static/features/approvals.js	.textContent = cmd
+non-literal	src/mokata/ide/static/features/approvals.js	.textContent = W.open ? "Hide" : "Show"
+non-literal	src/mokata/ide/static/features/codetree.js	.textContent = text
+non-literal	src/mokata/ide/static/features/codetree.js	.title = t && t.tree ? t.tree : ""
+non-literal	src/mokata/ide/static/features/diffview.js	createTextNode(ln[0] === " " ? " " : ln[0]))
+non-literal	src/mokata/ide/static/features/diffview.js	createTextNode(t))
+non-literal	src/mokata/ide/static/features/diffview.js	.title = title
+non-literal	src/mokata/ide/static/features/diffview.js	setAttribute("aria-label", label.textContent);
+non-literal	src/mokata/ide/static/features/diffview.js	.textContent = notes.join(" · ")
+non-literal	src/mokata/ide/static/features/diffview.js	.textContent = text
+non-literal	src/mokata/ide/static/features/diffview.js	.title = title
+non-literal	src/mokata/ide/static/features/diffview.js	.title = it.title
+non-literal	src/mokata/ide/static/features/explain.js	.title = title
+non-literal	src/mokata/ide/static/features/explain.js	.textContent = r.note || "cancelled"
+non-literal	src/mokata/ide/static/features/explain.js	setAttribute("aria-label", "the base side of a cite (read-only)
+non-literal	src/mokata/ide/static/features/explain.js	.title = "explainer page " + id
+non-literal	src/mokata/ide/static/features/explain.js	.textContent = TITLE.get(sc.page_kind) || UNREADABLE_TITLE
+non-literal	src/mokata/ide/static/features/explain.js	.textContent = r.status === "committed" ? "committed" : `explain_commit staged a proposal — approve it in Approvals (${r.proposal_id || ""})`
+non-literal	src/mokata/ide/static/features/find.js	createTextNode(m.textContent),
+non-literal	src/mokata/ide/static/features/find.js	.textContent = f.sc ? "in " + f.sc.label : ""
+non-literal	src/mokata/ide/static/features/find.js	.title = String(e.message || e)
+non-literal	src/mokata/ide/static/features/find.js	.textContent = !input.value ? "" : n ? `${f.idx + 1} of ${n}${f.capped ? "+" : ""}` : "no matches"
+non-literal	src/mokata/ide/static/features/find.js	.textContent = text
+non-literal	src/mokata/ide/static/features/find.js	.title = title
+non-literal	src/mokata/ide/static/features/find.js	setAttribute("aria-label", title);
+non-literal	src/mokata/ide/static/features/highlight.js	createTextNode(text))
+non-literal	src/mokata/ide/static/features/highlight.js	.textContent = text
+non-literal	src/mokata/ide/static/features/highlight.js	.textContent = (m.lang || "") + (why ? " · plain" : "")
+non-literal	src/mokata/ide/static/features/highlight.js	.title = why || (m.by === "content" ? "language detected from the file's content" : m.by === "filename" ? "language from the file name" : "")
+non-literal	src/mokata/ide/static/features/highlight.js	.title = res.plain_reason
+non-literal	src/mokata/ide/static/features/highlight.js	.title = res.plain_reason
+non-literal	src/mokata/ide/static/features/imagediff.js	.title = title
+non-literal	src/mokata/ide/static/features/imagediff.js	setAttribute("aria-label", "image diff of " + f.path);
+non-literal	src/mokata/ide/static/features/imagediff.js	.textContent = [dims, `${fmtBytes(o.size)} → ${fmtBytes(w.size)} (${d >= 0 ? "+" : "−"}${fmtBytes(Math.abs(d))})`].filter(Boolean).join(" · ")
+non-literal	src/mokata/ide/static/features/imagediff.js	.textContent = info.status === "added" ? "Added image" : info.status === "deleted" ? "Deleted image" : ""
+non-literal	src/mokata/ide/static/features/imagediff.js	.title = ok ? "" : id !== "side" && !bothOk() ? "needs both versions shown as images" : diffNote || "not available"
+non-literal	src/mokata/ide/static/features/imagediff.js	setAttribute("aria-label", label);
+non-literal	src/mokata/ide/static/features/imagediff.js	.textContent = rows[1] ? `Cancelled at row ${n(rows[0])} of ${n(rows[1])} — no result is shown.`
+non-literal	src/mokata/ide/static/features/imagediff.js	setAttribute("aria-label", "pixel difference: " + says);
+non-literal	src/mokata/ide/static/features/imagediff.js	.textContent = says
+non-literal	src/mokata/ide/static/features/imagediff.js	.textContent = (info && (info.note || info.error)) || "could not read the image"
+non-literal	src/mokata/ide/static/features/palette.js	.textContent = String(text)
+non-literal	src/mokata/ide/static/features/palette.js	createTextNode(ch))
+non-literal	src/mokata/ide/static/features/palette.js	.textContent = LABEL[mode]
+non-literal	src/mokata/ide/static/features/palette.js	.textContent = res.matcher ? `matcher: ${res.matcher}${res.matcher === "python-floor" ? " (pure-Python floor — pip install rapidfuzz)" : ""}${pal.changedOnly ? " · changed only" : ""}` : ""
+non-literal	src/mokata/ide/static/features/palette.js	.textContent = text
+non-literal	src/mokata/ide/static/features/proof.js	.textContent = text || ""
+non-literal	src/mokata/ide/static/features/proof.js	.title = title || label
+non-literal	src/mokata/ide/static/features/proof.js	.title = r.note || `trace run ${r.run}`
+non-literal	src/mokata/ide/static/features/proof.js	.textContent = h
+non-literal	src/mokata/ide/static/features/proof.js	.textContent = nodeLabel(n).slice(0, Math.max(8, Math.floor(n.w / 7)))
+non-literal	src/mokata/ide/static/features/proof.js	.textContent = nodeTitle(n)
+non-literal	src/mokata/ide/static/features/proof.js	.title = "basis: " + b
+non-literal	src/mokata/ide/static/features/render.js	createTextNode(n.nodeValue))
+non-literal	src/mokata/ide/static/features/render.js	.title = path
+non-literal	src/mokata/ide/static/features/review.js	.title = title
+non-literal	src/mokata/ide/static/features/review.js	setAttribute("aria-label", c.title);
+non-literal	src/mokata/ide/static/features/review.js	.title = c.status
+non-literal	src/mokata/ide/static/features/review.js	.textContent = (r && r.note) || "could not load"
+non-literal	src/mokata/ide/static/features/review.js	setAttribute("aria-label", title);
+non-literal	src/mokata/ide/static/features/table.js	.title = title
+non-literal	src/mokata/ide/static/features/table.js	setAttribute("aria-label", "table of " + path);
+non-literal	src/mokata/ide/static/features/table.js	.textContent = parts.join(" · ")
+non-literal	src/mokata/ide/static/features/table.js	.title = ti
+non-literal	src/mokata/ide/static/features/table.js	setAttribute("aria-label", "resize column " + (c + 1)
+non-literal	src/mokata/ide/static/features/table.js	.title = [fl.includes("ragged") ? `${r.cells.length} cells, header has ${cols()}` : "", fl.includes("bad") ? "bytes that are not UTF-8 were replaced" : "", fl.includes("cut") ? "a long cell is cut for display" : ""].filter(Boolean).join("
+non-literal	src/mokata/ide/static/features/table.js	.title = r.cells[c].slice(0, 600)
+non-literal	src/mokata/ide/static/features/table.js	.textContent = (d && (d.note || d.error)) || "could not read rows"
+non-literal	src/mokata/ide/static/features/table.js	.textContent = (r && (r.note || r.error)) || "could not build the view"
+non-literal	src/mokata/ide/static/features/table.js	.textContent = String(e.message)
+non-literal	src/mokata/ide/static/features/table.js	.textContent = String(e.message)
+non-literal	src/mokata/ide/static/features/table.js	.textContent = cur && cur.path === path ? "Raw text" : "Table"
+non-literal	src/mokata/ide/static/features/table.js	.title = cur ? "show this file as plain text" : "show this file as a table"
+non-literal	src/mokata/ide/static/features/table.js	.title = `${c.old[i] == null ? "" : c.old[i]} → ${c.new[i] == null ? "" : c.new[i]}`.slice(0, 600)
+non-literal	src/mokata/ide/static/features/table.js	.textContent = show(cells[i])
+non-literal	src/mokata/ide/static/features/tabs.js	.title = `${t.view === "diff" ? "change · " : ""}${t.path || t.sha}${k < 9 ? ` (Alt+${k === model.tabs.length - 1 && k >= 8 ? 9 : k + 1})` : ""}`
+non-literal	src/mokata/ide/static/features/tabs.js	.title = t.view === "diff" ? "showing the change — click for the file" : "showing the file — click for its change"
+non-literal	src/mokata/ide/static/features/tabs.js	setAttribute("aria-label", "toggle change view for " + p);
+non-literal	src/mokata/ide/static/features/tabs.js	setAttribute("aria-label", "close " + p);
+non-literal	src/mokata/ide/static/features/tabs.js	.textContent = text
+non-literal	src/mokata/ide/static/features/tabs.js	.textContent = banner.text
+non-literal	src/mokata/ide/static/features/tabs.js	.title = banner.title || ""
+non-literal	src/mokata/ide/static/features/usages.js	.title = title
+non-literal	src/mokata/ide/static/features/usages.js	.textContent = ok ? `Copied ${r.ref}${r.note ? " (" + r.note + ")" : ""}` : `Could not copy (the browser blocked it): ${r.ref}`
+non-literal	src/mokata/ide/static/features/usages.js	setAttribute("aria-label", title);
+non-literal	src/mokata/ide/static/features/usages.js	.textContent = ok2 ? `Copied the ${shape} shape.` : "Still blocked — allow clipboard access for this page."
+non-literal	src/mokata/ide/static/features/usages.js	setAttribute("aria-label", `${x.name || "?"} — ${x.shown || x.path}:${x.line}${x.outside ? " (outside the repository)
+non-literal	src/mokata/ide/static/features/usages.js	.textContent = rows.length ? "▾" : ""
+non-literal	src/mokata/ide/static/features/usages.js	.textContent = text ? ` ${text}` : ""
+non-literal	src/mokata/ide/static/features/usages.js	.textContent = st.note || ""
+non-literal	src/mokata/ide/static/features/welcome.js	.title = b.disabled ? `${r.label} is not ready yet` : ""
+non-literal	src/mokata/ide/static/features/welcome.js	setAttribute("aria-label", c.title);
+non-literal	src/mokata/ide/static/features/worktrees.js	.textContent = text || ""
+non-literal	src/mokata/ide/static/features/worktrees.js	.title = title
+non-literal	src/mokata/ide/static/features/worktrees.js	.title = w.path
+non-literal	src/mokata/ide/static/features/worktrees.js	.textContent = d.title || "Worktree changes"
+non-literal	src/mokata/ide/static/features/worktrees.js	.textContent = d.note || ""
+non-literal	src/mokata/ide/static/graph.js	.textContent = VIEW_HINT[G.view] || ""
+non-literal	src/mokata/ide/static/graph.js	.textContent = EMPTY_TEXT[G.view] || ""
+non-literal	src/mokata/ide/static/graph.js	.textContent = String(G.libError.message)
+non-literal	src/mokata/ide/static/graph.js	.textContent = cancelled ? `${G.view} · ${sym} — cancelled` : `${G.view} · ${sym} — not answered`
+non-literal	src/mokata/ide/static/graph.js	.textContent = kept ? `${what}
+non-literal	src/mokata/ide/static/graph.js	.textContent = G.fitAll ? "read size" : "fit all"
+non-literal	src/mokata/ide/static/graph.js	.textContent = parts.join(" · ")
+non-literal	src/mokata/ide/static/graph.js	.title = "basis: " + word + " — " + (BASIS_SAYS[word] || word)
+non-literal	src/mokata/ide/static/graph.js	.title = BASIS_SAYS[word] || word
+non-literal	src/mokata/ide/static/graph.js	.textContent = data.found ? `a call path of ${data.nodes.length - 1} hop(s) — ${bases}` : (data.note || "no path")
+non-literal	src/mokata/ide/static/graph.js	.textContent = sym
+non-literal	src/mokata/ide/static/graph.js	.textContent = data.partial ? `If ${sym} changes — ring ${data.rings_done || 0} so far` : `If ${sym} changes`
+non-literal	src/mokata/ide/static/graph.js	.textContent = data.partial ? `showing partial results — ${rings}. Edges so far: ${bases}.`
+non-literal	src/mokata/ide/static/graph.js	.textContent = total > ch.length
+non-literal	src/mokata/ide/static/graph.js	.textContent = notes.join(" · ")
+non-literal	src/mokata/ide/static/graph.js	.textContent = !eng || eng === "…" ? "checking…"
+non-literal	src/mokata/ide/static/health.js	.textContent = first ? "Get started" : "health"
+non-literal	src/mokata/ide/static/health.js	.textContent = data && !data.checking ? String(n) : (data ? "…" : "?")
+non-literal	src/mokata/ide/static/health.js	.title = data && data.initialized === false ? `mokata is not set up in this repo — open Get started to see what \`mokata setup claude\` adds${n ? ` (${n} thing(s) need attention)` : ""}`
+non-literal	src/mokata/ide/static/health.js	.textContent = MK.jobs.line(j)
+non-literal	src/mokata/ide/static/health.js	.textContent = res ? `checks failed: ${res.note || res.error}` : "checks failed"
+non-literal	src/mokata/ide/static/health.js	.textContent = res.checking ? "checking…"
+non-literal	src/mokata/ide/static/health.js	.textContent = r.detail
+non-literal	src/mokata/ide/static/health.js	.textContent = u.command || ""
+non-literal	src/mokata/ide/static/health.js	.textContent = u.keeps || "mokata"
+non-literal	src/mokata/ide/static/health.js	.textContent = u.reason || ""
+non-literal	src/mokata/ide/static/health.js	.textContent = job.state === "done" ? (job.note || "done") : job.state === "failed" ? (job.error || "failed")
+non-literal	src/mokata/ide/static/health.js	.textContent = out
+non-literal	src/mokata/ide/static/health.js	.textContent = res ? res.message : "could not check"
+non-literal	src/mokata/ide/static/nav.js	.textContent = String(t.count)
+non-literal	src/mokata/ide/static/nav.js	.textContent = nav.tree && nav.tree.pruned && nav.tree.pruned !== "SAMPLE" ? "venv/, .venv/, conda envs and vendor dirs are never listed — they are not your code." : ""
+non-literal	src/mokata/ide/static/nav.js	.title = p
+non-literal	src/mokata/ide/static/nav.js	.title = full
+non-literal	src/mokata/ide/static/nav.js	.textContent = text
+non-literal	src/mokata/ide/static/nav.js	.textContent = f.error ? `could not open: ${f.note || f.error}` : (f.note || "not shown")
+non-literal	src/mokata/ide/static/nav.js	.textContent = f.note || "large file — read in windows"
+non-literal	src/mokata/ide/static/nav.js	.textContent = t === null || t === undefined ? "…" : (t || " ")
+non-literal	src/mokata/ide/static/nav.js	.textContent = nav.changeIdx < 0
+non-literal	src/mokata/ide/static/nav.js	.textContent = ol.note || "no definitions in this file"
+non-literal	src/mokata/ide/static/nav.js	.textContent = sym
+non-literal	src/mokata/ide/static/nav.js	.textContent = sym
+non-literal	src/mokata/ide/static/nav.js	setAttribute("aria-label", g[1] + ": show");
+non-literal	src/mokata/ide/static/nav.js	.textContent = res.note || res.error
+non-literal	src/mokata/ide/static/plan.js	.textContent = c && c.total
+non-literal	src/mokata/ide/static/plan.js	.textContent = "Team mode unknown: " + (P.team.note || "")
+non-literal	src/mokata/ide/static/plan.js	.textContent = P.team && P.team.configured ? "Local state of this checkout. Switch to Team for the shared store."
+non-literal	src/mokata/ide/static/plan.js	createTextNode(text || ""))
+non-literal	src/mokata/ide/static/plan.js	.textContent = P.source === "team" ? "team store" : "local"
+non-literal	src/mokata/ide/static/plan.js	.textContent = res.sample ? "SAMPLE" : res.label || res.source
+non-literal	src/mokata/ide/static/plan.js	createTextNode(" " + (a.ref || a.path || a.symbol || JSON.stringify(a))
+non-literal	src/mokata/ide/static/plan.js	.textContent = (P.files.plans || []).length ? "Saved at approval
+non-literal	src/mokata/ide/static/plan.js	.textContent = res.path || slug
+non-literal	src/mokata/ide/static/plan.js	.textContent = res.sample ? "SAMPLE" : where === "exported" ? "plan file · your repo" : "plan file · mokata"
+non-literal	src/mokata/ide/static/plan.js	.textContent = res.versions_note || (rows.length ? "" : "no spec emitted on this run yet")
+non-literal	src/mokata/ide/static/plan.js	setAttribute("aria-label", li.title);
+non-literal	src/mokata/ide/static/plan.js	.textContent = parts.join(" · ")
+non-literal	src/mokata/ide/static/registry.js	setAttribute("aria-label", p.title);
+non-literal	src/mokata/ide/static/registry.js	setAttribute("aria-label", p.title);
+non-literal	src/mokata/ide/static/search.js	.textContent = b.disabled ? "this session's files" : `${v.label}'s files`
+non-literal	src/mokata/ide/static/search.js	.title = b.disabled ? "pick a session in Viewing ▾ (top bar) to search only the files it changed" : `only the files ${v.label} changed`
+non-literal	src/mokata/ide/static/search.js	.textContent = parts.join(" · ")
+non-literal	src/mokata/ide/static/search.js	createTextNode(text.slice(at, a))
+non-literal	src/mokata/ide/static/search.js	createTextNode(text.slice(at))
+non-literal	src/mokata/ide/static/search.js	.textContent = res.note || res.error
+non-literal	src/mokata/ide/static/sessions.js	.textContent = live ? String(live) : ""
+non-literal	src/mokata/ide/static/sessions.js	.title = live ? `${live} live session(s)` : ""
+non-literal	src/mokata/ide/static/sessions.js	.textContent = r.kind
+non-literal	src/mokata/ide/static/sessions.js	.textContent = `${st.files} file(s) · +${st.added} −${st.removed}` + (st.too_large ? ` · ${st.too_large} too large` : "")
+non-literal	src/mokata/ide/static/sessions.js	.textContent = `${s1.total} of ${s1.all || s1.total} session(s)` + (s1.live ? ` · ${s1.live} live` : "")
+non-literal	src/mokata/ide/static/sessions.js	.textContent = row.prompt || `session ${String(sid).slice(0, 8)}`
+non-literal	src/mokata/ide/static/sessions.js	.textContent = [`session ${String(sid).slice(0, 8)}`, row.status ? `${row.status} (${row.status_basis})` : "",
+non-literal	src/mokata/ide/static/sessions.js	.textContent = MK.whyFailed(d, "read this session's changes")
+non-literal	src/mokata/ide/static/sessions.js	.textContent = note
+non-literal	src/mokata/ide/static/sessions.js	.textContent = "Copied: " + cmd
+non-literal	src/mokata/ide/static/sessions.js	.textContent = cmd
+non-literal	src/mokata/ide/static/sessions.js	.textContent = cmd
+non-literal	src/mokata/ide/static/terminal.js	.textContent += cell.ch
+non-literal	src/mokata/ide/static/terminal.js	.textContent = text
+non-literal	src/mokata/ide/static/terminal.js	.textContent = ok ? "" : "Terminal: " + ((c && (c.reason || c.note)) || "unavailable here")
+non-literal	src/mokata/ide/static/app.js	setAttribute("aria-label", opt.label || "Resize the terminal");
+non-literal	src/mokata/ide/static/features/render.js	.textContent = t
+non-literal	src/mokata/ide/static/terminal.js	.textContent = note || ""
+non-literal	src/mokata/ide/static/terminal.js	.textContent = text
+non-literal	src/mokata/ide/static/terminal.js	setAttribute("aria-label", `Terminal unlocked until ${hhmm(r.relocks_at)
+TERM-1	src/mokata/claims.py	a generated-block marker name: the key of an HTML comment in the docs source, never rendered
+SK-1	src/mokata/agent_skills.py	the `upgrade:` front-matter key (S1-0): the gain harness's id, read by tooling, never shown as prose
+SK-1	src/mokata/skills/_shared/verify-done.md	the `upgrade:` front-matter key (S1-0): the gain harness's id, read by tooling, never shown as prose
+SK-2	src/mokata/skills/review/references/receive-review.md	the `upgrade:` front-matter key (S1-0): the gain harness's id, read by tooling, never shown as prose
+SK-3	src/mokata/skills/review/references/silent-failures.md	the `upgrade:` front-matter key (S1-0): the gain harness's id, read by tooling, never shown as prose
+SK-4	src/mokata/skills/review/references/test-quality.md	the `upgrade:` front-matter key (S1-0): the gain harness's id, read by tooling, never shown as prose
+SK-5	src/mokata/skills/brainstorm/references/assumptions-audit.md	the `upgrade:` front-matter key (S1-0): the gain harness's id, read by tooling, never shown as prose
+SK-8	src/mokata/skills/review/references/converge.md	the `upgrade:` front-matter key (S1-0): the gain harness's id, read by tooling, never shown as prose
+SK-6	src/mokata/skills/spec/references/plan-steps.md	the `upgrade:` front-matter key (S1-0): the gain harness's id, read by tooling, never shown as prose
+SK-7	src/mokata/skills/spec/references/spec-analyze.md	the `upgrade:` front-matter key (S1-0): the gain harness's id, read by tooling, never shown as prose

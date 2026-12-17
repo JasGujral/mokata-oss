@@ -456,6 +456,16 @@ b.m { color: var(--accent-ink); font-weight: 700; }
 .tcur { background: var(--accent); color: var(--on-accent); }
 .tlink { color: inherit; text-decoration: underline dotted; cursor: pointer; }
 .tprobe { position: absolute; visibility: hidden; white-space: pre; }
+/* 0.0.31 S4 — tabs, the splitter, the unlock indicator (text says the state; colour is extra) */
+.term-tabs { display: flex; gap: 4px; }
+.term-tab { font: inherit; font-size: 12px; min-height: 24px; padding: 2px 8px; border: 1px solid var(--line2);
+  border-radius: 4px; background: var(--panel); color: var(--text2); cursor: pointer; }
+.term-tab[aria-selected="true"] { color: var(--text); border-color: var(--accent-ink); font-weight: 600; }
+.term-tab:focus-visible, .term-split:focus-visible, .term-unlocked:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.term-split { height: 6px; cursor: ns-resize; background: var(--line); flex: none; }
+.term-unlocked { font: inherit; font-size: 12px; min-height: 24px; padding: 2px 10px; border-radius: 4px;
+  border: 1px solid var(--amber); background: var(--panel); color: var(--text); cursor: pointer; }
+.term-lock-status:empty { display: none; }
 
 /* ---------------------------------------------------------------- Sessions mode (0.0.25 ID3) */
 

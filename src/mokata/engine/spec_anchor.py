@@ -27,6 +27,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from ..swallow import swallowed
 
 import os
 import re
@@ -144,6 +145,7 @@ def derive_anchors(spec: Spec, handoff: Any = None) -> Spec:
         decisions = list(getattr(getattr(handoff, "approach", None), "decisions", None) or [])
         impact = getattr(handoff, "impact", None)
     except Exception:  # noqa: BLE001
+        swallowed()
         decisions, impact = [], None
     authorized = list(getattr(spec.scope, "authorized", ()) or ()) if spec.scope else []
     for ac in spec.criteria:
@@ -153,6 +155,7 @@ def derive_anchors(spec: Spec, handoff: Any = None) -> Spec:
             for a in _from_decisions(ac, words, decisions) + _from_impact(words, impact):
                 _add(anchors, a)
         except Exception:  # noqa: BLE001 — derivation is advisory; it never fails an emit
+            swallowed()
             pass
         located = [a for a in anchors if a.kind != ANCHOR_REFERENCE]
         if not located and not any(a.source == "scope" for a in anchors):

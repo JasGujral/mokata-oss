@@ -15,6 +15,26 @@ are in the changelog only.
 
 Refactors, tests, internal tooling, CI, doc edits and low-severity fixes never appear here.
 
+## 0.0.31 — 2026-12-08
+**mokata suggests the right skill and gets a second review.**
+
+A prompt can draw one line naming the skill it resembles, and review adds an independent pass over the whole code.
+
+**New**
+
+- **A one-line routing suggestion,** and `mokata --help` grouped with a start-here list.
+- **An independent whole-code review pass;** High and Medium findings fail the review.
+- **A page for a brainstorm proposal;** the IDE opens these pages and renders Markdown and Mermaid.
+- **A small-change route** for at most 3 files and 40 lines, re-measured at review, ship and merge.
+- **Errors caught by mokata's broad error handlers are counted** in a local file, never their message.
+
+**Before you upgrade**
+
+- Thirty skills are now twenty-five; every earlier name still resolves.
+- The first MCP tool list is the core 38 of 74 tools; `tools_load` adds the rest.
+
+[Full changelog and 48 known limitations](https://github.com/JasGujral/mokata-oss/blob/main/CHANGELOG.md#0031--2026-12-08)
+
 ## 0.0.30 — 2026-11-28
 **Approvals need your passphrase; first run is faster.**
 

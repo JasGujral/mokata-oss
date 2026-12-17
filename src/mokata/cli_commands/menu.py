@@ -6,6 +6,8 @@ a piped / redirected / NO_COLOR run degrades to a plain-ASCII palette with zero 
 """
 from __future__ import annotations
 
+from ._common import add_command
+
 import argparse
 
 
@@ -16,9 +18,8 @@ def cmd_menu(args: argparse.Namespace) -> int:
 
 
 def register(sub, common):
-    p_menu = sub.add_parser(
-        "menu", parents=[common],
-        help="command palette: every /mokata command + skill, with gate markers (read-only)",
+    p_menu = add_command(sub, "menu", group="discovery", neighbour="skills", parents=[common],
+        help='command palette: every /mokata command + skill, with gate markers; read-only (not `skills`, which shows the catalog with detail per name)',
     )
     p_menu.set_defaults(func=cmd_menu)
 

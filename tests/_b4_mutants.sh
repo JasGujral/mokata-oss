@@ -98,8 +98,8 @@ mutant "M1 ★★ a ceiling is removed — hooks-execute goes back to GitHub's 3
   '    # timeout-minutes: 3' "$T"
 
 mutant "M2 ★★ the corpus parameter is ignored — the planted offender becomes unreachable" "$SWEEP" \
-  '    names = [n for n in os.listdir(corpus_dir) if n.endswith(WORKFLOW_SUFFIXES)]' \
-  '    names = [n for n in os.listdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".github", "workflows")) if n.endswith(WORKFLOW_SUFFIXES)]' "$T"
+  '    names = [n for n in _support.listdir(corpus_dir, _support.SHIPS)' \
+  '    names = [n for n in _support.listdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".github", "workflows"), _support.SHIPS)' "$T"
 
 mutant "M3 ★★ an unreadable corpus skips silently instead of refusing (§7g)" "$SWEEP" \
   '    if not names:

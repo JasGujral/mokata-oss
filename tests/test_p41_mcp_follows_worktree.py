@@ -176,10 +176,10 @@ class ASymbolAddedOnlyInTheWorktreeIsFound(_Repo):
     def test_nothing_is_written_inside_the_worktree(self):
         wt = self.worktree("mk-a")
         _write(wt, "src/fresh.py", "def brand_new():\n    return 1\n")
-        before = sorted(os.listdir(wt))
+        before = sorted(os.listdir(_support.fixture_root(wt)))
         for kind in ("defs", "callers", "blast_radius", "refs"):
             self.query(wt, kind, "brand_new")
-        self.assertEqual(sorted(os.listdir(wt)), before)
+        self.assertEqual(sorted(os.listdir(_support.fixture_root(wt))), before)
         self.assertFalse(os.path.exists(os.path.join(wt, ".mokata")))
 
 

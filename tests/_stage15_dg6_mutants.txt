@@ -12,7 +12,7 @@ Run: PYTHON=/Users/jas/jsvenv_mk312/bin/python tests/_stage15_dg6_mutants.sh
 RED   = the tests caught it. The pin is real.
 GREEN = it survived. That is a finding about a pin, and it is reported, never quietly dropped.
 
-SCORE: 9/9 RED (third grading). The batch was worth running twice over — the FIRST grading was
+SCORE: 9/9 RED (third grading); 8/8 since 0.0.31 M0 fix round 1 deleted M04c (equivalent once the walk reads SHIPS). The batch was worth running twice over — the FIRST grading was
 7 mutants and found the guard's PREDICATE was wrong (M01 survived), the SECOND found its REACH
 was unpinned (M04 survived). Both are written up below. A guard shipped on the first grading
 would have looked like it covered `docs/` while being unable to see the one page that mattered
@@ -41,8 +41,6 @@ DG-6 — THE GUARD'S REACH
   M03   the docs walk finds nothing                  rglob("*.md") -> rglob("*.NOTHING")
   M04   the scan is handed an EMPTY corpus           _pathext_scan(docs) -> _pathext_scan([])
   M04b  the same, on the SOURCE half of the guard
-  M04c  the walk stops excluding docs/build/         the internal planning tree, which RECORDS
-                                                     the false premise and must stay excluded
 
        ⚠ M04 SURVIVED THE SECOND GRADING — the batch's other finding, and the subtler one.
        While the scan returned offenders alone, handing it an empty corpus left the suite fully

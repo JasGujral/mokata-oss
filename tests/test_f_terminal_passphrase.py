@@ -12,7 +12,8 @@ Business rules — what must be true for the person:
     door alone can never reach it (D25): after `TERM_TRIES` wrong answers — for the server's whole
     life, every session together, no clock — it asks B nothing until a restart; only a right answer
     through the door restores the budget.
-  * A reload keeps the program running; the handle is gone, and the passphrase re-attaches it.
+  * A reload keeps the program running; the handle is gone, and the window's live unlock (0.0.31 S4)
+    or, once locked, the passphrase re-attaches it.
 
 The passphrase is set in a TEMP config home (`_tr_support`), never the person's real one.
 
@@ -142,7 +143,7 @@ class NeverEchoed(_Window):
         self.assertNotIn(TR.PASS, json.dumps(events))
         hits = []
         for top in (self.d, self.home):
-            for dirpath, _dirs, files in os.walk(top):
+            for dirpath, _dirs, files in os.walk(_support.fixture_root(top)):
                 for f in files:
                     p = os.path.join(dirpath, f)
                     try:
@@ -258,6 +259,12 @@ class FilesAndApiNeverOpen(_LiveWindow):
             headers=dict(sess, **{"Content-Type": "application/json", "Origin": base}))
         with urllib.request.urlopen(req, timeout=60) as r:        # the person opens one
             mine = json.loads(r.read().decode())
+            # 0.0.31 S4 (T10): the person's window is now UNLOCKED; the intruder holds every
+            # stored credential but the unlock cookie (HttpOnly, never in the page's storage)
+            unlock = [c for c in r.headers.get_all("Set-Cookie") or ()
+                      if c.startswith("mokata_ide_unlock_")]
+        self.assertEqual(1, len(unlock), "the person's open did not unlock the window")
+        self.assertIs(True, mine["unlocked"])
         tid = mine["id"]
         term = self.state.terminals.get(tid)
         nonce = IP.nonce_live(self.port, CONTROL)
@@ -474,7 +481,7 @@ class NeverLocksBOnItsOwn(_Window):
                   encoding="utf-8").read()
         self.assertIn("MK.passphraseField(", js)
         self.assertIn('label: "Approval passphrase"', js)
-        self.assertIn('"X-Mokata-Terminal": handle', js)
+        self.assertIn('"X-Mokata-Terminal": (t && t.handle)', js)    # each tab's own (0.0.31 S4)
         for bad in ("MK.handle", "MK.termHandle", "window.handle", "localStorage.setItem(ATTACH_KEY",
                     'fetch("/api/term/close"'):
             self.assertNotIn(bad, js, bad)
@@ -497,15 +504,29 @@ class NotSet(_Window):
 
 # ============================================================================== row 18
 
-class ReloadAsksAgain(_Window):
-    """Row 18 — a reload keeps the program; the passphrase re-attaches the SAME pty, newly bound."""
+class ReloadReattaches(_Window):
+    """Row 18 (0.0.31 S4, J3) — a reload keeps the program; while the window's unlock is live it
+    re-attaches the SAME pty with no passphrase, newly bound; once it is locked, the passphrase
+    re-attaches it."""
 
-    def test_reload_reattaches_the_same_pty_with_the_passphrase(self):
+    def test_reload_reattaches_the_same_pty_while_the_unlock_is_live(self):
         r = self.open()
         h1, tid = r.json()["handle"], r.json()["id"]
         pid = self.state.terminals.get(tid).proc.pid
         self.read_until(h1, "argv")
         # the reload: the page's memory is gone — no handle, the input is refused
+        self.assertEqual(403, self.send(None, "x\r", tid=tid).status_code)
+        r = self.open(passphrase=None, attach=tid)
+        self.assertEqual(200, r.status_code, r.text)
+        self.assertEqual(tid, r.json()["id"])
+        self.assertEqual(pid, self.state.terminals.get(tid).proc.pid, "a new program was started")
+
+    def test_reload_reattaches_the_same_pty_with_the_passphrase_once_locked(self):
+        r = self.open()
+        h1, tid = r.json()["handle"], r.json()["id"]
+        pid = self.state.terminals.get(tid).proc.pid
+        self.read_until(h1, "argv")
+        self.c.post("/api/term/open", json={"lock": True}, headers=ORIGIN)
         self.assertEqual(403, self.send(None, "x\r", tid=tid).status_code)
         self.assertEqual(403, self.open(passphrase=None, attach=tid).status_code)
         r = self.open(attach=tid)

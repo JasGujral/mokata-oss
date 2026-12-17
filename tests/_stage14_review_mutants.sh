@@ -41,6 +41,7 @@ cd "$ROOT"
 M="${MUTATE_SH:-scripts/mutate.sh}"
 
 F=src/mokata/knowledge/freshness.py
+F_FRESHNESS_GIT=src/mokata/knowledge/freshness_git.py
 G=src/mokata/govern/graph_required.py
 I=src/mokata/brainstorm_impact.py
 S=src/mokata/mcp/tools_spec.py
@@ -90,7 +91,7 @@ mutant "A3 ★★★ an unhashable path is skipped instead of sentinelled — th
                 continue' \
   '                continue' "$TF"
 
-mutant "A6a ★★ the extension filter is removed — now the ONLY defence, so it must grade" "$F" \
+mutant "A6a ★★ the extension filter is removed — now the ONLY defence, so it must grade" "$F_FRESHNESS_GIT" \
   '    return [rel for rel in paths if rel.lower().endswith(languages.SOURCE_EXTENSIONS)]' \
   '    return list(paths)' "$TF"
 

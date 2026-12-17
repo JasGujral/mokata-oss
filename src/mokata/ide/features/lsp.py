@@ -34,6 +34,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from ...swallow import swallowed
 
 import os
 import posixpath
@@ -45,6 +46,7 @@ from starlette.responses import JSONResponse
 from ...errors import MokataError
 from ...repo_paths import as_name
 from .. import lsp as L
+from .. import lsp_host as LR
 from .. import trust as T
 
 ACTOR = "ide-tty"
@@ -168,6 +170,7 @@ def graph_edge(root: str, symbol: str, wait: bool = True) -> Dict[str, Any]:
                     "verdict": ("covered" if tests else "untested" if blast.structural
                                 and not getattr(blast, "truncated", False) else "unknown")})
     except Exception as exc:  # noqa: BLE001 — an edge that cannot be computed says so
+        swallowed()
         out["note"] = f"graph unavailable: {type(exc).__name__}: {exc}"[:300]
     return out
 
@@ -186,7 +189,7 @@ def routes(reg: Any, ctx: Any) -> None:
         except RuntimeError:
             pass
 
-    host = L.Host(root, trusted=lambda: T.status(root)["trusted"], on_event=_publish)
+    host = LR.Host(root, trusted=lambda: T.status(root)["trusted"], on_event=_publish)
     state.lsp = host
     _close = state.close
 
@@ -387,23 +390,23 @@ def routes(reg: Any, ctx: Any) -> None:
                                "language": lang, "symbol": sym, "source": "lsp",
                                "lsp": {**how, "server": srv.name},
                                "edge": {"ac": ac_ties(root, rel)}}
-        cache = L._Lines(root)
+        cache = LR._Lines(root)
         from ...knowledge.cancel import checkpoint
         if kind == "definition":
             res = srv.request("textDocument/definition", {**doc, "position": pos})
             locs = res if isinstance(res, list) else [res] if isinstance(res, dict) else []
-            got = [L.location(root, x, cache) for x in locs]
+            got = [LR.location(root, x, cache) for x in locs]
             out["skipped"] = sum(1 for g in got if g is None)   # malformed: counted, not fatal
             out["results"] = [dict(g, test=nav._is_test(g["path"] or "")) for g in got if g]
         elif kind == "hover":
             res = srv.request("textDocument/hover", {**doc, "position": pos})
-            out["hover"] = L.hover_text(res)
+            out["hover"] = LR.hover_text(res)
             out["results"] = []
         elif kind == "symbols":
             res = srv.request("textDocument/documentSymbol", doc)
-            out["results"] = L.symbols_flat(res)
+            out["results"] = LR.symbols_flat(res)
         else:
-            out["results"] = L.diagnostics_of(root, srv, abspath, cache)
+            out["results"] = LR.diagnostics_of(root, srv, abspath, cache)
             out["note"] = ("what the server has published for this file so far — a server still "
                            "analysing it publishes more; re-ask" if srv.indexing() else "")
         checkpoint()
@@ -513,7 +516,7 @@ def routes(reg: Any, ctx: Any) -> None:
         `raw`: each row also carries its unstripped line (`raw`, None when not read) for the
         caller to find a column on — popped before the row is answered."""
         from .. import nav
-        lines = L.CallLines(code_root)
+        lines = LR.CallLines(code_root)
         places = []
         for r in refs:
             abspath = os.path.join(code_root, *str(r.path).split("/"))
@@ -714,7 +717,7 @@ def routes(reg: Any, ctx: Any) -> None:
         spec = L.languages()[lang]
         uri, _ = srv.open(abspath, L.language_id(lang, rel, spec))
         pos = {"line": tgt["line"] - 1, "character": L.utf16_col(tgt["cur"], tgt["col"])}
-        res = L.call_edges(state.source._code_root(), srv, uri, pos, direction,
+        res = LR.call_edges(state.source._code_root(), srv, uri, pos, direction,
                            recheck=host.recheck_trust, checkpoint=_checkpoint)
         if res.get("revoked"):
             host.recheck_trust()
@@ -778,7 +781,7 @@ def routes(reg: Any, ctx: Any) -> None:
                     "state": "indexing", "server": srv.name, "progress": busy,
                     "job": getattr(job, "id", None),
                     "note": f"{srv.name} is still indexing — the call graph answers meanwhile"})
-            if not L.call_hierarchy_supported(srv):
+            if not LR.call_hierarchy_supported(srv):
                 return calls_graph(direction, rel, line, col, tgt, lang, {
                     "state": "no-call-hierarchy", "server": srv.name,
                     "note": f"{srv.name} offers no call hierarchy — the call graph answers"})

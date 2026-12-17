@@ -31,6 +31,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from ..swallow import swallowed
 
 import os
 from typing import List, Optional, Set, Tuple
@@ -83,6 +84,7 @@ def available() -> bool:
         import tree_sitter  # noqa: F401
         import tree_sitter_typescript  # noqa: F401
     except Exception:                                  # noqa: BLE001 — see the docstring
+        swallowed()
         return False
     return True
 
@@ -104,6 +106,7 @@ def _grammar_for(path: str):
         import tree_sitter_typescript as tst
         from tree_sitter import Language
     except Exception:                                  # noqa: BLE001 — the extra is optional
+        swallowed()
         return None
     if path.lower().endswith(_TSX_EXTENSIONS):
         return Language(tst.language_tsx())
@@ -422,5 +425,6 @@ def parse_source(source: str, path: str) -> Optional[FileEdges]:
         raw = source.encode("utf-8", "replace")
         tree = Parser(language).parse(raw)
     except Exception:                                  # noqa: BLE001 — a parse failure is an answer
+        swallowed()
         return None
     return extract_edges(tree, raw)

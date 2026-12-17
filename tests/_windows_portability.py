@@ -184,26 +184,28 @@ _MATCHERS = frozenset({"startswith", "endswith"})
 def walked_sources(root, roots=WALK_ROOTS):
     """`{repo-relative posix path: source}` for every `.py` file under `roots`, WALKED.
 
-    The corpus is the filesystem, not a list. A test file added and not yet committed carries the
-    defect exactly as well as a tracked one, and the point of the guard is to catch it before it
-    reaches a Windows leg — so this walks the working tree rather than asking the index."""
+    The corpus is derived, not a list. A test file added and not yet committed carries the defect
+    exactly as well as a tracked one, and the point of the guard is to catch it before it reaches a
+    Windows leg — so both corpora: SHIPS carries the uncommitted file, TRACKED carries
+    `scripts/check-tracker-tables.py` (internal, so SHIPS drops it), python a Windows leg still runs."""
     out = {}
     for base in roots:
         top = os.path.join(root, base)
         if not os.path.isdir(top):
             continue
-        for dirpath, dirnames, filenames in os.walk(top):
-            dirnames[:] = sorted(d for d in dirnames if d not in _SKIP_DIRS)
-            for name in sorted(filenames):
-                if not name.endswith(".py"):
-                    continue
-                path = os.path.join(dirpath, name)
-                rel = _support.posix_rel(path, root)
-                try:
-                    with open(path, encoding="utf-8") as handle:
-                        out[rel] = handle.read()
-                except OSError:                 # pragma: no cover - unreadable file
-                    continue
+        paths = {}
+        for corpus in (_support.SHIPS, _support.TRACKED):
+            for own, path in _support.iter_files(top, corpus, skip_dirs=_SKIP_DIRS):
+                paths.setdefault(own, path)
+        for _own, path in sorted(paths.items()):
+            if not path.endswith(".py"):
+                continue
+            rel = _support.posix_rel(path, root)
+            try:
+                with open(path, encoding="utf-8") as handle:
+                    out[rel] = handle.read()
+            except OSError:                 # pragma: no cover - unreadable file
+                continue
     return out
 
 
@@ -680,9 +682,6 @@ EXEMPT = {
         "`AF.record_path()` returns a real filesystem path and the join is the PREFIX it is "
         "startswith-tested against — both OS-spelled, and prefixing a posix name onto a native "
         "path is what would break it.",
-    ("one_sided_posix", "tests/test_r_man_atomic_manifest.py"):
-        "the join is the argument to `_read()`, a local file-opener — a path CONSUMER the "
-        "detector cannot recognise because it is module-local. A path being opened is a path.",
     ("welded_slash", "tests/test_mutant_driver_contract.py"):
         "`MDC.INTERNAL_ROOT + \"/\"` welds a separator onto a DECLARED repo-relative name, not "
         "onto an OS path — both operands are `/`-spelled declarations and the comparison is "

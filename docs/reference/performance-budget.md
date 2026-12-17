@@ -20,7 +20,7 @@ trusting a figure from someone else's laptop.
 |---|---:|---|---|
 | `statusline` | 50 ms | the **composed** statusline (`progress.statusline_badge`) — the whole line the harness renders, not just the stage badge component it contains, so the ceiling covers the awaiting segment's on-disk read too | every statusline refresh |
 | `briefing` | 150 ms | the SessionStart briefing (`build_bootstrap`) | every session start |
-| `secret_scan` | 100 ms | the secret scan (`govern/secrets.scan`) | every PreToolUse tool call |
+| `secret_scan` | 100 ms | the secret scan (`govern/secrets_scan.scan`) | every PreToolUse tool call |
 | `grep_query` | 150 ms | the grep-floor structural query | every `mokata query` without a graph |
 | `recall` | 100 ms | JIT memory recall (`jit_recall`) | every retrieval |
 | `status` | 150 ms | capability resolution (`mokata status`) | on demand |

@@ -100,9 +100,9 @@ class EverySpawnWhileServingIsWindowless(unittest.TestCase):
         self.assertEqual(loud, [], "these IDE spawns would each flash a cmd window on Windows")
 
 
-# CORPUS: THE WORKING TREE — the IDE source this checkout would run (a static floor over it).
+# The IDE source that ships (a static floor over it).
 def _ide_reach_files():
-    return [os.path.join("ide", f) for f in sorted(os.listdir(os.path.join(SRC, "ide")))
+    return [os.path.join("ide", f) for f in _support.listdir(os.path.join(SRC, "ide"), _support.SHIPS)
             if f.endswith(".py")] + [os.path.join("knowledge", "crg_client.py"),
                              os.path.join("knowledge", "crg_build.py")]
 

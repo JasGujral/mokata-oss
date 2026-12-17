@@ -642,7 +642,8 @@ def _bash_after(r: _Run, x: float) -> Tuple[Optional[List[float]], str]:
 
 def _bridge(root: str) -> Tuple[bool, str]:
     from pathlib import Path
-    from .harness_setup import LOCAL_SETTINGS, SetupError, ide_bridge_surfaces
+    from .harness_setup import LOCAL_SETTINGS, SetupError
+    from .harness_bridge import ide_bridge_surfaces
     try:
         return bool(ide_bridge_surfaces(Path(root) / ".claude" / LOCAL_SETTINGS)), ""
     except SetupError as exc:
@@ -1070,6 +1071,62 @@ def events_print(r: Any) -> Dict[str, Any]:
             "absent": bool(r.absent), "fault": bool(r.fault)}
 
 
+#: 0.0.31 (stat-blind) — every presence check the derivation makes, with its first answer
+#: (`{path: exists}`): a stat reads no bytes, so the audit hook never sees it, and an answer that
+#: rested on "the graph index is absent" must miss when the index appears. ONE control, the class
+#: and not its instances: every stat door (`os.stat`/`lstat`, `os.path.exists/isfile/isdir/lexists`
+#: — on Windows those ARE the `nt._path_*` fast paths) is wrapped once by `_arm_stat_recorder`, a
+#: pass-through outside `derive_batch`, so a new presence check needs no helper to be recorded. Reported as `basis.probed` (the
+#: repo's paths only); `briefing_cache.resume_holds` re-probes each one.
+_PROBED: "ContextVar[Optional[Dict[str, bool]]]" = ContextVar("mokata_hints_probed", default=None)
+
+
+def _record_probe(path: Any, found: bool) -> None:
+    box = _PROBED.get()
+    if box is None or not isinstance(path, (str, bytes, os.PathLike)):
+        return
+    try:
+        box.setdefault(os.path.abspath(os.fsdecode(path)), bool(found))
+    except (TypeError, ValueError):
+        pass
+
+
+def _arm_stat_recorder() -> None:
+    """Wrap the stat doors once (re-wrapped if something replaced one, e.g. a test's patch)."""
+    lexists = getattr(os.path.lexists, "__wrapped__", os.path.lexists)
+
+    def stat_door(owner: Any, name: str, kind: str) -> None:
+        cur = getattr(owner, name, None)
+        if cur is None or getattr(cur, "_mokata_stat_recorder", False):
+            return
+
+        def door(path: Any, *a: Any, **kw: Any) -> Any:
+            if _PROBED.get() is None:
+                return cur(path, *a, **kw)
+            try:
+                out = cur(path, *a, **kw)
+            except OSError:
+                _record_probe(path, False)
+                raise
+            if kind == "stat":
+                _record_probe(path, True)
+            elif kind == "exists" or out:
+                _record_probe(path, bool(out))
+            else:                              # isfile/isdir False: absent, or the other kind
+                _record_probe(path, bool(lexists(path)))
+            return out
+        door._mokata_stat_recorder = True            # type: ignore[attr-defined]
+        door.__wrapped__ = cur                       # type: ignore[attr-defined]
+        door.__doc__ = cur.__doc__
+        setattr(owner, name, door)
+    stat_door(os, "stat", "stat")
+    stat_door(os, "lstat", "stat")
+    stat_door(os.path, "exists", "exists")
+    stat_door(os.path, "lexists", "exists")
+    stat_door(os.path, "isfile", "kind")
+    stat_door(os.path, "isdir", "kind")
+
+
 def _arm_pid_recorder() -> None:
     """Wrap `session_registry.pid_alive` (once — re-wrapped if something replaced it, e.g. a test's
     patch) with a recorder that is a pass-through unless THIS context is inside `derive_batch`.
@@ -1128,15 +1185,19 @@ def derive_batch(root: str, subjects: Sequence[Subject], *, now: Optional[float]
         _AUDIT_INSTALLED[0] = True
         sys.addaudithook(_audit)
     _arm_pid_recorder()
+    _arm_stat_recorder()
     box: Tuple[set, set] = (set(), set())
     pids: List[List[Any]] = []
     events: List[List[Any]] = []
+    probed: Dict[str, bool] = {}
     token = _CAPTURE.set(box)
+    qtoken = _PROBED.set(probed)
     ptoken = _PIDS.set(pids)
     etoken = _EVENTS.set(events)
     try:
         out = _derive_batch(root, subjects, now=now, rules=rules)
     finally:
+        _PROBED.reset(qtoken)
         _EVENTS.reset(etoken)
         _PIDS.reset(ptoken)
         _CAPTURE.reset(token)
@@ -1147,6 +1208,8 @@ def derive_batch(root: str, subjects: Sequence[Subject], *, now: Optional[float]
         box[0].difference_update({p for p in box[0]
                                   if any(same_entry(p, d) for d in (db, db + "-wal", db + "-shm"))})
     inputs, listed = _inputs(root, *box)
+    mine = set(_inputs(root, set(probed), set())[0])
+    facts = [[p, probed[p]] for p in sorted(mine)]
     env = {k: os.environ.get(k, "") for k in KEYED_ENV}
     for a in out:
         a["basis"]["inputs"] = inputs
@@ -1154,6 +1217,7 @@ def derive_batch(root: str, subjects: Sequence[Subject], *, now: Optional[float]
         a["basis"]["pids"] = [list(p) for p in pids]      # 0.0.29 F: every pid fact it rested on
         a["basis"]["env"] = dict(env)                      # 0.0.29 F: every variable it read
         a["basis"]["events"] = [list(q) for q in events]   # 0.0.29 F: every event query it made
+        a["basis"]["probed"] = [list(p) for p in facts]    # 0.0.31: every presence check it made
     return out
 
 

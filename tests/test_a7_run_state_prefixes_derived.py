@@ -82,7 +82,7 @@ class TheCandidateSetIsSpelledByItsOwners(unittest.TestCase):
         import pathlib
         src = pathlib.Path(R.__file__).resolve().parent
         bodies = {p: p.read_text(encoding="utf-8", errors="replace")
-                  for p in src.rglob("*.py") if "__pycache__" not in str(p)}
+                  for p in _support.files(src, "*.py", _support.SHIPS)}
         unwritten = []
         for prefix in R.RUN_STATE_PREFIXES:
             writers = [p.name for p, body in bodies.items()

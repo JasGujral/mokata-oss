@@ -9,7 +9,7 @@ A failure after the commit point keeps that lock until an explicit Recover (R1).
 only mokata's own lock, only when its owner is provably gone, only on approval (R2).
 
 On REAL git, Claude Code-shaped worktrees (`test_p31_session_worktrees`' fixture). Faults are
-injected through `merge_gate.Hooks` — a seam the caller passes, never an environment switch.
+injected through `merge_run.Hooks` — a seam the caller passes, never an environment switch.
 """
 from __future__ import annotations
 
@@ -29,6 +29,7 @@ from _plan import sealed
 from test_p31_session_worktrees import _git, _Repo, _write
 from mokata import approval
 from mokata import merge_gate as MG
+from mokata import merge_run as MGR
 from mokata import merge_lock as ML
 from mokata import merge_spec as MSL
 from mokata import merge_suite as MS
@@ -121,13 +122,13 @@ class TheHumanApproves(_Merge):
         base = self.head()
         plan = MG.plan_merge(self.main, wt)
         pid = MG.propose(self.main, plan)["proposal_id"]
-        out = MG.run_merge(self.main, pid)
+        out = MGR.run_merge(self.main, pid)
         self.assertEqual(MG.REFUSED, out.state)
         self.assertEqual(base, self.head())
         approval.approve(self.main, pid, actor=MG.CHAT_ACTOR)
         ok, code, _why = MG.ready_to_run(self.main, pid)
         self.assertEqual((False, "chat-relayed"), (ok, code))
-        self.assertEqual(MG.REFUSED, MG.run_merge(self.main, pid).state)
+        self.assertEqual(MG.REFUSED, MGR.run_merge(self.main, pid).state)
         from mokata.mcp.tools_worktree import worktree_merge
         # 0.0.28 I2: the `approve`/`confirm` flags no longer exist, so "an MCP flag merged" is
         # structurally impossible: a direct call raises TypeError (over MCP: refused invalid_input),
@@ -145,9 +146,9 @@ class TheHumanApproves(_Merge):
         wt = self.session()
         self.evidence(wt)
         pid, _plan = self.approved(wt)
-        self.assertEqual(MG.MERGED, MG.run_merge(self.main, pid).state)
+        self.assertEqual(MG.MERGED, MGR.run_merge(self.main, pid).state)
         tip = self.head()
-        self.assertNotEqual(MG.MERGED, MG.run_merge(self.main, pid).state)
+        self.assertNotEqual(MG.MERGED, MGR.run_merge(self.main, pid).state)
         self.assertEqual(tip, self.head())
 
 
@@ -256,7 +257,7 @@ class WhatLandsIsWhatWasTested(_Merge):
                 self.evidence(wt, run=f"R-{strategy}")
                 tested = self.head(wt, "HEAD^{tree}")
                 pid, _p = self.approved(wt, strategy)
-                out = MG.run_merge(self.main, pid)
+                out = MGR.run_merge(self.main, pid)
                 self.assertEqual(MG.MERGED, out.state, out.message)
                 self.assertEqual(tested, self.head(ref="HEAD^{tree}"))
                 self.assertEqual("", _git(self.main, "status", "--porcelain",
@@ -280,7 +281,7 @@ class WhatLandsIsWhatWasTested(_Merge):
                     return 1, b"0" * 40 + b"\nCONFLICT (content): README.md\n", ""
                 return real(self_, cwd, *args, **kw)
             with mock.patch.object(MG.Git, "run", lying):
-                out = MG.run_merge(self.main, pid)
+                out = MGR.run_merge(self.main, pid)
         self.assertEqual(MG.CONFLICT, out.state)
         self.assertEqual("hello\n", _read(self.main, "README.md"))
 
@@ -294,7 +295,7 @@ class NothingChangesUnlessItAllLands(_Merge):
         pid, _p = self.approved(wt)
         base = self.head()
         self.commit(wt, "src/late.py", "L = 1\n", "after approval")
-        out = MG.run_merge(self.main, pid)
+        out = MGR.run_merge(self.main, pid)
         self.assertEqual(MG.HEAD_MOVED, out.state, out.message)
         self.assertEqual(base, self.head())
         self.assertFalse(os.path.exists(self.lock()))
@@ -304,7 +305,7 @@ class NothingChangesUnlessItAllLands(_Merge):
         self.evidence(wt)
         pid, _p = self.approved(wt)
         mine = self.commit(self.main, "src/main.py", "M = 1\n", "the human's own commit")
-        out = MG.run_merge(self.main, pid)
+        out = MGR.run_merge(self.main, pid)
         self.assertEqual(MG.BASE_MOVED, out.state, out.message)
         self.assertEqual(mine, self.head())
         self.assertFalse(os.path.exists(os.path.join(self.main, "src", "a.py")))
@@ -319,7 +320,7 @@ class NothingChangesUnlessItAllLands(_Merge):
         def at(step):
             if step == "s5":
                 _git(self.main, "update-ref", "refs/heads/main", racer)
-        out = MG.run_merge(self.main, pid, hooks=MG.Hooks(at=at))
+        out = MGR.run_merge(self.main, pid, hooks=MGR.Hooks(at=at))
         self.assertEqual(MG.BASE_MOVED, out.state, out.message)
         self.assertEqual(racer, self.head())
         self.assertFalse(os.path.exists(os.path.join(self.main, "src", "a.py")))
@@ -339,7 +340,7 @@ class NothingChangesUnlessItAllLands(_Merge):
                     ["git", "-C", self.main, "commit", "--allow-empty", "-qm", "sneak"],
                     capture_output=True, text=True)
                 seen["record"] = ML.read_record(self.lock())[0]
-        out = MG.run_merge(self.main, pid, hooks=MG.Hooks(at=at))
+        out = MGR.run_merge(self.main, pid, hooks=MGR.Hooks(at=at))
         self.assertEqual(MG.MERGED, out.state, out.message)
         self.assertNotEqual(0, seen["commit"].returncode)
         self.assertIn("index.lock", seen["commit"].stderr)
@@ -356,7 +357,7 @@ class NothingChangesUnlessItAllLands(_Merge):
         def at(step):
             if step == "s6-commit":
                 raise OSError("disk full (injected)")
-        out = MG.run_merge(self.main, pid, hooks=MG.Hooks(at=at))
+        out = MGR.run_merge(self.main, pid, hooks=MGR.Hooks(at=at))
         self.assertEqual(MG.INCOMPLETE, out.state, out.message)
         merged = out.facts["merge"]
         self.assertEqual(merged, self.head())
@@ -366,12 +367,12 @@ class NothingChangesUnlessItAllLands(_Merge):
                                capture_output=True, text=True)
         self.assertNotEqual(0, sneak.returncode)
         self.assertIn(pid, [j["merge_id"] for j in MG.journals(self.main)])
-        first = MG.recover(self.main, pid)
+        first = MGR.recover(self.main, pid)
         self.assertEqual(MG.LOCK_HELD, first.state, first.message)
         unlock = first.facts["proposal_id"]
         self.assertTrue(os.path.exists(self.lock()), "a lock was removed without approval")
         approval.approve(self.main, unlock)
-        done = MG.recover(self.main, pid, unlock_proposal=unlock)
+        done = MGR.recover(self.main, pid, unlock_proposal=unlock)
         self.assertEqual(MG.MERGED, done.state, done.message)
         self.assertFalse(os.path.exists(self.lock()))
         self.assertEqual("", _git(self.main, "status", "--porcelain",
@@ -394,7 +395,7 @@ class NothingChangesUnlessItAllLands(_Merge):
         def at(step):
             if step == "s6":
                 _git(self.main, "symbolic-ref", "HEAD", "refs/heads/other")
-        out = MG.run_merge(self.main, pid, hooks=MG.Hooks(at=at))
+        out = MGR.run_merge(self.main, pid, hooks=MGR.Hooks(at=at))
         self.assertEqual(MG.INCOMPLETE, out.state, out.message)
         self.assertIn("HEAD moved", out.message)
         self.assertEqual(out.facts["merge"], self.head(ref="refs/heads/main"))
@@ -403,18 +404,18 @@ class NothingChangesUnlessItAllLands(_Merge):
                          "M's files were written onto another branch's checkout")
         self.assertTrue(os.path.exists(self.lock()), "R1: the lock was dropped")
         self.assertEqual(pid, ML.read_record(self.lock())[0]["merge"])
-        unlock = MG.recover(self.main, pid).facts["proposal_id"]
+        unlock = MGR.recover(self.main, pid).facts["proposal_id"]
         approval.approve(self.main, unlock)
-        still = MG.recover(self.main, pid, unlock_proposal=unlock)
+        still = MGR.recover(self.main, pid, unlock_proposal=unlock)
         self.assertNotEqual(MG.MERGED, still.state, "Recover finished onto the wrong branch")
         self.assertFalse(os.path.exists(os.path.join(self.main, "src", "a.py")))
         _git(self.main, "symbolic-ref", "HEAD", "refs/heads/main")
         if os.path.exists(self.lock()):
-            unlock = MG.recover(self.main, pid).facts["proposal_id"]
+            unlock = MGR.recover(self.main, pid).facts["proposal_id"]
             approval.approve(self.main, unlock)
-            done = MG.recover(self.main, pid, unlock_proposal=unlock)
+            done = MGR.recover(self.main, pid, unlock_proposal=unlock)
         else:
-            done = MG.recover(self.main, pid)
+            done = MGR.recover(self.main, pid)
         self.assertEqual(MG.MERGED, done.state, done.message)
         self.assertEqual("A = 1\n", _read(self.main, "src/a.py"))
 
@@ -431,7 +432,7 @@ class NothingChangesUnlessItAllLands(_Merge):
         def at(step):
             if step == "s6":
                 _git(self.main, "update-ref", "refs/heads/main", racer)
-        out = MG.run_merge(self.main, pid, hooks=MG.Hooks(at=at))
+        out = MGR.run_merge(self.main, pid, hooks=MGR.Hooks(at=at))
         self.assertEqual(MG.INCOMPLETE, out.state, out.message)
         self.assertIn("not the merge", out.message)
         self.assertIn("no file was written", out.message)
@@ -450,12 +451,12 @@ class NothingChangesUnlessItAllLands(_Merge):
         def at(step):
             if step == "s6-read-tree":
                 _write(self.main, "src/a.py", "HAND = 'edited'\n")
-        out = MG.run_merge(self.main, pid, hooks=MG.Hooks(at=at))
+        out = MGR.run_merge(self.main, pid, hooks=MGR.Hooks(at=at))
         self.assertEqual(MG.INCOMPLETE, out.state, out.message)
         self.assertEqual("HAND = 'edited'\n", _read(self.main, "src/a.py"))
-        unlock = MG.recover(self.main, pid).facts["proposal_id"]
+        unlock = MGR.recover(self.main, pid).facts["proposal_id"]
         approval.approve(self.main, unlock)
-        done = MG.recover(self.main, pid, unlock_proposal=unlock)
+        done = MGR.recover(self.main, pid, unlock_proposal=unlock)
         self.assertEqual(MG.MERGED, done.state, done.message)
         self.assertEqual("HAND = 'edited'\n", _read(self.main, "src/a.py"), "an edit was overwritten")
         self.assertIn("src/a.py", done.facts["kept"])
@@ -466,14 +467,14 @@ class NothingChangesUnlessItAllLands(_Merge):
         pid, _p = self.approved(wt)
         with open(self.lock(), "wb") as fh:
             fh.write(b"someone else's git\n")
-        out = MG.run_merge(self.main, pid)
+        out = MGR.run_merge(self.main, pid)
         self.assertEqual(MG.BUSY, out.state, out.message)
         self.assertIn(MG.INDEX_LOCKED, {b["code"] for b in out.facts["blocked"]})
         self.assertEqual(b"someone else's git\n", open(self.lock(), "rb").read(),
                          "a foreign lock was touched")
         self.assertTrue(MG.ready_to_run(self.main, pid)[0], "busy burned the approval")
         os.remove(self.lock())
-        self.assertEqual(MG.MERGED, MG.run_merge(self.main, pid).state)
+        self.assertEqual(MG.MERGED, MGR.run_merge(self.main, pid).state)
 
     def test_a_dirty_or_moved_checkout_refuses_before_the_commit_point(self):
         wt = self.session()
@@ -484,7 +485,7 @@ class NothingChangesUnlessItAllLands(_Merge):
         def at(step):
             if step == "s4":
                 _write(self.main, "README.md", "edited after approval\n")
-        out = MG.run_merge(self.main, pid, hooks=MG.Hooks(at=at))
+        out = MGR.run_merge(self.main, pid, hooks=MGR.Hooks(at=at))
         self.assertEqual(MG.DIRTY, out.state, out.message)
         self.assertEqual(base, self.head())
         self.assertFalse(os.path.exists(self.lock()))
@@ -517,7 +518,7 @@ class TheIndexLock(unittest.TestCase):
                 calls.append((list(args), dict(kw.get("env") or {})))
                 return real(cwd, args, **kw)
             with g, mock.patch.object(g, "_exec", spy):
-                MG._remeasure(g, d, {"into": "refs/heads/main", "base": "0" * 40,
+                MGR._remeasure(g, d, {"into": "refs/heads/main", "base": "0" * 40,
                                      "branch": "refs/heads/x", "head": "1" * 40}, "2" * 40)
             for args, env in calls:
                 with self.subTest(args[:2]):
@@ -698,9 +699,9 @@ class RecoveryIsFromGitTruth(_Merge):
             if step == "s5":
                 raise RuntimeError("power cut (injected)")
         with self.assertRaises(RuntimeError):
-            MG.run_merge(self.main, pid, hooks=MG.Hooks(at=crash_before))
+            MGR.run_merge(self.main, pid, hooks=MGR.Hooks(at=crash_before))
         self.assertFalse(os.path.exists(self.lock()))
-        self.assertEqual(MG.NOT_MERGED, MG.recover(self.main, pid).state)
+        self.assertEqual(MG.NOT_MERGED, MGR.recover(self.main, pid).state)
 
         wt2 = self.session(name="b", sid="S2", run="R2")
         self.evidence(wt2, run="R2")
@@ -710,12 +711,12 @@ class RecoveryIsFromGitTruth(_Merge):
             if step == "s6":
                 raise RuntimeError("power cut after the commit point (injected)")
         with self.assertRaises(RuntimeError):
-            MG.run_merge(self.main, pid2, hooks=MG.Hooks(at=crash_after))
+            MGR.run_merge(self.main, pid2, hooks=MGR.Hooks(at=crash_after))
         self.assertTrue(os.path.exists(self.lock()), "R1: lock dropped after the commit point")
         _state(self.main).update(MG.JOURNAL_PREFIX + pid2, lambda cur: dict(cur, phase="started"))
-        unlock = MG.recover(self.main, pid2).facts["proposal_id"]
+        unlock = MGR.recover(self.main, pid2).facts["proposal_id"]
         approval.approve(self.main, unlock)
-        done = MG.recover(self.main, pid2, unlock_proposal=unlock)
+        done = MGR.recover(self.main, pid2, unlock_proposal=unlock)
         self.assertEqual(MG.MERGED, done.state, done.message)
         self.assertEqual("B = 1\n", _read(self.main, "src/b.py"))
 
@@ -727,10 +728,10 @@ class RecoveryIsFromGitTruth(_Merge):
         def at(step):
             if step == "s6-commit":
                 raise OSError("injected")
-        MG.run_merge(self.main, pid, hooks=MG.Hooks(at=at))
+        MGR.run_merge(self.main, pid, hooks=MGR.Hooks(at=at))
         with open(self.lock(), "wb") as fh:                     # git replaced it with its own
             fh.write(b"DIRC-ish foreign bytes")
-        out = MG.recover(self.main, pid)
+        out = MGR.recover(self.main, pid)
         self.assertEqual(MG.LOCK_HELD, out.state)
         self.assertIn("NOT mokata's", out.message)
         self.assertEqual(b"DIRC-ish foreign bytes", open(self.lock(), "rb").read())
@@ -749,13 +750,13 @@ class RecoveryIsFromGitTruth(_Merge):
         def at(step):
             if step == "s6-commit":
                 raise OSError("injected")
-        MG.run_merge(self.main, pid, hooks=MG.Hooks(at=at))
-        for label, patch in (("network fs", mock.patch.object(MG.ML, "network_fs", return_value=True)),
-                             ("boot id unreadable", mock.patch.object(MG.ML, "boot_id", return_value="")),
-                             ("another host", mock.patch.object(MG.ML.socket, "gethostname",
+        MGR.run_merge(self.main, pid, hooks=MGR.Hooks(at=at))
+        for label, patch in (("network fs", mock.patch.object(ML, "network_fs", return_value=True)),
+                             ("boot id unreadable", mock.patch.object(ML, "boot_id", return_value="")),
+                             ("another host", mock.patch.object(ML.socket, "gethostname",
                                                                 return_value="some-other-host"))):
             with self.subTest(label), patch:
-                out = MG.recover(self.main, pid)
+                out = MGR.recover(self.main, pid)
                 self.assertEqual(MG.LOCK_HELD, out.state, out.message)
                 self.assertIn("cannot be removed", out.message)
                 self.assertIn("git commit", out.message)
@@ -772,12 +773,12 @@ class RecoveryIsFromGitTruth(_Merge):
         def at(step):
             if step == "s6-commit":
                 raise OSError("injected")
-        MG.run_merge(self.main, pid, hooks=MG.Hooks(at=at))
+        MGR.run_merge(self.main, pid, hooks=MGR.Hooks(at=at))
         os.remove(self.lock())                                  # the human deletes it by hand
         merged = self.head()
         self.assertNotEqual("", _git(self.main, "status", "--porcelain").strip(),
                             "the premise: HEAD at the merge, index at the base, so status is dirty")
-        out = MG.recover(self.main, pid)
+        out = MGR.recover(self.main, pid)
         self.assertEqual(MG.MERGED, out.state, out.message)
         self.assertEqual(merged, self.head())
         self.assertEqual("", _git(self.main, "status", "--porcelain").strip())
@@ -792,8 +793,8 @@ class RecoveryIsFromGitTruth(_Merge):
             with self.subTest(rel=rel):
                 self.assertIn("git commit", text)
                 self.assertRegex(text, r"(?is)(revert|undo).{0,40}merge|merge.{0,40}(revert|undo)|reverts the merge")
-        self.assertIn("--recover", MG.HAND_DELETED_LOCK_HELP)
-        self.assertIn("git commit", MG.HAND_DELETED_LOCK_HELP)
+        self.assertIn("--recover", MGR.HAND_DELETED_LOCK_HELP)
+        self.assertIn("git commit", MGR.HAND_DELETED_LOCK_HELP)
 
 
 # ======================================================================= AC9–AC11: repo-chosen code
@@ -823,7 +824,7 @@ class TheRepoChoosesNoCode(_Merge):
         markers.append(fsm_marker)
         pid, plan = self.approved(wt)
         self.assertIn("pre-commit", plan.render())              # the card names what it skips
-        self.assertEqual(MG.MERGED, MG.run_merge(self.main, pid).state)
+        self.assertEqual(MG.MERGED, MGR.run_merge(self.main, pid).state)
         for m in markers:
             self.assertFalse(os.path.exists(m), f"{os.path.basename(m)} ran")
 
@@ -843,7 +844,7 @@ class TheRepoChoosesNoCode(_Merge):
         with mock.patch.dict(os.environ, {"GIT_DIR": os.path.join(self._t.name, "nowhere"),
                                           "GIT_INDEX_FILE": os.path.join(self._t.name, "i"),
                                           "GIT_CONFIG_PARAMETERS": f"'core.hookspath={evil_hooks}'"}):
-            out = MG.run_merge(self.main, pid)
+            out = MGR.run_merge(self.main, pid)
         self.assertEqual(MG.MERGED, out.state, out.message)
         self.assertFalse(os.path.exists(marker))
 
@@ -864,7 +865,7 @@ class TheRepoChoosesNoCode(_Merge):
         _git(self.main, "config", "gpg.program", script)
         pid, plan = self.approved(wt)
         self.assertIn("unsigned", plan.render())
-        self.assertEqual(MG.MERGED, MG.run_merge(self.main, pid).state)
+        self.assertEqual(MG.MERGED, MGR.run_merge(self.main, pid).state)
         self.assertFalse(os.path.exists(marker))
 
     def test_the_committer_identity_is_shown_and_bound(self):
@@ -875,7 +876,7 @@ class TheRepoChoosesNoCode(_Merge):
         self.assertEqual("t <t@t>", plan.args["author"])
         pid, _p = self.approved(wt)
         _git(self.main, "config", "user.name", "someone else")
-        self.assertNotEqual(MG.MERGED, MG.run_merge(self.main, pid).state,
+        self.assertNotEqual(MG.MERGED, MGR.run_merge(self.main, pid).state,
                             "an identity change after approval still merged")
 
     def test_git_binary_is_never_resolved_from_the_repo(self):
@@ -931,7 +932,7 @@ class OneTargetOneBaseNothingDestroyed(_Merge):
         pa, _ = self.approved(a)
         pb, _ = self.approved(b)
         results = {}
-        threads = [threading.Thread(target=lambda k, p: results.__setitem__(k, MG.run_merge(
+        threads = [threading.Thread(target=lambda k, p: results.__setitem__(k, MGR.run_merge(
             self.main, p)), args=(k, p)) for k, p in (("a", pa), ("b", pb))]
         for t in threads:
             t.start()
@@ -1032,8 +1033,8 @@ class OneGateEverySurface(_Merge):
             if step == "s2":
                 gate.set()
                 go.wait(30)
-        job = reg.start("git.merge", {"p": pid}, lambda: MG.run_merge(
-            self.main, pid, hooks=MG.Hooks(at=at), seal=J.seal_current).to_dict())
+        job = reg.start("git.merge", {"p": pid}, lambda: MGR.run_merge(
+            self.main, pid, hooks=MGR.Hooks(at=at), seal=J.seal_current).to_dict())
         self.assertTrue(gate.wait(30))
         reg.cancel(job.id)
         self.assertEqual(J.CANCELLING, job.state)
@@ -1050,8 +1051,8 @@ class OneGateEverySurface(_Merge):
             if step == "s5":
                 sealed_seen.set()
                 time.sleep(0.3)
-        job2 = reg.start("git.merge", {"p": pid, "n": 2}, lambda: MG.run_merge(
-            self.main, pid, hooks=MG.Hooks(at=at2), seal=J.seal_current).to_dict())
+        job2 = reg.start("git.merge", {"p": pid, "n": 2}, lambda: MGR.run_merge(
+            self.main, pid, hooks=MGR.Hooks(at=at2), seal=J.seal_current).to_dict())
         self.assertTrue(sealed_seen.wait(60))
         self.assertFalse(job2.cancellable)
         reg.cancel(job2.id)
@@ -1073,8 +1074,8 @@ class OneGateEverySurface(_Merge):
             if step == "s6":
                 sealed.set()
                 time.sleep(0.5)
-        job = reg.start("git.merge", {"p": pid}, lambda: MG.run_merge(
-            self.main, pid, hooks=MG.Hooks(at=at), seal=J.seal_current).to_dict())
+        job = reg.start("git.merge", {"p": pid}, lambda: MGR.run_merge(
+            self.main, pid, hooks=MGR.Hooks(at=at), seal=J.seal_current).to_dict())
         self.assertTrue(sealed.wait(60))
         reg.close(wait=0.0)
         self.assertTrue(job.stopped.is_set(), "close() abandoned a sealed merge")
@@ -1133,7 +1134,7 @@ class OneGateEverySurface(_Merge):
             self.assertIn(unmet, msg)
         pid = MG.propose(self.main, plan)["proposal_id"]
         approval.approve(self.main, pid)
-        self.assertEqual(MG.MERGED, MG.run_merge(self.main, pid).state)
+        self.assertEqual(MG.MERGED, MGR.run_merge(self.main, pid).state)
         landed = _git(self.main, "log", "-1", "--format=%B")
         self.assertIn("merged under override", landed)
         self.assertNotIn("tests green", landed)
@@ -1146,22 +1147,21 @@ class OneGateEverySurface(_Merge):
         self.assertNotIn("merge-evidence", skill_contracts.GATES)
         self.assertNotIn("merge-evidence", getattr(gate_hook, "OVERRIDABLE", ()))
 
-    # CORPUS: THE WORKING TREE — the promise must be gone from the src/ that ships (sync-public
-    # rsyncs the working tree), including a file not yet tracked.
+    # The promise must be gone from the src/ that ships.
     def test_the_old_merge_path_and_its_promise_are_gone(self):
         from mokata import worktree_ops
         for name in ("plan_merge", "merge", "MERGE_TIMEOUT", "TOOL_MERGE"):
             self.assertFalse(hasattr(worktree_ops, name), name)
         src = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src",
                            "mokata")
-        for dirpath, _dirs, files in os.walk(src):
-            for f in files:
-                if f.endswith((".py", ".md", ".js")):
-                    with open(os.path.join(dirpath, f), encoding="utf-8") as fh:
-                        text = fh.read()
-                    with self.subTest(f):
-                        self.assertNotIn("mokata never merges, so", text)
-                        self.assertNotIn("then from the MAIN checkout run `git merge <branch>`", text)
+        for rel, path in _support.iter_files(src, _support.SHIPS):
+            f = rel.rsplit("/", 1)[-1]
+            if f.endswith((".py", ".md", ".js")):
+                with open(path, encoding="utf-8") as fh:
+                    text = fh.read()
+                with self.subTest(f):
+                    self.assertNotIn("mokata never merges, so", text)
+                    self.assertNotIn("then from the MAIN checkout run `git merge <branch>`", text)
         from mokata.ide.contract import route_index
         merge = [r for k, r in route_index().items() if "/api/worktree/merge" in k][0]
         self.assertIn('"started"', json.dumps(merge), "the merge route never starts a job")

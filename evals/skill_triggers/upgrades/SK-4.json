@@ -1,0 +1,48 @@
+{
+ "upgrade": "SK-4",
+ "host": "review",
+ "positive": [
+  "Review the tests in my diff: would they catch a broken implementation?",
+  "Check this change's tests for ones that assert nothing",
+  "Review my PR's tests for mocking the very function under test",
+  "Review the tests in this change: do they actually test anything?",
+  "Review the test quality of my diff before I merge",
+  "Check whether these tests would still pass if the code were broken",
+  "Review the change: are any tests vacuous or always green?",
+  "Tests are green \u2014 review whether the tests in the diff prove the spec",
+  "Review my diff's test assertions for real coverage of the acceptance criteria",
+  "Review my diff before merging for tests that patch out the code they claim to test"
+ ],
+ "near_miss": [
+  {
+   "prompt": "Write failing tests first for the approved acceptance criteria"
+  },
+  {
+   "prompt": "Run the test suite and show me the output"
+  },
+  {
+   "prompt": "Implement the code to turn this red test green"
+  },
+  {
+   "prompt": "What is the difference between a mock and a stub?"
+  },
+  {
+   "prompt": "Set up a CI pipeline that runs tests on every push"
+  },
+  {
+   "prompt": "Write end-to-end browser tests for the login page"
+  },
+  {
+   "prompt": "Reproduce the flaky failure in CI"
+  },
+  {
+   "prompt": "Grade my students' exam answers"
+  },
+  {
+   "prompt": "Brainstorm how we might test a new payments service"
+  },
+  {
+   "prompt": "Show me the test coverage percentage"
+  }
+ ]
+}

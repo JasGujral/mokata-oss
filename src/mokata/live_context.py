@@ -20,6 +20,7 @@ Never raises; every probe that fails is omitted, and the block is omitted when n
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 import os
 from typing import Any, List, Optional
@@ -97,6 +98,7 @@ def live_context_lines(surface, structure_line: Optional[str] = None,
             if line:
                 body.append(line)
     except Exception:  # noqa: BLE001 — a probe that fails is omitted, never a broken briefing
+        swallowed()
         pass
     if structure_line:
         body.append("- " + structure_line.lstrip("- "))

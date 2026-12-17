@@ -263,14 +263,14 @@ class ABaseIsNeverAnOption(unittest.TestCase):
             self.assertIsNone(_git_changed_files(".", " -p"))
 
     def test_the_proof_head_reads_never_see_a_ref_as_an_option(self):
-        from mokata.ide import proof as P
+        from mokata.ide import proof_resolve as PR
         repo = self._repo()
         subprocess.run(["git", "-C", repo.path, "-c", "user.name=t", "-c", "user.email=t@e.c",
                         "-c", "commit.gpgsign=false", "commit", "-qm", "x", "--allow-empty"],
                        check=True, stdin=subprocess.DEVNULL, capture_output=True)
         out = os.path.join(tempfile.mkdtemp(), "o")
         self.addCleanup(lambda: os.path.exists(out) and os.remove(out))
-        self.assertIsNone(P._head_text(repo.path, f"--output={out}", "a.py"))
+        self.assertIsNone(PR._head_text(repo.path, f"--output={out}", "a.py"))
         self.assertFalse(os.path.exists(out), "git show wrote a file")
 
 

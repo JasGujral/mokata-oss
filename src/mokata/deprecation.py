@@ -78,6 +78,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 import os
 import re
@@ -568,6 +569,7 @@ def warn_removed(channel: str, mokata_dir: str, *, detail: str = "",
             ledger.record(REMOVAL_LEDGER_KIND, channel=channel, removed=notice.removed,
                           filed=REMOVAL_FILED, scope="repo")
         except Exception:                         # noqa: BLE001 — the notice already fired; the
+            swallowed()
             pass                                  # audit note is best-effort, never the guard
     return True
 
@@ -750,6 +752,7 @@ def warn_deprecated(channel: str, mokata_dir: str, *, out: Optional[Callable[[st
             ledger.record(DEPRECATION_LEDGER_KIND, channel=channel, removal=notice.removal,
                           scope="repo")
         except Exception:                         # noqa: BLE001 — the notice already fired; the
+            swallowed()
             pass                                  # audit note is best-effort, never the guard
     return True
 

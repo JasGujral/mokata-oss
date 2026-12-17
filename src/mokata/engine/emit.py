@@ -53,6 +53,7 @@ Clean-room. Copyright 2026 MoStack. Licensed under the Apache License, Version 2
 """
 
 from __future__ import annotations
+from ..swallow import swallowed
 
 import json
 import os
@@ -61,6 +62,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 from ..govern import WriteGate, WriteRequest
 from ..govern.trust import CLI_SURFACE
+from ..errors import MokataError
 from ..spec_scope import SCOPE_KEY, DeferredItem, SpecScope, scope_from_dict
 from .completeness import run_completeness_gate, standalone_note
 from .spec import Spec, TestRef
@@ -150,6 +152,10 @@ def derive_scope(scope: Optional[SpecScope], decisions: Any) -> Optional[SpecSco
                 markers=tuple(getattr(df, "markers", ()) or ())))
     if not derived:
         return scope
+    # 0.0.31 S2 — a payload deferral the decisions supersede by id still DEFERS its page items: the
+    # `covers` it named are carried onto the decision's item, never lost in the dedup.
+    named = {i.id: i.covers for i in (scope.deferred if scope is not None else ()) if i.covers}
+    derived = [replace(i, covers=named[i.id]) if i.id in named else i for i in derived]
     seen = {i.id for i in derived}
     authorized = scope.authorized if scope is not None else ()
     kept = tuple(i for i in (scope.deferred if scope is not None else ()) if i.id not in seen)
@@ -182,12 +188,39 @@ def preview_content(store: Any, spec: Spec, tests: Any = None) -> str:
     from ..domains import derive_spec_domains
     derive_spec_domains(shown, approved, root=_repo_root(store))
     body = shown.to_dict()
+    mapping = page_mapping(store, spec)
+    if mapping:
+        body["change_page"] = mapping
     # L9 r4 — a bare test name the emit resolved to a file is NAMED in what the human approves.
     from ..committed_specs import resolution_lines
     resolved = resolution_lines(tests or [])
     if resolved:
         body["test_resolutions"] = resolved
     return json.dumps(body)
+
+
+def page_mapping(store: Any, spec: Spec) -> List[Dict[str, Any]]:
+    """0.0.31 S2 — what the human approving a spec sees of the change page: every approved item
+    with the criteria / deferrals that cover it (`[]` → none, so a thin mapping is visible).
+    Empty when no page was asked for, and then nothing is added to any preview."""
+    from .completeness import page_items
+    out = []
+    for i in page_items(spec, _approved(store)):
+        iid = str(i.get("id"))
+        by = [ac.id for ac in spec.criteria if iid in ac.covers]
+        by += [f"deferred {d.id}" for d in (spec.scope.deferred if spec.scope else ())
+               if iid in d.covers]
+        out.append({"id": iid, "label": i.get("label", ""), "covered_by": by})
+    return out
+
+
+def page_lines(store: Any, spec: Spec) -> str:
+    """`page_mapping` as preview lines ("" when there is no page)."""
+    rows = page_mapping(store, spec)
+    if not rows:
+        return ""
+    return "\n".join(["change-page items (each with what covers it):"] + [
+        f"  {r['id']} {r['label']!r} -> {', '.join(r['covered_by']) or 'NOTHING'}" for r in rows])
 
 
 def _repo_root(store: Any) -> str:
@@ -210,10 +243,11 @@ def _approved(store: Any) -> Any:
         from ..brainstorm import load_approved_approach
         return load_approved_approach(store)
     except Exception:  # noqa: BLE001
+        swallowed()
         return None
 
 
-def _corpus_after(current: Any, spec: Spec) -> List[Dict[str, Any]]:
+def _corpus_after(current: Any, spec: Spec, run_id: str = "") -> List[Dict[str, Any]]:
     """The corpus with `spec` recorded — replacing a same-titled entry, else appended, capped at
     `MAX_CORPUS` (oldest first out). Degrade-clean: an absent/corrupt corpus starts fresh rather
     than raising into a commit closure."""
@@ -221,8 +255,18 @@ def _corpus_after(current: Any, spec: Spec) -> List[Dict[str, Any]]:
     if isinstance(current, list):
         entries = [e for e in current if isinstance(e, dict)]
     kept = [e for e in entries if e.get("title") != spec.title]
-    kept.append(spec.to_dict())
+    entry = spec.to_dict()
+    if run_id:
+        entry["run_id"] = run_id        # the change form names `<run_id>/<ac_id>`; never sealed
+    kept.append(entry)
     return kept[-MAX_CORPUS:]
+
+
+def _corpus_with(store: Any, spec: Spec, run_id: str) -> Callable[[Any], List[Dict[str, Any]]]:
+    """The one committer's corpus update: `spec` recorded under its run (the change form names
+    `<run_id>/<ac_id>`)."""
+    run = _reemit_run(store, run_id) or ""
+    return lambda cur: _corpus_after(cur, spec, run)
 
 
 def mark_emitted(store: Any, run_id: str, ledger: Any = None) -> None:
@@ -251,6 +295,7 @@ def mark_emitted(store: Any, run_id: str, ledger: Any = None) -> None:
         # human is told the checkpoint is gone, so a lost resume is a fact, not a surprise.
         # ⚠ BROAD IS NOT THE SAME AS BLIND. Catching everything is right; DISCARDING it was not —
         # `exc` is what tells the reader whether to look at their disk or at mokata (OSS #67).
+        swallowed()
         from ..session_flow import note_persist_failure
         note_persist_failure("gate:emit", error=exc)
 
@@ -299,6 +344,7 @@ class ReemitVerdict:
     red: tuple = ()                 # tests already recorded RED for this run — the (b) evidence
     amend_open: bool = False        # an amendment already in flight — also (b)
     reason: str = ""                # why amend is required (empty unless refused)
+    deferred_items: tuple = ()      # 0.0.31 S2 — change-page items this emit would newly defer
 
     @property
     def refused(self) -> bool:
@@ -333,7 +379,23 @@ def _reemit_run(store: Any, run_id: str) -> str:
     return run_id
 
 
-def reemit_verdict(store: Any, run_id: str = "") -> ReemitVerdict:
+def _new_page_deferrals(previous: Dict[str, Any], spec: Optional[Spec]) -> tuple:
+    """0.0.31 S2 — the change-page item ids `spec` defers that the spec on record did not. Deferring
+    an approved item after emit is a scope change: it goes through `spec_amend`, never a re-emit."""
+    if spec is None or spec.scope is None:
+        return ()
+    now = {c for d in spec.scope.deferred for c in d.covers}
+    if not now:
+        return ()
+    try:
+        before = Spec.from_dict(previous).scope
+    except (KeyError, TypeError, ValueError):
+        before = None
+    had = {c for d in (before.deferred if before is not None else ()) for c in d.covers}
+    return tuple(sorted(now - had))
+
+
+def reemit_verdict(store: Any, run_id: str = "", spec: Optional[Spec] = None) -> ReemitVerdict:
     """May this emit REPLACE the spec already on the run — and if so, as which version?
 
     WHY THIS IS A GATE AND NOT A CONVENIENCE
@@ -446,6 +508,16 @@ def reemit_verdict(store: Any, run_id: str = "") -> ReemitVerdict:
                 f"none of that. Send this spec to `spec_amend` with a `reason` instead. Nothing "
                 f"was written; v{frm} is untouched."), **plan)
 
+    newly = _new_page_deferrals(previous, spec)
+    if newly:
+        return ReemitVerdict(
+            "amend-required", deferred_items=newly, reason=(
+                f"this emit DEFERS approved change-page item(s) {', '.join(newly)} that the spec "
+                f"on record (v{frm}) did not — dropping an approved item after emit goes through "
+                f"`spec_amend` (its reason ledgered with the diff), never a re-emit. Send this "
+                f"spec to `spec_amend` with a `reason`. Nothing was written; v{frm} is "
+                f"untouched."), **plan)
+
     return ReemitVerdict("replace", **plan)
 
 
@@ -496,6 +568,7 @@ def note_supersede(ledger: Any, run_id: str, verdict: ReemitVerdict, title: str)
                       from_version=verdict.from_version, to_version=verdict.version,
                       superseded=verdict.archive)
     except Exception as exc:         # noqa: BLE001 — the spec is committed; bookkeeping cannot undo it
+        swallowed()
         from ..session_flow import note_persist_failure
         note_persist_failure("ledger:spec_reemit", error=exc)
 
@@ -533,9 +606,14 @@ def spec_commit(store: Any, spec: Spec, *, tree: str, version: int = 0,
     key."""
     require_plan(spec)                  # R2 — the floor: no plan, no commit (every surface)
     if not version and not archive_key:
-        plan = reemit_verdict(store, run_id)
+        plan = reemit_verdict(store, run_id, spec)
+        if plan.deferred_items:         # 0.0.31 S2 — the floor: a new page-item deferral is amend's
+            raise ValueError(plan.reason)
         version, archive_key = plan.version, plan.archive
     version = version or 1
+    carried = _page_union(store, spec)              # 0.0.31 S2 — the approved set, never shrunk
+    if carried:
+        spec.page_items = carried
 
     # AP-SD ONE-truth — the deferred scope derives from the approved approach's decisions[] at emit,
     # so it is never hand-written twice. Every emit surface (CLI/pipeline/MCP) lands here, so one
@@ -570,7 +648,7 @@ def spec_commit(store: Any, spec: Spec, *, tree: str, version: int = 0,
             store.write(archive_key, previous)          # vN superseded — NEVER deleted
         return data
     store.update(SPEC_STATE_KEY, _supersede, default=None)
-    corpus = store.update(SPEC_CORPUS_KEY, lambda cur: _corpus_after(cur, spec), default=None)
+    corpus = store.update(SPEC_CORPUS_KEY, _corpus_with(store, spec, run_id), default=None)
     # L7b (0.0.26, D1) — OPT-IN committed spec. With `settings.specs.commit: true` the approved spec
     # (the exact sealed dict above) is also written to the TRACKED `.mokata/specs/<run>.json`, here
     # inside the same human-gated commit, so emit, MCP emit and amend all keep it current. Off (the
@@ -597,12 +675,32 @@ def spec_commit(store: Any, spec: Spec, *, tree: str, version: int = 0,
     return len(corpus)
 
 
+def _page_union(store: Any, spec: Spec) -> List[Dict[str, Any]]:
+    from .spec_gate import load_emitted_spec
+    try:
+        previous = load_emitted_spec(store)
+    except (OSError, TypeError, ValueError):
+        previous = None
+    page = getattr(_approved(store), "page", None) or {}
+    merged: List[Dict[str, Any]] = []
+    have: set = set()
+    sources = [page.get("items"), getattr(spec, "page_items", None),
+               getattr(previous, "page_items", None)]
+    for i in [i for s in sources if isinstance(s, list) for i in s]:
+        if isinstance(i, dict) and i.get("id") not in have:
+            merged.append(i)
+            have.add(i.get("id"))
+    return merged
+
+
 def spec_for_emit(payload: Dict[str, Any], root: str = "") -> "tuple[Spec, List[TestRef]]":
     """`spec_from_payload` + `require_plan`: what every EMIT surface (CLI emit/amend, MCP
     spec_emit/spec_amend) parses with, so a spec without a task plan is refused before any gate
     runs or any human is asked. Raises ValueError."""
     spec, tests = spec_from_payload(payload)
     require_plan(spec)
+    from .spec_living import refuse_unresolved
+    refuse_unresolved(spec, root)       # a modified/removed criterion names one on record
     # L9 r4 — a repo that commits its specs records each spec's tests as FULL `file::test` names:
     # a bare name is resolved to its one file (or the emit is refused, naming the candidates), and
     # every path is normalised, so CI compares the same spelling the emit recorded.
@@ -630,17 +728,31 @@ def require_plan(spec: Spec) -> None:
 
 def note_plan_approved(ledger: Any, run_id: str, store: Any) -> None:
     """R2 — the SHA-tied ledger marker: which plan hash the human approved for this run. Read from
-    the spec as written (the committer sealed it). Degrade-clean: the spec is already committed."""
+    the spec as written (the committer sealed it). Degrade-clean: the spec is already committed.
+
+    0.0.31 X1 (D32, D36 b): a small spec adds its route, branch, base, files, criteria and the
+    branch's small streak; a standard spec restarts its branch's streak (`small_route.note_standard`)."""
+    root = _repo_root(store)
+    try:
+        data = store.read(SPEC_STATE_KEY)
+    except (OSError, ValueError, MokataError):  # the spec is committed; bookkeeping reads what it can
+        data = None
+    from .. import small_route
+    sealed = data.get(small_route.ROUTE_KEY) if isinstance(data, dict) else None
+    small = isinstance(sealed, dict) and sealed.get("name") == small_route.SMALL
+    if root and isinstance(data, dict) and not small:   # an unread spec resets nothing
+        small_route.note_standard(root, run_id)
     if ledger is None:
         return
     try:
-        data = store.read(SPEC_STATE_KEY)
+        route = small_route.ledger_fields(data, root) if root else {}   # reads every sealed spec
         from ..plan_tasks import PLAN_HASH_KEY
         ledger.record("plan_approved", run=run_id,
                       plan_hash=(data or {}).get(PLAN_HASH_KEY, ""),
                       version=(data or {}).get("version", 1),
-                      tasks=len((data or {}).get("tasks") or []))
+                      tasks=len((data or {}).get("tasks") or []), **route)
     except Exception as exc:         # noqa: BLE001 — bookkeeping never undoes a committed spec
+        swallowed()
         from ..session_flow import note_persist_failure
         note_persist_failure("ledger:plan_approved", error=exc)
 
@@ -686,6 +798,7 @@ def structural_backend_available(surface: Any) -> bool:
         layer = KnowledgeLayer.from_surface(surface)
         return bool(layer.uses_graph or isinstance(layer.primary, AstBackend))
     except Exception:  # noqa: BLE001
+        swallowed()
         return False
 
 
@@ -703,11 +816,13 @@ def run_quality_gate(surface: Any, spec: Spec, tests: List[TestRef], *, store: A
     """SQ.S1 — one cycle of the spec-quality loop with the repo's own inputs: the saved spec corpus
     and recorded decisions (rules), the approved approach (coherence + failure-mode), the repo root
     (anchor resolve). Shared by `emit_spec` and the MCP `spec_emit`, so both run ONE battery."""
-    from .spec_awareness import load_decisions, load_spec_corpus
+    from .spec_awareness import load_decisions
+    from .spec_living import corpus as living_corpus
     from .spec_quality import quality_gate
     try:
-        corpus = load_spec_corpus(store)
+        corpus = living_corpus(store)
     except Exception:  # noqa: BLE001 — the rules member then says it could not run
+        swallowed()
         corpus = []
     decisions: list = []
     try:
@@ -715,6 +830,7 @@ def run_quality_gate(surface: Any, spec: Spec, tests: List[TestRef], *, store: A
         decisions = load_decisions(  # read by key: no model loaded or fetched (0.0.29 C1 M2)
             MemoryStore.from_surface(surface, knowledge=False, load_model=False))
     except Exception:  # noqa: BLE001
+        swallowed()
         decisions = []
     return quality_gate(spec, tests, store=store, run_id=run_id, handoff=handoff, corpus=corpus,
                         decisions=decisions, root=getattr(surface, "root", "") or "",
@@ -773,7 +889,7 @@ def emit_spec(surface: Any, spec: Spec, tests: List[TestRef], *,
     # in flight (a RED on record, or an amendment open): that is `spec_amend`'s ladder, and a
     # re-emit must not be the way around it. Placed with the other pre-consent gates — a refusal
     # here writes nothing and proposes nothing, because no approval could make it the right tool.
-    verdict = reemit_verdict(store, run_id)
+    verdict = reemit_verdict(store, run_id, spec)
     if verdict.refused:
         return EmitOutcome(False, verdict.reason, gate=REEMIT_GATE, ac_count=len(spec.criteria),
                            standalone_note=alone)
@@ -826,10 +942,21 @@ def spec_from_payload(payload: Dict[str, Any]) -> "tuple[Spec, List[TestRef]]":
     unparseable spec must fail LOUDLY at the surface, never reach a gate as an empty one (an
     empty spec would be refused by completeness for the wrong reason, and the human would be told
     "no acceptance criteria" when the truth is "your JSON was wrong")."""
-    from .spec import AcceptanceCriterion, CodeAnchor
+    from .spec import AcceptanceCriterion, CodeAnchor, covers_of
 
     if not isinstance(payload, dict):
         raise ValueError("a spec must be a JSON object")
+    if payload.get("route") not in (None, "", "small", "standard"):
+        # 0.0.31 X1 (A2) — the small route's base and branch are DERIVED at emit and copied by amend;
+        # a payload that carries them is refused, so no amendment can move the base it is measured from.
+        raise ValueError("route takes \"small\" or \"standard\" only; its base and branch come "
+                         "from the run's tree")
+    if "page_items" in payload:
+        # 0.0.31 S2 — the approved change-page set is mokata's (the hand-off), never the model's:
+        # a payload that could set it could shrink it. Map items with `covers` instead.
+        raise ValueError("`page_items` is not a spec field you send — the approved change-page "
+                         "set comes from the brainstorm hand-off; name items with `covers` on a "
+                         "criterion or a deferral")
     title = payload.get("title") or ""
     if not isinstance(title, str) or not title.strip():
         raise ValueError("a spec needs a title")
@@ -849,10 +976,14 @@ def spec_from_payload(payload: Dict[str, Any]) -> "tuple[Spec, List[TestRef]]":
         # 0.0.25 Lane D — a UI criterion's `kind` + state matrix ride the same strict parse the
         # persisted spec uses, so the wire and the disk reject the same malformed shapes.
         ui = AcceptanceCriterion.from_dict({"id": str(c["id"]), "kind": c.get("kind"),
-                                            "states": c.get("states")})
+                                            "states": c.get("states"),
+                                            "change": c.get("change"),
+                                            "supersedes": c.get("supersedes")})
         criteria.append(AcceptanceCriterion(id=str(c["id"]), text=str(c.get("text", "")),
                                             anchors=[CodeAnchor.from_dict(a) for a in anchors],
-                                            kind=ui.kind, states=ui.states))
+                                            kind=ui.kind, states=ui.states,
+                                            covers=covers_of(c, f"criterion {c['id']}"),
+                                            change=ui.change, supersedes=ui.supersedes))
 
     tests: List[TestRef] = []
     for t in payload.get("tests") or []:
@@ -864,6 +995,8 @@ def spec_from_payload(payload: Dict[str, Any]) -> "tuple[Spec, List[TestRef]]":
         tests.append(TestRef(name=str(t["name"]), ac_ids=[str(a) for a in ac_ids]))
 
     domains = payload.get("domains") or []
+    if not isinstance(domains, list):
+        raise ValueError("`domains` must be a list of domain ids")
     scope = scope_from_dict(payload.get(SCOPE_KEY))
     # R2 — the task plan (strict) and R3 — the capped clarify record (the cap holds HERE).
     # "every task has >= 1 test" FOLLOWS: each task names >= 1 AC (checked here) and the completeness
@@ -883,7 +1016,7 @@ def spec_from_payload(payload: Dict[str, Any]) -> "tuple[Spec, List[TestRef]]":
         title=title,
         criteria=criteria,
         approach=payload.get("approach") or None,
-        domains=[str(d) for d in domains] if isinstance(domains, list) else [],
+        domains=list(domains),
         # SI-DEV — the optional, additive scope section. Absent => the spec declares no scope and
         # the hook will not police it (the honest boundary; every pre-SI-DEV spec is in this case).
         scope=scope,

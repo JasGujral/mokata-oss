@@ -61,8 +61,8 @@ def _all_features_js():
 globalThis.window = globalThis;
 globalThis.document = { body: {}, addEventListener() {}, querySelector: () => null, getElementById: () => null };
 """ + (STATIC / "registry.js").read_text(encoding="utf-8") + "\n" + (STATIC / "theme.js").read_text(encoding="utf-8") + "\n" + _screens_js()
-    for name in sorted(n for n in os.listdir(FEATURES) if n.endswith(".js")):
-        js += (FEATURES / name).read_text(encoding="utf-8") + "\n"
+    for feature in _support.files(FEATURES, "*.js", _support.SHIPS, recursive=False):
+        js += feature.read_text(encoding="utf-8") + "\n"
     return js
 
 
@@ -80,7 +80,8 @@ class R26_OneNavigation(unittest.TestCase):
         app = (STATIC / "app.js").read_text(encoding="utf-8")
         self.assertNotIn("setPanel", app)
         self.assertNotIn("SCREENS", app)
-        for js in [STATIC / n for n in os.listdir(STATIC) if n.endswith(".js")] + list(FEATURES.glob("*.js")):
+        for js in (_support.files(STATIC, "*.js", _support.SHIPS, recursive=False)
+                   + _support.files(FEATURES, "*.js", _support.SHIPS, recursive=False)):
             t = js.read_text(encoding="utf-8")
             self.assertNotIn("MK.setPanel", t, js.name)
             self.assertNotIn("rail-btn", t, js.name)

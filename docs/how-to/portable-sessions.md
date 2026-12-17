@@ -14,6 +14,30 @@ On a **solo** repo the bundle is a file at **`.mokata/session-bundles/<tag>.json
 **team-connected** repo it goes to the team's shared Postgres instead. No service is required for
 the solo path.
 
+## What a session bundle is
+
+A **session bundle** is the portable form of that state: a single, self-contained file you can carry
+to another machine or hand to a teammate, from which `mokata resume` continues the work. It is
+**composed from existing primitives**, not a new state store: the run checkpoints
+(`pipeline_run__<id>`), the brainstorm progress, the approved approach, and the emitted spec are all
+read back through the same `StateStore` that the pipeline writes to. The bundle just collects,
+packages, ships, and re-hydrates them.
+
+It is a versioned JSON object (schema **v2**; see [Bundle versions](#bundle-versions)) carrying:
+
+- **`state`** — the collected session keys, **machine-path-free** (absolute paths are stripped to
+  basenames, so nothing machine-specific travels);
+- **`repo_fingerprint`** — a deterministic, content-free signature of the *codebase* (its top-level
+  layout), used to detect a cross-codebase pull;
+- **`content_hash`** — a SHA-256 over the substantive payload — the schema, kind, fingerprint,
+  run id, and state, plus (at schema v2) the transcript, meta, and cross-repo marker — *not* the
+  provenance, so a re-push of the same session at a later time stays idempotent;
+- **`provenance`** — author, source (a repo label, never a machine path), and created timestamp;
+- **`resume`** — a small descriptor (run id, resume phase, done/total) so `list` reads well.
+
+It is **deterministic**: the same `(session, tag, author, timestamp)` always produces the same
+bytes. For how its gates work, see [governance & audit](../concepts/governance.md).
+
 ## Where the bundle travels — transports
 
 The same bundle can ride more than one **transport** (`--to` on push, `--from` on pull); the byte
@@ -170,6 +194,7 @@ Because the bundle is **untrusted on pull**, `mokata session pull` asks you to c
     --force to apply it here anyway, or pull into the matching repo. Nothing was hydrated.
     ```
 
+- a **missing or corrupt bundle** is a clean error, not a crash;
 - the **approach approval does not cross machines** (below).
 
 The same pull path is used for the shared Postgres store.

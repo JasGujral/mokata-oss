@@ -173,22 +173,21 @@ class TestNoRuntimeDDLGuard(unittest.TestCase):
         src = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                            "src", "mokata")
         sites = []
-        # CORPUS: THE WORKING TREE. This asks what mokata SHIPS, and `sync-public.sh` mirrors
-        # with `rsync`, which copies the working tree — an untracked `.py` under `src/` really is
-        # published. The index would be blind to exactly the file most likely to break the rule.
-        for root, _dirs, files in os.walk(src):
-            for fn in sorted(f for f in files if f.endswith(".py")):
-                path = os.path.join(root, fn)
-                rel = _support.posix_rel(path, src).replace(os.sep, "/")
-                with open(path, encoding="utf-8") as fh:
-                    tree = ast.parse(fh.read(), filename=path)
-                for cls, node in _walk_strings(tree):
-                    for part in _string_parts(node):
-                        up = part.upper()
-                        if any(v in up for v in ("CREATE TABLE", "CREATE INDEX",
-                                                 "CREATE UNIQUE INDEX", "CREATE EXTENSION",
-                                                 "ALTER TABLE", "DROP TABLE")):
-                            sites.append((rel, cls, part.strip()[:60]))
+        # This asks what mokata SHIPS, and `sync-public.sh` mirrors with `rsync`, which copies the
+        # working tree — an untracked `.py` under `src/` really is published. TRACKED would be blind
+        # to exactly the file most likely to break the rule.
+        for rel, path in _support.iter_files(src, _support.SHIPS):
+            if not rel.endswith(".py"):
+                continue
+            with open(path, encoding="utf-8") as fh:
+                tree = ast.parse(fh.read(), filename=path)
+            for cls, node in _walk_strings(tree):
+                for part in _string_parts(node):
+                    up = part.upper()
+                    if any(v in up for v in ("CREATE TABLE", "CREATE INDEX",
+                                             "CREATE UNIQUE INDEX", "CREATE EXTENSION",
+                                             "ALTER TABLE", "DROP TABLE")):
+                        sites.append((rel, cls, part.strip()[:60]))
         return sites
 
     def test_no_ddl_outside_the_init_path(self):
@@ -273,7 +272,7 @@ class TestDmlOnlyRoleRegression(unittest.TestCase):
 
     def test_dml_only_role_serves_team_memory(self):
         # THE bug: this used to raise PostgresUnavailable (CREATE denied) → SQLite floor.
-        from mokata.memory.backends import PostgresBackend
+        from mokata.memory.backends_postgres import PostgresBackend
         conn = _DmlOnlyConn(version_row=_current_row())
         with _psycopg(conn):
             be = PostgresBackend(_DSN, project="p")
@@ -296,7 +295,7 @@ class TestDmlOnlyRoleRegression(unittest.TestCase):
 
     def test_absent_schema_degrades_LOUDLY_naming_team_init(self):
         # not a silent fallback: the typed unavailable names the failure class + the fix.
-        from mokata.memory.backends import PostgresBackend, PostgresUnavailable
+        from mokata.memory.backends_postgres import PostgresBackend, PostgresUnavailable
         conn = _DmlOnlyConn(schema_absent=True)
         with _psycopg(conn):
             with self.assertRaises(PostgresUnavailable) as ctx:

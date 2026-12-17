@@ -135,7 +135,7 @@ def a_repo():
 
 
 def stats_of(root):
-    from mokata.memory.store import MEMORY_STATS_KEY
+    from mokata.memory.store_types import MEMORY_STATS_KEY
     from mokata.state import StateStore
     from mokata.tdd_state import state_dir
     return StateStore(state_dir(root)).read(MEMORY_STATS_KEY)
@@ -760,7 +760,7 @@ class TheRatioIsAQuotientOfTotals(unittest.TestCase):
 class TheCalibrationSectionSurvivesTheMemoryCOUNTERS(unittest.TestCase):
 
     def test_merge_counters_keeps_every_key_it_did_not_come_to_change(self):
-        from mokata.memory.store import merge_counters
+        from mokata.memory.store_types import merge_counters
         out = merge_counters({"reads": 2, "writes": 1,
                               CALIBRATION_STATS_KEY: {"m": {"samples": 3}},
                               "something_from_2027": True}, reads=1)

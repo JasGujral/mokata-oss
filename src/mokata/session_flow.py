@@ -29,6 +29,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 import errno
 import sys
@@ -216,6 +217,7 @@ class SessionFlow:
             # ⛔ THE EXCEPTION IS PASSED ON, NOT DISCARDED. `except Exception:` with a bare handler
             # threw away the one fact that identifies the failure, and the notice then guessed —
             # see `note_persist_failure`, and OSS #67/#68 for what the guess cost.
+            swallowed()
             note_persist_failure(moment, self._warn, error=exc)
             self.last_error = exc
             return None

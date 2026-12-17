@@ -32,7 +32,8 @@ from mokata import MANIFEST_FILENAME, MOKATA_DIR, team_journal
 from mokata.config import Surface
 from mokata.init import init_repo
 from mokata.memory import MemoryItem, MemoryStore
-from mokata.memory.backends import PostgresBackend, SQLiteBackend
+from mokata.memory.backends import SQLiteBackend
+from mokata.memory.backends_postgres import PostgresBackend
 from mokata.memory.overlay import JournalOverlay
 from mokata.memory.store import build_backend
 from mokata.team_journal import JournalEntry, TeamJournal
@@ -293,17 +294,13 @@ class TestReadThroughCacheRetired(unittest.TestCase):
     def test_readthroughcache_referenced_nowhere_in_src(self):
         src = os.path.join(os.path.dirname(__file__), "..", "src")
         hits = []
-        # CORPUS: THE WORKING TREE. This asks what mokata SHIPS, and `sync-public.sh` mirrors
-        # with `rsync`, which copies the working tree — an untracked `.py` under `src/` really is
-        # published. The index would be blind to exactly the file most likely to break the rule.
-        for base, _dirs, files in os.walk(src):
-            for fn in files:
-                if not fn.endswith(".py"):
-                    continue
-                p = os.path.join(base, fn)
-                with open(p, encoding="utf-8") as fh:
-                    if "ReadThroughCache" in fh.read():
-                        hits.append(os.path.relpath(p, src))
+        # This asks what mokata SHIPS: the SHIPS corpus.
+        for rel, p in _support.iter_files(src, _support.SHIPS):
+            if not rel.endswith(".py"):
+                continue
+            with open(p, encoding="utf-8") as fh:
+                if "ReadThroughCache" in fh.read():
+                    hits.append(rel)
         self.assertEqual(hits, [], f"ReadThroughCache must be gone from src/; found in {hits}")
 
 

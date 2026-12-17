@@ -14,6 +14,7 @@ the AST/grep floor (A3) — never a silent wrong answer.
 """
 
 from __future__ import annotations
+from ..swallow import swallowed
 
 import warnings
 from typing import Any, Callable, Dict, List, Optional, Protocol
@@ -104,6 +105,7 @@ class CodeReviewGraphBackend(GraphBackend):
         try:
             return bool(fn(kind))
         except Exception:                      # a client that misbehaves is not a refusal
+            swallowed()
             return True
 
     def blast_radius_full(self, target: str, depth: int = 1,
@@ -191,6 +193,7 @@ class CodeReviewGraphBackend(GraphBackend):
         try:
             status = ensure_building(self.root)
         except Exception as exc:                       # noqa: BLE001 — never break the query
+            swallowed()
             return f"{cause} (the index build could not be started: {exc})"
         if status.state == BUILT:
             return f"{self.name}'s index finished building just now — the next query uses it"
@@ -211,6 +214,7 @@ class CodeReviewGraphBackend(GraphBackend):
         try:
             return bool(fn(symbol, root=self.root))
         except Exception:
+            swallowed()
             return True
 
     # --- keep-functional machinery (GR.S2(k); operational acts, run-state only) ----------
@@ -248,6 +252,7 @@ class CodeReviewGraphBackend(GraphBackend):
                 refresh(self.root, full=False)    # index refresh/rebuild (operational)
             return bool(health(self.root))
         except Exception:
+            swallowed()
             return False
 
     def refresh_index(self) -> bool:
@@ -269,10 +274,12 @@ class CodeReviewGraphBackend(GraphBackend):
                 if not ready(self.root):
                     return True
             except Exception:                    # noqa: BLE001
+                swallowed()
                 return True
         try:
             return bool(refresh(self.root, full=False))
         except Exception:
+            swallowed()
             return False
 
     def semantic(self, query: str, kind: Optional[str] = None,

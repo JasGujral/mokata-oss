@@ -78,7 +78,7 @@ def _fp(text: str) -> str:
 EXEMPTIONS: Dict[Tuple[str, str, str], str] = {
     # The secret scanner's own source documents the AWS documentation example key (reversed, so the
     # source itself is not the literal) — the scanner must recognise that shape to block it.
-    ("shipped-secrets", "src/mokata/govern/secrets.py", "aws-example"):
+    ("shipped-secrets", "src/mokata/govern/secrets_scan.py", "aws-example"):
         "the scanner's own documented AWS example-key shape (reversed in source)",
     ("shipped-secrets", "src/mokata/ide/approve_codes.py", "alphabet"):
         "the one-time approval code's character ALPHABET, not a credential",
@@ -299,7 +299,7 @@ _BINARY = (".png", ".jpg", ".jpeg", ".gif", ".ico", ".woff", ".woff2", ".ttf", "
 
 def _secret_excerpt(rel: str, f) -> str:
     """A STABLE handle for an exemption: never the literal (it would put the secret in this file)."""
-    if "secrets.py" in rel and f.kind == "known-secret-shape" or "ELPMAXE" in (f.token or ""):
+    if "secrets_scan.py" in rel and f.kind == "known-secret-shape" or "ELPMAXE" in (f.token or ""):
         return "aws-example"
     tok = f.token or ""
     if tok and (tok in "ABCDEFGHJKMNPQRSTUVWXYZ23456789" or tok.startswith("0123456789")
@@ -351,7 +351,7 @@ def pinned_vendor_files(root: str) -> Dict[str, str]:
 def lint_shipped_secrets(root: str) -> List[Finding]:
     _own_mokata()
     try:
-        from mokata.govern import secrets as S
+        from mokata.govern import secrets_scan
     except ImportError as exc:
         raise CannotRun(f"mokata's secret scanner is not importable: {exc}") from exc
     found = []
@@ -362,7 +362,7 @@ def lint_shipped_secrets(root: str) -> List[Finding]:
         text = _read(root, rel)
         if text is None:
             continue                       # a binary asset: no text to scan
-        for f in S.scan(text, path=rel):
+        for f in secrets_scan.scan(text, path=rel):
             found.append(Finding("shipped-secrets", rel, getattr(f, "line", 0) or 0,
                                  f"{f.layer}/{f.kind} — a credential-shaped string in a SHIPPED "
                                  "file", _secret_excerpt(rel, f)))

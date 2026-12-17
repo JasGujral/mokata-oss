@@ -20,10 +20,11 @@ from unittest import mock
 
 import _tr_support as T
 from mokata import human_acts as H
+from mokata import human_acts_scan
 
 #: The modules on the path from a test request to the spawned argv.
 READERS = ("test_runs.py", "merge_suite.py", "ide/review_context.py", "baseline.py",
-           "project_env.py", "test_ids.py")
+           "project_env.py", "test_ids.py", "test_roots.py")
 
 
 class _Recording(dict):
@@ -218,7 +219,7 @@ class SpellingsOfATrustedKey(unittest.TestCase):
         for sp in SPELLINGS:
             with self.subTest(key=sp):
                 self.assertEqual(["config-trusted"],
-                                 H.command_acts(f"mokata config set {shlex.quote(sp)} /x --yes"))
+                                 human_acts_scan.command_acts(f"mokata config set {shlex.quote(sp)} /x --yes"))
 
     def test_every_spelling_split_maps_onto_a_trusted_path_is_trusted(self):
         """The property: over generated spellings (empty parts, whitespace, leading/trailing dots)
@@ -243,7 +244,7 @@ class SpellingsOfATrustedKey(unittest.TestCase):
                     checked += 1
                     self.assertTrue(H.is_trusted_key(sp), repr(sp))
                     self.assertIn("config-trusted",
-                                  H.command_acts(f"mokata config set {shlex.quote(sp)} x"), repr(sp))
+                                  human_acts_scan.command_acts(f"mokata config set {shlex.quote(sp)} x"), repr(sp))
         self.assertGreater(checked, 500)
 
 

@@ -63,8 +63,8 @@ from .. import MOKATA_DIR
 from ..atomicfile import atomic_write_text, lock_path_for
 from ..errors import MokataError
 from ..oslock import file_lock
-from .secrets import (KEY_TOLERANT, Finding, _matches_known_shape, _scan_entropy,
-                      _scan_signatures)
+from .secrets import KEY_TOLERANT, Finding
+from .secrets_scan import _matches_known_shape, _scan_entropy, _scan_signatures
 from ..repo_paths import NotARepoName, escapes_root, name_of
 
 # The committed .mokata/ ROOT, never `temp_local/` — see (e) above. `temp_local/` is what the

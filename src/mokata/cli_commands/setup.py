@@ -1,6 +1,8 @@
 """init / tour / reconfigure / setup / unsetup — first-run + lifecycle wiring."""
 from __future__ import annotations
 
+from ._common import add_command
+
 import argparse
 import sys
 from dataclasses import dataclass, field
@@ -464,7 +466,7 @@ def _setup_plugin_route(args: argparse.Namespace, mode: Optional[str], profile: 
               file=sys.stderr)
         return 1
     print(plan.text())
-    from ..harness_setup import _default_confirm
+    from ..harness_apply import _default_confirm
     if not args.yes and not _default_confirm("\nApply this plan? [y/N] "):
         print("setup NOT run (declined); nothing was written.", file=sys.stderr)
         return 1
@@ -491,7 +493,7 @@ def _apply_worktree_settings(args: argparse.Namespace) -> None:
     touched, added = apply_rows_recorded(args.path, settings)
     for p in touched:
         print(f"  wrote {p}")
-    from ..harness_setup import _record_setup_ledger
+    from ..harness_merge import _record_setup_ledger
     # r2 M1 (FR-5): the value setup inserted is RECORDED — the only thing unsetup removes it by
     _record_setup_ledger(args.path, "setup-worktrees", touched, harness="claude", scope="project",
                          **({"added": [[str(settings), k, v] for k, v in added]} if added else {}))
@@ -564,9 +566,8 @@ def cmd_unsetup(args: argparse.Namespace) -> int:
 
 
 def register(sub, common):
-    p_init = sub.add_parser(
-        "init", parents=[common],
-        help="scaffold config; detect tools; pick profile",
+    p_init = add_command(sub, "init", group="setup", neighbour="reconfigure", parents=[common],
+        help="scaffold this repo's config, detect tools, pick a profile (not `reconfigure`, which changes the wiring after the first run)",
     )
     # G1 — `--profile` and `--mode` are two names for ONE axis (a mode resolves to a profile),
     # so they are mutually exclusive: passing both is a contradiction, and silently letting one
@@ -612,8 +613,7 @@ def register(sub, common):
     )
     p_init.set_defaults(func=cmd_init)
 
-    p_tour = sub.add_parser(
-        "tour", parents=[common],
+    p_tour = add_command(sub, "tour", group="discovery", parents=[common],
         help="read-only: a recently changed function in this repo and its real callers, your "
              "newest remembered decision, and a gate catch",
     )
@@ -621,11 +621,8 @@ def register(sub, common):
                         help="ASCII-only glyphs (no unicode arrows/checks)")
     p_tour.set_defaults(func=cmd_tour)
 
-    p_recfg = sub.add_parser(
-        "reconfigure", parents=[common],
-        help="re-runnable wizard: change what's wired later (add/remove integration, switch "
-             "backend, change profile) — asks first, idempotent, reversible",
-    )
+    p_recfg = add_command(sub, "reconfigure", group="setup", neighbour="mode", parents=[common],
+        help="change what's wired later: add/remove an integration, switch a backend, change profile; asks first, idempotent, reversible (not `mode`, which only switches local/team)"    )
     p_recfg.add_argument("--profile", choices=profile_names(), default=None,
                          help="switch the profile (default: keep the current one)")
     p_recfg.add_argument("--add", action="append", metavar="TOOL",
@@ -644,10 +641,8 @@ def register(sub, common):
                          help="non-interactive; apply the explicit changes without prompting")
     p_recfg.set_defaults(func=cmd_reconfigure)
 
-    p_setup = sub.add_parser(
-        "setup", parents=[common],
-        help="one command: wire mokata into a harness without the plugin "
-             "(commands + MCP + hooks)",
+    p_setup = add_command(sub, "setup", group="setup", neighbour="init", parents=[common],
+        help="first-run wiring without the plugin: commands + MCP + hooks into a harness, asks once (not `init`, which only scaffolds this repo's config)",
     )
     p_setup.add_argument("harness", choices=HARNESSES,
                          help="the harness to wire (currently: claude)")
@@ -705,8 +700,7 @@ def register(sub, common):
                          help="re-init even if a manifest already exists")
     p_setup.set_defaults(func=cmd_setup)
 
-    p_unsetup = sub.add_parser(
-        "unsetup", parents=[common],
+    p_unsetup = add_command(sub, "unsetup", group="setup", engage='Engage when you want to remove mokata from Claude Code or another harness: unwire its commands, MCP entry and hooks', not_="to delete mokata's state in this repo (that is reset)", parents=[common],
         help="reverse `mokata setup`: remove wired commands, MCP entry, and hooks",
     )
     p_unsetup.add_argument("harness", choices=HARNESSES,

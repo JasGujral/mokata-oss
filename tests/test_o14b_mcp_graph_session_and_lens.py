@@ -195,8 +195,8 @@ class TestR_O14b_SecretGuardNamesAreNotKeys(unittest.TestCase):
     KEY = "".join(("xY9kZ2mQ7p", "L4nR8vT3wB", "6cF1dG5hJ0"))
 
     def _flags(self, text):
-        from mokata.govern import secrets
-        return [f for f in secrets.scan(text=text) if f.kind == "high-entropy-token"]
+        from mokata.govern import secrets_scan
+        return [f for f in secrets_scan.scan(text=text) if f.kind == "high-entropy-token"]
 
     def test_names_and_listings_pass(self):
         for line in (

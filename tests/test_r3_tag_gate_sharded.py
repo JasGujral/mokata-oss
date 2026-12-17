@@ -34,7 +34,6 @@ import unittest
 from _workflow_pins import safe_load
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-TESTS = os.path.join(ROOT, "tests")
 WORKFLOWS = os.path.join(ROOT, ".github", "workflows")
 RELEASE_YML = os.path.join(WORKFLOWS, "release.yml")
 CI_YML = os.path.join(WORKFLOWS, "ci.yml")
@@ -236,7 +235,9 @@ class _Tree(unittest.TestCase):
         self.ci_text = _read(CI_YML)
         self.ci = _doc(self.ci_text)
         self.record = ST.load_record()
-        self.modules = ST.list_modules(TESTS)
+        # `scripts/shard_tests.list_modules` walks a directory, so it is handed the shipped copy of
+        # `tests/` the door builds, never the live tree.
+        self.modules = ST.list_modules(os.path.join(_support.corpus_snapshot(_support.SHIPS), "tests"))
 
     def _mutant(self, old, new):
         self.assertEqual(1, self.release_text.count(old), "the planted mutation's anchor moved")
@@ -421,7 +422,8 @@ class TheTagShardCeilingIsDerivedFromTheRecord(_Tree):
         self.assertIn("does not clear", why)
 
     def test_an_inflated_ceiling_reds_too(self):
-        fat = self._mutant("    timeout-minutes: 34\n", "    timeout-minutes: 45\n")
+        # 0.0.31: the ceiling re-derived 34 -> 37 (record re-based on run 47941426854); same ratio.
+        fat = self._mutant("    timeout-minutes: 37\n", "    timeout-minutes: 49\n")
         self.assertIn("far above", ceiling_fault(fat, self.record, self.modules))
 
     def test_the_pr_gate_grades_this_ceiling_per_shard(self):

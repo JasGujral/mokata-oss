@@ -28,6 +28,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 from typing import Any, Dict, List, Optional, Sequence
 
@@ -272,6 +273,7 @@ def pending_lines(root: str = ".", *, quiet_when_ok: bool = True) -> List[str]:
         lines.append(f"  (list them any time: `{LIST_CMD}`)")
         return lines
     except Exception as exc:                 # informational path — never raise
+        swallowed()
         return [f"mokata pending: check skipped ({exc})."]
 
 
@@ -307,6 +309,7 @@ def liveness_lines() -> List[str]:
             f"(default {BASELINE_SILENCE_SECONDS:g}s) with no output, or when stopped.",
         ]
     except Exception as exc:                 # informational path — never raise
+        swallowed()
         return [f"mokata liveness: budget check skipped ({exc})."]
 
 
@@ -332,6 +335,7 @@ def statusline_segment(root: str = ".") -> str:
             parts.append("✅ approved, not yet written " + _seg(approved))
         return "  ".join(parts)
     except Exception:
+        swallowed()
         return ""
 
 
@@ -397,6 +401,7 @@ def _rides_harness_prompt(root: str, tool: str) -> bool:
         from .mcp_admin import grant_status
         return not grant_status(root).permitted
     except Exception:
+        swallowed()
         return False
 
 
@@ -410,6 +415,7 @@ def _statusline_wired(root: str) -> bool:
             return False
         return bool(statusline_enabled(Surface.load(root)))
     except Exception:
+        swallowed()
         return False
 
 

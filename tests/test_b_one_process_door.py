@@ -755,16 +755,13 @@ def spawn_sites(sources):
     return out
 
 
-# CORPUS: THE WORKING TREE — the sweep judges the source a build would ship, edits included.
+# SHIPS: the sweep judges the source a build would ship, edits included.
 def _src_sources():
     out = {}
-    for dp, dn, fn in os.walk(SRC):
-        dn[:] = [d for d in dn if d not in ("__pycache__",) and not d.endswith(".egg-info")]
-        for f in fn:
-            if f.endswith(".py"):
-                p = os.path.join(dp, f)
-                with open(p, encoding="utf-8") as fh:
-                    out[p[len(SRC) + 1:].replace(os.sep, "/")] = fh.read()   # under SRC by os.walk
+    for rel, p in _support.iter_files(SRC, _support.SHIPS):
+        if rel.endswith(".py"):
+            with open(p, encoding="utf-8") as fh:
+                out[rel] = fh.read()
     return out
 
 
@@ -1805,10 +1802,10 @@ class NoHalfBuiltHost(unittest.TestCase):
     """Row 40. No test builds a `TerminalHost` with `__new__` (a half-built object whose reaper
     thread dies reading a field `__init__` never set)."""
 
-    # CORPUS: THE WORKING TREE — every test file present, committed or not.
+    # SHIPS — every test file present, committed or not.
     def test_no_test_half_builds_a_terminal_host(self):
         bad = []
-        for f in sorted(os.listdir(HERE)):
+        for f in _support.listdir(HERE, _support.SHIPS):
             if not f.endswith(".py"):
                 continue
             with open(os.path.join(HERE, f), encoding="utf-8") as fh:

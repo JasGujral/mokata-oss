@@ -503,6 +503,7 @@ class Timeouts(unittest.TestCase):
 
     def test_the_settings_route_carries_the_same(self):
         from mokata import harness_setup as HS
+        from mokata import harness_merge
         d = tempfile.mkdtemp(prefix="mk-c-set-")
         self.addCleanup(shutil.rmtree, d, True)
         settings = Path(d, "settings.json")
@@ -512,7 +513,7 @@ class Timeouts(unittest.TestCase):
             wiring[event] = [dict(HS._hook_exec(str(s["script"])),
                                   **({"matcher": s["matcher"]} if s["matcher"] else {}))
                              for s in specs]
-        HS._merge_hooks(settings, wiring)
+        harness_merge._merge_hooks(settings, wiring)
         written = json.loads(settings.read_text(encoding="utf-8"))["hooks"]
         n = 0
         for blocks in written.values():

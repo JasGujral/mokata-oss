@@ -55,7 +55,7 @@ import unittest
 
 from _support import sample_manifest_data  # noqa: F401  (path fix side-effect)
 
-from mokata.govern.secrets import _matches_known_shape, has_secrets, scan
+from mokata.govern.secrets_scan import _matches_known_shape, has_secrets, scan
 
 import test_secret_corpus as corpus
 
@@ -414,7 +414,7 @@ class TestFunctionWordsAreWords(unittest.TestCase):
                         "the 40-char AWS secret access key stopped blocking — the word list "
                         "has become a neutralise-short-segments rule, which SECRET-VALUE-SCAN "
                         "measured and rejected")
-        from mokata.govern.secrets import _is_wordish, _segments
+        from mokata.govern.secrets_scan import _is_wordish, _segments
         segs = _segments(key)
         alpha = [s for s in segs if s.isalpha()]
         wordish = [s for s in alpha if _is_wordish(s)]
@@ -462,18 +462,19 @@ class TestFunctionWordsAreWords(unittest.TestCase):
         """The other direction: none of the three is decoration. Removing any one of them
         drops a measured identifier back below the 0.50 segment majority."""
         from mokata.govern import secrets as S
+        from mokata.govern import secrets_scan
         need = {"is": ("84:68", "84:72"), "on": ("84:74",)}
         for word, rows in need.items():
             trimmed = frozenset(S._FUNCTION_WORDS - {word})
             for row in rows:
                 ident = FUNCTION_WORD_FALSE_POSITIVES[
                     next(k for k in FUNCTION_WORD_FALSE_POSITIVES if row in k)]
-                segs = S._segments(ident)
+                segs = secrets_scan._segments(ident)
                 alpha = [s for s in segs if s.isalpha()]
-                with_word = [s for s in alpha if S._is_wordish(s)]
+                with_word = [s for s in alpha if secrets_scan._is_wordish(s)]
                 without = [s for s in alpha
                            if (s.isalpha() and s.lower() in trimmed) or (
-                               len(s) >= S._MIN_WORD and S._is_wordish(s))]
+                               len(s) >= S._MIN_WORD and secrets_scan._is_wordish(s))]
                 with self.subTest(word=word, row=row):
                     self.assertGreaterEqual(len(with_word) / len(alpha), 0.5)
                     self.assertLess(len(without) / len(alpha), len(with_word) / len(alpha),
@@ -481,7 +482,7 @@ class TestFunctionWordsAreWords(unittest.TestCase):
 
     def test_a_function_word_is_matched_case_insensitively(self):
         """`The`, `THE` and `the` are the same word across camel, Pascal and SCREAMING."""
-        from mokata.govern.secrets import _is_wordish
+        from mokata.govern.secrets_scan import _is_wordish
         for form in ("the", "The", "THE", "not", "Not", "NOT"):
             with self.subTest(form=form):
                 self.assertTrue(_is_wordish(form))
@@ -489,7 +490,7 @@ class TestFunctionWordsAreWords(unittest.TestCase):
     def test_the_list_does_not_rescue_random_short_debris(self):
         """The other direction. Short segments that are NOT function words stay non-words, so
         a key made of two- and three-character debris gains nothing."""
-        from mokata.govern.secrets import _is_wordish
+        from mokata.govern.secrets_scan import _is_wordish
         for junk in ("kQ", "Xz", "zQ", "vBn", "xQ7", "mZk", "Rfi", "Hqu", "Umk", "Zyy"):
             with self.subTest(segment=junk):
                 self.assertFalse(_is_wordish(junk), f"{junk!r} counted as a word")
@@ -499,10 +500,11 @@ class TestFunctionWordsAreWords(unittest.TestCase):
         both 0.50 thresholds stay exactly as they were, so this cannot drift into the
         `drop segF` shape the counterexample above rules out."""
         from mokata.govern import secrets as S
+        from mokata.govern import secrets_scan
         self.assertEqual(S._WORDISH_CHAR_FRACTION, 0.5)
         self.assertEqual(S._WORDISH_SEGMENT_FRACTION, 0.5)
         self.assertEqual(S._MIN_WORD, 4)
-        src = inspect.getsource(S._has_word_structure)
+        src = inspect.getsource(secrets_scan._has_word_structure)
         self.assertIn("_WORDISH_SEGMENT_FRACTION", src,
                       "the segment-fraction term has been REMOVED — see "
                       "TestFunctionWordsAreWords.test_the_camouflage_token_still_blocks")

@@ -9,6 +9,8 @@ without it, so a decline is first-class.
 """
 from __future__ import annotations
 
+from ._common import add_command
+
 import argparse
 import os
 
@@ -89,9 +91,8 @@ def cmd_graph_build(args: argparse.Namespace) -> int:
 
 
 def register(sub, common):
-    p_graph = sub.add_parser(
-        "graph", parents=[common],
-        help="adopt / inspect the code graph (code-review-graph); AST floor is the fallback",
+    p_graph = add_command(sub, "graph", group="knowledge", engage='Engage when you want to set up, build or inspect the code knowledge graph, check whether the graph backend is adopted, or see what the graph indexed', not_='to ask a question about the code (that is query)', parents=[common],
+        help='adopt or inspect the code graph (code-review-graph); the AST floor is the fallback',
     )
     gsub = p_graph.add_subparsers(dest="graph_action", required=True)
 

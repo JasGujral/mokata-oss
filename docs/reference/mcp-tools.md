@@ -64,7 +64,7 @@ including whether the pinned release resolves.
 
 ## Tools
 
-[`apply_proposal`](#apply-proposal), [`audit`](#audit), [`audit_share`](#audit-share), [`baseline`](#baseline), [`budget`](#budget), [`ci_check`](#ci-check), [`config_get`](#config-get), [`config_set`](#config-set), [`consolidate`](#consolidate), [`consolidate_proposals`](#consolidate-proposals), [`coverage`](#coverage), [`decompose`](#decompose), [`doctor`](#doctor), [`events_share`](#events-share), [`evidence_commit`](#evidence-commit), [`explain_bundle`](#explain-bundle), [`explain_commit`](#explain-commit), [`explain_save`](#explain-save), [`export_preview`](#export-preview), [`export_stack`](#export-stack), [`govern`](#govern), [`ide_open`](#ide-open), [`ide_sessions`](#ide-sessions), [`ide_status`](#ide-status), [`import_stack`](#import-stack), [`index_status`](#index-status), [`init`](#init), [`lanes`](#lanes), [`lat_check`](#lat-check), [`memory_export`](#memory-export), [`memory_import`](#memory-import), [`plan_list`](#plan-list), [`plan_show`](#plan-show), [`preview`](#preview), [`progress`](#progress), [`progress_mark`](#progress-mark), [`query`](#query), [`recall`](#recall), [`reconfigure`](#reconfigure), [`remember`](#remember), [`reset`](#reset), [`review_record`](#review-record), [`review_status`](#review-status), [`rules`](#rules), [`run_finish`](#run-finish), [`session_list`](#session-list), [`session_name`](#session-name), [`session_pull`](#session-pull), [`session_push`](#session-push), [`session_save`](#session-save), [`session_windows`](#session-windows), [`sessions`](#sessions), [`skills`](#skills), [`spec_amend`](#spec-amend), [`spec_check`](#spec-check), [`spec_emit`](#spec-emit), [`spec_show`](#spec-show), [`stacks_install`](#stacks-install), [`stacks_list`](#stacks-list), [`stacks_search`](#stacks-search), [`stacks_show`](#stacks-show), [`status`](#status), [`suggest`](#suggest), [`tour`](#tour), [`vault_list`](#vault-list), [`vault_pull`](#vault-pull), [`vault_push`](#vault-push), [`vault_search`](#vault-search), [`working_set`](#working-set), [`worktree_clean`](#worktree-clean), [`worktree_list`](#worktree-list), [`worktree_merge`](#worktree-merge), [`worktree_remove`](#worktree-remove)
+[`apply_proposal`](#apply-proposal), [`audit`](#audit), [`audit_share`](#audit-share), [`baseline`](#baseline), [`budget`](#budget), [`ci_check`](#ci-check), [`config_get`](#config-get), [`config_set`](#config-set), [`consolidate`](#consolidate), [`consolidate_proposals`](#consolidate-proposals), [`coverage`](#coverage), [`decompose`](#decompose), [`doctor`](#doctor), [`events_share`](#events-share), [`evidence_commit`](#evidence-commit), [`explain_bundle`](#explain-bundle), [`explain_commit`](#explain-commit), [`explain_save`](#explain-save), [`export_preview`](#export-preview), [`export_stack`](#export-stack), [`govern`](#govern), [`ide_open`](#ide-open), [`ide_sessions`](#ide-sessions), [`ide_status`](#ide-status), [`import_stack`](#import-stack), [`index_status`](#index-status), [`init`](#init), [`lanes`](#lanes), [`lat_check`](#lat-check), [`memory_export`](#memory-export), [`memory_import`](#memory-import), [`plan_list`](#plan-list), [`plan_show`](#plan-show), [`preview`](#preview), [`progress`](#progress), [`progress_mark`](#progress-mark), [`query`](#query), [`recall`](#recall), [`reconfigure`](#reconfigure), [`remember`](#remember), [`reset`](#reset), [`review_record`](#review-record), [`review_status`](#review-status), [`rules`](#rules), [`run_finish`](#run-finish), [`session_list`](#session-list), [`session_name`](#session-name), [`session_pull`](#session-pull), [`session_push`](#session-push), [`session_save`](#session-save), [`session_windows`](#session-windows), [`sessions`](#sessions), [`skills`](#skills), [`spec_amend`](#spec-amend), [`spec_check`](#spec-check), [`spec_emit`](#spec-emit), [`spec_show`](#spec-show), [`stacks_install`](#stacks-install), [`stacks_list`](#stacks-list), [`stacks_search`](#stacks-search), [`stacks_show`](#stacks-show), [`status`](#status), [`suggest`](#suggest), [`tools_load`](#tools-load), [`tour`](#tour), [`vault_list`](#vault-list), [`vault_pull`](#vault-pull), [`vault_push`](#vault-push), [`vault_search`](#vault-search), [`working_set`](#working-set), [`worktree_clean`](#worktree-clean), [`worktree_list`](#worktree-list), [`worktree_merge`](#worktree-merge), [`worktree_remove`](#worktree-remove)
 
 ### apply-proposal
 
@@ -104,6 +104,8 @@ Show the append-only audit ledger of gate decisions and tool calls, newest first
 shows the shared team log (all actors, on the team's own storage); reports `available: false` with a
 message when sharing is off.
 
+With `routes=true`, returns `routes`: the suggested-versus-used report (`mokata audit --routes`).
+
 Returns: `entries`, `count` (this page), `total`, `has_more`, `next_offset` (null at the end).
 Errors: none expected; a negative `limit` or `offset` is clamped.
 
@@ -113,6 +115,7 @@ Errors: none expected; a negative `limit` or `offset` is clamped.
 | `limit` | integer |  | 50 |  | Page size; 0 returns everything (default 50). |
 | `offset` | integer |  | 0 |  | How many entries to skip before this page (default 0). |
 | `team` | boolean |  | false |  | Show the team-wide shared log instead of this repo's own (default false). |
+| `routes` | boolean |  | false |  | Show which mokata commands were suggested and which were used, by name, over the last 30 days (default false). |
 
 Example: `audit({})`
 
@@ -406,7 +409,7 @@ Errors: refused when `target` is unreadable or names a pull request.
 | Parameter | Type | Required | Default | Allowed | Meaning |
 |---|---|---|---|---|---|
 | `path` | string |  | "." |  | Repo root the tool operates on (default: the server's working directory). |
-| `target` | string |  | "" |  | What to explain: `session <id>`, `run <id>`, `range <base> <head>` or `live`. |
+| `target` | string |  | "" |  | What to explain: `session <id>`, `run <id>`, `range <base> <head>`, `live`, or `proposal <run>` (brainstorm's approaches, before any code). |
 | `job` | string |  | "" |  | Job id from an earlier `building` answer, to poll or fetch more pages. |
 | `cancel` | string |  | "" |  | Job id to stop. |
 | `page` | integer |  | 1 |  | Bundle page to fetch, from 1, with `job`. |
@@ -442,6 +445,8 @@ Example: `explain_commit({"review": "<string>", "dest": "<string>"})`
 Submit the explainer page for a change set; mokata checks every claim's citation and renders it.
 
 `document` is JSON, never HTML. Sections: summary, walkthrough, flow, flowchart, architecture, blast_radius, edge_cases, discrepancies, tests. Block kinds: prose, example, edge_case, finding, code, flowchart, use_fact_diagram. Cite as `fact:<id>` from a page you read, or `<path>:<line>`. Uncited blocks are dropped and listed.
+
+A `proposal <run>` page also names its `approach`. Sections: approach, parts_touched, flow, user_paths, edge_cases, risks, questions, tests. Block kinds: prose, example, edge_case, code, user_path, risk, question; each user_path / edge_case names its `target` and cites `a:` or `s:`.
 
 Returns: the stored page path, with counts of claims kept and dropped and why.
 Errors: refused when `document` is not valid JSON, fails grounding, or breaks the page rules.
@@ -1243,6 +1248,7 @@ Outcomes: "proposed" is WAITING ON A HUMAN — nothing written; relay the `await
 | `item` | string |  | "" |  | Id of the deferred item this amendment releases, if any. |
 | `clarifications` | array of Clarification |  | null |  | At most 5 recorded clarifying questions with their answers. |
 | `assumptions` | array of Assumption |  | null |  | Assumptions covering any unanswered clarification. |
+| `route` | string |  | "" |  | "standard" to leave the small route (a person approves it); omit to keep the run's route. |
 | `proposal_id` | string |  | "" |  | Id of a proposal a human approved with `mokata approve <id>`; leave empty on the first call. |
 
 Example: `spec_amend({"reason": "<string>"})`
@@ -1296,6 +1302,7 @@ Outcomes: "proposed" is WAITING ON A HUMAN — nothing written; relay the `await
 | `scope` | Scope |  | null |  | Machine-checkable boundary; omit and the spec is not policed. |
 | `clarifications` | array of Clarification |  | null |  | At most 5 recorded clarifying questions with their answers. |
 | `assumptions` | array of Assumption |  | null |  | Assumptions covering any unanswered clarification. |
+| `route` | string |  | "" |  | "small" for a change of at most 3 existing files, 3 criteria, 1 task and 40 lines (no brainstorm; re-measured at review, ship and merge); omit for the standard route. |
 | `proposal_id` | string |  | "" |  | Id of a proposal a human approved with `mokata approve <id>`; leave empty on the first call. |
 
 Example: `spec_emit({})`
@@ -1434,11 +1441,13 @@ Example: `status({})`
 
 Suggest the next /mokata command for the current context. It only suggests and never runs anything.
 
-Pass the state flags that describe where you are, and/or `intent` free text (a keyword match that
-names the words behind each hit; an unmatched intent returns nothing rather than a guess). With none
-of these, the next step is derived from the run's recorded state, each hint citing its source.
+Pass the state flags that describe where you are, and/or `intent` free text. Free text is routed
+over every mokata command and skill: at most three `candidates` (invocation, why, gate) when one
+clearly fits, else `no-confident-match` with the two `nearest` and what separates them (never a
+guess). With none of these, the next step is derived from the run's recorded state.
 
-Returns: `suggestions` (skill, reason) or, with no input, `status` (hints, none or unknown) and `hints`.
+Returns: `status` and `candidates` for intent; `suggestions` (skill, reason) for flags only; with no
+input, `status` (hints, none or unknown) and `hints`.
 Errors: none for a caller fault; `unknown` names a store that could not be read.
 
 | Parameter | Type | Required | Default | Allowed | Meaning |
@@ -1452,11 +1461,30 @@ Errors: none for a caller fault; `unknown` names a store that could not be read.
 | `bug` | boolean |  | false |  | A bug report is in hand. |
 | `stacktrace` | boolean |  | false |  | A stack trace is in hand. |
 | `perf` | boolean |  | false |  | A performance concern is in hand. |
-| `intent` | string |  | "" |  | Free text such as "flaky bug" matched by keyword (default: none). |
+| `intent` | string |  | "" |  | Free text such as "flaky test, find the cause", routed to a command (default: none). |
 | `run` | string |  | "" |  | Run id to act on (default: the active or most recent run). |
 | `session` | string |  | "" |  | Session id for resolving the run (default: resolved). |
 
 Example: `suggest({})`
+
+### tools-load
+
+`tools_load` · read
+
+Add a group of mokata tools to this session's tool listing (or every tool, with "all").
+
+Every mokata tool is always callable by name; the first listing shows the core set so it stays
+small. Call this when you need a tool that is not listed. The client is told the listing changed.
+
+Returns: `loaded` (the groups now listed), `added` (tool names newly listed) and `listed` (count).
+Errors: refused (invalid_input) for an unknown group.
+
+| Parameter | Type | Required | Default | Allowed | Meaning |
+|---|---|---|---|---|---|
+| `path` | string |  | "." |  | Repo root (unused; default: the server's working directory). |
+| `group` | string |  | "all" |  | A command group (setup, pipeline, sessions, knowledge, governance, team, status, discovery, maintainer) or "all". |
+
+Example: `tools_load({})`
 
 ### tour
 

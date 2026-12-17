@@ -1,0 +1,30 @@
+{
+ "note": "per-skill SKILL.md word ceiling (0.0.31 SX-5): shrink-only; each is the body's measured words + at most 25 (0.0.31 S0S1 fix round 1)",
+ "words": {
+  "api": 1636,
+  "backend-nestjs": 1338,
+  "brainstorm": 3617,
+  "browser-testing": 1712,
+  "ci-cd": 1949,
+  "debug": 1508,
+  "deprecation": 1912,
+  "develop": 3803,
+  "docs-adr": 1773,
+  "docsync": 1351,
+  "frontend-a11y": 1698,
+  "frontend-react": 1385,
+  "git": 1919,
+  "govern": 749,
+  "mcp-repair": 1135,
+  "onboard": 1433,
+  "performance": 2330,
+  "playbook": 716,
+  "refine": 1648,
+  "review": 3208,
+  "security": 1868,
+  "session": 1472,
+  "ship": 2405,
+  "spec": 2627,
+  "test": 1698
+ }
+}

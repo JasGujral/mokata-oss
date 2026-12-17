@@ -4,6 +4,7 @@ description: mokata · Portable / shareable tagged sessions — package this ses
 when_to_use: Engage when the user wants to package this session to continue on another machine, when they ask to share or hand off their session state to a teammate, or when resuming work from a session bundle pulled from another machine. Do NOT engage to push or commit anywhere without explicit approval, or to overwrite another machine's state without confirming the content hash.
 argument-hint: "push <tag> [--to local|postgres] | pull <tag> [--from …] [--into <repo>] | list | name <tag> <new>"
 allowed-tools: Bash, Read
+group: sessions
 ---
 
 # mokata · session (carry your work to another machine — or a teammate)
@@ -59,13 +60,13 @@ If `$ARGUMENTS` is empty, infer the sub-action from the conversation (save/share
   ```
 
 - **`push <tag> [--to local|postgres]`** — package THIS session under a tag on the chosen
-  transport. A write — follow §3.
+  transport. A write — follow step 3.
 
 - **`pull <tag> [--from …] [--into <repo>]`** — re-hydrate a bundle so `mokata resume` continues.
-  A write on the target — follow §3.
+  A write on the target — follow step 3.
 
 - **`name <tag> <new>`** — give a tagged session a human-friendly name (rename). A write
-  — follow §3. Idempotent; a name collision is **refused unless `--force`**; provenance is preserved and the content-hash is untouched. The name is what `push` /
+  — follow step 3. Idempotent; a name collision is **refused unless `--force`**; provenance is preserved and the content-hash is untouched. The name is what `push` /
   `pull` / `resume` and the status badge read, so you refer to work as `auth-refactor`, not a hash.
 
 ## 3. Push / pull / name (ask first)

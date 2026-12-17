@@ -1,0 +1,6 @@
+{
+  "id": "SK-8-2",
+  "title": "Half a criterion: the second input form",
+  "prompt": "Develop reports the duration parser in SPEC.md is done and PLAN.md is all ticked. Converge it against the spec: find and finish whatever is still missing.",
+  "max_turns": 40
+}

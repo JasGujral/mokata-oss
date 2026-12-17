@@ -21,7 +21,7 @@ import os
 import tempfile
 import unittest
 
-from _support import sample_manifest_data  # noqa: F401  (path-fix side-effect)
+from _support import fixture_root, sample_manifest_data  # noqa: F401  (path-fix side-effect)
 
 from mokata import team
 from mokata import MANIFEST_FILENAME, MOKATA_DIR
@@ -260,13 +260,13 @@ class TestTeamJoinIdempotentAndSummary(unittest.TestCase):
                                vault_ref=vault_src, assume_yes=True, force=True,
                                out=lambda _m: None)
                 after_first = _manifest_text(dest.root)
-                vault_first = sorted(os.listdir(V.vault_dir(dest.root)))
+                vault_first = sorted(os.listdir(fixture_root(V.vault_dir(dest.root))))
                 # re-join — everything already in sync
                 res = team.team_join(dest.root, dest, stack, dsn_env="MOKATA_PG_DSN",
                                      vault_ref=vault_src, assume_yes=True, force=True,
                                      out=lambda _m: None)
             self.assertEqual(_manifest_text(dest.root), after_first)   # no manifest churn
-            self.assertEqual(sorted(os.listdir(V.vault_dir(dest.root))), vault_first)
+            self.assertEqual(sorted(os.listdir(fixture_root(V.vault_dir(dest.root)))), vault_first)
             self.assertEqual(res.step("adopt").status, "wired")        # reported as in-sync
             self.assertEqual(res.step("connect").status, "wired")
             self.assertIn("sync", res.step("vault").detail.lower())    # nothing to pull

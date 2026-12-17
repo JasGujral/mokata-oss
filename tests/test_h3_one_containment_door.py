@@ -76,7 +76,7 @@ class AllowSites(_Flip):
 
     def test_proof_real_a_link_with_an_absolute_disk_target_under_a_flipped_root(self):
         self.need_fold()
-        from mokata.ide.proof import _Locator
+        from mokata.ide.proof_resolve import _Locator
         real = _write(os.path.join(self.repo, "tests", "test_real.py"))
         os.symlink(real, os.path.join(self.repo, "tests", "test_link.py"))
         loc = _Locator(self.flip, self.flip)
@@ -534,7 +534,7 @@ class StampTarget(_Flip):
 #: flip of polarity reds; the note §3d classification).
 POLARITY = {
     ("ide/lsp.py", "_rel"): "disk_rel",
-    ("ide/proof.py", "_real"): "disk_rel",
+    ("ide/proof_resolve.py", "_real"): "disk_rel",
     ("harness_paths.py", "_parts_below"): "require_inside",
     ("ci_evidence.py", "path_link"): "require_inside",
     ("selfprotect.py", "check_target"): "require_inside",

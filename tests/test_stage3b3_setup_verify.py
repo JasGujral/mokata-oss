@@ -22,6 +22,7 @@ from pathlib import Path
 import _support  # noqa: F401  (path fix: puts src/ on sys.path)
 
 from mokata import harness_setup as HS
+from mokata import harness_apply
 from mokata import hook_cli
 from mokata import mcp_admin
 from mokata.init import init_repo
@@ -53,7 +54,7 @@ def _fake_connected_server(dirpath):
 class TestSetupRegistersAbsolutePath(unittest.TestCase):
     def test_setup_uses_the_same_resolver_as_install(self):
         with tempfile.TemporaryDirectory() as d:
-            HS.setup_harness("claude", root=d, scope="project", home=d,
+            harness_apply.setup_harness("claude", root=d, scope="project", home=d,
                              assume_yes=True, out=lambda *_: None)
             data = json.loads((Path(d) / ".mcp.json").read_text(encoding="utf-8"))
             self.assertEqual(data["mcpServers"][HS.MCP_SERVER_NAME]["command"],
@@ -69,10 +70,10 @@ class TestSetupRegistersAbsolutePath(unittest.TestCase):
             data["unrelatedKey"] = {"keep": "me"}
             p.write_text(json.dumps(data), encoding="utf-8")
 
-            HS.setup_harness("claude", root=d, scope="project", home=d,
+            harness_apply.setup_harness("claude", root=d, scope="project", home=d,
                              assume_yes=True, out=lambda *_: None)
             first = p.read_text(encoding="utf-8")
-            HS.setup_harness("claude", root=d, scope="project", home=d,
+            harness_apply.setup_harness("claude", root=d, scope="project", home=d,
                              assume_yes=True, out=lambda *_: None)
             second = p.read_text(encoding="utf-8")
 
@@ -108,7 +109,7 @@ class TestSetupConnectedVerification(unittest.TestCase):
     def test_setup_prints_a_status_line_and_does_not_gate(self):
         lines = []
         with tempfile.TemporaryDirectory() as d:
-            res = HS.setup_harness("claude", root=d, scope="project", home=d,
+            res = harness_apply.setup_harness("claude", root=d, scope="project", home=d,
                                    assume_yes=True, out=lines.append)
             self.assertEqual(res.message, "ok")          # verification never gates setup
             self.assertFalse(res.aborted)

@@ -44,6 +44,7 @@ from _translating import (
 )
 
 from mokata import MANIFEST_FILENAME, MOKATA_DIR, flush_liveness, team_health, team_journal, teamdb
+from mokata import team_journal_flush
 from mokata.config import Surface
 from mokata.init import init_repo
 from mokata.oslock import file_lock
@@ -218,7 +219,7 @@ def _healthy():
 
 
 def _flush(surface, pg, **kw):
-    return team_journal.flush(surface, health=_healthy(), connect=lambda *a, **k: pg, **kw)
+    return team_journal_flush.flush(surface, health=_healthy(), connect=lambda *a, **k: pg, **kw)
 
 
 def _journal(surface):
@@ -229,13 +230,14 @@ def _journal(surface):
 def _child_flush(root, db, go, done):
     """A REAL second window: load the repo off disk and flush it to the shared table."""
     import _support  # noqa: F401
-    from mokata import team_health as th, team_journal as tj
+    from mokata import team_health as th
+    from mokata import team_journal_flush
     from mokata.config import Surface as S
 
     surface = S.load(root)
     pg = SharedPg(db)
     go.wait(timeout=20.0)                      # both children enter the flush together
-    res = tj.flush(surface, health=th.HealthVerdict(th.HEALTHY, "reachable"),
+    res = team_journal_flush.flush(surface, health=th.HealthVerdict(th.HEALTHY, "reachable"),
                    connect=lambda *a, **k: pg)
     pg.close()
     done.put({"flushed": res.flushed, "conflicts": res.conflicts, "skipped": res.skipped,
@@ -473,7 +475,7 @@ class TestMutexHonesty(unittest.TestCase):
             probes = []
 
             with file_lock(_journal(surface).flush_lock_path):     # another window is flushing
-                res = team_journal.flush(surface, connect=spy,
+                res = team_journal_flush.flush(surface, connect=spy,
                                          probe=lambda dsn: probes.append(dsn))
 
             self.assertTrue(res.skipped and res.contended)
@@ -589,17 +591,17 @@ class TestSingleWindowUnchanged(unittest.TestCase):
             for k in order:
                 _seed(surface, k, "v1")
             seen = []
-            real = team_journal.apply_memory_write
+            real = team_journal_flush.apply_memory_write
 
             def spy(conn, entry):
                 seen.append(entry.key)
                 return real(conn, entry)
 
-            team_journal.apply_memory_write = spy
+            team_journal_flush.apply_memory_write = spy
             try:
                 _flush(surface, pg)
             finally:
-                team_journal.apply_memory_write = real
+                team_journal_flush.apply_memory_write = real
             self.assertEqual(seen, order, "batching/ordering is untouched")
 
     def test_nothing_to_flush_takes_no_lock(self):
@@ -653,7 +655,7 @@ class TestSecretSafety(unittest.TestCase):
     def test_the_contended_notice_leaks_nothing(self):
         # The one new user-visible surface is the skip notice. It must carry no path, no DSN, and no
         # memory content — it says only that another window holds the flush.
-        text = team_journal.CONTENDED_REASON
+        text = team_journal_flush.CONTENDED_REASON
         for leak in ("/", "\\", "postgres", "dsn", "password", "@"):
             self.assertNotIn(leak, text.lower(), f"the skip notice leaks {leak!r}")
 

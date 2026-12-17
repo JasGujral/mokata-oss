@@ -1,0 +1,2 @@
+- [x] sum the items
+- [x] empty cart

@@ -21,7 +21,7 @@ import _support  # noqa: F401  (puts src/ on the path)
 
 def _snapshot(d):
     out = {}
-    for dirpath, _dirs, files in os.walk(d):
+    for dirpath, _dirs, files in os.walk(_support.fixture_root(d)):
         for n in files:
             p = os.path.join(dirpath, n)
             with open(p, "rb") as fh:

@@ -642,7 +642,7 @@ def install_stack(root: str, name: str, *, source: Optional[str] = None,
         return InstallResult(False, name=name, message=str(exc))
 
     # SECURITY FIRST — scan the raw manifest text exactly like team_adopt / a vault pull.
-    from .govern.secrets import scan
+    from .govern.secrets_scan import scan
     findings = scan(text=raw, path=f"stack:{name}")
     if findings:
         emit(f"stacks install blocked — secret detected in stack '{name}' (a community stack "

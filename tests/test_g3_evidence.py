@@ -333,35 +333,33 @@ EXPORTED = set(RR.EXPORTED_KINDS)
 def _record_calls_without_run():
     """Every `<x>.record(<exported kind>, ...)` call in src/ that passes no `run=`."""
     missing = []
-    # CORPUS: THE WORKING TREE — every record call in the src/ that ships (sync-public rsyncs the
-    # working tree), including a file not yet tracked, must carry its run.
-    for dirpath, _dirs, files in os.walk(SRC):
-        for f in files:
-            if not f.endswith(".py"):
+    # SHIPS: every record call in the src/ that ships (sync-public rsyncs the working tree),
+    # including a file not yet tracked, must carry its run.
+    for _rel, path in _support.iter_files(SRC, _support.SHIPS):
+        if not path.endswith(".py"):
+            continue
+        with open(path, encoding="utf-8") as fh:
+            tree = ast.parse(fh.read())
+        consts = {}
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant) \
+                    and isinstance(node.value.value, str):
+                for t in node.targets:
+                    if isinstance(t, ast.Name):
+                        consts[t.id] = node.value.value
+        for node in ast.walk(tree):
+            if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                    and node.func.attr == "record" and node.args):
                 continue
-            path = os.path.join(dirpath, f)
-            with open(path, encoding="utf-8") as fh:
-                tree = ast.parse(fh.read())
-            consts = {}
-            for node in ast.walk(tree):
-                if isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant) \
-                        and isinstance(node.value.value, str):
-                    for t in node.targets:
-                        if isinstance(t, ast.Name):
-                            consts[t.id] = node.value.value
-            for node in ast.walk(tree):
-                if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
-                        and node.func.attr == "record" and node.args):
-                    continue
-                a = node.args[0]
-                kind = a.value if isinstance(a, ast.Constant) else (
-                    consts.get(a.id) if isinstance(a, ast.Name) else None)
-                if kind == "gate_advisory" or (isinstance(a, ast.Name)
-                                               and a.id == "GATE_ADVISORY_KIND"):
-                    kind = "gate_advisory"
-                if kind in EXPORTED and not any(k.arg == "run" for k in node.keywords) \
-                        and not any(k.arg is None for k in node.keywords):
-                    missing.append(f"{os.path.relpath(path, SRC)}:{node.lineno} {kind}")
+            a = node.args[0]
+            kind = a.value if isinstance(a, ast.Constant) else (
+                consts.get(a.id) if isinstance(a, ast.Name) else None)
+            if kind == "gate_advisory" or (isinstance(a, ast.Name)
+                                           and a.id == "GATE_ADVISORY_KIND"):
+                kind = "gate_advisory"
+            if kind in EXPORTED and not any(k.arg == "run" for k in node.keywords) \
+                    and not any(k.arg is None for k in node.keywords):
+                missing.append(f"{os.path.relpath(path, SRC)}:{node.lineno} {kind}")
     return missing
 
 

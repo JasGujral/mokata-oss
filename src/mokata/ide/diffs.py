@@ -16,6 +16,7 @@ except `pr`, which runs `git fetch` — the user's explicit request, and the one
 """
 
 from __future__ import annotations
+from ..swallow import swallowed
 
 import difflib
 import os
@@ -410,6 +411,7 @@ def mokata_written(root: str, rel: str) -> bool:
             from ..harness_setup import MOKATA_COMMAND_MARK, _frontmatter_description
             return _frontmatter_description(head).startswith(MOKATA_COMMAND_MARK)
         except Exception:  # noqa: BLE001 — unreadable: shown, never hidden by a guess
+            swallowed()
             return False
     if rel.startswith(".claude/skills/"):
         parts = rel.split("/")
@@ -418,6 +420,7 @@ def mokata_written(root: str, rel: str) -> bool:
                 from ..harness_setup import installed_skill_names
                 return parts[2] in set(installed_skill_names())
             except Exception:  # noqa: BLE001 — unknown: shown, never hidden by a guess
+                swallowed()
                 return False
     return False
 
@@ -472,6 +475,7 @@ def _chain(root: str, session: str) -> List[str]:
     try:
         return chain(root, session)
     except Exception:  # noqa: BLE001 — an unreadable claim store is a chain of one
+        swallowed()
         return [session]
 
 

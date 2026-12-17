@@ -6,6 +6,7 @@ illustrative per-1k-token rates the caller can override; this is for in-loop gov
 """
 
 from __future__ import annotations
+from ..swallow import swallowed
 
 from dataclasses import dataclass, field
 from typing import Any, List, Optional
@@ -72,6 +73,7 @@ def log_calibration(ledger: Any, context: str, estimate: int, actual: Optional[i
             ledger.record(CALIBRATION_KIND, **rec.as_fields())
         return rec
     except Exception:
+        swallowed()
         return None
 
 
@@ -87,6 +89,7 @@ def log_bootstrap_calibration(surface: Any, estimate: int, actual: Optional[int]
         from .ledger import AuditLedger
         ledger = AuditLedger.from_mokata_dir(surface.mokata_dir)
     except Exception:
+        swallowed()
         return None
     return log_calibration(ledger, context, estimate, actual, margin=margin)
 

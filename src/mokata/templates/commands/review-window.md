@@ -1,6 +1,7 @@
 ---
 name: review-window
 description: mokata · Open the review window for THIS session — live diff, any point in time, PRs.
+group: sessions
 ---
 
 # mokata · /review-window

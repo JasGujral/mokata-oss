@@ -15,6 +15,7 @@ for lack of the optional dependency.
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 from typing import Any, Dict, List
 
@@ -169,6 +170,7 @@ def _optional_jsonschema_errors(data: Any) -> List[str]:
         # ("richer messages"), and the built-in structural checks BELOW it are authoritative and
         # always run. Losing it loses PHRASING, never a verdict — an invalid manifest is still
         # rejected, by the same rules, with the same result. Nothing degrades but the prose.
+        swallowed()
         return []
 
 

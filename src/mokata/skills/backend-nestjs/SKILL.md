@@ -2,6 +2,7 @@
 name: backend-nestjs
 description: mokata · NestJS rule pack — impact-ordered rules for modules, guards, DTOs and providers, loaded by the spec's routing.
 when_to_use: Engage when mokata's per-turn routing or `spec show` names `backend-nestjs` for this run, when the spec's `domains` constraint names `backend-nestjs`, or when the approach's blast radius touches a controller, module, provider, guard, pipe or DTO file in a package that depends on `@nestjs/core`. Do NOT engage for a plain Express, Fastify or Koa server without NestJS, for a frontend-only change, or for a TypeScript library that does not depend on `@nestjs/core`.
+group: knowledge
 ---
 
 > **mokata Agent Skill.** This is mokata's `backend-nestjs` domain knowledge. mokata LOADS it — it

@@ -274,18 +274,15 @@ class TestOneFactory(unittest.TestCase):
                            "src", "mokata")
         factory = os.path.join(src, "memory", "_sqlite.py")
         offenders = []
-        # CORPUS: THE WORKING TREE. This asks what mokata SHIPS, and `sync-public.sh` mirrors
-        # with `rsync`, which copies the working tree — an untracked `.py` under `src/` really is
-        # published. The index would be blind to exactly the file most likely to break the rule.
-        for base, _dirs, files in os.walk(src):
-            for fn in files:
-                if not fn.endswith(".py"):
-                    continue
-                p = os.path.join(base, fn)
-                with open(p, encoding="utf-8") as fh:
-                    body = fh.read()
-                if "sqlite3.connect(" in body and os.path.abspath(p) != os.path.abspath(factory):
-                    offenders.append(os.path.relpath(p, src))
+        # SHIPS: this asks what mokata SHIPS, and `sync-public.sh` mirrors with `rsync` — an
+        # untracked `.py` under `src/` really is published.
+        for rel, p in _support.iter_files(src, _support.SHIPS):
+            if not rel.endswith(".py"):
+                continue
+            with open(p, encoding="utf-8") as fh:
+                body = fh.read()
+            if "sqlite3.connect(" in body and os.path.abspath(p) != os.path.abspath(factory):
+                offenders.append(os.path.relpath(p, src))
         self.assertEqual(offenders, [],
                          "sqlite3.connect outside the ONE factory (use _sqlite.connect_sqlite): "
                          f"{offenders}")
@@ -295,23 +292,20 @@ class TestOneFactory(unittest.TestCase):
                            "src", "mokata")
         factory = os.path.join(src, "memory", "_sqlite.py")
         offenders = []
-        # CORPUS: THE WORKING TREE. This asks what mokata SHIPS, and `sync-public.sh` mirrors
-        # with `rsync`, which copies the working tree — an untracked `.py` under `src/` really is
-        # published. The index would be blind to exactly the file most likely to break the rule.
-        for base, _dirs, files in os.walk(src):
-            for fn in files:
-                if not fn.endswith(".py"):
-                    continue
-                p = os.path.join(base, fn)
-                if os.path.abspath(p) == os.path.abspath(factory):
-                    continue
-                with open(p, encoding="utf-8") as fh:
-                    body = fh.read()
-                # Match an actual PRAGMA *statement*, not prose that merely names one — and only
-                # the connection-SETTING pragmas. (`PRAGMA table_info`, backends.py's idempotent
-                # ADD COLUMN probe, is a schema READ and is legitimately not the factory's job.)
-                for m in _SETTING_PRAGMA.findall(body):
-                    offenders.append(f"{os.path.relpath(p, src)}:{m}")
+        # SHIPS: this asks what mokata SHIPS, and `sync-public.sh` mirrors with `rsync` — an
+        # untracked `.py` under `src/` really is published.
+        for rel, p in _support.iter_files(src, _support.SHIPS):
+            if not rel.endswith(".py"):
+                continue
+            if os.path.abspath(p) == os.path.abspath(factory):
+                continue
+            with open(p, encoding="utf-8") as fh:
+                body = fh.read()
+            # Match an actual PRAGMA *statement*, not prose that merely names one — and only
+            # the connection-SETTING pragmas. (`PRAGMA table_info`, backends.py's idempotent
+            # ADD COLUMN probe, is a schema READ and is legitimately not the factory's job.)
+            for m in _SETTING_PRAGMA.findall(body):
+                offenders.append(f"{os.path.relpath(p, src)}:{m}")
         self.assertEqual(offenders, [], f"a second pragma path exists: {offenders}")
 
 
@@ -577,27 +571,24 @@ class TheStoreHandleIsClosedBeforeItsDirectory(unittest.TestCase):
         self.assertEqual([], chained_handle_offenders(ast.parse(clean)))
 
     def test_nothing_shipped_or_tested_chains_a_connect_into_a_statement(self):
-        # CORPUS: THE WORKING TREE. The same answer, and for the same reason, as `TestOneFactory`
-        # two classes up: an UNTRACKED `.py` under `src/` really does ship (`sync-public.sh`
-        # mirrors with `rsync`), and an untracked one under `tests/` really does run — discovery
-        # reads the disk. The index would be blind to exactly the file most likely to break the
-        # rule, which is the one somebody just wrote and has not committed yet.
+        # SHIPS: the same answer, and for the same reason, as `TestOneFactory` two classes up: an
+        # UNTRACKED `.py` under `src/` really does ship, and an untracked one under `tests/` really
+        # does run. The rule's most likely breaker is the file somebody just wrote and has not
+        # committed yet.
         repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         offenders = []
         for top in ("src", "tests", "scripts"):
-            for base, _dirs, files in os.walk(os.path.join(repo, top)):
-                for fn in sorted(files):
-                    if not fn.endswith(".py"):
-                        continue
-                    path = os.path.join(base, fn)
-                    with open(path, encoding="utf-8") as fh:
-                        body = fh.read()
-                    try:
-                        tree = ast.parse(body)
-                    except SyntaxError:
-                        continue
-                    for lineno, shape in chained_handle_offenders(tree):
-                        offenders.append("%s:%d  %s" % (os.path.relpath(path, repo), lineno, shape))
+            for rel, path in _support.iter_files(os.path.join(repo, top), _support.SHIPS):
+                if not rel.endswith(".py"):
+                    continue
+                with open(path, encoding="utf-8") as fh:
+                    body = fh.read()
+                try:
+                    tree = ast.parse(body)
+                except SyntaxError:
+                    continue
+                for lineno, shape in chained_handle_offenders(tree):
+                    offenders.append("%s:%d  %s" % (os.path.relpath(path, repo), lineno, shape))
         self.assertEqual([], offenders,
                          "a store is opened and never given a name to close — the handle is then "
                          "released by the collector, so any directory removed in the same block "

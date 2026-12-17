@@ -92,8 +92,11 @@ def runtime_skip_sites(start=HERE):
     Parsed rather than grepped: a `skipTest` inside a docstring or a comment is prose about the
     mechanism, not a use of it, and this file's whole point is to stop a count standing in for an
     inventory."""
+    import _support      # lazy: `collect` and the printers need nothing but unittest
     found = {}
-    for name in sorted(os.listdir(start)):
+    # SHIPS, not TRACKED: `collect`'s discovery loads a test file the moment it exists on disk
+    # (tests/ ships), so a not-yet-committed module must be counted here too.
+    for name in _support.listdir(start, _support.SHIPS):
         if not (name.startswith("test") and name.endswith(".py")):
             continue
         try:

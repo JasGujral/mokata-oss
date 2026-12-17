@@ -26,6 +26,7 @@ Stdlib-only. Copyright 2026 MoStack. Licensed under the Apache License, Version 
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 import threading
 import time
@@ -92,6 +93,7 @@ def read_bounded(reader: Callable[[], str], timeout: float,
         try:
             holder["text"] = reader()
         except Exception as exc:            # carried, never swallowed — see READ_ERROR below
+            swallowed()
             holder["error"] = exc
 
     thread = threading.Thread(target=_pump, daemon=True)
@@ -152,6 +154,7 @@ class BoundedStderrTail:
             for line in self._stream:        # ends at EOF, i.e. when the peer dies or is killed
                 self._lines.append(line.rstrip("\r\n"))
         except Exception:                    # the stream was torn down under us; see the docstring
+            swallowed()
             pass
 
     def tail(self) -> str:

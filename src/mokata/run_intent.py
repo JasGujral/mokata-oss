@@ -50,6 +50,7 @@ Never raises: every reader degrades to "no intent" and every writer to a no-op.
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 import json
 import os
@@ -121,6 +122,7 @@ def record_intent(root: str, session_id: str, via: str) -> bool:
         StateStore(state_dir(root)).write(_key(session_id), {"at": time.time(), "via": via})
         return True
     except Exception as exc:  # noqa: BLE001 — an unrecorded intent is today's fail-open, never a block
+        swallowed()
         _say_degraded("the pipeline this session asked for was NOT recorded, so the gate will not "
                       "wait for its run", exc)
         return False
@@ -141,6 +143,7 @@ def session_claim(root: str, session_id: Optional[str],
     try:
         data = StateStore(state_dir(root)).read(_key(session_id))
     except Exception:  # noqa: BLE001
+        swallowed()
         return CLAIM_NONE, None
     if not isinstance(data, dict):
         return CLAIM_NONE, None
@@ -165,6 +168,7 @@ def _say_degraded(what: str, exc: BaseException) -> None:
         note_degraded("run-registration", FAILURE_LOCAL_IO, fallback=what, detail=str(exc),
                       fix=fix)
     except Exception:  # noqa: BLE001 — the notice is best-effort; the caller has already decided
+        swallowed()
         pass
 
 
@@ -216,6 +220,7 @@ def bind_registered(root: str, session_id: str, run_id: str) -> bool:
             return {"at": time.time(), "via": via or "registration", "run_id": run_id}
         StateStore(state_dir(root)).update(_key(session_id), _bind, default=None)
     except Exception as exc:  # noqa: BLE001
+        swallowed()
         _say_degraded("this session's registration was NOT bound to its run, so the gate keeps "
                       "waiting (or, with no intent, fails open as before)", exc)
         return False
@@ -245,6 +250,7 @@ def run_claimants(root: str, run_id: Optional[str]) -> "frozenset":
             try:
                 data = store.read(_key(sid))
             except Exception:  # noqa: BLE001 — one unreadable record is one unknown claimant
+                swallowed()
                 continue
             if isinstance(data, dict) and str(data.get("run_id") or "").strip() == run_id:
                 found.add(sid)

@@ -1,5 +1,8 @@
 """memory — surface memory (read-only) + share/migrate/edit (export writes a secret-scanned, ledgered backup without asking; import, migrate and edit ask or take --yes)."""
 from __future__ import annotations
+from ..swallow import swallowed
+
+from ._common import add_command
 
 import argparse
 import sys
@@ -175,6 +178,7 @@ def cmd_memory(args: argparse.Namespace) -> int:
         try:
             projs = _backend_projects(store.backend)
         except Exception as exc:                                 # degrade-clean, never a lie
+            swallowed()
             print(f"memory: shared backend unavailable ({exc}).")
             return 0
         if projs is None:
@@ -517,8 +521,7 @@ def _memory_review(store, args) -> int:
 
 
 def register(sub, common):
-    p_mem = sub.add_parser(
-        "memory", parents=[common],
+    p_mem = add_command(sub, "memory", group="knowledge", engage='Engage when you want to see what mokata remembers, list stored memories and decisions, edit or promote one, back memory up to a file or restore it from a backup', not_='to capture project rules in a guided way (that is onboard)', parents=[common],
         help="surface memory; `export` backs it up to a file, `import` restores it",
     )
     p_mem.add_argument("action", nargs="?",

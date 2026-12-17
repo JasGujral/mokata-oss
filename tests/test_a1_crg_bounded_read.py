@@ -223,19 +223,17 @@ class TestTheBoundedReaderIsShared(unittest.TestCase):
         quiet — `repo_identity.py` reads two lines out of a file and could not hang if it tried.
         A pipe held by another process is the whole hazard, and it is what this greps for."""
         offenders = []
-        # CORPUS: THE WORKING TREE. This asks what mokata SHIPS, and `sync-public.sh` mirrors
-        # with `rsync`, which copies the working tree — an untracked `.py` under `src/` really is
-        # published, and an untracked one is exactly where a hurried second bounded reader would
-        # appear. The index would be blind to the file most likely to break the rule.
-        for root, _dirs, files in os.walk(SRC):
-            for name in sorted(files):
-                if not name.endswith(".py"):
-                    continue
-                path = os.path.join(root, name)
-                with open(path, "r", encoding="utf-8") as fh:
-                    for n, line in enumerate(fh, 1):
-                        if re.search(r"\.std(out|err)\.read(line)?\(", line):
-                            offenders.append(f"{os.path.relpath(path, SRC)}:{n}: {line.strip()}")
+        # This asks what mokata SHIPS, and `sync-public.sh` mirrors with `rsync`, which copies the
+        # working tree — an untracked `.py` under `src/` really is published, and an untracked one
+        # is exactly where a hurried second bounded reader would appear. TRACKED would be blind to
+        # the file most likely to break the rule.
+        for rel, path in _support.iter_files(SRC, _support.SHIPS):
+            if not rel.endswith(".py"):
+                continue
+            with open(path, "r", encoding="utf-8") as fh:
+                for n, line in enumerate(fh, 1):
+                    if re.search(r"\.std(out|err)\.read(line)?\(", line):
+                        offenders.append(f"{os.path.normpath(rel)}:{n}: {line.strip()}")
         self.assertEqual(offenders, [],
                          "every subprocess-pipe read in src/ goes through `bounded_io`; an "
                          "unbounded one is the A1 defect coming back:\n" + "\n".join(offenders))
@@ -641,7 +639,7 @@ class TestASecretInStderrIsWithheld(FakeServerCase):
 
     def test_a1_the_withholding_is_load_bearing(self):
         """Prove the scanner is what withheld it, not an accident of the tail being empty."""
-        from mokata.govern.secrets import scan
+        from mokata.govern.secrets_scan import scan
         self.assertTrue(scan(text=self.NOISE), "the fixture is not actually secret-shaped, so "
                                                "the test above proves nothing")
 

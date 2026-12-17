@@ -39,6 +39,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from ..swallow import swallowed
 
 import json
 from dataclasses import dataclass, field
@@ -383,6 +384,7 @@ def begin_amend(surface: Any, spec: Spec, tests: List[TestRef], *, run_id: str,
             # BROAD ON PURPOSE: `compute_impact` reaches an optional, pluggable graph backend, so
             # the fault types are not nameable at module scope. Broad + FAIL-CLOSED is safe; broad
             # + fail-open was the bug.
+            swallowed()
             plan.impact = None
             plan.ok = False
             plan.gate = "blast-radius"
@@ -464,6 +466,12 @@ def _begin_committed_amend(surface: Any, spec: Spec, tests: List[TestRef], *, st
         return AmendPlan(False, "", spec, tests, SpecDiff(), 0, gate="committed-spec",
                          reason_text=why, tree=root)
     path, raw, current = match
+    # 0.0.31 S2 — the committed copy's approved change-page set rides the amendment: the gate below
+    # judges `covers` against it, and the amended file keeps it (the set never shrinks; a payload
+    # cannot carry one).
+    held = [i for i in getattr(current, "page_items", None) or [] if isinstance(i, dict)]
+    have = {i.get("id") for i in spec.page_items}
+    spec.page_items = list(spec.page_items) + [i for i in held if i.get("id") not in have]
     from ..committed_specs import canonical_test_refs
     try:
         tests = canonical_test_refs(root, tests)  # CI compares `file::test`, whatever the setting
@@ -488,6 +496,7 @@ def _begin_committed_amend(surface: Any, spec: Spec, tests: List[TestRef], *, st
             targets = list(diff.authorized_added) + list(diff.added_criteria)
             plan.impact = compute_impact(spec.approach or spec.title, targets, layer=layer)
         except Exception as exc:   # noqa: BLE001 — FAIL CLOSED, exactly as a run's gate 2 (D5)
+            swallowed()
             plan.ok, plan.gate = False, "blast-radius"
             plan.reason_text = (
                 f"gate 2 (blast radius) could NOT run on a scope-WIDENING amendment "

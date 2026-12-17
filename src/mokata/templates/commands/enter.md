@@ -3,6 +3,7 @@ name: enter
 description: mokata · Enter the pipeline at a phase — only that phase's gates apply (no upstream phase forced).
 argument-hint: "<phase> [--to <phase>]"
 allowed-tools: Bash, Read
+group: pipeline
 ---
 
 # mokata · enter (jump into the pipeline at a phase)

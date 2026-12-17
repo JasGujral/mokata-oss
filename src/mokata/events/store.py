@@ -35,6 +35,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from ..swallow import swallowed
 
 from ..repo_identity import temp_local_dir as _shared_temp_local  # P31: one shared state
 import json
@@ -126,6 +127,7 @@ def enabled_for_root(root: str) -> bool:
         if Surface.is_initialized(root):
             on = enabled(Surface.load(root))
     except Exception:  # noqa: BLE001 — see the register entry; `on` keeps the ON set above
+        swallowed()
         pass
     _ENABLED_CACHE[root] = on
     return on
@@ -137,6 +139,7 @@ def enabled(surface: Any) -> bool:
     try:
         cfg = surface.manifest.setting(EVENTS_SETTINGS_KEY, {}) or {}
     except Exception:  # noqa: BLE001 — see the register entry; a toggle read never breaks a caller
+        swallowed()
         return True
     if not isinstance(cfg, dict):
         return True
@@ -244,6 +247,7 @@ class EventStore:
             return StoredEvent(seq=seq, data=json.loads(data),
                                **{k: row[k] for k in ENVELOPE_KEYS})
         except Exception:  # noqa: BLE001 — the observability lane never fails its caller
+            swallowed()
             return None
 
     # ------------------------------------------------------------------------------------- read
@@ -273,6 +277,7 @@ class EventStore:
             finally:
                 conn.close()
         except Exception:  # noqa: BLE001 — a read-only surface never raises into a caller
+            swallowed()
             return []
         return [self._row_to_event(r) for r in rows]
 
@@ -310,6 +315,7 @@ class EventStore:
             finally:
                 conn.close()
         except Exception:  # noqa: BLE001 — a read-only surface never raises into a caller
+            swallowed()
             return []
         return [self._row_to_event(r) for r in reversed(rows)]
 
@@ -368,6 +374,7 @@ class EventStore:
             finally:
                 conn.close()
         except Exception:  # noqa: BLE001 — a read-only surface never raises into a caller
+            swallowed()
             return []
         return [self._row_to_event(r) for r in rows]
 
@@ -397,6 +404,7 @@ class EventStore:
             finally:
                 conn.close()
         except Exception:  # noqa: BLE001 — see `query`
+            swallowed()
             return 0
 
     # ------------------------------------------------------------- 0.0.27 P14: the strict reader
@@ -538,6 +546,7 @@ class EventStore:
             finally:
                 conn.close()
         except Exception:  # noqa: BLE001 — reported as None, NEVER as "empty"
+            swallowed()
             return None
         if not row or row[0] is None:
             return 0
@@ -553,6 +562,7 @@ class EventStore:
             finally:
                 conn.close()
         except Exception:  # noqa: BLE001 — see `query`
+            swallowed()
             return 0
 
 
@@ -608,6 +618,7 @@ def emit(surface_or_root: Any, payload: Payload, *, session_id: Optional[str] = 
                                          actor=actor, duration_ms=duration_ms,
                                          ledger_seq=ledger_seq)
     except Exception:  # noqa: BLE001 — the observability lane never fails its caller
+        swallowed()
         return None
 
 

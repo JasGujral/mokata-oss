@@ -63,7 +63,8 @@ class TestTheProductNeedsNoApiKey(unittest.TestCase):
         import tempfile
         with tempfile.TemporaryDirectory() as tmp:
             pkg = os.path.join(tmp, "src", "mokata")
-            shutil.copytree(PKG, pkg, ignore=shutil.ignore_patterns("__pycache__"))
+            shutil.copytree(os.path.join(_support.corpus_snapshot(_support.SHIPS), "src", "mokata"),
+                            pkg)
             target = os.path.join(pkg, "claude_code_version.py")
             with open(target, encoding="utf-8") as fh:
                 text = fh.read()

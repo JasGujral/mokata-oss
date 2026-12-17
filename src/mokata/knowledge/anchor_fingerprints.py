@@ -52,6 +52,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from ..swallow import swallowed
 
 from ..repo_identity import tree_temp_local_dir as _tree_temp_local  # P31: one shared state
 import json
@@ -152,6 +153,7 @@ def read_record(root: str) -> Dict[str, Dict[str, Any]]:
         with open(record_path(root), encoding="utf-8") as fh:
             data = json.load(fh)
     except Exception:  # noqa: BLE001 — absent, unreadable and malformed all mean "no baseline"
+        swallowed()
         return {}
     if not isinstance(data, dict):
         return {}
@@ -244,10 +246,12 @@ def _defining_paths(layer: Any, symbol: str) -> Tuple[List[str], str]:
             if not supports("defs"):
                 return [], DECLINE_NO_DEFS
         except Exception:  # noqa: BLE001 — a misbehaving probe is not a resolution
+            swallowed()
             return [], DECLINE_GRAPH_FAILED
     try:
         result = primary.query("defs", symbol)
     except Exception:  # noqa: BLE001 — any client/process failure ⇒ no evidence, never a claim
+        swallowed()
         return [], DECLINE_GRAPH_FAILED
     if getattr(result, "degraded", False):
         return [], DECLINE_NO_GRAPH        # the floor answered; that is not authoritative
@@ -326,6 +330,7 @@ def evaluate_anchors(anchors: Sequence[str], *, root: str, layer: Any = None,
         try:
             out.append(evaluate_anchor(a, root=root, layer=layer, record=rec))
         except Exception as exc:  # noqa: BLE001 — one bad anchor never costs the others a verdict
+            swallowed()
             out.append(AnchorVerdict(anchor=str(a), shape=SHAPE_SYMBOL, verdict=DECLINED,
                                      reason=f"{DECLINE_GRAPH_FAILED}: {exc}"))
     return out
@@ -367,6 +372,7 @@ def record_anchors(root: str, anchors: Sequence[str], *, layer: Any = None,
         # staged list from here and the pin caught it: a caller told "these three are recorded"
         # would go on to trust a baseline that a failed `atomic_write_text` never persisted, and
         # would then read every one of them as UNCHANGED next session for the wrong reason.
+        swallowed()
         return []
     return staged
 
