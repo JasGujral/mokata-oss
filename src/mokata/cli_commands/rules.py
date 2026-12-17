@@ -1,5 +1,8 @@
 """rules / audit / budget / bench — governance readouts (4-tier rules, the audit ledger + team audit, token budget, latency bench)."""
 from __future__ import annotations
+from ..swallow import swallowed
+
+from ._common import add_command
 
 import argparse
 import os
@@ -81,6 +84,11 @@ def cmd_audit(args: argparse.Namespace) -> int:
         return _cmd_audit_share(args)
     if getattr(args, "team", False) or getattr(args, "list_projects", False):
         return _cmd_audit_team(args)
+    if getattr(args, "routes", False):
+        # 0.0.31 X1 (RT-10) — suggested vs engaged, from the event store (names only).
+        from ..route_ledger import report
+        print(report(os.path.abspath(args.path), days=args.days))
+        return 0
     ledger = AuditLedger.from_mokata_dir(os.path.join(args.path, MOKATA_DIR))
     entries = ledger.entries()
     if not entries:
@@ -111,6 +119,7 @@ def _audit_surface_or_none(path: str):
         if Surface.is_initialized(path):
             return Surface.load(path)
     except Exception:
+        swallowed()
         pass
     return None
 
@@ -134,6 +143,7 @@ def _cmd_audit_team(args: argparse.Namespace) -> int:
             log = make_shared_log(data=surface.manifest.data)
             projs = _backend_projects(log) or []
         except Exception as exc:                                 # degrade-clean
+            swallowed()
             print(f"audit: shared log unavailable ({exc}).")
             return 0
         print(f"audit: {len(projs)} project(s) on the shared team log:")
@@ -203,14 +213,12 @@ def _cmd_audit_consent(args: argparse.Namespace) -> int:
 
 
 def register(sub, common):
-    p_rules = sub.add_parser(
-        "rules", parents=[common],
+    p_rules = add_command(sub, "rules", group="governance", engage='Engage when you want to see the active rules: the four tiers of rules and their line budgets', not_='to change what mokata enforces or to see the governed state summary (that is govern)', parents=[common],
         help="show the 4-tier rules and their line budgets",
     )
     p_rules.set_defaults(func=cmd_rules)
 
-    p_audit = sub.add_parser(
-        "audit", parents=[common], help="show the append-only audit ledger",
+    p_audit = add_command(sub, "audit", group="governance", engage='Engage when you want the history of gate decisions and approvals: who approved what and when, why a gate blocked, the append-only ledger of overrides', not_='for reading git history or commit logs', parents=[common], help="show the append-only audit ledger",
     )
     p_audit.add_argument("--why", action="store_true",
                          help="a readable what+decision+why timeline (bounded; read-only)")
@@ -218,15 +226,15 @@ def register(sub, common):
                          help="how many recent entries the --why / --team timeline shows "
                               "(default 50)")
     p_audit.add_argument("--team", action="store_true",
-                         help="Stage 71: the team-wide who-did-what/why over the SHARED log "
+                         help="the team-wide who-did-what/why over the SHARED log "
                               "(spans all actors; reads the shared log). Needs sharing on")
     p_audit.add_argument("--share", action="store_true",
-                         help="Stage 71: publish your NEW local entries to the team's SHARED log "
+                         help="publish your NEW local entries to the team's SHARED log "
                               "(opt-in; asks first, secret-scanned; append-only, per-actor)")
     p_audit.add_argument("--yes", action="store_true",
                          help="non-interactive; approve a --share publish (still secret-scanned)")
     p_audit.add_argument("--consent", choices=("show", "grant", "revoke"), default=None,
-                         help="TM.S4: the standing audit-publish consent (doc 48 C5/P-10) — show "
+                         help="the standing audit-publish consent — show "
                               "| grant | revoke (granting asks first and is ledgered; revocable; the "
                               "per-publish secret scan still runs)")
     # Stage 71a — scope the --team read over a shared backend (default: the current project only).
@@ -236,16 +244,19 @@ def register(sub, common):
                          help="with --team: read a specific project id on the shared log")
     p_audit.add_argument("--list-projects", dest="list_projects", action="store_true",
                          help="with --team: list the projects present on the shared log, then exit")
+    p_audit.add_argument("--routes", action="store_true",
+                         help="which mokata units were suggested and which the session engaged "
+                              "(followed / overridden / unanswered / never fired), by name only")
+    p_audit.add_argument("--days", type=int, default=30, metavar="N",
+                         help="with --routes: the window, in days (default 30)")
     p_audit.set_defaults(func=cmd_audit)
 
-    p_budget = sub.add_parser(
-        "budget", parents=[common],
+    p_budget = add_command(sub, "budget", group="governance", engage='Engage when you ask how many tokens mokata saved, the context budget, token usage and savings, or the statusline readout', not_='for billing, API cost or account limits', parents=[common],
         help="show token savings (live budget readout + statusline)",
     )
     p_budget.set_defaults(func=cmd_budget)
 
-    p_bench = sub.add_parser(
-        "bench", parents=[common],
+    p_bench = add_command(sub, "bench", group="maintainer", parents=[common],
         help="measure wall-clock latency of the hot paths vs their budget (touches only mokata's own cache)",
     )
     p_bench.add_argument("--repeat", type=int, default=None,

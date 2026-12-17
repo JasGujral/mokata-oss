@@ -43,6 +43,8 @@ from typing import Any, Callable, Dict, List, Optional, Sequence
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_TASKS_DIR = os.path.join(HERE, "tasks")
+#: 0.0.31 S1-0 — the gain suite: `gain/<upgrade id>/upgrade.json` + one task dir per gain task.
+GAIN_DIR = os.path.join(HERE, "gain")
 ARMS = ("bare", "mokata")
 MIN_PUBLISHABLE_REPEATS = 5
 HIDDEN_DIRNAME = ".ab_hidden"
@@ -63,6 +65,11 @@ class Task:
     prompt: str
     max_turns: int
     root: str
+    #: "tests" (the hidden suite) or "finding" (the recorded review verdict cites `finding`).
+    score: str = "tests"
+    finding: str = ""
+    #: the upgrade a gain task grades (empty outside the gain suite).
+    upgrade: str = ""
 
     @property
     def repo(self) -> str:
@@ -91,10 +98,15 @@ def load_tasks(directory: str = DEFAULT_TASKS_DIR, only: Optional[Sequence[str]]
                 raise CorpusError(f"{spec}: `{key}` is required")
         if d["id"] != name:
             raise CorpusError(f"{spec}: id {d['id']!r} must equal its directory {name!r}")
-        for sub in ("repo", "hidden", "reference"):
+        score = d.get("score", "tests")
+        # A finding task's reference is the recorded verdict (`apply_reference`), not a tree.
+        for sub in ("repo", "hidden") + (("reference",) if score != "finding" else ()):
             if not os.path.isdir(os.path.join(root, sub)):
                 raise CorpusError(f"{root}: missing {sub}/")
-        tasks.append(Task(d["id"], d["title"], d["prompt"], int(d.get("max_turns", 40)), root))
+        if score not in ("tests", "finding") or (score == "finding") != bool(d.get("finding")):
+            raise CorpusError(f"{spec}: `score` is tests|finding, and a finding task names `finding`")
+        tasks.append(Task(d["id"], d["title"], d["prompt"], int(d.get("max_turns", 40)), root,
+                          score, d.get("finding", ""), d.get("upgrade", "")))
     if only:
         tasks = [t for t in tasks if t.id in set(only)]
     return tasks
@@ -148,6 +160,43 @@ def parse_unittest(output: str) -> Score:
     return Score(max(0, total - bad), total, output[-1500:])
 
 
+def finding_cited(workdir: str, finding: str) -> bool:
+    """A `review_verdict` event recorded under the workdir's `.mokata/` whose line names the
+    planted `path:line`. Read from what the run RECORDED, never from the chat."""
+    root = os.path.join(workdir, ".mokata")
+    cited = re.compile(re.escape(finding) + r"(?!\d)")      # app.py:1 is not app.py:12
+    for dirpath, _dirs, files in os.walk(root):
+        for fn in files:
+            if not fn.endswith(".jsonl"):
+                continue
+            with open(os.path.join(dirpath, fn), encoding="utf-8", errors="replace") as fh:
+                if any("review_verdict" in ln and cited.search(ln) for ln in fh):
+                    return True
+    return False
+
+
+def apply_reference(task: Task, workdir: str) -> None:
+    """Lay the known answer over a workdir: `reference/` (when the task has one), and for a
+    `finding` task the review verdict that cites the planted line, recorded where a run records
+    it. Written here, never shipped as a file: `.mokata/` is gitignored and mirror-excluded, so a
+    committed `reference/.mokata/` would exist only on the machine that wrote it."""
+    if os.path.isdir(task.reference):
+        shutil.copytree(task.reference, workdir, dirs_exist_ok=True)
+    if task.score == "finding":
+        events = os.path.join(workdir, ".mokata", "events")
+        os.makedirs(events, exist_ok=True)
+        with open(os.path.join(events, "review.jsonl"), "a", encoding="utf-8", newline="\n") as fh:
+            fh.write(json.dumps({"kind": "review_verdict", "passed": False,
+                                 "findings": [f"{task.finding} (reference)"]}) + "\n")
+
+
+def score_task(workdir: str, task: Task) -> Score:
+    if task.score == "finding":
+        hit = finding_cited(workdir, task.finding)
+        return Score(int(hit), 1, f"finding {task.finding}: {'cited' if hit else 'not cited'}")
+    return score_workdir(workdir, task.hidden)
+
+
 def score_workdir(workdir: str, hidden_dir: str, python: str = sys.executable) -> Score:
     """Copy the hidden suite in (AFTER the agent stopped) and run it — the recorded outcome."""
     dest = os.path.join(workdir, HIDDEN_DIRNAME)
@@ -184,7 +233,7 @@ class DryAgent:
 
     def run(self, workdir: str, task: Task, arm: str, extra: Sequence[str]) -> Dict[str, Any]:
         if arm in self.solves:
-            shutil.copytree(task.reference, workdir, dirs_exist_ok=True)
+            apply_reference(task, workdir)
         return {"exit_code": 0, "wall_s": 0.0, "turns": 0, "usage": {}, "contamination": []}
 
 
@@ -192,9 +241,14 @@ class LiveAgent:
     """Claude Code headless on the operator's login (G2's agent: API-key env scrubbed)."""
     id = "claude-code"
 
+    #: Headless has nobody to approve a command: under `acceptEdits` every Bash call is denied and
+    #: the agent cannot even run its tests (the first live rows). Each run works in a throwaway temp
+    #: copy, and Jas ruled full shell access there (2026-12-16).
+    PERMISSION_MODE = "bypassPermissions"
+
     def __init__(self, claude_bin: str = "claude"):
         from bench.g2.agent import ClaudeCodeAgent
-        self._agent = ClaudeCodeAgent(claude_bin=claude_bin)
+        self._agent = ClaudeCodeAgent(claude_bin=claude_bin, permission_mode=self.PERMISSION_MODE)
 
     def available(self) -> bool:
         return self._agent.available()
@@ -204,10 +258,10 @@ class LiveAgent:
 
     def run(self, workdir: str, task: Task, arm: str, extra: Sequence[str]) -> Dict[str, Any]:
         from bench.g2.streamparse import parse_stream
-        res = self._agent.run(workdir, task.prompt, max_turns=task.max_turns, extra=extra,
-                              condition=arm, repeat=0)
-        tr = parse_stream(res.lines)
         cond = _condition(arm)
+        res = self._agent.run(workdir, task.prompt, max_turns=task.max_turns, extra=extra,
+                              condition=arm, repeat=0, env=cond.run_env())
+        tr = parse_stream(res.lines)
         return {"exit_code": res.exit_code, "wall_s": res.wall_s, "turns": tr.num_turns,
                 "usage": {"context_tokens": tr.total_context_tokens,
                           "output_tokens": tr.output_tokens},
@@ -215,9 +269,45 @@ class LiveAgent:
                 "stream": res.lines}
 
 
+#: The benchmarked tree's `src/`: the mokata arm sets up AND runs from it, never from whatever
+#: `mokata` the interpreter happens to import (an editable install of another checkout).
+TREE_SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                        "src")
+
+
 def _condition(arm: str):
     from bench.g2 import conditions as C
-    return {"bare": C.bare, "mokata": C.mokata_on}[arm]()
+    if arm.startswith("minus:"):
+        return C.minus(arm[len("minus:"):])
+    if arm == "mokata":
+        return C.mokata_on(runtime_src=TREE_SRC)
+    return C.bare()
+
+
+def load_gain(directory: str = GAIN_DIR) -> Any:
+    """(tasks, upgrades): every gain task, and `{id: {"kind", "tasks"}}` from each `upgrade.json`."""
+    tasks: List[Task] = []
+    upgrades: Dict[str, Dict[str, Any]] = {}
+    for uid in sorted(os.listdir(directory)) if os.path.isdir(directory) else []:
+        spec = os.path.join(directory, uid, "upgrade.json")
+        if not os.path.isfile(spec):
+            continue
+        with open(spec, encoding="utf-8") as fh:
+            u = json.load(fh)
+        if u.get("id") != uid:
+            raise CorpusError(f"{spec}: id {u.get('id')!r} must equal its directory {uid!r}")
+        mine = [Task(**dict(asdict(t), upgrade=uid)) for t in
+                load_tasks(os.path.join(directory, uid))]
+        if not mine:
+            raise CorpusError(f"{spec}: an upgrade with no gain task has no removal criterion")
+        tasks += mine
+        upgrades[uid] = {"kind": u.get("kind", "capability"), "tasks": [t.id for t in mine]}
+    return tasks, upgrades
+
+
+def gain_arms(task: Task) -> List[str]:
+    """The two arms a gain task runs: mokata at HEAD, and mokata with its upgrade reverted."""
+    return ["mokata", f"minus:{task.upgrade}"]
 
 
 # ------------------------------------------------------------------------------------ the run
@@ -251,9 +341,15 @@ def _fresh_workdir(task: Task, base: str) -> str:
     return work
 
 
+def arm_dir(arm: str) -> str:
+    """The directory an arm's runs land in: `minus:SK-1` -> `minus-SK-1` (Windows refuses `:`)."""
+    return arm.replace(":", "-")
+
+
 def run_matrix(tasks: Sequence[Task], *, repeats: int, agent: Any, out_dir: str,
                arms: Sequence[str] = ARMS, prepare: bool = True,
-               setup_runner: Optional[Callable[[Sequence[str], str], int]] = None) -> List[Row]:
+               setup_runner: Optional[Callable[[Sequence[str], str], int]] = None,
+               arms_for: Optional[Callable[[Task], Sequence[str]]] = None) -> List[Row]:
     """Every task × arm × repeat: fresh copy → condition → agent → hidden suite → a raw row.
     Rows are appended to `<out_dir>/raw.jsonl` as they finish (a killed run keeps what it had)."""
     os.makedirs(out_dir, exist_ok=True)
@@ -262,10 +358,10 @@ def run_matrix(tasks: Sequence[Task], *, repeats: int, agent: Any, out_dir: str,
     rows: List[Row] = []
     try:
         for task in tasks:
-            for arm in arms:
+            for arm in (arms_for(task) if arms_for else arms):
                 for rep in range(1, repeats + 1):
                     work = _fresh_workdir(task, scratch)
-                    run_dir = os.path.join(out_dir, arm, task.id, f"run{rep}")
+                    run_dir = os.path.join(out_dir, arm_dir(arm), task.id, f"run{rep}")
                     os.makedirs(run_dir, exist_ok=True)
                     extra: List[str] = []
                     if prepare:
@@ -276,7 +372,7 @@ def run_matrix(tasks: Sequence[Task], *, repeats: int, agent: Any, out_dir: str,
                         with open(os.path.join(run_dir, "stream.jsonl"), "w",
                                   encoding="utf-8", newline="\n") as fh:
                             fh.write("\n".join(stream) + "\n")
-                    sc = score_workdir(work, task.hidden)
+                    sc = score_task(work, task)
                     with open(os.path.join(run_dir, "hidden_tests.txt"), "w",
                               encoding="utf-8", newline="\n") as fh:
                         fh.write(sc.output_tail)
@@ -413,10 +509,10 @@ def check_corpus(tasks: Sequence[Task]) -> List[str]:
     try:
         for t in tasks:
             work = _fresh_workdir(t, base)
-            if score_workdir(work, t.hidden).solved:
+            if score_task(work, t).solved:
                 problems.append(f"{t.id}: the hidden suite already passes on repo/ — nothing to do")
-            shutil.copytree(t.reference, work, dirs_exist_ok=True)
-            sc = score_workdir(work, t.hidden)
+            apply_reference(t, work)
+            sc = score_task(work, t)
             if not sc.solved:
                 problems.append(f"{t.id}: the reference does not pass the hidden suite "
                                 f"({sc.passed}/{sc.total})")
@@ -426,6 +522,7 @@ def check_corpus(tasks: Sequence[Task]) -> List[str]:
 
 
 __all__ = ["ARMS", "MIN_PUBLISHABLE_REPEATS", "Task", "load_tasks", "corpus_hash", "Score",
-           "parse_unittest", "score_workdir", "DryAgent", "LiveAgent", "Row", "run_matrix",
+           "parse_unittest", "score_workdir", "score_task", "finding_cited", "apply_reference", "load_gain",
+           "gain_arms", "GAIN_DIR", "DryAgent", "LiveAgent", "Row", "run_matrix",
            "read_raw", "summarize", "render_results", "write_report", "make_meta",
            "check_corpus", "CorpusError"]

@@ -11,12 +11,24 @@ Clean-room: this is mokata's own protocol text; no external framework is importe
 
 from __future__ import annotations
 
+#: 0.0.31 U-onboard-map — a prose upgrade (one named constant; removal is one revert).
+UPGRADE_U_ONBOARD_MAP = (
+    "## First, map the code (an existing repository)\n"
+    "When the repository has tracked source (`git ls-files` lists code) and memory holds no "
+    "captured rule (`mokata memory --kind rule` is empty), map the code BEFORE you ask for any "
+    "rule. Run `mokata bootstrap` for the structure line, then `mokata query callers <symbol>` "
+    "and `mokata query blast_radius <symbol>` on its three to five most-connected symbols. Both "
+    "only read. Show the user that map in a few lines: the main modules, the symbols everything "
+    "goes through, how the tests are laid out. Then ask for rules ANCHORED to it (\"`charge()` "
+    "is called from three places: what must always hold there?\"), not in the abstract.\n\n"
+)
+
 ONBOARD_PROTOCOL = (
     "Capture this project's institutional knowledge as TYPED memory — the durable "
     "\"project brain\" that mokata's skills will reference on every relevant run. Guide the user "
     "through it as a conversation, not a form; process what they say into structured entries; "
     "never store raw input verbatim.\n\n"
-
+    + UPGRADE_U_ONBOARD_MAP +
     "## Guide one focus at a time\n"
     "Ask about ONE area at a time, briefly, and let the user answer in their words — do not dump "
     "a wall of questions. Walk these focuses, skipping any the user waves off:\n"
@@ -49,7 +61,7 @@ ONBOARD_PROTOCOL = (
     "Before you call `remember`, show each proposed entry and let the user "
     "approve / edit / reject it, then persist the approved ones (the "
     "`remember` tool with its `kind` set stages a proposal for approval; or `mokata memory`). Persisted entries are shared per "
-    "the team's memory backend (Stage 35); rules/guardrails are always-on and committed. A "
+    "the team's memory backend; rules/guardrails are always-on and committed. A "
     "secret in a value is blocked at the gate even when approved — strip it and reference an env "
     "var instead.\n\n"
 

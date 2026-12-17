@@ -62,7 +62,12 @@ class BuildOutputIsNotTheCorpus(unittest.TestCase):
         self.assertFalse(H1._is_build_output("docs", "dist"))
         with open(H1.__file__, encoding="utf-8") as fh:
             src = fh.read()
-        self.assertGreaterEqual(src.count("_is_build_output("), 3, "walk_corpus and the suffix walk must both call it")
+        # 0.0.31 M0: both walks read one generator, `_candidates`, whose one prune, `_pruned_dir`, asks
+        # the predicate, so "the same predicate" now holds by construction: pin that shape.
+        self.assertGreaterEqual(src.count("_candidates(ROOT, excluded, [])"), 1, "the suffix walk must read _candidates")
+        self.assertGreaterEqual(src.count("_candidates(root, excluded, unreadable)"), 1, "walk_corpus must read _candidates")
+        self.assertGreaterEqual(src.count("_pruned_dir("), 3, "both arms of _candidates must prune through _pruned_dir")
+        self.assertIn("_is_build_output(rel_dir, d)", src, "_pruned_dir must ask the build-output predicate")
 
     def test_the_real_tree_never_lists_an_egg_info_file(self):
         self.assertEqual([], [f for f in H1.corpus() if ".egg-info/" in f])

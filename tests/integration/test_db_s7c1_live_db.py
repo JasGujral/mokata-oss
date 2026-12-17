@@ -83,8 +83,9 @@ def _writer(d, dsn):
 
 
 def _flush(surface):
-    from mokata import team_health, team_journal
-    return team_journal.flush(
+    from mokata import team_health
+    from mokata import team_journal_flush
+    return team_journal_flush.flush(
         surface, health=team_health.HealthVerdict(team_health.HEALTHY, "reachable"))
 
 

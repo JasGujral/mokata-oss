@@ -26,6 +26,7 @@ import time
 import unittest
 
 import _support  # noqa: F401  (puts src/ on the path)
+from _support import fixture_root
 from _ide_pair import pair as _pair  # 0.0.30 F1: a nonce -> a viewer session
 from _plan import (call_planned, commit_planned, emit_planned,  # noqa: F401,E402  (R2)
                    planned, sealed, with_tasks)
@@ -70,7 +71,7 @@ def _repo(root, *, empty_runs=0, spec=True, draft=False):
                     version=1, run_id=SPEC_RUN)
     old = time.time() - 3600
     from mokata.tdd_state import state_dir
-    for name in os.listdir(state_dir(root)):
+    for name in os.listdir(fixture_root(state_dir(root))):
         if SPEC_RUN in name:
             os.utime(os.path.join(state_dir(root), name), (old, old))
     for i in range(empty_runs):

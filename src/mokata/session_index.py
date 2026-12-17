@@ -27,6 +27,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 import json
 import os
@@ -83,10 +84,11 @@ def label_of(prompt: str) -> str:
     if not text:
         return ""
     try:
-        from .govern.secrets import scan
+        from .govern.secrets_scan import scan
         if any(f.layer in ("signature", "entropy") for f in scan(prompt)):
             return WITHHELD
     except Exception:  # noqa: BLE001 — a scan that cannot run stores nothing rather than a guess
+        swallowed()
         return WITHHELD
     return text if len(text) <= LABEL_CHARS else text[:LABEL_CHARS - 1] + "…"
 
@@ -140,6 +142,7 @@ def claude_process(now: Optional[float] = None, lookup: Any = None) -> Optional[
             if info.token and float(me.started) - float(info.started) >= CLAUDE_MIN_AGE_SECS:
                 return [int(pid), str(info.token)]
     except Exception:  # noqa: BLE001 — an unknown process is a heartbeat-only row, never a raise
+        swallowed()
         return None
     return None
 
@@ -158,6 +161,7 @@ def process_alive(proc: Any, lookup: Any = None) -> Optional[bool]:
             return None
         info = lookup(int(proc[0]))
     except Exception:  # noqa: BLE001
+        swallowed()
         return None
     return info is not None and str(info.token) == str(proc[1])
 
@@ -215,6 +219,7 @@ def _update(root: str, session_id: Optional[str], change, t: float) -> bool:
             return False
         return True
     except Exception:  # noqa: BLE001 — the index is observability: a hook never fails on it
+        swallowed()
         return False
 
 
@@ -249,6 +254,7 @@ def _predecessor(transcript_path: Optional[str], session_id: str) -> str:
         from .session_resume import predecessors
         found = predecessors(transcript_path, session_id)
     except Exception:  # noqa: BLE001
+        swallowed()
         return ""
     return found[0] if found else ""
 

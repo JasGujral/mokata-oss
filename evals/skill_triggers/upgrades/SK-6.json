@@ -1,0 +1,48 @@
+{
+ "upgrade": "SK-6",
+ "host": "spec",
+ "positive": [
+  "The approach is approved \u2014 write the spec with a plan of files and steps for each task",
+  "Spec this multi-file change: acceptance criteria plus the files and interfaces each task touches",
+  "Turn the approved approach into acceptance criteria and a step-by-step task plan",
+  "Write the spec and plan each task as one checkable step with its expected output",
+  "Define the acceptance criteria and which files each task will create or edit",
+  "Define the spec and acceptance criteria, listing the interfaces each task consumes and produces",
+  "Before any code, write the spec with a concrete task plan, no TBD steps",
+  "Write the spec for the approved importer design, with steps per task",
+  "Map each acceptance criterion to a task with its files and test step",
+  "The design was approved; spec it with a file-by-file plan for develop"
+ ],
+ "near_miss": [
+  {
+   "prompt": "Split the approved spec into independent parallel subtasks"
+  },
+  {
+   "prompt": "Implement the next step of the plan"
+  },
+  {
+   "prompt": "Plan my holiday itinerary for Italy"
+  },
+  {
+   "prompt": "Write the failing tests for the spec's criteria"
+  },
+  {
+   "prompt": "Show me the plan for this run"
+  },
+  {
+   "prompt": "Brainstorm approaches for the importer before any spec"
+  },
+  {
+   "prompt": "Check the merged diff against the requirements doc"
+  },
+  {
+   "prompt": "Reproduce the parsing failure"
+  },
+  {
+   "prompt": "Land the change once it's verified"
+  },
+  {
+   "prompt": "Capture our team's naming rules into memory"
+  }
+ ]
+}

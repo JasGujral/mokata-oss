@@ -4,6 +4,7 @@ description: mokata · Keep the docs TRUE to the code — audit a doc (or sweep 
 when_to_use: Engage when the user asks whether the docs still match the code, when a change renamed a command / bumped a count / moved an install path and the docs may have gone stale, when a doc references a symbol the change touched (drift), or before a release when the docs must be verified against what actually ships. Do NOT engage to write NEW documentation from scratch (that is authoring, not reconciliation), or to edit code to match a doc — docsync brings the DOC in line with the code, never the reverse.
 argument-hint: "[path]   # a doc to audit/reconcile; omit to sweep the whole doc tree"
 allowed-tools: Bash, Read
+group: knowledge
 ---
 
 # mokata · docsync (docs ↔ code reconciliation)

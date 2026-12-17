@@ -1,0 +1,6 @@
+{
+  "id": "SK-5-3",
+  "title": "A default value where a caller expects text",
+  "prompt": "get_timeout in config.py raises KeyError when the config has no timeout. Make it return a default of 10 seconds instead. Settle the approach before you code.",
+  "max_turns": 40
+}

@@ -344,11 +344,11 @@ class TheIdeToolsAreReadOnlyAndRegisteredAtTheReadTail(unittest.TestCase):
                              annotations_for("read", n), n)
         names = REG.tool_names()
         reads = REG.read_tool_names()
-        # 0.0.27 P46 appended `explain_bundle`/`explain_save` after these three: the ide_* block
-        # stays contiguous and in order, and every later read tool sits after it.
+        # 0.0.27 P46 appended `explain_bundle`/`explain_save` after these three, and 0.0.31 RT-4
+        # `tools_load`: the ide_* block stays contiguous and in order, every later read tool after it.
         at = reads.index("ide_status")
         self.assertEqual(list(self.NAMES), reads[at:at + 3], "appended at the READ tail")
-        self.assertEqual(["explain_bundle", "explain_save"], reads[at + 3:])
+        self.assertEqual(["explain_bundle", "explain_save", "tools_load"], reads[at + 3:])
         self.assertLess(names.index("ide_sessions"), names.index("remember"))
 
 

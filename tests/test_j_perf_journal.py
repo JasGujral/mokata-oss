@@ -33,6 +33,7 @@ import unittest
 import _support  # noqa: F401  (puts src/ on the path)
 
 from mokata import MANIFEST_FILENAME, MOKATA_DIR, team_health, team_journal, teamdb
+from mokata import team_journal_flush
 from mokata.config import Surface
 from mokata.init import init_repo
 
@@ -346,7 +347,7 @@ class TestCompaction(unittest.TestCase):
             original = team_journal.COMPACT_FLUSHED_THRESHOLD
             team_journal.COMPACT_FLUSHED_THRESHOLD = 2
             try:
-                res = team_journal.flush(
+                res = team_journal_flush.flush(
                     surface, health=team_health.HealthVerdict(team_health.HEALTHY, "ok"),
                     connect=lambda *a, **k: _FakePg())
             finally:

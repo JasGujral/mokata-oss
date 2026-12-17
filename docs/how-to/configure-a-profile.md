@@ -1,5 +1,22 @@
 # How-to: configure a profile
 
+A profile is a named bundle that decides which layers and capabilities a fresh config
+turns on. `mokata init --profile <name>` picks one; everything stays toggleable
+afterward (per-layer and per-tool), and the manifest is a committed, reviewable artifact.
+Each profile yields a **deterministic enabled set** — same profile in, same stack out.
+
+| Profile | Layers enabled | code_graph chain | memory_store chain |
+|---|---|---|---|
+| `minimal` | engine, governance | — (none) | — (none) |
+| `standard` **(default)** | engine, knowledge, memory, governance | ast → ripgrep → grep | sqlite |
+| `full` | engine, knowledge, memory, governance | code-review-graph → serena → ast → ripgrep → grep | sqlite |
+| `custom` | all (starting point) | full chains (hand-tune) | full chains (hand-tune) |
+
+`minimal` wires no graph or memory providers. `standard` (the default) wires the embedded AST floor,
+grep and SQLite. `full` also declares the external graph providers (MCP / external tools); a
+provider only acts when it is actually present. What can leave the machine, and when, is listed
+once in [what mokata enforces](../security.md#what-mokata-enforces-and-what-it-doesnt).
+
 ## Pick a profile at init
 
 ```bash
@@ -24,8 +41,12 @@ mokata init --mode memory     # gates + persistent memory
 mokata init --mode full       # everything
 ```
 
-`memory` and `full` additionally **offer** the local embeddings model when run interactively (see
-[use & heal memory](use-memory.md)); `seatbelt` structurally never does.
+`seatbelt` and `memory` both resolve to `standard`, `full` to `full`, plus a printed 5-minute
+quickstart. **Only the profile is persisted**: a manifest written by `--mode memory` is
+byte-identical to one written by `--profile standard`, so nothing here becomes a second config axis.
+The modes differ in *flavour*, not in wiring — `memory` and `full` additionally **offer** the local
+embeddings model when run interactively (see [memory](../concepts/memory.md));
+`seatbelt` structurally never does.
 
 ### From inside Claude Code
 
@@ -42,6 +63,9 @@ Already initialized? **Don't re-init** — run the re-runnable wizard:
 ```bash
 mokata reconfigure --profile full
 ```
+
+(Re-running init also works: `mokata init --profile full --force` asks first, or takes `--yes`;
+an overwrite guard protects your committed config.)
 
 It asks you to confirm (`--yes` answers the question), is idempotent, and is reversible: it re-wires providers on the already-initialized repo
 (add/remove an integration, switch a backend, change the profile) and leaves your memory and run
@@ -67,9 +91,15 @@ Everything is a toggle in `.mokata/manifest.json` (see the
 - **Tools** — set `tools.<id>.enabled` to `false`; the router degrades to the next provider
   in the capability's `fallback` chain.
 - **Memory types** — `settings.memory.{persistent,decision,episodic}` toggle independently.
+  Memory is on by default; turning a type off removes it cleanly (writes refused, reads do not
+  surface it).
 - **Trust dial** — `settings.trust` is a flat map to `read-only` / `propose-only` /
   `gated-write` (the default). See [what it actually governs](#the-trust-dial-what-it-governs)
   below — it is narrower than the name suggests.
+- **Capabilities are chosen through one router.** There is a single detection path:
+  `router.resolve(<need>)` picks the first present provider in the declared fallback order. The
+  embedded stdlib-AST floor answers structural `code_graph` queries when no graph is adopted (grep
+  is the universal floor beneath it); SQLite (stdlib) is the guaranteed floor for `memory_store`.
 - **Output density** — `settings.governance.output_density: true` to enable F4 compression.
 - **Karpathy gates** — `settings.governance.karpathy.<id>: false` to disable a gate.
 

@@ -59,7 +59,9 @@ EXPECTED_READ = {"query", "recall", "doctor", "coverage", "budget", "audit",
                  # 0.0.27 P46 — the change explainer: the fact bundle (a job, paged) and the
                  # grounded save of Claude's page under gitignored temp_local/. Read-kind: the
                  # save is observability-tier scratch, the `review_record` precedent.
-                 "explain_bundle", "explain_save"}
+                 "explain_bundle", "explain_save",
+                 # 0.0.31 RT-4 — the tier loader: lists more of the registry, changes nothing.
+                 "tools_load"}
 EXPECTED_WRITE = {"remember", "import_stack", "reset", "apply_proposal", "init",
                   "memory_export", "memory_import", "vault_push", "spec_check",
                   "config_set", "export_stack",       # Stage 54e — command-parity write tools

@@ -297,9 +297,9 @@ class TestNothingOnDiskIsDestroyed(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             _repo(d)
             directory = _plant_bundles(d, ("alpha", "beta"))
-            # CORPUS: THE FIXTURE — a tempdir this test planted three lines up, so "tracked" and
-            # "shipped" have no meaning in it; the disk is the only ground truth there is.
-            before = sorted(os.listdir(directory))
+            # A tempdir this test planted three lines up, so "tracked" and "shipped" have no
+            # meaning in it; the disk is the only ground truth there is.
+            before = sorted(os.listdir(_support.fixture_root(directory)))
 
             with self.assertRaises(deprecation.RemovedChannelError) as cm:
                 STX.make_transport("vault", d)
@@ -307,8 +307,9 @@ class TestNothingOnDiskIsDestroyed(unittest.TestCase):
             self.assertIn("was REMOVED in mokata", message)
             self.assertIn(directory, message)           # it says WHERE
             self.assertNotIn("pip install", message)    # …and does NOT charge a downgrade
-            # CORPUS: THE FIXTURE — the same planted tempdir, re-read after the refusal.
-            self.assertEqual(sorted(os.listdir(directory)), before, "bundles were touched")
+            # The same planted tempdir, re-read after the refusal.
+            self.assertEqual(sorted(os.listdir(_support.fixture_root(directory))), before,
+                             "bundles were touched")
 
     def test_stage13_session_list_says_so_rather_than_answering_no_bundles(self):
         """★ THE DEFECT THIS SLICE WOULD HAVE SHIPPED. `session list` spanned local + vault. Drop

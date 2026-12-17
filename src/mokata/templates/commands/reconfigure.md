@@ -3,6 +3,7 @@ name: reconfigure
 description: mokata · Change what's wired later — add/remove an integration, switch a backend, change profile. Idempotent, confirms before it writes, reversible.
 argument-hint: "[--add TOOL] [--remove TOOL] [--profile minimal|standard|full]"
 allowed-tools: Bash, Read
+group: setup
 ---
 
 # mokata · reconfigure (update your setup any time — you're never locked in)

@@ -430,7 +430,7 @@ class TestTheRegisterRecordsTheClosure(unittest.TestCase):
         setup_cluster = [("agent_skills.py", "prune_orphan_skills"),
                          ("agent_skills.py", "write_skill_files"),
                          ("govern/lifecycle.py", "_remove"),
-                         ("harness_setup.py", "_write_command_file"),
+                         ("harness_merge.py", "_write_command_file"),
                          ("harness_setup.py", "_write_json"),
                          ("init.py", "InitPlan.write_files"),
                          # 0.0.26 P31 — setup's session-worktree rows (.worktreeinclude/.gitignore)
@@ -438,11 +438,12 @@ class TestTheRegisterRecordsTheClosure(unittest.TestCase):
                          # 0.0.29 C1 — unwire, the inverse of the two above: marked rows out,
                          # emptied `.claude/commands` + `.claude` removed (listed, confirmed, recorded)
                          ("worktree_setup.py", "strip_rows"),
-                         ("harness_setup.py", "_Unwiring.remove_emptied_dirs"),
+                         ("harness_apply.py", "_Unwiring.remove_emptied_dirs"),
                          # 0.0.30 B round 5 (D22 M2) — `shutil.copyfile` is a write site now, which
                          # surfaced setup's two other skill writers (references, domain skills)
                          ("agent_skills.py", "copy_skill_references"),
-                         ("agent_skills.py", "install_domain_skills")]
+                         ("agent_skills.py", "install_domain_skills"),
+                         ("agent_skills.py", "install_shared_layers")]   # 0.0.31 SX-5
         for site in setup_cluster:
             self.assertIn(site, LEDGERED,
                           f"{site} is one of KB.S1's 6 setup one-shots — recorded, not bypassing")
@@ -467,8 +468,8 @@ class TestTheRegisterRecordsTheClosure(unittest.TestCase):
                                                       # WriteGate (git's own ref/index machinery):
                                                       # the s6 checkout, Recover's finish, the
                                                       # lock-to-index rename, the stale-lock unlink.
-                                                      ("merge_gate.py", "_checkout"),
-                                                      ("merge_gate.py", "_finish"),
+                                                      ("merge_run.py", "_checkout"),
+                                                      ("merge_run.py", "_finish"),
                                                       ("merge_lock.py", "IndexLock.commit_index"),
                                                       ("merge_lock.py", "remove_stale")]),
             "LEDGERED is KB.S1's 6 setup one-shots, `run_reembed` (0.0.17 stage 1a review), "

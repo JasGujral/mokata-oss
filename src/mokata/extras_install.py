@@ -31,6 +31,7 @@ Stdlib-only. Copyright 2026 MoStack. Licensed under the Apache License, Version 
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 import json
 import os
@@ -137,6 +138,7 @@ def install_extras(specs: Any, *, verify: Optional[Callable[[], bool]] = None,
         # DEGRADE_CLEAN, broad by necessity: `verify` is a CALLER-supplied probe that imports an
         # OPTIONAL third-party package and may load a model — its raisables belong to packages
         # mokata cannot import at module scope to name. A failed probe means "not usable".
+        swallowed()
         return InstallResult(ran=True, message=f"installed, but verification failed: "
                                                f"{type(exc).__name__}: {exc}", **base)
     if verified:

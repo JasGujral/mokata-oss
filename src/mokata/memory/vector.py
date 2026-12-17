@@ -17,6 +17,7 @@ stored embeddings) is what the tests exercise for ranking behaviour.
 """
 
 from __future__ import annotations
+from ..swallow import swallowed
 
 import json
 from typing import Any, Callable, List, Optional, Tuple
@@ -133,6 +134,7 @@ class PgVectorBackend(MemoryBackend):
             # semantic tier away from the users who opted in earliest — a safety feature turned
             # into an outage. A stamp that IS readable and DOES disagree still refuses (that is
             # `verify_stamp`, and it is the case the binding exists for).
+            swallowed()
             return None
 
     def write_stamp(self, embedder_id: str, dim: int) -> None:
@@ -208,7 +210,7 @@ class PgVectorBackend(MemoryBackend):
         return cur.rowcount > 0
 
     def list_projects(self) -> List[str]:
-        from .backends import _distinct_projects
+        from .backends_postgres import _distinct_projects
         rows = self._conn.execute(f"SELECT DISTINCT project FROM {self.TABLE}").fetchall()  # nosec B608
         return _distinct_projects(rows)
 
@@ -220,6 +222,7 @@ class PgVectorBackend(MemoryBackend):
             # THIRD-PARTY (psycopg) or injected connection whose `close()` raises driver classes
             # mokata cannot import without a hard dependency on the optional `postgres` extra.
             # Teardown has nothing to degrade TO and nothing a user could act on.
+            swallowed()
             pass
 
     # --- semantic search (index-backed top-k; no full-store scan) ---------------

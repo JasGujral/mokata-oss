@@ -78,11 +78,10 @@ The schema is owned and created only by `mokata team init` (runtime never runs D
 
 - Full docs: https://mokata.ai/
 - Source: https://github.com/JasGujral/mokata-oss
-- Quickstart: docs/quickstart.md
 - Getting started: docs/getting-started.md
 - Concepts (memory, governance, knowledge): docs/concepts/
 - How-to guides: docs/how-to/
 - CLI + plugin reference: docs/reference/
-- Profiles: docs/profiles.md
+- Profiles: docs/how-to/configure-a-profile.md
 - Security & privacy: docs/security.md
 - Self-host stack: docker-compose.team.yml + .env.example

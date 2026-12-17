@@ -17,6 +17,7 @@ On SAMPLE data (`--demo`) nothing is written to disk: the workspace lives in mem
 """
 
 from __future__ import annotations
+from ...swallow import swallowed
 
 import json
 from typing import Any, Dict, List, Optional
@@ -31,6 +32,7 @@ def _run_of(state: Any, focus: Optional[str], notes: List[str]) -> Optional[str]
     try:
         row = state.source.state(focus).get("focus_row") or {}   # P33: the focused row only
     except Exception as exc:  # noqa: BLE001 — said in `live.notes`, never a silent "no run"
+        swallowed()
         notes.append(f"could not read the sessions: {type(exc).__name__}: {str(exc)[:160]}")
         return None
     return str(row["run"]) if row.get("run") else None
@@ -42,6 +44,7 @@ def _position(state: Any, run: Optional[str]) -> Optional[Dict[str, Any]]:
     try:
         lc = state.source.lifecycle(run)
     except Exception as exc:  # noqa: BLE001 — an unknown / unreadable run is said, not raised
+        swallowed()
         return {"run": run, "current": None, "finished": False, "note": str(exc)[:200]}
     return {"run": lc.get("run", run), "current": lc.get("current"),
             "finished": bool(lc.get("finished")), "regressed": bool(lc.get("regressed"))}
@@ -59,6 +62,7 @@ def _pending(state: Any, run: Optional[str], notes: List[str]) -> List[Dict[str,
     try:
         rows = [p for p in approval.pending(state.root, now) if not p.approved]
     except Exception as exc:  # noqa: BLE001 — said in `live.notes`: "none waiting" would be a lie
+        swallowed()
         notes.append(f"could not read the approvals: {type(exc).__name__}: {str(exc)[:160]}")
         return []
     if run:

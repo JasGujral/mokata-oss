@@ -45,6 +45,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from ..swallow import swallowed
 
 import math
 import os
@@ -325,6 +326,7 @@ def _phase(root: str, run: str) -> Optional[Dict[str, Any]]:
         from . import plans
         lc = plans.lifecycle(root, run)
     except Exception:  # noqa: BLE001 — a run with no readable lifecycle has no phase to show
+        swallowed()
         return None
     return {"current": lc.get("current"), "finished": bool(lc.get("finished")),
             "regressed": bool(lc.get("regressed")),
@@ -343,7 +345,8 @@ def bridge_state(root: str) -> Dict[str, Any]:
     """Whether this repo's Claude Code settings carry the `--ide-bridge` observe hooks — the only
     source of live tool calls. Said plainly when they are off (P12 ruling)."""
     from pathlib import Path
-    from ..harness_setup import LOCAL_SETTINGS, SetupError, ide_bridge_surfaces
+    from ..harness_setup import LOCAL_SETTINGS, SetupError
+    from ..harness_bridge import ide_bridge_surfaces
     try:
         wired = bool(ide_bridge_surfaces(Path(root) / ".claude" / LOCAL_SETTINGS))
     except SetupError as exc:
@@ -438,17 +441,21 @@ def _cursor(before: Any) -> Tuple[Optional[int], float, bool]:
 
 
 def _explainers(root: str, sessions: Sequence[str]) -> List[Dict[str, Any]]:
-    """0.0.27 P46 — the explainer pages of these sessions (their sidecars), staleness computed now.
-    Bounded by the store's per-session retention. A store that cannot be read lists nothing."""
-    from ..explain import store as XS
+    """0.0.27 P46 / 0.0.31 S4 (b) — the stored pages whose sidecar `session_id` is one of these
+    sessions, whatever store directory holds them (a run-keyed review page sits under `run-<id>/`),
+    through the IDE's bounded page index. Linked by KEY only — never by directory name or page text.
+    No staleness here: the caller computes it for the rows on its page. A store that cannot be read
+    lists nothing."""
     from ..explain.safedir import UnsafeStore
-    out: List[Dict[str, Any]] = []
-    for sid in sessions:
-        try:
-            out += XS.list_reviews(root, XS.check_sid(sid))["reviews"]
-        except (UnsafeStore, OSError):
-            continue
-    return out
+    from .features.explain import pages_for
+    try:
+        return pages_for(root, sessions)
+    except (UnsafeStore, OSError):
+        return []
+
+
+#: what the timeline calls each page kind (a row with no known kind is unreadable — regenerate)
+_PAGE_TITLE = {"change": "change explained", "proposal": "brainstorm page", "review": "review page"}
 
 
 def history(root: str, session: str, *, before: Any = None, limit: int = PAGE,
@@ -549,16 +556,21 @@ def history(root: str, session: str, *, before: Any = None, limit: int = PAGE,
                                        session=sid, run=run, source="claims",
                                        detail={"from": frm or sid}))
     if not want or "explainer" in want:
+        from .features.explain import with_state
+        cache: Dict[str, Any] = {}
         for row in _explainers(root, joined):
             t = float(row.get("generated_ts") or 0.0)
             if in_page(t):
+                row = with_state(root, row, cache)
                 items.append(_item(f"expl:{row['id']}", t, "explainer",
-                                   f"change explained · {row.get('kept', 0)} cited claim(s)"
+                                   f"{_PAGE_TITLE.get(row.get('page_kind'), 'page')} · "
+                                   f"{row.get('kept', 0)} cited claim(s)"
                                    + (f" · {row['dropped']} dropped" if row.get("dropped") else "")
                                    + f" · {row.get('state', '')}",
                                    session=row.get("session_id") or "", run=row.get("run_id") or "",
                                    source="explainer sidecar",
                                    detail={"review": row["id"], "state": row.get("state"),
+                                           "page_kind": row.get("page_kind") or "",
                                            "why": row.get("why"),
                                            "spec": (row.get("target") or {}).get("spec")}))
     if want:

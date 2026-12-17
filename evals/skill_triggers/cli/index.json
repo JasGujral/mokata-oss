@@ -1,0 +1,34 @@
+{
+ "command": "index",
+ "triggers": [
+  "refresh the freshness index",
+  "which files are stale"
+ ],
+ "positive": [
+  "Refresh the freshness index",
+  "Which files are stale since they were last indexed?",
+  "Build the freshness index for this repo",
+  "Update the index incrementally and report stale files",
+  "Show stale files"
+ ],
+ "near_miss": [
+  {
+   "prompt": "Add a database index on user email"
+  },
+  {
+   "prompt": "Rebuild the search engine index"
+  },
+  {
+   "prompt": "Adopt the graph backend",
+   "expect": "graph"
+  },
+  {
+   "prompt": "Who calls this function",
+   "expect": "query"
+  },
+  {
+   "prompt": "Scan the anchors for concept drift",
+   "expect": "lat-check"
+  }
+ ]
+}

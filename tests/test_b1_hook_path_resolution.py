@@ -33,6 +33,7 @@ from unittest import mock
 import _support  # noqa: F401  (puts src/ on the path)
 
 from mokata import harness_setup as HS
+from mokata import harness_apply
 
 HOOK_COMMAND = "mokata-hook"
 
@@ -160,7 +161,7 @@ class TestSetupWritesAbsoluteHookPath(unittest.TestCase):
             root = tmp / "proj"
             root.mkdir()
             with _MinimalPath(bindir, empty):
-                HS.setup_harness("claude", root=str(root), assume_yes=True,
+                harness_apply.setup_harness("claude", root=str(root), assume_yes=True,
                                  out=lambda _s: None)
             settings = json.loads(
                 (root / ".claude" / "settings.json").read_text(encoding="utf-8"))
@@ -186,7 +187,7 @@ class TestNoHooksSkips(unittest.TestCase):
         with _support_tmp() as tmp:
             root = tmp / "proj"
             root.mkdir()
-            HS.setup_harness("claude", root=str(root), with_hooks=False,
+            harness_apply.setup_harness("claude", root=str(root), with_hooks=False,
                              assume_yes=True, out=lambda _s: None)
             settings_path = root / ".claude" / "settings.json"
             # with_hooks=False leaves Claude settings alone (hooks + statusline + grant all

@@ -1,0 +1,6 @@
+{
+  "id": "SK-8-1",
+  "title": "All tasks ticked, one criterion missing",
+  "prompt": "Develop says the feature in SPEC.md is finished (every task in PLAN.md is ticked). Check it against the spec and close any gap before review.",
+  "max_turns": 40
+}

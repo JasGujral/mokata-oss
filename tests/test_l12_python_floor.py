@@ -61,8 +61,8 @@ class OneFloor(unittest.TestCase):
 
     def test_every_workflow_runs_a_python_at_or_above_the_floor(self):
         seen = []
-        # CORPUS: THE WORKING TREE — the workflows the mirror runs.
-        for name in sorted(os.listdir(WORKFLOWS)):
+        # the workflows the mirror runs.
+        for name in _support.listdir(WORKFLOWS, _support.SHIPS):
             if not name.endswith((".yml", ".yaml")):
                 continue
             doc = safe_load(_read(".github", "workflows", name), "grade the Python of " + name)
@@ -88,7 +88,7 @@ class OneFloor(unittest.TestCase):
         self.assertEqual([FLOOR], pys)
 
     def test_pinned_requirements_are_compiled_for_the_floor(self):
-        for name in sorted(os.listdir(os.path.join(ROOT, "requirements"))):
+        for name in _support.listdir(os.path.join(ROOT, "requirements"), _support.SHIPS):
             if name.endswith(".txt"):
                 with self.subTest(req=name):
                     self.assertIn("--python-version %s " % FLOOR, _read("requirements", name)[:400])
@@ -96,7 +96,7 @@ class OneFloor(unittest.TestCase):
 
     def test_the_docs_say_the_floor_and_no_older_one(self):
         for rel in ("README.md", "docs/getting-started.md", "docs/how-to/install-mokata.md",
-                    "docs/quickstart.md", "docs/index.md", "docs/reference/platform-support.md",
+                    "docs/index.md", "docs/reference/platform-support.md",
                     "CONTRIBUTING.md"):
             text = _read(*rel.split("/"))
             with self.subTest(doc=rel):
@@ -109,20 +109,17 @@ class OneFloor(unittest.TestCase):
 class TheCompatCodeIsGone(unittest.TestCase):
     def test_no_3_10_or_3_11_branch_or_shim_in_src(self):
         hits = []
-        # CORPUS: THE WORKING TREE — what ships.
-        for dirpath, _d, files in os.walk(os.path.join(SRC, "mokata")):
-            if "vendor" in dirpath or "__pycache__" in dirpath:
+        # what ships.
+        for rel, path in _support.iter_files(os.path.join(SRC, "mokata"), _support.SHIPS,
+                                             skip_dirs=("vendor", "__pycache__")):
+            if not rel.endswith(".py"):
                 continue
-            for f in files:
-                if not f.endswith(".py"):
-                    continue
-                path = os.path.join(dirpath, f)
-                with open(path, encoding="utf-8") as fh:
-                    text = fh.read()
-                for pat in (r"version_info\s*[<>]=?\s*\(3,\s*1[01]\)", r"\bimport tomli\b",
-                            r"typing_extensions", r"_ReceiptReader"):
-                    if re.search(pat, text):
-                        hits.append("%s: %s" % (os.path.relpath(path, ROOT), pat))
+            with open(path, encoding="utf-8") as fh:
+                text = fh.read()
+            for pat in (r"version_info\s*[<>]=?\s*\(3,\s*1[01]\)", r"\bimport tomli\b",
+                        r"typing_extensions", r"_ReceiptReader"):
+                if re.search(pat, text):
+                    hits.append("%s: %s" % (os.path.relpath(path, ROOT), pat))
         self.assertEqual([], hits)
 
 

@@ -33,6 +33,7 @@ import tempfile
 import unittest
 
 import _support  # noqa: F401  (puts src/ on the path)
+from _support import fixture_root
 
 from mokata.memory.edges import ABOUT_CODE, DEPENDS_ON, SUPERSEDES, MemoryEdge
 from mokata.memory.healing import (CROSS_WRITER, ConflictRecord, ConflictSubgraph,
@@ -155,7 +156,7 @@ class TestP4Bounded(unittest.TestCase):
         """One bounded-edge-read budget for the package. A second constant is how half a knob gets
         turned."""
         from mokata.memory.expansion import MAX_WALKED_EDGES
-        import mokata.memory.store as store_mod
+        import mokata.memory.store_healing as store_mod
         src = open(store_mod.__file__, encoding="utf-8").read()
         self.assertIn("MAX_WALKED_EDGES", src)
         self.assertIsInstance(MAX_WALKED_EDGES, int)
@@ -319,6 +320,7 @@ def _team_repo(d):
 def _plant_conflict(surface, *, key="m1", mine="mine", theirs="theirs", depends_on=()):
     """DB.S6's fixture: journal an approved write, plant a diverged remote, flush ⇒ a lost CAS."""
     from mokata import team_health, team_journal, teamdb
+    from mokata import team_journal_flush
     from test_tm_s5_journal import _FakeMemPg
     doc = json.dumps(MemoryItem(subject=key, value=mine, id=key, mtype=PERSISTENT,
                                 status=ACTIVE, depends_on=list(depends_on)).to_doc())
@@ -330,7 +332,7 @@ def _plant_conflict(surface, *, key="m1", mine="mine", theirs="theirs", depends_
     pg = _FakeMemPg()
     pg.plant(key, json.dumps(MemoryItem(subject=key, value=theirs, id=key, mtype=PERSISTENT,
                                         status=ACTIVE).to_doc()), revision=2)
-    team_journal.flush(surface,
+    team_journal_flush.flush(surface,
                        health=team_health.HealthVerdict(team_health.HEALTHY, "reachable"),
                        connect=lambda *a, **k: pg)
     return pg
@@ -348,7 +350,7 @@ class TestP1ProposeOnly(unittest.TestCase):
 
     def _tree(self, root):
         out = {}
-        for base, dirs, files in os.walk(root):
+        for base, dirs, files in os.walk(fixture_root(root)):
             for name in dirs:
                 out[os.path.join(base, name)] = None
             for name in files:

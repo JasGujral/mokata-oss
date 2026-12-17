@@ -22,6 +22,7 @@ import unittest
 import _support  # noqa: F401
 
 from mokata import human_acts as H
+from mokata import human_acts_scan
 
 PROFILE = r"C:\Users\jas"
 APPDATA = r"C:\Users\jas\AppData\Roaming"
@@ -30,7 +31,7 @@ F = H.PASSPHRASE_FILENAME
 
 
 def refused(text: str) -> bool:
-    return H.windows_names_the_secret(text, profile=PROFILE, appdata=APPDATA, record=RECORD)
+    return human_acts_scan.windows_names_the_secret(text, profile=PROFILE, appdata=APPDATA, record=RECORD)
 
 
 class EverySpellingOfTheRecord(unittest.TestCase):
@@ -92,7 +93,7 @@ class EverySpellingOfTheRecord(unittest.TestCase):
         self.assertFalse(refused(r"cat C:\Users\other\AppData\Roaming\mokata\x"))
 
     def test_it_is_a_pure_function_of_the_accounts_folders(self):
-        other = H.windows_names_the_secret(
+        other = human_acts_scan.windows_names_the_secret(
             r"type D:\Profiles\sam\Roaming\mokata\*", profile=r"D:\Profiles\sam",
             appdata=r"D:\Profiles\sam\Roaming", record=r"D:\Profiles\sam\Roaming\mokata\\" + F)
         self.assertTrue(other)
@@ -103,15 +104,15 @@ class TheRealMatcherCallsIt(unittest.TestCase):
 
     def test_names_the_secret_consults_it_on_windows(self):
         from unittest import mock
-        with mock.patch.object(H, "_is_windows", return_value=True), \
-                mock.patch.object(H, "_win_account", return_value=(PROFILE, APPDATA, RECORD)):
-            self.assertTrue(H.names_the_secret(r"cat $HOME\AppData\Roaming\mokata/*"))
+        with mock.patch.object(human_acts_scan, "_is_windows", return_value=True), \
+                mock.patch.object(human_acts_scan, "_win_account", return_value=(PROFILE, APPDATA, RECORD)):
+            self.assertTrue(human_acts_scan.names_the_secret(r"cat $HOME\AppData\Roaming\mokata/*"))
 
     def test_off_windows_the_windows_matcher_is_not_consulted(self):
         from unittest import mock
-        with mock.patch.object(H, "_is_windows", return_value=False), \
-                mock.patch.object(H, "_win_account", side_effect=AssertionError("consulted")):
-            self.assertFalse(H.names_the_secret("echo hello"))
+        with mock.patch.object(human_acts_scan, "_is_windows", return_value=False), \
+                mock.patch.object(human_acts_scan, "_win_account", side_effect=AssertionError("consulted")):
+            self.assertFalse(human_acts_scan.names_the_secret("echo hello"))
 
 
 if __name__ == "__main__":

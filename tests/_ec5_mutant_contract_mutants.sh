@@ -69,26 +69,27 @@ mutant() {
 
 # ==== ★ A. THE DERIVATION — every check stays intact and only the DOMAIN moves =================
 
-# ⚠ RE-AIMED at 0.0.20 stage 09. Intent unchanged, quotation re-read from the file as it is now.
+# ⚠ RE-AIMED at 0.0.20 stage 09, and again at 0.0.31 M0 (the walk now reads the door's TRACKED
+# corpus). Intent unchanged, quotation re-read from the file as it is now.
 mutant "D01 ★★ the domain shrinks to tests/ — the split directories vanish" "$S" \
-  '            rel = _support.posix_rel(full, root).replace(os.sep, "/")' \
-  '            rel = _support.posix_rel(full, root).replace(os.sep, "/")
-            if not rel.startswith("tests/"):
-                continue' "$T"
+  '        if not rel.endswith(".sh"):' \
+  '        if not rel.startswith("tests/"):
+            continue
+        if not rel.endswith(".sh"):' "$T"
 
 mutant "D02 ★ the domain shrinks to the _*_mutants.sh naming convention" "$S" \
-  '            if not filename.endswith(".sh"):' \
-  '            if not filename.endswith(".sh") or not filename.startswith("_"):' "$T"
+  '        if not rel.endswith(".sh"):' \
+  '        if not rel.endswith(".sh") or not rel.rsplit("/", 1)[-1].startswith("_"):' "$T"
 
 mutant "D03 ★★ THE DEFECT THIS SWEEP ITSELF HAD — build skipped by NAME at any depth" "$S" \
-  '            if d not in SKIP_DIRS and (prefix + d) not in SKIP_PATHS]' \
-  '            if d not in SKIP_DIRS and d not in SKIP_PATHS]' "$T"
+  '        if any(rel.startswith(p + "/") for p in SKIP_PATHS):      # anchored at the root' \
+  '        if any(p in rel.split("/")[:-1] for p in SKIP_PATHS):' "$T"
 
 mutant "D04 the mutator counts as a consumer of its own contract" "$S" \
-  '            if rel == MUTATOR_RELPATH:
-                continue' \
-  '            if False:
-                continue' "$T"
+  '        if rel == MUTATOR_RELPATH:
+            continue' \
+  '        if False:
+            continue' "$T"
 
 mutant "D05 ★★ dispatch keyed on the NAME mutant — the _stage19c false positive, restored" "$S" \
   '        if _LITERAL_MUTATOR_CALL.search(body) or any(' \
@@ -111,9 +112,9 @@ mutant "L02 every location reads as shipped — the third state collapses" "$S" 
     '    return LOCATION_SHIPPED' "$T"
 
 mutant "L03 the known-broken table is one element off and nothing notices" "$S" \
-  '    "docs/build/handoff/05-mutants.sh": frozenset({
+  '    "docs/build/archive/handoff/05-mutants.sh": frozenset({
         RUN_COUNTED, VERDICT_COUNTED, NO_VERDICT_ABORTS, TOTAL_DECLARED}),' \
-  '    "docs/build/handoff/05-mutants.sh": frozenset({
+  '    "docs/build/archive/handoff/05-mutants.sh": frozenset({
         RUN_COUNTED, VERDICT_COUNTED, NO_VERDICT_ABORTS}),' "$T"
 
 mutant "L04 the internal root is a directory the mirror does NOT exclude" "$S" \

@@ -24,7 +24,7 @@ import tempfile
 import unittest
 from contextlib import redirect_stdout
 
-from _support import mcp_commit, sample_manifest_data  # noqa: F401  (path-fix side-effect)
+from _support import fixture_root, mcp_commit, sample_manifest_data  # noqa: F401  (path-fix side-effect)
 
 from mokata import stacks as ST
 from mokata import mcp_server as M
@@ -151,11 +151,11 @@ class TestReadOnlyCatalog(unittest.TestCase):
     def test_reads_write_nothing_to_disk(self):
         with tempfile.TemporaryDirectory() as d:
             surface = _repo(d)
-            before = sorted(os.listdir(surface.state.root)) if os.path.isdir(surface.state.root) else []
+            before = sorted(os.listdir(fixture_root(surface.state.root))) if os.path.isdir(surface.state.root) else []
             M.stacks_list(path=d)
             M.stacks_search(path=d, query="python")
             M.stacks_show(path=d, name="node-ts")
-            after = sorted(os.listdir(surface.state.root)) if os.path.isdir(surface.state.root) else []
+            after = sorted(os.listdir(fixture_root(surface.state.root))) if os.path.isdir(surface.state.root) else []
             self.assertEqual(before, after)
 
 

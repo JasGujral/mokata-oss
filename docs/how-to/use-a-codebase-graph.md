@@ -65,6 +65,14 @@ mokata graph status    # which backend actually answers today (graph / AST floor
 The AST floor answering `degraded=False` on Python is **not** a degraded state — it is only the
 *grep* floor that trips the `graph.required` refusal.
 
+## What mokata detects on `PATH`
+
+Each `code_graph` provider is found by its executable name, so install it where that exact command
+resolves: `code-review-graph`, `serena` (optional, type-accurate navigation via LSP), and `rg` for
+ripgrep, the fast lexical floor (`brew install ripgrep`, `sudo apt-get install -y ripgrep`,
+`sudo dnf install -y ripgrep` or `sudo pacman -S ripgrep`). `command -v <name>` printing a path is
+what mokata needs to bind it. The `memory_store` chain needs nothing: SQLite ships with Python.
+
 ## Wire a graph
 
 The recommended path is `code-review-graph` **with its embeddings extra** — that enables

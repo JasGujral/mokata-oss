@@ -23,6 +23,7 @@ import tempfile
 import unittest
 
 import _support  # noqa: F401  (puts src/ on the path)
+from _support import fixture_root
 
 from mokata import languages
 from mokata.knowledge.grep_backend import GrepBackend
@@ -60,7 +61,7 @@ def _fixture():
 
 def _walk(root):
     out = []
-    for dirpath, dirnames, filenames in os.walk(root):
+    for dirpath, dirnames, filenames in os.walk(fixture_root(root)):
         prune_source_dirs(dirpath, dirnames)
         for f in filenames:
             if f.endswith(".py"):
@@ -150,7 +151,7 @@ class FreshnessIgnoresAnUnignoredVenv(unittest.TestCase):
     un-ignored venv does not look like tens of thousands of changed files on every query."""
 
     def test_untracked_files_inside_an_env_are_dropped(self):
-        from mokata.knowledge.freshness import git_untracked
+        from mokata.knowledge.freshness_git import git_untracked
         root = _fixture()
         self.addCleanup(shutil.rmtree, root, True)
         listed = ["src/app.py", "venv/lib/python3.12/site-packages/requests/api.py",

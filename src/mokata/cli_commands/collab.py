@@ -1,5 +1,8 @@
 """vault / session — share design artifacts and portable tagged sessions across the team (push gated, list/search/pull read-only)."""
 from __future__ import annotations
+from ..swallow import swallowed
+
+from ._common import add_command
 
 import argparse
 import os
@@ -243,6 +246,7 @@ def cmd_session(args: argparse.Namespace) -> int:
             try:
                 projs = _backend_projects(pg) or []
             except Exception as exc:
+                swallowed()
                 print(f"session: shared backend unavailable ({exc})", file=sys.stderr)
                 return 1
             print(f"session: {len(projs)} project(s) with bundles on the shared backend:")
@@ -422,8 +426,7 @@ def cmd_session(args: argparse.Namespace) -> int:
 
 
 def register(sub, common):
-    p_vault = sub.add_parser(
-        "vault", parents=[common],
+    p_vault = add_command(sub, "vault", group="team", parents=[common],
         help="share design artifacts (brainstorm/spec) with the team: push/list/search/pull",
     )
     p_vault.add_argument("action", choices=("push", "list", "search", "pull"),
@@ -444,9 +447,8 @@ def register(sub, common):
                          help="non-interactive: answer yes to the push confirmation")
     p_vault.set_defaults(func=cmd_vault)
 
-    p_session = sub.add_parser(
-        "session", parents=[common],
-        help="portable / shareable tagged sessions: push (asks first) / pull (asks first) / list",
+    p_session = add_command(sub, "session", group="sessions", neighbour="sessions", parents=[common],
+        help="portable tagged sessions: push (asks first) / pull (asks first) / list, to move a session between machines (not `sessions`, which lists this repo's runs)",
     )
     p_session.add_argument("action", choices=("save", "push", "pull", "list", "name"),
                            help="save this session's in-flight state (local; no prompt), push the "

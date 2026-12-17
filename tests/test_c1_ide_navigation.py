@@ -437,8 +437,8 @@ class ThePage(unittest.TestCase):
 
     def _js(self):
         out = {}
-        # CORPUS: THE WORKING TREE — the static files the page is served (they ship as package data).
-        for name in sorted(os.listdir(STATIC)):
+        # the static files the page is served (they ship as package data).
+        for name in _support.listdir(STATIC, _support.SHIPS):
             if name.endswith(".js"):
                 with open(os.path.join(STATIC, name), encoding="utf-8") as fh:
                     out[name] = fh.read()
@@ -462,7 +462,7 @@ class ThePage(unittest.TestCase):
         # (never by a <script> tag - that would run it in the page).
         feat = os.path.join(STATIC, "features")
         feature_js = "".join(open(os.path.join(feat, n), encoding="utf-8").read()
-                             for n in sorted(os.listdir(feat)) if n.endswith(".js"))
+                             for n in _support.listdir(feat, _support.SHIPS) if n.endswith(".js"))
         # 0.0.30 F1: the pairing answer's page loads `/pair.js` (served before any session exists)
         from mokata.ide.server import paired_html
         paired = paired_html("s", "/")

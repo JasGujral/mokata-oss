@@ -62,7 +62,7 @@ def _sequential_batch(surface):
 def _state_snapshot(surface):
     """Sorted run-state dir contents, or [] when it doesn't exist yet (created lazily)."""
     root = surface.state.root
-    return sorted(os.listdir(root)) if os.path.isdir(root) else []
+    return sorted(os.listdir(_support.fixture_root(root))) if os.path.isdir(root) else []
 
 
 # ===================================================================== MCP: lanes

@@ -60,6 +60,7 @@ import os
 import re
 import unittest
 
+import _support
 from _support import sample_manifest_data  # noqa: F401  (path-fix side-effect)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -166,10 +167,8 @@ class TestExactlyOneWorkflowPublishes(unittest.TestCase):
         """The whole-tree count, not one file's — a second workflow adding the action is the
         same defect wearing different clothes."""
         hits = []
-        # CORPUS: THE WORKING TREE. These files are shipped assets — `rsync` copies whatever is on
-        # disk, so a stray untracked one is published and belongs in this check. An extra file makes
-        # the assertion STRICTER, never more likely to pass, so the walk cannot hide a violation.
-        for name in sorted(os.listdir(WORKFLOWS)):
+        # These files are shipped assets: the SHIPS corpus.
+        for name in _support.listdir(WORKFLOWS, _support.SHIPS):
             if not name.endswith((".yml", ".yaml")):
                 continue
             for i, line in enumerate(code_lines_blanked(_read(os.path.join(WORKFLOWS, name))), 1):

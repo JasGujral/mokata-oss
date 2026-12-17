@@ -23,6 +23,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Sequence
@@ -124,6 +125,7 @@ def _pinned_graph_tool(layer: Any) -> Optional[str]:
         tool = getattr(layer, "pinned_graph_tool", None)
         return str(tool) if tool else None
     except Exception:  # noqa: BLE001 — a layer that cannot say is a layer that did not say
+        swallowed()
         return None
 
 
@@ -142,6 +144,7 @@ def _reads_as_a_graph(layer: Any) -> bool:
     try:
         return bool(getattr(layer, "uses_graph", False))
     except Exception:  # noqa: BLE001 — a layer that cannot say is a layer that did not say
+        swallowed()
         return False
 
 
@@ -301,6 +304,7 @@ def compute_impact(approach: str, targets: Sequence[str], *, layer: Any = None,
             try:
                 qr = layer.blast_radius(t, depth=depth)
             except Exception:
+                swallowed()
                 degraded = True                       # a failing query → degrade, keep scoring
                 graph_degraded = True                 # the structural answer was withheld
                 # 🔴 REVIEW FINDING B-F2 — `chain_has_a_graph` was computed three lines up and then

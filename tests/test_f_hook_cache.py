@@ -154,9 +154,9 @@ class _Plugin(unittest.TestCase):
         cls._t = tempfile.TemporaryDirectory()
         cls.t = os.path.realpath(cls._t.name)
         cls.src = os.path.join(cls.t, "plugin", "src")
+        shipped = os.path.join(_support.corpus_snapshot(_support.SHIPS), "src")
         for pkg in ("mokata", "mokata_emit"):
-            shutil.copytree(os.path.join(SRC, pkg), os.path.join(cls.src, pkg),
-                            ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+            shutil.copytree(os.path.join(shipped, pkg), os.path.join(cls.src, pkg))
         cls.launcher = os.path.join(cls.src, "mokata", "hooks", "mokata-hook-launch")
         os.chmod(cls.launcher, os.stat(cls.launcher).st_mode | stat.S_IXUSR)
 
@@ -173,7 +173,7 @@ class _Plugin(unittest.TestCase):
         return env
 
     def _pycs(self, top):
-        return [os.path.join(d, n) for d, _s, ns in os.walk(top) for n in ns
+        return [os.path.join(d, n) for d, _s, ns in os.walk(_support.fixture_root(top)) for n in ns
                 if n.endswith(".pyc")]
 
 
@@ -608,11 +608,11 @@ class NoTestWritesTheRealCache(unittest.TestCase):
         self.assertNotEqual(os.path.realpath(_support._USER_CACHE), os.path.realpath(xdg))
 
     def test_every_module_running_a_launcher_names_its_cache(self):
-        # CORPUS: THE WORKING TREE. The question is "can any test module in THIS checkout run a
-        # hook launcher against the developer's real cache?" — an uncommitted module would run
-        # too, and `sync-public.sh` rsyncs tests/ from the disk, not the index.
+        # The question is "can any test module in THIS checkout run a hook launcher against the
+        # developer's real cache?" An uncommitted module would run too, and `sync-public.sh` ships
+        # it, so SHIPS, not TRACKED.
         bad = []
-        for n in sorted(os.listdir(TESTS)):
+        for n in _support.listdir(TESTS, _support.SHIPS):
             if not (n.startswith("test_") and n.endswith(".py")):
                 continue
             with open(os.path.join(TESTS, n), encoding="utf-8") as fh:

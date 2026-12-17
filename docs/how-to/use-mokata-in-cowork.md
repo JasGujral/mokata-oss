@@ -23,7 +23,7 @@ instead.) After installing, restart the session so the commands load.
 > **Honest about what this is.** `marketplace add` here registers **the mokata repo itself** as
 > a local marketplace (it reads that repo's `.claude-plugin/marketplace.json`) — mokata is **not
 > listed in any public plugin directory** yet; that listing is pending. This is the same
-> manual route described in [Install the plugin](install-plugin.md).
+> manual route described in [Install the plugin](install-mokata.md#install-the-claude-code-plugin).
 
 `mokata setup` is **not** used for Cowork — `setup` accepts `claude`, `codex`, `cursor`,
 `copilot`, `windsurf`, `gemini`, and `aider`, i.e. harnesses with *no* plugin path. Cowork has

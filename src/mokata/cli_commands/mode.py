@@ -12,6 +12,8 @@ ambiguous about which mode it's in). `mokata mode set local|team` changes it:
 """
 from __future__ import annotations
 
+from ._common import add_command
+
 import argparse
 import sys
 
@@ -81,9 +83,8 @@ def cmd_mode(args: argparse.Namespace) -> int:
 
 
 def register(sub, common):
-    p_mode = sub.add_parser(
-        "mode", parents=[common],
-        help="show the run mode (local|team) + team readiness, or `set local|team`",
+    p_mode = add_command(sub, "mode", group="setup", neighbour="config", parents=[common],
+        help='show the run mode (local|team) + team readiness, or `set local|team` (not `config`, which gets or sets one key)',
     )
     p_mode.add_argument("action", nargs="?", choices=("set",), default=None,
                         help="`set` to change the mode (omit to show the current mode)")

@@ -3,6 +3,7 @@ name: stacks
 description: mokata · Community stacks — discover a curated catalog of governed per-framework stacks and install one (secret-scanned adopt that asks first). No hosted marketplace; publish over git/the vault.
 argument-hint: "list | search <query> | show <name> | install <name> [--source <dir>] [--force]"
 allowed-tools: Bash, Read
+group: team
 ---
 
 # mokata · stacks (adopt a ready-made governed stack for your framework)

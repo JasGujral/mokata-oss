@@ -3,6 +3,7 @@ name: update
 description: mokata · Update mokata in one go (upgrade to the latest release) — shows the plan (installer, latest + release notes, the command that keeps your extras), asks once, runs it, refreshes skills and wiring.
 argument-hint: "[--check]"
 allowed-tools: Bash, Read
+group: setup
 ---
 
 # mokata · update

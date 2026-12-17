@@ -26,9 +26,10 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from _support import iter_worktree_files, sample_manifest_data  # noqa: F401  (path fix side-effect)
+from _support import SHIPS, iter_files, sample_manifest_data  # noqa: F401  (path fix side-effect)
 
 from mokata.govern import secrets as S
+from mokata.govern import secrets_scan
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
@@ -44,7 +45,7 @@ def snake(*parts):
 
 
 def _entropy_blocks(s):
-    return any(f.layer == "entropy" for f in S.scan(text=s))
+    return any(f.layer == "entropy" for f in secrets_scan.scan(text=s))
 
 
 def _master_is_lowercase_slug(tok):
@@ -59,7 +60,7 @@ def _master_is_lowercase_slug(tok):
 
 
 def _as_master():
-    return mock.patch.object(S, "_is_slug", _master_is_lowercase_slug)
+    return mock.patch.object(secrets_scan, "_is_slug", _master_is_lowercase_slug)
 
 
 # ── The project's own names (the three reproduced in evidence/H/h1-entropy-on-names.txt,
@@ -150,10 +151,10 @@ _DECL = re.compile(r"\b(?:def|class)\s+[A-Za-z_][A-Za-z0-9_]*")
 _SKIP = {"__pycache__", "node_modules", ".git"}
 
 
-# CORPUS: THE WORKING TREE — the names that SHIP (`sync-public.sh` rsyncs the working tree).
+# What SHIPS: the names the mirror gets (`sync-public.sh` rsyncs the working tree).
 def _source_files():
     for top in ("src", "tests"):
-        for rel, ab in iter_worktree_files(os.path.join(REPO, top), skip_dirs=_SKIP):
+        for rel, ab in iter_files(os.path.join(REPO, top), SHIPS, skip_dirs=_SKIP):
             if rel.endswith(".py"):
                 yield ab
 
@@ -169,7 +170,7 @@ class TheTreesOwnNamesPass(unittest.TestCase):
                     if not _DECL.search(line):
                         continue
                     lines += 1
-                    hits = [f for f in S._scan_entropy(line)
+                    hits = [f for f in secrets_scan._scan_entropy(line)
                             if f.kind == "high-entropy-token"]
                     if hits:
                         bad.append("%s:%d %s" % (os.path.relpath(path, REPO), no, line.strip()))
@@ -178,12 +179,12 @@ class TheTreesOwnNamesPass(unittest.TestCase):
 
     def test_every_file_stem_bare_gives_no_entropy_finding(self):
         bad, stems = [], 0
-        # CORPUS: THE WORKING TREE — every file name that ships.
+        # Every file name that ships.
         for top in ("src", "tests"):
-            for rel, ab in iter_worktree_files(os.path.join(REPO, top), skip_dirs=_SKIP):
+            for rel, ab in iter_files(os.path.join(REPO, top), SHIPS, skip_dirs=_SKIP):
                 stems += 1
                 stem = os.path.splitext(os.path.basename(rel))[0]
-                if any(f.kind == "high-entropy-token" for f in S._scan_entropy(stem)):
+                if any(f.kind == "high-entropy-token" for f in secrets_scan._scan_entropy(stem)):
                     bad.append(os.path.relpath(ab, REPO))
         self.assertGreater(stems, 1_000)
         self.assertEqual(bad, [])
@@ -214,14 +215,14 @@ class ControlsStillBlock(unittest.TestCase):
     def test_tags_and_hex_pieces(self):
         rng = random.Random(5)
         tok = kebab("B5", _rs(rng, HEX, 10), "I", _rs(rng, HEX, 9), _rs(rng, HEX, 8))
-        self.assertGreaterEqual(S._shannon(tok), 3.5, tok)
+        self.assertGreaterEqual(secrets_scan._shannon(tok), 3.5, tok)
         self.assertTrue(_entropy_blocks(tok), tok)
 
     def test_a_floor_shape_chunked_around_a_tag(self):
         aws = "AK" + "IA" + "IOSF" + "ODNN7" + "EXAM" + "PLE"
         chunked = snake(aws[:8], "B5", aws[8:])
-        self.assertTrue(any(f.kind == "known-secret-shape" for f in S.scan(text=aws)))
-        self.assertTrue(S.has_secrets(S.scan(text=chunked)), chunked)
+        self.assertTrue(any(f.kind == "known-secret-shape" for f in secrets_scan.scan(text=aws)))
+        self.assertTrue(secrets_scan.has_secrets(secrets_scan.scan(text=chunked)), chunked)
 
     def test_no_tag_slugs_are_byte_identical_to_master(self):
         rng = random.Random(3)
@@ -229,7 +230,7 @@ class ControlsStillBlock(unittest.TestCase):
             tok = "_".join("".join(rng.choice(string.ascii_lowercase + string.digits)
                                    for _ in range(rng.randint(1, 9)))
                            for _ in range(rng.randint(1, 5)))
-            self.assertEqual(S._is_slug(tok), _master_is_lowercase_slug(tok), tok)
+            self.assertEqual(secrets_scan._is_slug(tok), _master_is_lowercase_slug(tok), tok)
 
     def test_macos_temp_dir_still_passes(self):
         p = "/var/folders/y9/" + "r2xr67z10lb6p5n3t" + "_m1_c740000gn/T/"
@@ -301,10 +302,10 @@ class RealShapesUnchanged(unittest.TestCase):
                 key = _family(fam, rng)
                 tagged = _inject_tags(key, rng)
                 for form in (key, tagged):
-                    now = S.has_secrets(S.scan(text=form))
+                    now = secrets_scan.has_secrets(secrets_scan.scan(text=form))
                     if not now:                         # only a pass can differ from master
                         with _as_master():
-                            was = S.has_secrets(S.scan(text=form))
+                            was = secrets_scan.has_secrets(secrets_scan.scan(text=form))
                         if was:
                             diffs.append(form)
             with self.subTest(family=fam):
@@ -314,14 +315,14 @@ class RealShapesUnchanged(unittest.TestCase):
 def _no_word_chunk(rng):
     while True:
         c = _rs(rng, string.ascii_lowercase + string.digits, rng.randint(4, 8))
-        if not S._is_wordish(c) and not S._is_pure_hex(c):
+        if not secrets_scan._is_wordish(c) and not S._is_pure_hex(c):
             return c
 
 
 def _wordish_chunk(rng):
     while True:
         c = _rs(rng, string.ascii_lowercase, rng.randint(6, 8))
-        if S._is_wordish(c):
+        if secrets_scan._is_wordish(c):
             return c
 
 
@@ -401,7 +402,7 @@ class ScanCost(unittest.TestCase):
 
     def _count(self, text, master):
         calls = {"shannon": 0, "runs": 0}
-        real_sh, real_runs = S._shannon, S._candidate_runs
+        real_sh, real_runs = secrets_scan._shannon, S._candidate_runs
 
         def sh(s):
             calls["shannon"] += 1
@@ -411,12 +412,12 @@ class ScanCost(unittest.TestCase):
             calls["runs"] += 1
             return real_runs(line)
 
-        with mock.patch.object(S, "_shannon", sh), mock.patch.object(S, "_candidate_runs", runs):
+        with mock.patch.object(secrets_scan, "_shannon", sh), mock.patch.object(secrets_scan, "_candidate_runs", runs):
             if master:
                 with _as_master():
-                    S._scan_entropy(text)
+                    secrets_scan._scan_entropy(text)
             else:
-                S._scan_entropy(text)
+                secrets_scan._scan_entropy(text)
         return calls
 
     def test_cost_equals_master_plus_minus_the_tag_rows(self):

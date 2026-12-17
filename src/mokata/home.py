@@ -13,6 +13,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 from typing import List, Tuple
 
@@ -23,6 +24,7 @@ def _line(fn, fallback: str) -> str:
     try:
         return fn()
     except Exception:  # noqa: BLE001 — one unreadable fact must not take the home screen down
+        swallowed()
         return fallback
 
 
@@ -45,6 +47,7 @@ def build_home(root: str = ".") -> Tuple[str, List[str]]:
     try:
         surface = Surface.load(root)
     except Exception as exc:  # noqa: BLE001 — a broken config is reported, with the fix
+        swallowed()
         text = (f"mokata {__version__} — this repo's mokata config could not be read ({exc}).\n"
                 f"next:\n"
                 f"  mokata doctor     names what is broken and how to fix it\n"
@@ -99,6 +102,7 @@ def _run(surface) -> Tuple[str, Tuple[str, str]]:
         else:
             line = f"  run: {res.run_id[:8]} — phase '{p.current}' [{p.done}/{p.total}]"
     except Exception:  # noqa: BLE001
+        swallowed()
         return ("  run: could not be read", ("mokata doctor", "see what is damaged"))
     return _next_from_hint(surface.root, res.run_id, line)
 

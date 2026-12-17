@@ -1,0 +1,35 @@
+{
+ "command": "unsetup",
+ "triggers": [
+  "remove mokata from Claude Code",
+  "unwire its commands"
+ ],
+ "positive": [
+  "Remove mokata from Claude Code",
+  "Unwire its commands, MCP entry and hooks",
+  "Reverse mokata setup for Cursor",
+  "Take mokata out of my harness",
+  "Undo the wiring setup did"
+ ],
+ "near_miss": [
+  {
+   "prompt": "Wipe mokata's state in this repo",
+   "expect": "reset"
+  },
+  {
+   "prompt": "Uninstall Python"
+  },
+  {
+   "prompt": "Change which integrations are wired",
+   "expect": "reconfigure"
+  },
+  {
+   "prompt": "Guided setup with one approval for a new install",
+   "expect": "setup"
+  },
+  {
+   "prompt": "Repair the MCP registration",
+   "expect": "mcp-repair"
+  }
+ ]
+}

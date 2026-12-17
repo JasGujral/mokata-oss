@@ -1,0 +1,34 @@
+{
+ "command": "reset",
+ "triggers": [
+  "wipe its state and start over",
+  "uninstall mokata from this repo"
+ ],
+ "positive": [
+  "Wipe mokata's state in this repo and start over",
+  "Uninstall mokata from this repo",
+  "Remove the .mokata directory but keep the config",
+  "Reset mokata here",
+  "Wipe all mokata state and start over in this project"
+ ],
+ "near_miss": [
+  {
+   "prompt": "Unwire mokata from Cursor",
+   "expect": "unsetup"
+  },
+  {
+   "prompt": "Reset my git branch to main"
+  },
+  {
+   "prompt": "Switch the profile to minimal",
+   "expect": "reconfigure"
+  },
+  {
+   "prompt": "Clear the gate override",
+   "expect": "gate"
+  },
+  {
+   "prompt": "Reset the password form"
+  }
+ ]
+}

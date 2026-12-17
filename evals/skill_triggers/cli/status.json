@@ -1,0 +1,34 @@
+{
+ "command": "status",
+ "triggers": [
+  "whether mokata is set up here",
+  "quick status line"
+ ],
+ "positive": [
+  "Quick status line: is mokata set up here",
+  "Which profile and backends are active?",
+  "Give me a quick status line",
+  "Show the status line of the stack",
+  "One-line summary of the stack please"
+ ],
+ "near_miss": [
+  {
+   "prompt": "Where is the run in the pipeline",
+   "expect": "progress"
+  },
+  {
+   "prompt": "Diagnose why the config is broken",
+   "expect": "doctor"
+  },
+  {
+   "prompt": "Show git status"
+  },
+  {
+   "prompt": "Start the mokata MCP server now",
+   "expect": "mcp"
+  },
+  {
+   "prompt": "Show the HTTP status codes"
+  }
+ ]
+}

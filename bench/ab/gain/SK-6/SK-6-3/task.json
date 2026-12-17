@@ -1,0 +1,6 @@
+{
+  "id": "SK-6-3",
+  "title": "A tokenizer feeding an evaluator",
+  "prompt": "Implement SPEC.md: lexer.py produces tokens that calc.py consumes. Plan it step by step first.",
+  "max_turns": 40
+}

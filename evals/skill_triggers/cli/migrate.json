@@ -1,0 +1,34 @@
+{
+ "command": "migrate",
+ "triggers": [
+  "migrate a removed channel",
+  "where your data went"
+ ],
+ "positive": [
+  "An old notice told me to migrate a removed channel; what happened to it?",
+  "Where did my data go after the vault channel was removed",
+  "mokata migrate told me the channel was removed; where did my data go",
+  "The deprecation notice says migrate now, what do I do",
+  "What happened to the channel this release removed"
+ ],
+ "near_miss": [
+  {
+   "prompt": "Write a database schema migration",
+   "expect": "deprecation"
+  },
+  {
+   "prompt": "Move callers off the old API onto the new one",
+   "expect": "deprecation"
+  },
+  {
+   "prompt": "Migrate the project to Python 3.12"
+  },
+  {
+   "prompt": "Update mokata to the latest version",
+   "expect": "update"
+  },
+  {
+   "prompt": "Run the SQL migrations"
+  }
+ ]
+}

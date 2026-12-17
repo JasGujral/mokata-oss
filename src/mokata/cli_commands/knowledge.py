@@ -1,6 +1,8 @@
 """brainstorm / onboard / query / spec-check / ci-check — capture typed project knowledge, query the graph, and check changes against the specs."""
 from __future__ import annotations
 
+from ._common import add_command
+
 import argparse
 import sys
 from typing import Optional
@@ -148,12 +150,13 @@ def cmd_spec_check(args: argparse.Namespace) -> int:
     # Stage 37 — spec-awareness / regression guard: cross-check a change's touch-set against the
     # saved specs + decision memory; surface a conflict and route it through the deviation gate
     # (human-gated, logged). Degrade-clean: no corpus -> no-op; no graph -> lexical/file overlap.
-    from ..engine import ChangeSet, guard_change, load_decisions, load_spec_corpus
+    from ..engine import ChangeSet, guard_change, load_decisions
+    from ..engine.spec_living import corpus as living_corpus
     from ..govern import AuditLedger
     surface = _load_surface(args.path)
     change = ChangeSet(symbols=_split_csv(args.symbols), files=_split_csv(args.files),
                        text=args.text or "")
-    specs = load_spec_corpus(surface.state)
+    specs = living_corpus(surface.state)
     # decisions are read by key: no model is loaded or fetched (0.0.29 C1 verify M2)
     store = MemoryStore.from_surface(surface, knowledge=False, load_model=False)
     decisions = load_decisions(store)
@@ -319,8 +322,7 @@ def _git_changed_files(root: str, base: str) -> list:
 
 
 def register(sub, common):
-    p_brain = sub.add_parser(
-        "brainstorm", parents=[common],
+    p_brain = add_command(sub, "brainstorm", group="pipeline", parents=[common],
         help="launch the Socratic pre-spec brainstorm (standalone)",
     )
     p_brain.add_argument(
@@ -329,14 +331,12 @@ def register(sub, common):
     )
     p_brain.set_defaults(func=cmd_brainstorm)
 
-    p_onboard = sub.add_parser(
-        "onboard", parents=[common],
+    p_onboard = add_command(sub, "onboard", group="knowledge", parents=[common],
         help="guided capture of typed project knowledge (rules/guardrails/context/docs)",
     )
     p_onboard.set_defaults(func=cmd_onboard)
 
-    p_query = sub.add_parser(
-        "query", parents=[common],
+    p_query = add_command(sub, "query", group="knowledge", engage='Engage when you want to ask a structural question about the code: who calls a function, where a symbol is defined, what depends on a module, using the code graph or grep', not_='to build or inspect the graph itself (that is graph)', parents=[common],
         help="run a structural query (graph if present, else grep floor)",
     )
     p_query.add_argument(
@@ -364,10 +364,8 @@ def register(sub, common):
     )
     p_query.set_defaults(func=cmd_query)
 
-    p_speck = sub.add_parser(
-        "spec-check", parents=[common],
-        help="check a change against saved specs + decisions; raise a conflict via the "
-             "deviation gate (Stage 37 regression guard)",
+    p_speck = add_command(sub, "spec-check", group="pipeline", engage='Engage when you want to check whether a change contradicts a saved spec or an earlier decision, a regression check against what was agreed', not_='to write a spec (that is spec)', parents=[common],
+        help='check a change against the saved specs and decisions; raise a conflict through the deviation gate',
     )
     p_speck.add_argument("--symbols", default=None,
                          help="comma-separated symbols the change touches")
@@ -380,15 +378,14 @@ def register(sub, common):
     p_speck.add_argument("--yes", action="store_true",
                          help="confirm the change at the deviation gate (amend/supersede)")
     p_speck.add_argument("--allow-degraded", action="store_true", dest="allow_degraded",
-                         help="GR.S3: explicitly accept a DEGRADED (grep-floor) touch-set for this "
+                         help="explicitly accept a DEGRADED (grep-floor) touch-set for this "
                               "session when graph.required is on — recorded to the audit ledger; "
                               "the result stays marked degraded")
     p_speck.add_argument("--reason", default="",
                          help="why the degraded evidence is being accepted (recorded to the ledger)")
     p_speck.set_defaults(func=cmd_spec_check)
 
-    p_ci = sub.add_parser(
-        "ci-check", parents=[common],
+    p_ci = add_command(sub, "ci-check", group="maintainer", parents=[common],
         help="mokata-as-a-check: run the completeness gate + spec-awareness over a PR's "
              "changed files (writes no project file; degrade-clean — never false-blocks)",
     )

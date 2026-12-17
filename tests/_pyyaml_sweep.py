@@ -314,12 +314,11 @@ def jobs_without_the_parser(corpus, parse):
 
 def read_corpus(directory):
     """{name: source} for every .py in `directory`. The ONLY function here that touches disk."""
+    import _support
     corpus = {}
-    for name in sorted(os.listdir(directory)):
-        if not name.endswith(".py"):
-            continue
-        with open(os.path.join(directory, name), encoding="utf-8") as fh:
-            corpus[name] = fh.read()
+    for path in _support.files(directory, "*.py", _support.SHIPS, recursive=False):
+        with open(path, encoding="utf-8") as fh:
+            corpus[path.name] = fh.read()
     return corpus
 
 

@@ -32,6 +32,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from ..swallow import swallowed
 
 import contextvars
 import hashlib
@@ -591,6 +592,7 @@ class JobRegistry:
         except MokataError as e:                   # a failure mokata DEFINED: said as such
             state, error, exc = FAILED, f"{type(e).__name__}: {e}"[:500], e
         except Exception as e:  # noqa: BLE001 — a bug: failed + traceback on stderr, never lost
+            swallowed()
             state, error, exc = FAILED, f"{type(e).__name__}: {e}"[:500], e
             try:
                 sys.stderr.write(f"mokata ide: job {job.kind} failed — this is a bug, please "

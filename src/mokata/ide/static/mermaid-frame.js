@@ -1,5 +1,7 @@
-// mokata ide — the Mermaid layout frame (0.0.26 P7). Talks to its PARENT only (same origin, the
-// page that framed it): {id, text, theme: {colours}} in, {id, svg} or {id, error} out. Mermaid runs at
+// mokata ide — the Mermaid layout frame (0.0.26 P7). Talks to its PARENT only (the page that framed
+// it): {id, text, theme: {colours}} in, {id, svg} or {id, error} out. 0.0.31 S4: the frame's origin
+// is OPAQUE (sandbox="allow-scripts"), so it cannot read the page, its storage or its cookies; it
+// answers the origin its parent's FIRST message came from, and only messages from that origin. Mermaid runs at
 // securityLevel "strict" (labels are sanitised, no click handlers, no HTML labels), so what comes
 // back is a plain diagram; the page shows it as an image, which executes nothing.
 "use strict";
@@ -8,6 +10,7 @@
   const M = window.mermaid;
   let theme = null;
   let seq = 0;
+  let parentOrigin = null;               // the origin of the parent's first message, then fixed
 
   // Keys a diagram's own `%%{init: …}%%` directive or front-matter `config:` may NOT set (Mermaid
   // deletes them at any depth before applying a directive). Mermaid's defaults, plus everything
@@ -48,17 +51,18 @@
   }
 
   window.addEventListener("message", async (ev) => {
-    if (ev.source !== window.parent || ev.origin !== window.location.origin) return;
+    if (ev.source !== window.parent || !ev.origin || ev.origin === "null") return;
+    if (parentOrigin === null) parentOrigin = ev.origin;
+    if (ev.origin !== parentOrigin) return;
     const m = ev.data || {};
     if (typeof m.id !== "string" || typeof m.text !== "string") return;
     try {
       setup(m.theme);
       const out = await M.render("mk-m" + (++seq), m.text);
-      window.parent.postMessage({ id: m.id, svg: out.svg }, window.location.origin);
+      window.parent.postMessage({ id: m.id, svg: out.svg }, parentOrigin);
     } catch (e) {
       window.parent.postMessage({ id: m.id, error: String((e && e.message) || e).slice(0, 500) },
-                                window.location.origin);
+                                parentOrigin);
     }
   });
-  window.parent.postMessage({ ready: true }, window.location.origin);
 })();

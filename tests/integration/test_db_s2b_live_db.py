@@ -72,7 +72,7 @@ class LiveScopePushdownTest(unittest.TestCase):
         _pg.reset_manager()
 
     def _backend(self):
-        from mokata.memory.backends import PostgresBackend
+        from mokata.memory.backends_postgres import PostgresBackend
         return PostgresBackend(project=None, conn=self.conn)
 
     def _cols(self, rid):

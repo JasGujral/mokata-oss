@@ -9,6 +9,7 @@ sync security hook, and `hooks/session_start.py` is the canonical async one.
 """
 
 from __future__ import annotations
+from ..swallow import swallowed
 
 from dataclasses import dataclass
 from typing import Any, Callable
@@ -50,6 +51,7 @@ def run_async_hook(name: str, observe: Callable[[], Any],
     try:
         observe()
     except Exception as exc:                      # observability must never break flow
+        swallowed()
         message = f"observer error (ignored): {exc}"
     result = HookResult(name=name, blocked=False, exit_code=0, message=message,
                         is_async=True)

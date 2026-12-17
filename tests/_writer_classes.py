@@ -65,6 +65,8 @@ CLASSES: Dict[Site, tuple] = {
                "store, run records) — pinned by TheChainsAreFixed; explain_commit no longer uses it"),
     ("agent_skills.py", "copy_skill_references"): (FIXED, "setup's own skills dir for a harness target"),
     ("agent_skills.py", "install_domain_skills"): (FIXED, "setup's own skills dir for a harness target"),
+    ("agent_skills.py", "install_shared_layers"): (FIXED, "setup's own skills dir for a harness target "
+                                                              "(0.0.31 SX-5: skills/_shared/)"),
     # ---- round 5 (lane C's finding): raw `os.open` with a write flag. Every one below creates with
     # O_CREAT|O_EXCL (refuses an existing name — a link included) or opens mokata's own lock file.
     ("atomicfile.py", "_exclusive_temp.create"): (FIXED, "os.open O_EXCL: the atomic helper's own temp "
@@ -97,7 +99,10 @@ CLASSES: Dict[Site, tuple] = {
     ("claims.py", "fresh_copy"): (FIXED, "a scratch repo copy under the OS temp dir (developer/test probe)"),
     ("claims.py", "apply"): (FIXED, "0.0.30 A: the claims.BLOCK_HOMES files under the root given (a developer door)"),
     ("_updater.py", "write_result"): (FIXED, "update.result_path(home) carried in the job record"),
+    ("swallow.py", "_flush"): (FIXED, "os.open O_EXCL: a new count file under <user cache>/mokata/"
+                                      "swallowed/ (module constants over the user cache base)"),
     ("agent_skills.py", "write_skill_files"): (FIXED, "setup's own skills dir for a harness target"),
+    ("catalog.py", "write.put"): (FIXED, "0.0.31 H3: the maintainer `--write` regenerates the GENERATED files under the checkout given — names from module constants and the catalog's own units, none from a caller"),
     ("atomicfile.py", "_replace"): (FIXED, "the atomic helper's own rename of its temp file"),
     ("branch_protection.py", "ProtectionCache.store"): (FIXED, _STATE),
     ("briefing_cache.py", "derived"): (FIXED, _STATE),
@@ -114,7 +119,7 @@ CLASSES: Dict[Site, tuple] = {
     ("govern/lifecycle.py", "_remove"): (FIXED, "reset moves mokata's own listed files to backup"),
     ("govern/secret_ignore.py", "_gated_write._commit"): (FIXED, "the repo's secret-ignore file"),
     ("governance_view.py", "write_governance_dashboard"): (FIXED, _STATE),
-    ("harness_setup.py", "_write_command_file"): (FIXED, "setup's own command files"),
+    ("harness_merge.py", "_write_command_file"): (FIXED, "setup's own command files"),
     ("harness_setup.py", "_write_json"): (FIXED, "setup's own wiring (settings / .mcp.json)"),
     ("human_acts.py", "_write"): (FIXED, "the approval passphrase file under the config home"),
     ("ide/bus.py", "write_bridge"): (FIXED, _STATE),
@@ -147,7 +152,7 @@ CLASSES: Dict[Site, tuple] = {
     ("memory/graph_anchors.py", "CachedGraphScorer.request_warm"): (FIXED, _STATE),
     ("memory/graph_anchors.py", "_take_wanted"): (FIXED, _STATE),
     ("memory/graph_anchors.py", "_write_cache"): (FIXED, _STATE),
-    ("merge_gate.py", "_checkout"): (FIXED, "the merged commit's own tree, under a human-approved "
+    ("merge_run.py", "_checkout"): (FIXED, "the merged commit's own tree, under a human-approved "
                                             "merge — no caller argument names a path"),
     ("merge_lock.py", "IndexLock.commit_index"): (FIXED, "git's index file"),
     ("notify.py", "_debounced"): (FIXED, _STATE),

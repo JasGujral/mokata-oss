@@ -15,6 +15,8 @@ Everything mokata creates as its own data lives under `.mokata/`, with a clear
 | `constitution.md` | governing articles, read before non-trivial work | **committed** |
 | `.gitignore` | ignores `temp_local/` (shipped by `mokata init`) | **committed** |
 | `mokata-stack.json` | a stack you chose to export here (optional) | **committed** |
+| `mcp.json` | external MCP servers for mokata to discover and route to (optional) | **committed** |
+| `steering.md` | free-form steering notes, a rules tier read with the constitution (optional) | **committed** |
 | `backups/` | `mokata memory export` backups — `memory-<UTC>.json`, UTC-stamped so a new backup never clobbers a prior one | **committed** (your choice) |
 | `vault/` | the design-artifact vault (`mokata vault push`) + `vault/sessions/` for vault-transport session bundles | **committed** |
 | `session-bundles/` | `mokata session push --to local` bundles | **committed** (your choice) |
@@ -35,7 +37,9 @@ travel with the repo, so they are deliberately outside the gitignored transient 
 | `temp_local/memory/memory.db` | SQLite memory backend |
 
 State files include `approved_approach__<run_id>.json` (brainstorm handoff), `emitted_spec__<run_id>.json`,
-`memory_stats.json`, `knowledge_index.json`, `story_analysis__<id>.json`, `undo_log.json`,
+`tdd_phase__<run_id>.json` (the run's RED/GREEN record), `gate_override__<run_id>.json` (a session's
+`mokata gate override`), `write_proposal__<id>.json` (a write awaiting a human-minted approval),
+`spec_corpus.json` (the saved-spec corpus the regression guard checks a change against), `memory_stats.json`, `knowledge_index.json`, `story_analysis__<id>.json`, `undo_log.json`,
 and `pipeline_run__<id>.json` (resume checkpoints). They're runtime artifacts, not config —
 hence `temp_local/`. (A user-set `tools.<id>.config.path` can point a backend
 elsewhere; that's the user's explicit choice, overriding the default location.)
@@ -140,8 +144,10 @@ elsewhere; that's the user's explicit choice, overriding the default location.)
 | `ux.notify_audio` | bool | `true` | play a sound with the notification; `false` keeps the notification, silent — opt-out. macOS `afplay`, Linux `canberra-gtk-play`/`paplay` (else the terminal bell), **Windows `winsound.MessageBeep`** — stdlib, so no dependency is added. ⚠ On Windows the sound is **the whole channel** (there is no banner), and a successful call means the sound was *queued with the OS*, not that anything was audible — a muted device or a session with no audio endpoint reports nothing back |
 | `ux.notify_level` | `"harness-silent"`/`"all-waits"`/`"all-prompts"` | `all-prompts` | what notifies: only waits the harness leaves silent, every wait, or waits + prompts; any other value reads as `all-prompts` |
 | `review.independent` | `"on"`/`"off"` | `on` | run the closing `/review` as a fresh-context subagent (`on`) or the inline two-pass (`off`); any other value reads as `on` |
+| `review.whole_code` | `"on"`/`"off"` | `on` | run the whole-code pass after the two review passes: a read-only reviewer reads the change against facts from the whole code, and its High and Med findings fail the review (`on`), or skip it (`off`); any other value reads as `on` |
 | `review.verdict_max_age_hours` | hours, or `0`/`"off"` | `24` | how old a recorded review PASS may be and still satisfy the ship gate. Past the bound it blocks as stale and names when it was recorded. `0`/`"off"` disables the bound; an unreadable or nonsense value falls back to the default, so a broken setting can never silently switch the freshness check off |
 | `brainstorm.auto` | `"on"`/`"off"`/`"ask"` | `on` | auto-engage brainstorm when exploring: `on` (dive in), `ask` (offer first), `off` (never) |
+| `route.hint` | `"on"`/`"off"` | `on` | one line naming the mokata command a prompt looks like, at a session's first prompt or a stage change — at most once per command per session, never on a `/` command, silent when no command is a confident match; `off` silences it |
 | `governance.output_density` | bool | `false` | output-density compression (F4) |
 | `graph.required` | bool | `true` | REFUSE a degraded (grep-floor) blast radius as decision input in brainstorm Lens-1 / spec-check / domain classification (GR.S3) — opt-out; the escape is a ledgered `--allow-degraded` |
 | `specs.commit` | bool | `false` | opt-in (L7b): on approval, the APPROVED spec (criteria, `tasks[]`, `clarifications[]`, plan hash) is also written to the tracked `.mokata/specs/<run>.json` in the same commit, and amendments update it. `mokata docsync` and `mokata ci-check` read `.mokata/specs/` when present; without it they print "no committed specs — spec drift not checked" (exit 0, never silent). Off by default: specs stay in `.mokata/temp_local/` |
@@ -183,9 +189,14 @@ edit them directly.
 | `project.id` | string | derived | `mokata team init` — a joiner **inherits** it (see [multi-project](../how-to/multi-project-shared-backend.md)) |
 | `audit.shared` | bool | `false` | `mokata audit --consent grant` — opt in to publishing your audit entries to the team's own Postgres |
 | `audit.dsn_env` | string | — | team setup — the **name of an env var** holding the shared-audit DSN, never the DSN itself |
+| `audit.standing_consent` | bool | `false` | `mokata audit --consent grant\|revoke` — the standing audit-publish consent: a batched publish inherits it instead of asking each time (the per-publish secret scan still runs); revocable any time |
+| `team.dsn_env` | string | — | `mokata team connect` — the canonical **name of the env var** holding the team DSN, never the DSN itself (`tools.postgres.config.dsn_env` is read after it) |
+| `access.grants` | map: scope (or `scope:category`) → role → identities | unset | the team's config — scoped access, CODEOWNERS-style; roles `viewer` ⊂ `editor` ⊂ `approver` ⊂ `promotion-approver`; fail-closed in team mode (no grant means deny) |
 | `baseline.test_command` | string | — | `mokata config set` (a **trusted key**: it decides what mokata records as RED or GREEN, so changing it needs your approval passphrase, or an approved MCP `config_set` proposal; `settings.python` and `baseline.silence_seconds` are trusted the same way) — the test command `mokata baseline` runs (mokata never guesses a framework); on Windows every program in it is resolved from PATH or the line is refused — see [Platform support](platform-support.md) |
 | `memory.embedder` | string | unset (`off`) | `mokata setup claude --mode memory\|full` (sets `auto` when the extra is installed), the onboarding wizard's offer, or `mokata config set`. The **opt-in** semantic retrieval tier — `model2vec:<model>` (real meaning, needs the `mokata[embeddings]` extra) or `hashing` (the zero-dep token-hash floor, **not** semantic). Unset means recall ranks lexically only; `mokata doctor` prints the resolved tier, and changing it is done with [`mokata memory reembed`](cli.md#mokata-memory-reembed-yes) |
 | `execution.default` | string | `sequential` | `mokata config set` — the default execution mode a run uses (`mokata exec`) |
+| `execution.model_routing` | bool | `false` | `mokata config set` — per-task model routing for a run; opt-in, off means no routing |
+| `execution.worktrees` | bool | `false` | `mokata config set` — opt-in worktree isolation for parallel / fan-out tasks; off runs them in place |
 
 ## Profiles (deterministic enabled sets)
 
@@ -218,4 +229,4 @@ See [how-to: configure storage backends & paths](../how-to/configure-storage-bac
 
 `mokata export [file]` writes the current manifest as a shareable artifact;
 `mokata import <file>` validates it and applies it as this repo's config (it asks, or takes
-`--yes`; it rejects an invalid manifest). See [how-to: share a stack](../how-to/share-a-stack.md).
+`--yes`; it rejects an invalid manifest). See [Community stacks](../how-to/community-stacks.md).

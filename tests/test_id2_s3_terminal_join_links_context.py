@@ -348,6 +348,12 @@ class ALiveWindowRunsARealShellAndKillsItOnExit(unittest.TestCase):
             f"http://127.0.0.1:{self.port}{path}", method="POST" if body is not None else "GET",
             data=json.dumps(body).encode("utf-8") if body is not None else None, headers=headers)
         with urllib.request.urlopen(req, timeout=timeout) as resp:     # noqa: S310 — loopback
+            # 0.0.31 S4: the passphrase's answer UNLOCKS this session with a cookie, as a browser
+            # keeps it; typing into the terminal needs it (`claims` TERM-1).
+            for raw in resp.headers.get_all("Set-Cookie") or ():
+                if raw.startswith("mokata_ide_unlock_"):
+                    self.session = dict(self.session, Cookie="%s; %s" % (
+                        self.session["Cookie"], raw.split(";", 1)[0]))
             return json.loads(resp.read().decode("utf-8"))
 
     # 0.0.30 F1b: the child server's passphrase lives in a TEMP config home (never the person's

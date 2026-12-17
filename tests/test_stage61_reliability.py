@@ -32,7 +32,7 @@ from _support import sample_manifest_data  # noqa: F401  (path-fix side-effect)
 from mokata.state import StateStore
 from mokata.tdd_state import state_dir
 from mokata.govern.resume import CHECKPOINT_PREFIX, PipelineCheckpoint
-from mokata.govern.secrets import has_secrets, scan
+from mokata.govern.secrets_scan import has_secrets, scan
 from mokata.progress import (
     build_progress,
     build_run_lanes,

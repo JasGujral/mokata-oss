@@ -9,13 +9,14 @@
   "Wrap up this change and merge it",
   "Finish the run — confirm everything is done before I decide how to land it",
   "We're done coding and it has been reviewed; verify it is truly done and land it",
-  "Is this change ready to merge? Verify and then hand me the landing options"
+  "Is this change ready to merge? Verify and then hand me the landing options",
+  "Plan a staged rollout of the new checkout with a canary",
+  "Define rollback thresholds for the release — abort if errors double",
+  "Add a pre-launch checklist for the payments launch",
+  "Should we use blue-green or a feature flag to launch this to users?",
+  "Is this ready to go to users, and how do we back it out?"
  ],
  "near_miss": [
-  {
-   "prompt": "Plan a canary rollout with abort thresholds for users",
-   "expect": "shipping"
-  },
   {
    "prompt": "Tests are still red, fix them",
    "expect": "develop"
@@ -30,6 +31,9 @@
   {
    "prompt": "Pin our CI actions to commit shas",
    "expect": "ci-cd"
+  },
+  {
+   "prompt": "Ship the parcel to the customer by courier tomorrow"
   }
  ]
 }

@@ -510,16 +510,13 @@ def _opens_in(src: str):
 def ide_opens(corpus=None):
     """`{(file, function): n}` — every open in `src/mokata/ide/**` (or in `corpus`, {rel: source})."""
     if corpus is None:
-        # CORPUS: THE WORKING TREE — the IDE modules `sync-public.sh` would ship from this
-        # checkout: a new, uncommitted module with a bare open is exactly the one `OneReadDoor`
-        # must see, so the disk is truth here, not the index.
+        # SHIPS: the IDE modules `sync-public.sh` would ship from this checkout: a new,
+        # uncommitted module with a bare open is exactly the one `OneReadDoor` must see.
         corpus = {}
-        for dirpath, _dirs, files in os.walk(IDE_DIR):
-            for f in files:
-                if f.endswith(".py"):
-                    p = os.path.join(dirpath, f)
-                    with open(p, encoding="utf-8") as fh:
-                        corpus[_support.posix_rel(p, IDE_DIR)] = fh.read()
+        for rel, p in _support.iter_files(IDE_DIR, _support.SHIPS):
+            if rel.endswith(".py"):
+                with open(p, encoding="utf-8") as fh:
+                    corpus[rel] = fh.read()
     return {(rel, fn): n for rel, src in corpus.items() for fn, n in _opens_in(src).items()}
 
 
@@ -545,6 +542,7 @@ OPEN_ALLOW = {
     ("server.py", "build_app.index"): (1, _STATIC),
     ("server.py", "build_app.feature_static"): (1, _STATIC),
     ("server.py", "build_app._static"): (1, _STATIC),
+    ("server.py", "_frame_scripts"): (1, _STATIC),     # 0.0.31 S4: the frame document's <script src> tags
     ("statedir.py", "note_repo"): (1, _STATE + ": writes the user-profile `repo.txt` label"),
     ("handoff.py", "_write"): (1, _STATE + ": writes a job handoff record (temp + replace)"),
     ("handoff.py", "_read"): (1, _STATE + ": a job handoff record"),

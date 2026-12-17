@@ -7,6 +7,7 @@ Keep volatile, per-run content OUT of the prefix so the cache keeps hitting.
 """
 
 from __future__ import annotations
+from ..swallow import swallowed
 
 from ..repo_identity import temp_local_dir as _shared_temp_local  # P31: one shared state
 import hashlib
@@ -128,6 +129,7 @@ def _session_key(session_id: Optional[str]) -> str:
         from ..session import current_session_id
         return current_session_id()
     except Exception:  # noqa: BLE001 — identity resolution never breaks bookkeeping
+        swallowed()
         return "default"
 
 
@@ -196,6 +198,7 @@ def observe_prefix(surface: Any, root: str, session_id: Optional[str] = None, *,
                 obs.recorded = False
         return obs
     except Exception:  # noqa: BLE001 — observability never fails a session or a turn
+        swallowed()
         return None
 
 

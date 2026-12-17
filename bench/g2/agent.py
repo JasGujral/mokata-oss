@@ -67,13 +67,17 @@ class ClaudeCodeAgent:
                 *extra]
 
     def run(self, workdir: str, prompt: str, *, max_turns: int, extra: Sequence[str],
-            condition: str, repeat: int) -> AgentResult:
+            condition: str, repeat: int,
+            env: Optional[Dict[str, str]] = None) -> AgentResult:
+        """`env` overlays the scrubbed environment: the condition's runtime (`Condition.run_env`),
+        which the hooks and MCP server inherit from this process. It REPLACES a host PYTHONPATH
+        rather than prepending to it, so nothing on the host decides which mokata an arm runs."""
         argv = self.argv(prompt, max_turns, extra)
         start = time.monotonic()
         try:
             proc = subprocess.run(argv, cwd=workdir, capture_output=True, text=True,
                                   encoding="utf-8", errors="replace", timeout=self.timeout_s,
-                                  env=scrubbed_env(), stdin=subprocess.DEVNULL)
+                                  env={**scrubbed_env(), **(env or {})}, stdin=subprocess.DEVNULL)
             code, out, err = proc.returncode, proc.stdout, proc.stderr
         except subprocess.TimeoutExpired as exc:
             out = exc.stdout if isinstance(exc.stdout, str) else (exc.stdout or b"").decode("utf-8", "replace")

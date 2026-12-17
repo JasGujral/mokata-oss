@@ -34,6 +34,8 @@ from unittest import mock
 import _support  # noqa: F401  (puts src/ on the path)
 
 from mokata import harness_setup, hook_wiring
+from mokata import harness_merge
+from mokata import harness_apply
 from mokata.govern.doctor import hook_resolution_findings
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -185,8 +187,9 @@ class TestPluginHooksInvokeTheShim(unittest.TestCase):
         # pyproject's package-data glob is explicit-depth `hooks/*` — it must cover an
         # extension-less file, or the plugin ships without its launcher.
         self.assertIn('"hooks/*"', (ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-        self.assertIn(SHIM, list(HOOKS_DIR.glob("*")))
-        self.assertIn(SHIM_CMD, list(HOOKS_DIR.glob("*")))
+        shipped = _support.files(HOOKS_DIR, "*", _support.SHIPS, recursive=False)
+        self.assertIn(SHIM, shipped)
+        self.assertIn(SHIM_CMD, shipped)
 
 
 # =====================================================================================
@@ -417,7 +420,7 @@ class TestNoBehaviourChange(unittest.TestCase):
     def test_setup_output_is_unchanged(self):
         with tempfile.TemporaryDirectory() as d:
             lines = []
-            harness_setup.setup_harness("claude", root=d, assume_yes=True, out=lines.append)
+            harness_apply.setup_harness("claude", root=d, assume_yes=True, out=lines.append)
             settings = json.loads(
                 (Path(d) / ".claude" / "settings.json").read_text(encoding="utf-8"))
             for blocks in settings["hooks"].values():
@@ -429,7 +432,7 @@ class TestNoBehaviourChange(unittest.TestCase):
     def test_wired_shim_commands_are_still_recognised_as_mokata_hooks(self):
         # unsetup / re-setup rely on this: the shim path must still read as mokata's.
         for cmd in _hook_commands().values():
-            self.assertTrue(harness_setup._is_mokata_hook(
+            self.assertTrue(harness_merge._is_mokata_hook(
                 {"hooks": [{"type": "command", "command": cmd}]}), cmd)
 
     @needs_sh

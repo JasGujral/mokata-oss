@@ -2,6 +2,7 @@
 name: api
 description: mokata · API & interface design — contract-first, blast-radius on every change.
 when_to_use: Engage when an approach touches a route, handler, endpoint, or public interface, when the spec's `domains` constraint names `api`, or when a change alters a request/response shape, a signature, a status code, or any contract other code calls. Do NOT engage for a purely internal refactor that changes no caller-visible contract, or for UI-only or storage-only work with no interface surface.
+group: knowledge
 ---
 
 > **mokata Agent Skill.** This is mokata's `api` domain knowledge, attached to the pipeline so

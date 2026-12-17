@@ -140,8 +140,8 @@ class NoTestClosesAStreamItsReaderIsStillBlockedOn(unittest.TestCase):
 
     def test_every_writerless_dup_closes_the_writer_inside_the_block(self):
         bad = []
-        # CORPUS: THE WORKING TREE - every test module as it is on disk
-        for name in sorted(os.listdir(TESTS)):
+        # every test module as it is on disk (SHIPS)
+        for name in _support.listdir(TESTS, _support.SHIPS):
             if not (name.startswith("test_") and name.endswith(".py")):
                 continue
             with open(os.path.join(TESTS, name), encoding="utf-8") as fh:

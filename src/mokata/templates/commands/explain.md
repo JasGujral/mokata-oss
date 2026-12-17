@@ -3,6 +3,7 @@ name: explain
 description: mokata · Explain a change set as a cited review page — flow, flowchart, architecture, blast radius, edge cases, discrepancies, tests.
 argument-hint: "[session <id> | run <id> | range <base> <head> | live]"
 allowed-tools: mcp__mokata__explain_bundle, mcp__mokata__explain_save, Read
+group: pipeline
 ---
 
 # mokata · /explain (a cited review page for one change set)

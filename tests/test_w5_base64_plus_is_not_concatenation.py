@@ -22,7 +22,7 @@ import unittest
 import _e1_keys as K
 import _support  # noqa: F401
 
-from mokata.govern import secrets as S
+from mokata.govern import secrets_scan
 
 
 def _key_with_a_plus_led_second_line(width=64):
@@ -35,10 +35,10 @@ def _key_with_a_plus_led_second_line(width=64):
 
 class PlusInBase64(unittest.TestCase):
     def test_a_line_starting_with_a_base64_plus_does_not_join(self):
-        self.assertFalse(S._concat_joins("QUJDRA==", "+abcdefghijklmnop"))
+        self.assertFalse(secrets_scan._concat_joins("QUJDRA==", "+abcdefghijklmnop"))
 
     def test_a_line_ending_in_a_base64_plus_does_not_join(self):
-        self.assertFalse(S._concat_joins("abcdefghijklmnop+", "qrstuvwxyz"))
+        self.assertFalse(secrets_scan._concat_joins("abcdefghijklmnop+", "qrstuvwxyz"))
 
     def test_the_real_operators_still_join(self):
         for prev, line in (('"AKIAIOSFODNN7"', '+ "EXAMPLE"'), ('"AKIAIOSFODNN7"', '+"EXAMPLE"'),
@@ -46,7 +46,7 @@ class PlusInBase64(unittest.TestCase):
                            ('x = "AKIAIOSFODNN7"+', '"EXAMPLE"'), ('"AKIAIOSFODNN7" \\', '"EXAMPLE"'),
                            ('"AKIAIOSFODNN7"', '"EXAMPLE"'), ('"AKIAIOSFODNN7"', "+ (x)")):
             with self.subTest(prev=prev, line=line):
-                self.assertTrue(S._concat_joins(prev, line))
+                self.assertTrue(secrets_scan._concat_joins(prev, line))
 
     def test_a_key_whose_second_line_starts_with_a_plus_leaves_the_line_above_alone(self):
         from mokata.ide import usages as U

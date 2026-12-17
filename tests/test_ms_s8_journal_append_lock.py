@@ -71,6 +71,7 @@ import unittest
 import _support  # noqa: F401  (puts src/ on the path)
 
 from mokata import MANIFEST_FILENAME, MOKATA_DIR, team_health, team_journal, teamdb
+from mokata import team_journal_flush
 from mokata.atomicfile import lock_path_for
 from mokata.config import Surface
 from mokata.init import init_repo
@@ -409,7 +410,7 @@ class TheFlushStillWorks(unittest.TestCase):
                     return []
 
             start = time.monotonic()
-            res = team_journal.flush(
+            res = team_journal_flush.flush(
                 surface,
                 health=team_health.HealthVerdict(team_health.HEALTHY, "reachable"),
                 connect=lambda *a, **k: _Conn(),

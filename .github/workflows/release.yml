@@ -116,7 +116,12 @@ jobs:
     # windows-latest-present leg (`absorb`) and its Linux scale relearned from the same run's
     # ubuntu-latest-present leg (`absorb --scale-only`, 0.384): worst shard on a Linux runner
     # 1334 s, x1.5 = 34 (`shard_tests.py plan --of 4 --os Linux`).
-    timeout-minutes: 34
+    # 34 -> 37 (0.0.31 final tree, 31e969d). Mirror run 47941426854's `tag-ceiling` measured the
+    # worst ubuntu shard at 1872 s against 34 min (1.09x, TOO-TIGHT) on the stale 0.0.30 plan. The
+    # record was re-based on that run's windows-latest-present leg (`absorb`) and its Linux scale
+    # relearned from its ubuntu-latest-present leg (`absorb --scale-only`, 0.454): the rebalanced
+    # worst shard on a Linux runner is 1474 s, x1.5 = 37 (`shard_tests.py plan --of 4 --os Linux`).
+    timeout-minutes: 37
     strategy:
       fail-fast: false
       matrix:

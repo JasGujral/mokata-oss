@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from ._common import add_command
+
 import argparse
 import os
 import sys
@@ -112,8 +114,7 @@ def _bridge_notice(root: str, url: str, demo: bool) -> None:
 
 
 def register(sub, common):
-    p = sub.add_parser(
-        "ide", parents=[common],
+    p = add_command(sub, "ide", group="sessions", engage='Engage when you want to open the review window or local IDE in the browser to see the live diff, the change at any point in time, sessions and pull requests', not_='for opening your own editor or VS Code', parents=[common],
         help=_claims.IDE_3_HELP,
     )
     p.add_argument("target", nargs="?", default=None, metavar="path[:line[:col]]",

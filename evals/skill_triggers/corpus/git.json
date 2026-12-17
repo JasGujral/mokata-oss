@@ -22,7 +22,7 @@
   },
   {
    "prompt": "Plan a staged rollout to users with rollback thresholds",
-   "expect": "shipping"
+   "expect": "ship"
   },
   {
    "prompt": "Package this session so a teammate can resume it",

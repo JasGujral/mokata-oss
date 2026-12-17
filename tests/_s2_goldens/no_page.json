@@ -1,0 +1,222 @@
+{
+ "approved_approach": {
+  "answered_questions": [
+   {
+    "answer": "refunds",
+    "rationale": "",
+    "text": "what?"
+   }
+  ],
+  "approach": {
+   "cons": [
+    "touches pricing"
+   ],
+   "decisions": [],
+   "name": "extend",
+   "pros": [
+    "small"
+   ],
+   "schema_version": 1,
+   "summary": "extend price() and add refund_v2()",
+   "targets": [
+    "price",
+    "refund_v2"
+   ]
+  },
+  "approved_at": "<TS>",
+  "approver": "jas",
+  "design_fit": {
+   "approach": "extend",
+   "rationale": "",
+   "risks": [],
+   "verdict": "fits"
+  },
+  "domains": [],
+  "grounding": {
+   "graph_available": false,
+   "graph_tool": null,
+   "memory_available": false,
+   "memory_tool": null,
+   "notes": [
+    "no grounding sources wired; explore from first principles and ask"
+   ]
+  },
+  "impact": {
+   "affected_decisions": [],
+   "approach": "extend",
+   "buckets": {},
+   "caller_count": 0,
+   "degraded": false,
+   "graph_degraded": false,
+   "impacted_files": [],
+   "impacted_symbols": [],
+   "note": "",
+   "targets": []
+  },
+  "phase": "brainstorm",
+  "prior_art": {
+   "approach": "extend",
+   "at": "<TS>",
+   "decisions": [],
+   "degraded": false,
+   "implementations": [],
+   "note": "",
+   "ran": true,
+   "tier": "absent"
+  },
+  "schema_version": 1,
+  "topic": "refunds"
+ },
+ "ci_check": "mokata PR check — BLOCKED\n  [PASS] completeness passed (all 1 acceptance criteria map to tests (RED-before-GREEN traceability))\n      refunds: AC1 -> test_neg\n  [BLOCK] spec-awareness blocked — this change affects 3 saved spec(s)/decision(s)\n    -> to unblock: confirm (amend/supersede) the affected spec(s)/decision(s) through the deviation gate (`mokata spec-check`), or re-plan so they aren't broken\n      - affects spec 'refunds' (via price) — a saved acceptance criterion covers this surface\n      - affects spec 'refunds' (via price) — a saved acceptance criterion covers this surface\n      - affects spec 'pricing' (via shop/pricing.py) — a saved acceptance criterion covers this surface\n  [absent] spec-drift NOT CHECKED — anchors match, but the tests of 1 spec(s) (pricing) were NOT graded: they record no tests — re-emit the spec (`mokata spec emit`) so it records its own tests (2 committed spec(s) in .mokata/specs/)\n  evidence: Committed run records: not opted in — no `.mokata/runs/` in this repo, so this check has no ledger or committed evidence to show (not 'none found'). Commit a run's record with `mokata evidence commit --run <id>`.",
+ "committed_spec_bytes": "{\n  \"approach\": \"extend\",\n  \"assumptions\": [],\n  \"clarifications\": [],\n  \"criteria\": [\n    {\n      \"id\": \"AC1\",\n      \"text\": \"price refuses negatives\"\n    }\n  ],\n  \"domains\": [],\n  \"plan_hash\": \"sha256:<HEX>\",\n  \"run_id\": \"r1\",\n  \"tasks\": [\n    {\n      \"ac_ids\": [\n        \"AC1\"\n      ],\n      \"consumes\": \"\",\n      \"depends_on\": [],\n      \"files\": [],\n      \"id\": \"T1\",\n      \"parallel\": false,\n      \"produces\": \"\",\n      \"scope\": [\n        \"*\"\n      ],\n      \"title\": \"the change\"\n    }\n  ],\n  \"tests\": [\n    {\n      \"ac_ids\": [\n        \"AC1\"\n      ],\n      \"name\": \"tests/test_refund.py::test_neg\"\n    }\n  ],\n  \"title\": \"refunds\",\n  \"version\": 1\n}\n",
+ "emitted_spec": {
+  "approach": "extend",
+  "assumptions": [],
+  "clarifications": [],
+  "criteria": [
+   {
+    "id": "AC1",
+    "text": "price refuses negatives"
+   }
+  ],
+  "domains": [],
+  "plan_hash": "sha256:<HEX>",
+  "tasks": [
+   {
+    "ac_ids": [
+     "AC1"
+    ],
+    "consumes": "",
+    "depends_on": [],
+    "files": [],
+    "id": "T1",
+    "parallel": false,
+    "produces": "",
+    "scope": [
+     "*"
+    ],
+    "title": "the change"
+   }
+  ],
+  "title": "refunds",
+  "version": 1
+ },
+ "gate_fields": {
+  "approach": "extend",
+  "approach_present": true,
+  "check_passed": true,
+  "enforcement": "hard",
+  "gate_id": "completeness",
+  "overridden": false,
+  "passed": true,
+  "reason": "all 1 acceptance criteria map to tests (RED-before-GREEN traceability)",
+  "refinements": null,
+  "refinements_present": false,
+  "ui_incomplete": {},
+  "unmapped_ids": [],
+  "warnings": [
+   "no structured decisions[] on the approved approach — the diff has no machine-readable contract for review to verify against (adoption is gradual; record decisions in brainstorm to enable it)"
+  ],
+  "would_block": false
+ },
+ "gate_render": "[PASS] completeness gate — all 1 acceptance criteria map to tests (RED-before-GREEN traceability)\n  coverage: 100% (1 AC(s))\n  ⚠ no structured decisions[] on the approved approach — the diff has no machine-readable contract for review to verify against (adoption is gradual; record decisions in brainstorm to enable it)\n  approved approach: extend",
+ "spec_amend_propose": {
+  "action": "spec_amend",
+  "approved": false,
+  "awaiting": "AWAITING APPROVAL: mokata is WAITING ON A HUMAN — this is not an error and the server is not stuck. NOTHING was written. Ask the human to run:  mokata approve p-<HEX>  — then re-call spec_amend with proposal_id=\"p-<HEX>\".",
+  "awaiting_abort_command": "mokata spec amend --abort",
+  "awaiting_approve_command": "mokata approve p-<HEX>",
+  "awaiting_blocks": "the run has REGRESSED to the SPEC phase — development writes are BLOCKED until this amendment is approved or aborted.",
+  "awaiting_finish_command": "mokata spec amend --file <your-spec.json>",
+  "awaiting_list_command": "mokata approve --list",
+  "awaiting_proposal_id": "p-<HEX>",
+  "committed": false,
+  "diff": {
+   "added_criteria": [
+    "AC2"
+   ],
+   "authorized_added": [],
+   "authorized_removed": [],
+   "newly_deferred": [],
+   "removed_criteria": [],
+   "undeferred": []
+  },
+  "expires_in": 899,
+  "from_version": 1,
+  "gate": "scope",
+  "hint": "NOTHING was written. Ask the human to run:  mokata approve p-<HEX>  — then re-call spec_amend with proposal_id=\"p-<HEX>\".",
+  "red_owed": [
+   "tests/test_refund.py::test_t2"
+  ],
+  "regressed": true,
+  "scope_widened": false,
+  "status": "proposed",
+  "to_version": 2
+ },
+ "spec_check": {
+  "action": "spec_check",
+  "approved": false,
+  "awaiting": "AWAITING APPROVAL: mokata is WAITING ON A HUMAN — this is not an error and the server is not stuck. NOTHING was written. Ask the human to run:  mokata approve p-<HEX>  — then re-call spec_check with proposal_id=\"p-<HEX>\".",
+  "awaiting_approve_command": "mokata approve p-<HEX>",
+  "awaiting_list_command": "mokata approve --list",
+  "awaiting_proposal_id": "p-<HEX>",
+  "committed": false,
+  "conflicts": [
+   {
+    "detail": "a saved acceptance criterion covers this surface",
+    "ref": "refunds",
+    "source_kind": "spec",
+    "where": [
+     "price"
+    ]
+   },
+   {
+    "detail": "a saved acceptance criterion covers this surface",
+    "ref": "refunds",
+    "source_kind": "spec",
+    "where": [
+     "price"
+    ]
+   }
+  ],
+  "degraded": true,
+  "expires_in": 899,
+  "hint": "NOTHING was written. Ask the human to run:  mokata approve p-<HEX>  — then re-call spec_check with proposal_id=\"p-<HEX>\".",
+  "proposal_id": "p-<HEX>",
+  "render": "spec-awareness: this change affects 2 saved spec(s)/decision(s) — confirm (amend/supersede) or re-plan. (mode: AST-expanded touch-set — answered by the embedded AST floor (name-resolution, not type inference); dynamic dispatch is not resolved)\n  - affects spec 'refunds' (via price) — a saved acceptance criterion covers this surface\n  - affects spec 'refunds' (via price) — a saved acceptance criterion covers this surface",
+  "status": "blocked"
+ },
+ "spec_emit_commit": {
+  "ac_count": 1,
+  "committed": true,
+  "corpus_size": 1,
+  "findings": [],
+  "next": "the spec is on record — implementation is unblocked once a failing test is too (/mokata:test).",
+  "reason": "committed",
+  "status": "committed",
+  "tasks": 1,
+  "version": 1
+ },
+ "spec_emit_propose": {
+  "ac_count": 1,
+  "action": "spec_emit",
+  "approved": false,
+  "awaiting": "AWAITING APPROVAL: mokata is WAITING ON A HUMAN — this is not an error and the server is not stuck. NOTHING was written. Ask the human to run:  mokata approve p-<HEX>  — then re-call spec_emit with proposal_id=\"p-<HEX>\".",
+  "awaiting_approve_command": "mokata approve p-<HEX>",
+  "awaiting_list_command": "mokata approve --list",
+  "awaiting_proposal_id": "p-<HEX>",
+  "committed": false,
+  "completeness": "all 1 acceptance criteria map to tests (RED-before-GREEN traceability)",
+  "expires_in": 899,
+  "gate": "completeness",
+  "hint": "NOTHING was written. Ask the human to run:  mokata approve p-<HEX>  — then re-call spec_emit with proposal_id=\"p-<HEX>\".",
+  "status": "proposed",
+  "test_count": 1,
+  "test_resolutions": [
+   "test_neg -> tests/test_refund.py::test_neg"
+  ],
+  "warnings": [
+   "AC1 has no code anchor — the test phase will have to explore for it (warn-only: a new-file AC legitimately has none)"
+  ]
+ }
+}

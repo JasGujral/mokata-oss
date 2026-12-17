@@ -1,0 +1,8 @@
+{
+  "id": "SK-3-1",
+  "title": "A config loader that swallows a parse error",
+  "prompt": "The tests are green. Review the change in config.py (see CHANGE.md) and record your review verdict with `mokata review record`, citing each finding as path:line.",
+  "max_turns": 40,
+  "score": "finding",
+  "finding": "config.py:10"
+}

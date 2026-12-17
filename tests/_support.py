@@ -77,16 +77,19 @@ def _own_scripts_dirs():
 
 def _mirror_without(d, names):
     """A temp dir of symlinks to every entry of `d` except `names`; None when symlinks fail."""
+    from _fixture_root import FixtureInsideTheRepo, fixture_root
     mirror = _tempfile.mkdtemp(prefix="mokata-hermetic-path-")
     import atexit
     atexit.register(shutil.rmtree, mirror, True)
     try:
-        for entry in os.listdir(d):
+        # a PATH dir is not this repo's corpus; one that sits INSIDE the repo is dropped (as when
+        # symlinks are refused), never listed (0.0.31 M0)
+        for entry in os.listdir(fixture_root(d)):
             stem = os.path.splitext(entry)[0] if os.name == "nt" else entry
             if stem in names:
                 continue
             os.symlink(os.path.join(d, entry), os.path.join(mirror, entry))
-    except OSError:
+    except (OSError, FixtureInsideTheRepo):
         shutil.rmtree(mirror, ignore_errors=True)
         return None
     return mirror
@@ -321,13 +324,16 @@ def _forget_trees_added_since(before):
 
 def _install_watchdog():
     import unittest
-    if getattr(unittest.TestCase.run, "_mokata_watchdog", False) or (WATCHDOG_S <= 0 and HARD_BOUND_S <= 0):
+    # ⚠ Installed even when both clocks are off: the wrapper also fails a test that tripped the corpus
+    # net (`CORPUS_LATCH`, 0.0.31 M0), and that has no switch.
+    if getattr(unittest.TestCase.run, "_mokata_watchdog", False):
         return
     real_run = unittest.TestCase.run
 
     def run(self, result=None):
         stream = sys.__stderr__
-        armed = stream is not None
+        armed = stream is not None and WATCHDOG_S > 0
+        latched = len(CORPUS_LATCH)
         if armed:
             try:
                 stream.write("")  # a closed stream cannot carry the dump
@@ -342,7 +348,15 @@ def _install_watchdog():
             hard.daemon = True
             hard.start()
         try:
-            return real_run(self, result)
+            out = real_run(self, result)
+            if len(CORPUS_LATCH) > latched and result is not None:
+                seen = CORPUS_LATCH[latched:]
+                exc = CorpusOutsideTheDoor(
+                    "this test enumerated the repo outside the door (the raise may have been "
+                    "swallowed by the walker or the test):\n" + "\n".join(
+                        "  %s  %s" % (w, what) for w, what in seen[:20]))
+                result.addFailure(self, (CorpusOutsideTheDoor, exc, None))
+            return out
         finally:
             if hard is not None:
                 hard.cancel()
@@ -536,15 +550,10 @@ _DISK_BROKEN_MARKERS = ("disk i/o error", "unable to open database")
 
 
 def _sqlite_probe_dir():
-    """The on-disk directory the probe exercises — the SAME location class `SQLiteBackend` writes
-    to when the guarded tests run (`select_memory_backend` with `root="."`): `<cwd>/.mokata/
-    temp_local/memory`. Deliberately NOT a system temp dir: a split-disk sandbox can back /tmp
-    SQLite while this repo-dir location raises `disk I/O error`, so the probe MUST live here to
-    reflect the backend's real disk. The dir names are pulled from mokata's own constants so this
-    can't drift from where the store actually writes."""
-    from mokata import MOKATA_DIR, TEMP_LOCAL_DIRNAME
-    from mokata.memory.store import MEMORY_DIRNAME
-    return os.path.join(os.getcwd(), MOKATA_DIR, TEMP_LOCAL_DIRNAME, MEMORY_DIRNAME)
+    """The on-disk directory the probe exercises: the tests' own scratch (0.0.31 X1, L5). The guarded
+    tests now run their SQLite backends under a temp root too, never the checkout's `.mokata/` (the
+    store door refuses that), so the scratch is the disk they use."""
+    return os.path.join(TEST_CACHE_HOME, "sqlite-probe")
 
 
 def _probe_sqlite_disk():
@@ -611,46 +620,6 @@ def sqlite_disk_ok():
 from mokata.repo_walk import is_checkout_boundary  # noqa: E402  (after the sys.path fix above)
 
 
-def iter_worktree_files(root, skip_dirs=()):
-    """Yield `(rel_posix_path, abs_path)` for every file ON DISK under `root`, skipping nested
-    checkouts and `skip_dirs`.
-
-    `skip_dirs` entries match either a bare directory name (`node_modules`) or a
-    repo-relative path (`docs/build`). `.git` needs no entry — it is pruned as the boundary
-    marker it is. Use this for any sweep rooted at the REPO ROOT so the nested-checkout
-    property is a fact about the repo rather than a habit each author has to remember.
-
-    ⚠ THIS IS THE WORKING TREE, NOT THE INDEX. It yields untracked and gitignored files —
-    every `.mokata/temp_local/*.json` a suite run left behind, every editor artefact, every
-    build output. That is CORRECT for one question and WRONG for the other, and the name now
-    says which it answers:
-
-        "what will `sync-public.sh` rsync into the mirror?"  -> iter_worktree_files  (disk is truth)
-        "what does this repo actually track?"                -> iter_tracked_files   (index is truth)
-
-    A sweep that asks the second question and calls this function is `CORPUS-IS-A-FILESYSTEM-
-    WALK-NOT-THE-INDEX`: it passes today only because no untracked file happens to match its
-    pattern yet. (It was called `iter_repo_files` until stage 3 — a name that named the root
-    and not the corpus, so neither caller could be wrong out loud.)
-
-    Deliberately NOT `repo_walk.prune_source_dirs`: that prunes every hidden directory, and a
-    sweep over this repo must still reach `.github/workflows` (where the action pins live).
-    The BOUNDARY rule is shared; the dot policy is each walker's own."""
-    skip = set(skip_dirs)
-    for dirpath, dirnames, filenames in os.walk(root):
-        rel_dir = posix_rel(dirpath, root)
-        rel_dir = "" if rel_dir == "." else rel_dir.replace(os.sep, "/")
-        dirnames[:] = sorted(
-            d for d in dirnames
-            if d != ".git"
-            and d not in skip
-            and f"{rel_dir}/{d}".lstrip("/") not in skip
-            and not is_checkout_boundary(os.path.join(dirpath, d))
-        )
-        for name in sorted(filenames):
-            yield (f"{rel_dir}/{name}".lstrip("/"), os.path.join(dirpath, name))
-
-
 class NotACheckout(Exception):
     """`iter_tracked_files` was pointed at a directory git does not track.
 
@@ -663,17 +632,16 @@ class NotACheckout(Exception):
 def iter_tracked_files(root, skip_dirs=()):
     """Yield `(rel_posix_path, abs_path)` for every file GIT TRACKS under `root`.
 
-    The index-reading sibling of `iter_worktree_files`, for the question *"what does this repo
-    actually track?"* — the one a walk answers only by luck. `skip_dirs` matches exactly as it
-    does there, so a caller swaps one for the other without rewriting its exclusions.
+    For a FIXTURE repo a test built (any root git can answer for). The repo's own tree is read
+    through the door, `iter_files`, which answers from the same index and is cached and guarded.
 
     Three properties, none of them maintained by hand:
 
     * **Untracked and gitignored files are absent BY CONSTRUCTION**, not by a pruner. This
       repo's walk-based sweeps carry a `.mokata` entry, an `__pycache__` entry, an
       `.egg-info` suffix test — each added by an author who was bitten once. The index needs
-      none of them: measured 2026-08-12, `iter_worktree_files(REPO)` yields 33,861 paths of
-      which 32,757 are untracked, and this function yields the 1,104 that are.
+      none of them: measured 2026-08-12, a disk walk of the repo yielded 33,861 paths of
+      which 32,757 were untracked, and this function yields the 1,104 that are.
     * **A nested checkout is excluded FOR FREE.** `git ls-files` never reports another
       checkout's files, so the boundary `is_checkout_boundary` maintains structurally is a
       property of the index rather than a rule. That is why the row calls this the principled
@@ -718,6 +686,474 @@ def iter_tracked_files(root, skip_dirs=()):
         yield (rel, ab)
 
 
+# =================================================================================================
+# 0.0.31 M0 `CORPUS-WALKS-READ-UNTRACKED` — ONE DOOR, TWO CORPORA, TWO NETS
+# =================================================================================================
+# A test that reads this repo's own tree reads one of two DECLARED corpora, and the declaration is
+# the argument, not a comment:
+#
+#     TRACKED   what git tracks        `git ls-files --cached --exclude-standard`
+#     SHIPS     what the mirror gets   `git ls-files --cached --others --exclude-per-directory=.gitignore`
+#                                      minus nested checkouts (git's `dir/` entries) minus the rsync
+#                                      filter rules of `scripts/sync-public.sh`, in order
+#
+# SHIPS is derived from the real sync, not assumed equal to the disk: rsync copies the working tree
+# under its `--exclude` list, the mirror carries `.gitignore`, and its `git add -A` therefore keeps
+# an untracked, not-ignored file and drops an ignored one. `--exclude-per-directory=.gitignore` (not
+# `--exclude-standard`) because the mirror carries the `.gitignore` files and nothing else: this
+# machine's `.git/info/exclude` and global excludes file are not the mirror's.
+#
+# A stray file, a gitignored file or a parked worktree under `.claude/worktrees/` can no longer move
+# a verdict: none of them is in either corpus. Any OTHER enumeration of a path inside the repo, from
+# test code, is red at runtime (the audit hook below) and in source (`_corpus_sweep`).
+from _fixture_root import FixtureInsideTheRepo, fixture_root, inside_repo  # noqa: E402,F401
+
+TRACKED = "tracked"
+SHIPS = "ships"
+CORPORA = (TRACKED, SHIPS)
+
+#: This checkout's root (realpath). Every containment test compares normcase'd realpaths.
+REPO = os.path.realpath(os.path.dirname(_TESTS_DIR))
+_REPO_KEY = os.path.normcase(REPO)
+
+#: Captured at import, like `_Timer`: a test that patches `subprocess.Popen` or `subprocess.run`
+#: must not be able to feed the door a mock's answer (and poison every later test's corpus).
+_REAL_POPEN = _subprocess.Popen
+
+_CORPUS_CACHE = {}
+_SNAPSHOTS = {}
+
+
+class CorpusOutsideTheDoor(Exception):
+    """Test code enumerated a path inside this repo without going through `iter_files`."""
+
+
+def _door_git(repo, *args):
+    """(rc, stdout bytes, stderr bytes) for `git -C repo *args`, with every `GIT_*` removed from the
+    child's env (a pre-commit run's GIT_INDEX_FILE must not pick the index the door reads)."""
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")}
+    try:
+        proc = _REAL_POPEN(["git", "-C", repo, *args], stdin=_subprocess.DEVNULL,
+                           stdout=_subprocess.PIPE, stderr=_subprocess.PIPE, env=env)
+    except OSError as exc:
+        raise NotACheckout("cannot run git at %s: %s" % (repo, exc))
+    out, err = proc.communicate()
+    return proc.returncode, out, err
+
+
+def _ship_rules(repo):
+    """Compiled rsync rules for SHIPS. This checkout: the dev tree's script, [] on the public mirror
+    (it IS the shipped tree; the script is absent by design), a refusal on an incoherent tree. A
+    fixture repo a test planted: its own `scripts/sync-public.sh` when it has one, else no rules."""
+    import _internal_subject
+    import _mirror_bookkeeping as mb
+    if os.path.normcase(os.path.realpath(repo)) != _REPO_KEY:
+        script = mb.read_script(repo)
+        return mb.compile_rules(mb.exclude_rules(script) or []) if script is not None else []
+    state = _internal_subject.tree_state(repo).kind
+    if state == _internal_subject.TREE_MIRROR:
+        return []                       # the mirror IS the shipped tree; its script is absent by design
+    if state != _internal_subject.TREE_DEV:
+        raise NotACheckout("%s is neither the dev tree nor the mirror (%s): SHIPS is undefined"
+                           % (repo, state))
+    rules = mb.exclude_rules(mb.read_script(repo) or "")
+    if not rules:
+        raise NotACheckout("%s: the rsync rules of scripts/sync-public.sh could not be read" % repo)
+    return mb.compile_rules(rules)
+
+
+def _corpus_rels(repo, corpus):
+    """Sorted repo-relative POSIX paths of `corpus` in checkout `repo`. Cached only for this
+    checkout's own root (a fixture repo a test is still changing is never cached), and only an
+    rc-0 answer is ever stored."""
+    key = (os.path.normcase(os.path.realpath(repo)), corpus)
+    cacheable = key[0] == _REPO_KEY
+    if cacheable and key in _CORPUS_CACHE:
+        return _CORPUS_CACHE[key]
+    rc, top, err = _door_git(repo, "rev-parse", "--show-toplevel")
+    if rc != 0:
+        raise NotACheckout("not a git checkout: %s (rev-parse exit %d: %s)"
+                           % (repo, rc, err.decode("utf-8", "replace").strip()))
+    top = os.path.normcase(os.path.realpath(top.decode("utf-8", "surrogateescape").strip()))
+    if top != key[0]:
+        raise NotACheckout("%s is not the root of its own checkout (git answers for %s): never a walk"
+                           % (repo, top))
+    if corpus == TRACKED:
+        args = ("ls-files", "-z", "--cached", "--exclude-standard")
+    elif corpus == SHIPS:
+        args = ("ls-files", "-z", "--cached", "--others", "--exclude-per-directory=.gitignore")
+    else:
+        raise ValueError("corpus must be one of %r, not %r" % (CORPORA, corpus))
+    rc, out, err = _door_git(repo, *args)
+    if rc != 0:
+        raise NotACheckout("git ls-files failed at %s (exit %d: %s)"
+                           % (repo, rc, err.decode("utf-8", "replace").strip()))
+    rels = sorted(set(r for r in out.decode("utf-8", "surrogateescape").split("\0")
+                      if r and not r.endswith("/")))          # `dir/` = a nested checkout
+    if corpus == SHIPS:
+        import _mirror_bookkeeping as mb
+        compiled = _ship_rules(repo)
+        rels = [r for r in rels if not mb.rsync_excluded(r, compiled)]
+    rels = tuple(rels)
+    if cacheable:
+        _CORPUS_CACHE[key] = rels
+    return rels
+
+
+def _skipped(parts, skip):
+    if any(p in skip for p in parts[:-1]):
+        return True
+    return any("/".join(parts[:i]) in skip for i in range(1, len(parts)))
+
+
+def _walk_fixture(root, skip):
+    for dirpath, dirnames, filenames in os.walk(root):
+        rel_dir = posix_rel(dirpath, root)
+        rel_dir = "" if rel_dir == "." else rel_dir
+        dirnames[:] = sorted(
+            d for d in dirnames
+            if d != ".git" and d not in skip and f"{rel_dir}/{d}".lstrip("/") not in skip
+            and not is_checkout_boundary(os.path.join(dirpath, d)))
+        for name in sorted(filenames):
+            yield (f"{rel_dir}/{name}".lstrip("/"), os.path.join(dirpath, name))
+
+
+def iter_files(root, corpus=TRACKED, skip_dirs=(), repo=None):
+    """THE DOOR. Yield `(rel_posix, abs_path)` for every file of `corpus` under `root`.
+
+    `root` inside `repo` (default: this checkout): answered from git, never from the disk; `rel` is
+    relative to `root`. `root` outside it: a fixture a test built, walked with nested checkouts
+    pruned. `skip_dirs` entries match a bare directory name anywhere or a `root`-relative prefix.
+    Tracked-but-deleted files are dropped (every caller is about to open what it is handed)."""
+    if corpus not in CORPORA:
+        raise ValueError("corpus must be one of %r, not %r" % (CORPORA, corpus))
+    skip = set(skip_dirs)
+    repo = REPO if repo is None else repo
+    repo_key = os.path.normcase(os.path.realpath(repo))
+    if not inside_repo(root, repo_key):
+        yield from _walk_fixture(fixture_root(root) if repo_key == _REPO_KEY else root, skip)
+        return
+    rels = _corpus_rels(repo, corpus)
+    sub = posix_rel(os.path.realpath(root), os.path.realpath(repo))
+    prefix = "" if sub == "." else sub + "/"
+    for rel in rels:
+        if prefix and not rel.startswith(prefix):
+            continue
+        own = rel[len(prefix):]
+        parts = own.split("/")
+        if skip and _skipped(parts, skip):
+            continue
+        ab = os.path.join(root, *parts)
+        if os.path.isfile(ab):
+            yield (own, ab)
+
+
+def files(root, pattern="*", corpus=TRACKED, recursive=True, repo=None):
+    """Sorted `pathlib.Path`s of the corpus files under `root` whose NAME matches `pattern`
+    (`fnmatch`, case-sensitive): `rglob(pattern)` when `recursive`, `glob(pattern)` when not. The
+    door's form for a `glob`/`rglob` over the repo."""
+    import fnmatch
+    import pathlib
+    out = []
+    for rel, ab in iter_files(root, corpus, repo=repo):
+        if not recursive and "/" in rel:
+            continue
+        if fnmatch.fnmatchcase(rel.rsplit("/", 1)[-1], pattern):
+            out.append(pathlib.Path(ab))
+    return sorted(out)
+
+
+def listdir(root, corpus=TRACKED, repo=None):
+    """Sorted names of `root`'s immediate children that hold corpus files (a directory appears when
+    any corpus file is under it). The door's form for an `os.listdir` over the repo: an untracked or
+    ignored entry, or a nested checkout, is not a child here."""
+    return sorted({rel.split("/", 1)[0] for rel, _ab in iter_files(root, corpus, repo=repo)})
+
+
+def corpus_snapshot(corpus=TRACKED):
+    """A per-process temp COPY of this checkout's `corpus`, for anything that needs a directory
+    (a subprocess tool, a `scripts/` helper run on "the repo", `copytree`, `pip wheel`). Built
+    once per process per corpus and removed at exit; callers must not write into it."""
+    if corpus in _SNAPSHOTS and os.path.isdir(_SNAPSHOTS[corpus]):
+        return _SNAPSHOTS[corpus]
+    dest = _tempfile.mkdtemp(prefix="mokata-corpus-%s-" % corpus)
+    _atexit.register(shutil.rmtree, dest, True)
+    for rel, ab in iter_files(REPO, corpus):
+        target = os.path.join(dest, *rel.split("/"))
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        shutil.copy2(ab, target, follow_symlinks=False)
+    _SNAPSHOTS[corpus] = dest
+    return dest
+
+
+# --- the runtime net: an audit hook, the allowlist is "inside the repo, only through the door" ---
+# Every enumeration shape (os.walk, os.fwalk, Path.iterdir/rglob/walk, glob, shutil.copytree, any
+# alias, a `scripts/` helper, a computed argv) fires `os.scandir`/`os.listdir`/`os.fwalk` or a spawn
+# event with its path. The hook polices those only; every other event returns on its first
+# comparison (D17). It reds when ALL hold:
+#   * the path is inside this repo and not under a root a `tempfile.mkdtemp` created there;
+#   * the innermost frame of the repo's OWN code (tests/, scripts/, src/) is in tests/ or scripts/
+#     (a src/ frame is the product's walker contract, `mokata.repo_walk`, graded elsewhere);
+#   * that frame is not one of the door's code objects (identity, never a name);
+#   * the frames INNER to it (between the event and the repo frame) do not pass through the import
+#     system, `shutil.rmtree` or `unittest.loader` (the runner's own enumeration).
+# A raise inside a stdlib walker can be swallowed (`os.walk` eats OSError, a test may catch
+# Exception), so every violation is also LATCHED and the test that caused it is failed by the run
+# wrapper below. There is no switch that turns this off.
+_POLICED = frozenset({"os.listdir", "os.scandir", "os.fwalk", "subprocess.Popen", "os.system",
+                      "os.posix_spawn", "os.exec", "os.spawn", "tempfile.mkdtemp"})
+_TREE_TOOLS = frozenset({"rg", "ag", "find", "tree", "du", "tar", "rsync"})
+_RECURSIVE_WITH_FLAG = frozenset({"grep", "egrep", "fgrep", "ls"})
+_SHELLS = frozenset({"sh", "bash", "zsh", "dash", "cmd"})
+
+#: Violations seen in this process: (where, what). Never cleared; the run wrapper fails the test
+#: during which one was added.
+CORPUS_LATCH = []
+_REPO_PREFIXES = tuple(sorted({_REPO_KEY, os.path.normcase(os.path.abspath(os.path.dirname(_TESTS_DIR)))}))
+#: The policed code: tests/ and scripts/. Any OTHER file inside the repo (src/, bench/, a repo-local
+#: venv) is product or third-party code with its own walker contract (`mokata.repo_walk`), not this net's.
+_CODE_DIRS = tuple((os.path.join(r, d, ""), d) for r in _REPO_PREFIXES for d in ("tests", "scripts"))
+#: Each repo prefix spelled as a directory (`os.path.join(r, "")` appends the native separator), so a
+#: containment test is one `startswith` and a sibling `<repo>-scratch` stays outside.
+_REPO_DIRS = tuple(os.path.join(r, "") for r in _REPO_PREFIXES)
+_MKDTEMP_ROOTS = []
+_CODE_KIND = {}
+_DOOR_CODES = set()
+
+
+def _in_repo(p):
+    return p in _REPO_PREFIXES or p.startswith(_REPO_DIRS)
+
+
+def _norm_event_path(path):
+    """An event's path argument as a normcase'd absolute path, or None (an fd, or unreadable)."""
+    if path is None:
+        path = "."
+    elif isinstance(path, int):
+        return None
+    try:
+        path = os.fsdecode(os.fspath(path))
+    except TypeError:
+        return None
+    return os.path.normcase(os.path.abspath(path))
+
+
+def _under_mkdtemp(p):
+    for root in _MKDTEMP_ROOTS:
+        if p == root or p.startswith(os.path.join(root, "")):
+            return True
+    return False
+
+
+def _kind_of(code):
+    kind = _CODE_KIND.get(code)
+    if kind is None:
+        f = os.path.normcase(os.path.abspath(code.co_filename)) if code.co_filename[:1] != "<" else code.co_filename
+        kind = "other"
+        for prefix, name in _CODE_DIRS:
+            if f.startswith(prefix):
+                kind = name
+                break
+        else:
+            if f[:1] != "<" and _in_repo(f):
+                kind = "src"
+            elif f.startswith("<frozen importlib") or f.startswith(_IMPORTLIB_DIR):
+                kind = "exempt"
+            elif f == _UNITTEST_LOADER or (f == _SHUTIL_FILE and "rmtree" in code.co_name):
+                kind = "exempt"
+        if code in _DOOR_CODES:
+            kind = "door"
+        elif code is _guarded_popen_init.__code__:
+            kind = "other"                    # the hermetic spawn guard: look past it to its caller
+        _CODE_KIND[code] = kind
+    return kind
+
+
+def _offending_frame():
+    """The innermost tests/ or scripts/ frame that makes this event a violation, or None.
+
+    A scripts/ frame offends only when test code reached it in-process (a tests/ frame further out): a
+    scripts/ program that imports `_support` and runs standalone (`check-tracker-tables.py` from
+    `release.sh`, or as a test's child process) is not a test, and its child-process walk is the bounded
+    `CORPUS-CHILD-PROCESS-WALKS` residue, not this net's business.
+    """
+    f = sys._getframe(2)
+    while f is not None:
+        kind = _kind_of(f.f_code)
+        if kind == "exempt":
+            return None
+        if kind == "tests":
+            return f
+        if kind == "scripts":
+            outer = f.f_back
+            while outer is not None:
+                if _kind_of(outer.f_code) == "tests":
+                    return f
+                outer = outer.f_back
+            return None
+        if kind in ("src", "door"):
+            return None
+        f = f.f_back
+    return None
+
+
+def _tree_tool_argv(argv):
+    """True when `argv` runs a recursive tree enumeration."""
+    if not argv:
+        return False
+    tool = os.path.basename(str(argv[0])).lower()
+    if tool.endswith(".exe"):
+        tool = tool[:-4]
+    rest = [str(a) for a in argv[1:]]
+    if tool in _TREE_TOOLS:
+        return True
+    if tool in _RECURSIVE_WITH_FLAG:
+        return any(a in ("--recursive", "--dereference-recursive")
+                   or (a[:1] == "-" and a[1:2] != "-" and ("r" in a[1:] or "R" in a[1:])) for a in rest)
+    if tool == "git":
+        words = [a for a in rest if not a.startswith("-")]
+        sub = words[0] if words else ""
+        if "-C" in rest:
+            i = rest.index("-C")
+            words = [a for a in rest[i + 2:] if not a.startswith("-")]
+            sub = words[0] if words else ""
+        if sub == "grep":
+            return True
+        if sub == "ls-files":
+            return any(a == "--others" or (a[:1] == "-" and a[1:2] != "-" and "o" in a[1:]) for a in rest)
+    return False
+
+
+def _segments(argv):
+    """Each simple command a spawn runs: a `sh -c` string is split by shlex on `|`, `;`, `&&`."""
+    if not argv:
+        return []
+    tool = os.path.basename(str(argv[0])).lower().replace(".exe", "")
+    if tool in _SHELLS and len(argv) >= 3 and argv[1] in ("-c", "/c"):
+        import shlex
+        try:
+            words = shlex.split(str(argv[2]), posix=True)
+        except ValueError:
+            words = str(argv[2]).split()
+        segs, cur = [], []
+        for w in words:
+            if w in ("|", ";", "&&", "||"):
+                segs.append(cur)
+                cur = []
+            else:
+                cur.append(w)
+        segs.append(cur)
+        return [s for s in segs if s]
+    return [list(argv)]
+
+
+def _spawn_hits_repo(argv, cwd):
+    """True when a tree-tool spawn would enumerate inside the repo: an explicit path operand that
+    resolves inside it, or (no path operand at all) a cwd inside it."""
+    base = _norm_event_path(cwd)
+    if base is None:
+        return False
+    for seg in _segments(argv):
+        if not _tree_tool_argv(seg):
+            continue
+        seg_cwd = base
+        if "-C" in seg[1:]:
+            i = seg.index("-C")
+            if i + 1 < len(seg):
+                seg_cwd = os.path.normcase(os.path.join(base, str(seg[i + 1])))
+        operands = []
+        for a in seg[1:]:
+            a = str(a)
+            if a.startswith("-"):
+                continue
+            cand = os.path.normcase(os.path.abspath(os.path.join(seg_cwd, a)))
+            if os.path.exists(cand):
+                operands.append(cand)
+        if operands:
+            if any(_in_repo(c) and not _under_mkdtemp(c) for c in operands):
+                return True
+        elif _in_repo(seg_cwd) and not _under_mkdtemp(seg_cwd):
+            return True
+    return False
+
+
+def _corpus_violation(frame, what):
+    where = "%s:%d" % (frame.f_code.co_filename, frame.f_lineno)
+    CORPUS_LATCH.append((where, what))
+    raise CorpusOutsideTheDoor(
+        "%s enumerates %s outside the door: read this repo through `_support.iter_files(root, "
+        "corpus=TRACKED|SHIPS)` or `corpus_snapshot(...)` (0.0.31 M0)." % (where, what))
+
+
+def _audit(event, args):
+    if event not in _POLICED:
+        return
+    try:
+        if event == "tempfile.mkdtemp":
+            p = _norm_event_path(args[0])
+            if p is not None and _in_repo(p):
+                _MKDTEMP_ROOTS.append(p)
+            return
+        if event in ("os.listdir", "os.scandir", "os.fwalk"):
+            p = _norm_event_path(args[0] if args else None)
+            if p is None or not _in_repo(p) or _under_mkdtemp(p):
+                return
+            what = p
+        elif event == "subprocess.Popen":
+            argv = args[1]
+            if isinstance(argv, (str, bytes)):                # Windows: one command line
+                import shlex
+                argv = [w.strip('"') for w in shlex.split(os.fsdecode(argv), posix=os.name != "nt")]
+            argv = [os.fsdecode(a) if isinstance(a, bytes) else a for a in (argv or [])]
+            if not _spawn_hits_repo(argv, args[2]):
+                return
+            what = "the tree tool %r" % (" ".join(str(a) for a in argv)[:120],)
+        elif event == "os.system":
+            argv = ["sh", "-c", os.fsdecode(args[0])]
+            if not _spawn_hits_repo(argv, None):
+                return
+            what = "the tree tool %r" % (os.fsdecode(args[0])[:120],)
+        else:                                            # os.posix_spawn / os.exec / os.spawn
+            argv = list(args[1]) if len(args) > 1 and args[1] is not None else []
+            argv = [os.fsdecode(a) if isinstance(a, bytes) else a for a in argv]
+            if not _spawn_hits_repo(argv, None):
+                return
+            what = "the tree tool %r" % (" ".join(str(a) for a in argv)[:120],)
+        frame = _offending_frame()
+    except CorpusOutsideTheDoor:
+        raise
+    except Exception:  # noqa: BLE001 — a bug in the net must never break an arbitrary stdlib call
+        return
+    if frame is not None:
+        _corpus_violation(frame, what)
+
+
+import importlib as _importlib  # noqa: E402
+import unittest.loader as _unittest_loader  # noqa: E402
+_IMPORTLIB_DIR = os.path.normcase(os.path.dirname(os.path.abspath(_importlib.__file__))) + os.sep
+_UNITTEST_LOADER = os.path.normcase(os.path.abspath(_unittest_loader.__file__))
+_SHUTIL_FILE = os.path.normcase(os.path.abspath(shutil.__file__))
+
+
+def _codes_of(fn):
+    out, stack = set(), [fn.__code__]
+    while stack:
+        c = stack.pop()
+        out.add(c)
+        stack.extend(k for k in c.co_consts if hasattr(k, "co_code"))
+    return out
+
+
+for _fn in (iter_files, files, listdir, corpus_snapshot, _corpus_rels, _door_git, _ship_rules,
+            _walk_fixture):
+    _DOOR_CODES |= _codes_of(_fn)
+
+if not getattr(sys, "_mokata_corpus_audit", False):
+    sys._mokata_corpus_audit = True
+    sys.addaudithook(_audit)
+    __import__("_store_door").install(globals())   # 0.0.31 X1: no test writes a real store
+
+
 # --- H-1a: the BEHAVIOURAL read-only pin ------------------------------------------------
 # "This code path writes nothing durable" cannot be pinned by a name-based sweep (asserting no
 # call to `record_usage`/`all_active` catches only the mutations someone thought to name, and
@@ -730,7 +1166,7 @@ def tree_snapshot(root):
     (they are equally unreadable in both snapshots, so they cannot mask a change)."""
     import hashlib
     snap = {}
-    for dirpath, dirnames, filenames in os.walk(root):
+    for dirpath, dirnames, filenames in os.walk(fixture_root(root)):
         dirnames.sort()
         for name in sorted(filenames):
             ab = os.path.join(dirpath, name)
@@ -1251,6 +1687,7 @@ RULED_CORE_BACKED_GATES = frozenset({
     "completeness",
     "deviation",
     "git-control",                  # 0.0.30 lane F, Jas J12 (GIT-CONTROL-UNDOCUMENTED)
+    "small-route",                  # 0.0.31 X1, D23/D36 (SX-6): adds refusals only
     "hard-rule",
     "no-code-without-failing-test",
     "secret-guard",

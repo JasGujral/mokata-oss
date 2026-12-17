@@ -13,7 +13,7 @@
     "request/response shape"
    ],
    "lexical": {
-    "target_score": 18.5526,
+    "target_score": 18.8599,
     "target_rank": 1
    }
   },
@@ -28,7 +28,7 @@
     "request/response shape"
    ],
    "lexical": {
-    "target_score": 11.8413,
+    "target_score": 11.71,
     "target_rank": 1
    }
   },
@@ -43,7 +43,7 @@
     "a status code"
    ],
    "lexical": {
-    "target_score": 8.8024,
+    "target_score": 8.6408,
     "target_rank": 1
    }
   },
@@ -57,7 +57,7 @@
     "route, handler, endpoint, or public interface"
    ],
    "lexical": {
-    "target_score": 11.7948,
+    "target_score": 11.6265,
     "target_rank": 1
    }
   },
@@ -73,7 +73,7 @@
     "a status code"
    ],
    "lexical": {
-    "target_score": 18.6176,
+    "target_score": 18.7085,
     "target_rank": 1
    }
   },
@@ -85,8 +85,8 @@
    "chosen": null,
    "relied_on": [],
    "lexical": {
-    "target_score": -3.2574,
-    "target_rank": 53
+    "target_score": -3.1643,
+    "target_rank": 50
    }
   },
   {
@@ -100,7 +100,7 @@
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 8
+    "target_rank": 7
    }
   },
   {
@@ -114,7 +114,7 @@
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 16
+    "target_rank": 13
    }
   },
   {
@@ -128,8 +128,8 @@
     "migrates callers off an old shape"
    ],
    "lexical": {
-    "target_score": 0.9536,
-    "target_rank": 5
+    "target_score": 1.181,
+    "target_rank": 6
    }
   },
   {
@@ -141,7 +141,7 @@
    "relied_on": [],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 13
+    "target_rank": 15
    }
   },
   {
@@ -155,7 +155,7 @@
     "@nestjs/core"
    ],
    "lexical": {
-    "target_score": 12.7129,
+    "target_score": 13.3358,
     "target_rank": 1
    }
   },
@@ -169,7 +169,7 @@
     "controller, module, provider, guard, pipe or DTO"
    ],
    "lexical": {
-    "target_score": 6.6929,
+    "target_score": 6.5807,
     "target_rank": 1
    }
   },
@@ -184,7 +184,7 @@
     "@nestjs/core"
    ],
    "lexical": {
-    "target_score": 11.7948,
+    "target_score": 11.6265,
     "target_rank": 1
    }
   },
@@ -199,7 +199,7 @@
     "@nestjs/core"
    ],
    "lexical": {
-    "target_score": 12.3056,
+    "target_score": 12.1373,
     "target_rank": 1
    }
   },
@@ -213,7 +213,7 @@
     "controller, module, provider, guard, pipe or DTO"
    ],
    "lexical": {
-    "target_score": 6.6929,
+    "target_score": 6.5807,
     "target_rank": 1
    }
   },
@@ -225,8 +225,8 @@
    "chosen": null,
    "relied_on": [],
    "lexical": {
-    "target_score": -6.0778,
-    "target_rank": 54
+    "target_score": -5.4443,
+    "target_rank": 51
    }
   },
   {
@@ -240,7 +240,7 @@
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 11
+    "target_rank": 10
    }
   },
   {
@@ -251,8 +251,8 @@
    "chosen": null,
    "relied_on": [],
    "lexical": {
-    "target_score": -4.7005,
-    "target_rank": 53
+    "target_score": -4.6444,
+    "target_rank": 50
    }
   },
   {
@@ -263,8 +263,8 @@
    "chosen": null,
    "relied_on": [],
    "lexical": {
-    "target_score": -0.2147,
-    "target_rank": 53
+    "target_score": -0.0757,
+    "target_rank": 51
    }
   },
   {
@@ -276,7 +276,7 @@
    "relied_on": [],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 7
+    "target_rank": 5
    }
   },
   {
@@ -290,7 +290,7 @@
     "weighing options or trade-offs"
    ],
    "lexical": {
-    "target_score": 16.7038,
+    "target_score": 16.3344,
     "target_rank": 1
    }
   },
@@ -305,7 +305,7 @@
     "describing a NEW problem/feature"
    ],
    "lexical": {
-    "target_score": 17.3891,
+    "target_score": 17.1086,
     "target_rank": 1
    }
   },
@@ -320,7 +320,7 @@
     "describing a NEW problem/feature"
    ],
    "lexical": {
-    "target_score": 8.4275,
+    "target_score": 8.3307,
     "target_rank": 1
    }
   },
@@ -334,7 +334,7 @@
     "exploring an approach"
    ],
    "lexical": {
-    "target_score": 8.7376,
+    "target_score": 8.6408,
     "target_rank": 1
    }
   },
@@ -348,7 +348,7 @@
     "weighing options or trade-offs"
    ],
    "lexical": {
-    "target_score": 8.7037,
+    "target_score": 8.5916,
     "target_rank": 1
    }
   },
@@ -361,7 +361,7 @@
    "relied_on": [],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 8
+    "target_rank": 6
    }
   },
   {
@@ -375,7 +375,7 @@
     "write or define the spec"
    ],
    "lexical": {
-    "target_score": 1.3332,
+    "target_score": 1.3486,
     "target_rank": 15
    }
   },
@@ -391,7 +391,7 @@
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 20
+    "target_rank": 22
    }
   },
   {
@@ -402,7 +402,7 @@
    "chosen": null,
    "relied_on": [],
    "lexical": {
-    "target_score": 1.1451,
+    "target_score": 1.2104,
     "target_rank": 5
    }
   },
@@ -432,7 +432,7 @@
     "running browser"
    ],
    "lexical": {
-    "target_score": 23.0483,
+    "target_score": 23.0283,
     "target_rank": 1
    }
   },
@@ -447,7 +447,7 @@
     "running browser"
    ],
    "lexical": {
-    "target_score": 12.7579,
+    "target_score": 12.5896,
     "target_rank": 1
    }
   },
@@ -461,7 +461,7 @@
     "DevTools-observable surface"
    ],
    "lexical": {
-    "target_score": 11.6994,
+    "target_score": 12.0629,
     "target_rank": 1
    }
   },
@@ -476,7 +476,7 @@
     "running browser"
    ],
    "lexical": {
-    "target_score": 9.3738,
+    "target_score": 9.7146,
     "target_rank": 1
    }
   },
@@ -491,7 +491,7 @@
     "running browser"
    ],
    "lexical": {
-    "target_score": 14.4177,
+    "target_score": 14.4487,
     "target_rank": 1
    }
   },
@@ -505,8 +505,8 @@
     "failing tests written"
    ],
    "lexical": {
-    "target_score": -4.2868,
-    "target_rank": 54
+    "target_score": -4.4847,
+    "target_rank": 51
    }
   },
   {
@@ -517,8 +517,8 @@
    "chosen": null,
    "relied_on": [],
    "lexical": {
-    "target_score": -0.828,
-    "target_rank": 49
+    "target_score": -0.7999,
+    "target_rank": 46
    }
   },
   {
@@ -531,8 +531,8 @@
     "hot path, a database query, a cache, or a batch/loop"
    ],
    "lexical": {
-    "target_score": -1.5455,
-    "target_rank": 51
+    "target_score": -1.5175,
+    "target_rank": 49
    }
   },
   {
@@ -543,7 +543,7 @@
    "chosen": "debug",
    "relied_on": [],
    "lexical": {
-    "target_score": 0.4469,
+    "target_score": 0.4189,
     "target_rank": 9
    }
   },
@@ -555,7 +555,7 @@
    "chosen": null,
    "relied_on": [],
    "lexical": {
-    "target_score": 6.1051,
+    "target_score": 5.9929,
     "target_rank": 1
    }
   },
@@ -566,11 +566,11 @@
    "expect": "bug",
    "chosen": "bug",
    "relied_on": [
-    "concrete reproducer or bug report",
-    "regression test then a fix"
+    "Start from a reproducer",
+    "a failing test, then fix"
    ],
    "lexical": {
-    "target_score": 5.9045,
+    "target_score": 5.7334,
     "target_rank": 1
    }
   },
@@ -580,12 +580,10 @@
    "prompt": "Bug report: dates before 1970 crash the parser; here are the exact steps to reproduce",
    "expect": "bug",
    "chosen": "bug",
-   "relied_on": [
-    "concrete reproducer or bug report"
-   ],
+   "relied_on": [],
    "lexical": {
-    "target_score": 7.3456,
-    "target_rank": 2
+    "target_score": 2.6985,
+    "target_rank": 5
    }
   },
   {
@@ -595,11 +593,11 @@
    "expect": "bug",
    "chosen": "bug",
    "relied_on": [
-    "regression test then a fix"
+    "a failing test, then fix"
    ],
    "lexical": {
-    "target_score": 22.6656,
-    "target_rank": 1
+    "target_score": 4.2074,
+    "target_rank": 4
    }
   },
   {
@@ -609,12 +607,11 @@
    "expect": "bug",
    "chosen": "bug",
    "relied_on": [
-    "concrete reproducer or bug report",
-    "regression test then a fix"
+    "a failing test, then fix"
    ],
    "lexical": {
-    "target_score": 27.7288,
-    "target_rank": 1
+    "target_score": 4.2074,
+    "target_rank": 5
    }
   },
   {
@@ -624,12 +621,11 @@
    "expect": "bug",
    "chosen": "bug",
    "relied_on": [
-    "concrete reproducer or bug report",
-    "regression test then a fix"
+    "a failing test, then fix"
    ],
    "lexical": {
-    "target_score": 5.3936,
-    "target_rank": 2
+    "target_score": 5.397,
+    "target_rank": 3
    }
   },
   {
@@ -656,18 +652,16 @@
    "relied_on": [],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 11
+    "target_rank": 10
    }
   },
   {
    "target": "bug",
    "kind": "near_miss",
    "prompt": "Can you make the CSV export faster?",
-   "expect": "optimize",
-   "chosen": "optimize",
-   "relied_on": [
-    "faster or lighter"
-   ],
+   "expect": "performance",
+   "chosen": "performance",
+   "relied_on": [],
    "lexical": {
     "target_score": 0.0,
     "target_rank": 6
@@ -683,7 +677,7 @@
     "failing tests written"
    ],
    "lexical": {
-    "target_score": 5.0574,
+    "target_score": 4.9452,
     "target_rank": 4
    }
   },
@@ -711,7 +705,7 @@
     "chain of skills to run in order"
    ],
    "lexical": {
-    "target_score": 15.7594,
+    "target_score": 15.6267,
     "target_rank": 1
    }
   },
@@ -725,7 +719,7 @@
     "chain of skills to run in order"
    ],
    "lexical": {
-    "target_score": 16.4709,
+    "target_score": 17.675,
     "target_rank": 1
    }
   },
@@ -739,7 +733,7 @@
     "chain of skills to run in order"
    ],
    "lexical": {
-    "target_score": 8.9569,
+    "target_score": 9.1903,
     "target_rank": 1
    }
   },
@@ -753,7 +747,7 @@
     "chain of skills to run in order"
    ],
    "lexical": {
-    "target_score": 9.3117,
+    "target_score": 9.4799,
     "target_rank": 1
    }
   },
@@ -767,7 +761,7 @@
     "chain of skills to run in order"
    ],
    "lexical": {
-    "target_score": 8.5109,
+    "target_score": 9.3553,
     "target_rank": 1
    }
   },
@@ -781,7 +775,7 @@
     "full pipeline end-to-end"
    ],
    "lexical": {
-    "target_score": 1.1451,
+    "target_score": 1.2104,
     "target_rank": 15
    }
   },
@@ -796,7 +790,7 @@
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 27
+    "target_rank": 25
    }
   },
   {
@@ -835,8 +829,8 @@
     "Show where the run is"
    ],
    "lexical": {
-    "target_score": 1.1451,
-    "target_rank": 18
+    "target_score": 1.2104,
+    "target_rank": 17
    }
   },
   {
@@ -850,7 +844,7 @@
     "quality-gate step"
    ],
    "lexical": {
-    "target_score": 14.298,
+    "target_score": 14.0737,
     "target_rank": 1
    }
   },
@@ -865,7 +859,7 @@
     "GitHub Actions or other CI workflow"
    ],
    "lexical": {
-    "target_score": 17.5322,
+    "target_score": 17.2517,
     "target_rank": 1
    }
   },
@@ -880,7 +874,7 @@
     "quality-gate step"
    ],
    "lexical": {
-    "target_score": 16.1945,
+    "target_score": 16.9724,
     "target_rank": 1
    }
   },
@@ -894,7 +888,7 @@
     "GitHub Actions or other CI workflow"
    ],
    "lexical": {
-    "target_score": 13.0233,
+    "target_score": 12.7989,
     "target_rank": 1
    }
   },
@@ -909,7 +903,7 @@
     "GitHub Actions or other CI workflow"
    ],
    "lexical": {
-    "target_score": 13.2331,
+    "target_score": 13.1018,
     "target_rank": 1
    }
   },
@@ -921,23 +915,20 @@
    "chosen": null,
    "relied_on": [],
    "lexical": {
-    "target_score": 0.8673,
-    "target_rank": 19
+    "target_score": 0.9229,
+    "target_rank": 21
    }
   },
   {
    "target": "ci-cd",
    "kind": "near_miss",
    "prompt": "Plan a canary rollout with rollback thresholds for the new checkout",
-   "expect": "shipping",
-   "chosen": "shipping",
-   "relied_on": [
-    "rollout strategy (staged, canary, blue-green, feature-flagged)",
-    "rollback or abort thresholds"
-   ],
+   "expect": "ship",
+   "chosen": "ship",
+   "relied_on": [],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 14
+    "target_rank": 16
    }
   },
   {
@@ -952,7 +943,7 @@
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 10
+    "target_rank": 9
    }
   },
   {
@@ -964,7 +955,7 @@
    "relied_on": [],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 14
+    "target_rank": 12
    }
   },
   {
@@ -975,7 +966,7 @@
    "chosen": "debug",
    "relied_on": [],
    "lexical": {
-    "target_score": 1.565,
+    "target_score": 1.5089,
     "target_rank": 8
    }
   },
@@ -989,7 +980,7 @@
     "root-causing"
    ],
    "lexical": {
-    "target_score": 11.7948,
+    "target_score": 11.6265,
     "target_rank": 1
    }
   },
@@ -1003,7 +994,7 @@
     "something is broken and asks why"
    ],
    "lexical": {
-    "target_score": 8.7037,
+    "target_score": 8.5916,
     "target_rank": 1
    }
   },
@@ -1017,7 +1008,7 @@
     "root-causing"
    ],
    "lexical": {
-    "target_score": 11.0976,
+    "target_score": 11.0224,
     "target_rank": 1
    }
   },
@@ -1029,7 +1020,7 @@
    "chosen": "debug",
    "relied_on": [],
    "lexical": {
-    "target_score": 7.4045,
+    "target_score": 7.2923,
     "target_rank": 1
    }
   },
@@ -1043,7 +1034,7 @@
     "root-causing"
    ],
    "lexical": {
-    "target_score": 14.8858,
+    "target_score": 14.6615,
     "target_rank": 1
    }
   },
@@ -1055,19 +1046,17 @@
    "chosen": "develop",
    "relied_on": [],
    "lexical": {
-    "target_score": -2.4029,
-    "target_rank": 54
+    "target_score": -2.5728,
+    "target_rank": 51
    }
   },
   {
    "target": "debug",
    "kind": "near_miss",
    "prompt": "Make the search endpoint faster",
-   "expect": "optimize",
-   "chosen": "optimize",
-   "relied_on": [
-    "faster or lighter"
-   ],
+   "expect": "performance",
+   "chosen": "performance",
+   "relied_on": [],
    "lexical": {
     "target_score": 0.0,
     "target_rank": 11
@@ -1088,21 +1077,6 @@
   {
    "target": "debug",
    "kind": "near_miss",
-   "prompt": "Here is a reproducer and the bug report, write the regression test then fix",
-   "expect": "bug",
-   "chosen": "bug",
-   "relied_on": [
-    "concrete reproducer or bug report",
-    "regression test then a fix"
-   ],
-   "lexical": {
-    "target_score": 8.1221,
-    "target_rank": 2
-   }
-  },
-  {
-   "target": "debug",
-   "kind": "near_miss",
    "prompt": "Show me the governed rules mokata is enforcing",
    "expect": "govern",
    "chosen": "govern",
@@ -1112,7 +1086,22 @@
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 21
+    "target_rank": 20
+   }
+  },
+  {
+   "target": "debug",
+   "kind": "near_miss",
+   "prompt": "The diff is finished and green; check it against the spec before we merge",
+   "expect": "review",
+   "chosen": "review",
+   "relied_on": [
+    "check/review a diff or change",
+    "tests are GREEN"
+   ],
+   "lexical": {
+    "target_score": 0.0,
+    "target_rank": 29
    }
   },
   {
@@ -1125,7 +1114,7 @@
     "independent subtasks + a dependency plan"
    ],
    "lexical": {
-    "target_score": 28.5963,
+    "target_score": 27.9866,
     "target_rank": 1
    }
   },
@@ -1139,7 +1128,7 @@
     "independent subtasks + a dependency plan"
    ],
    "lexical": {
-    "target_score": 9.2427,
+    "target_score": 9.2328,
     "target_rank": 1
    }
   },
@@ -1151,7 +1140,7 @@
    "chosen": "decompose",
    "relied_on": [],
    "lexical": {
-    "target_score": 4.8971,
+    "target_score": 4.878,
     "target_rank": 3
    }
   },
@@ -1165,7 +1154,7 @@
     "independent subtasks + a dependency plan"
    ],
    "lexical": {
-    "target_score": 21.1287,
+    "target_score": 20.3039,
     "target_rank": 1
    }
   },
@@ -1179,7 +1168,7 @@
     "independent subtasks + a dependency plan"
    ],
    "lexical": {
-    "target_score": 12.3056,
+    "target_score": 12.1373,
     "target_rank": 1
    }
   },
@@ -1191,7 +1180,7 @@
    "chosen": null,
    "relied_on": [],
    "lexical": {
-    "target_score": 3.6019,
+    "target_score": 3.5458,
     "target_rank": 1
    }
   },
@@ -1220,7 +1209,7 @@
     "chain of skills to run in order"
    ],
    "lexical": {
-    "target_score": 3.4477,
+    "target_score": 3.1467,
     "target_rank": 5
    }
   },
@@ -1250,8 +1239,8 @@
     "7-phase tracker"
    ],
    "lexical": {
-    "target_score": 1.1451,
-    "target_rank": 14
+    "target_score": 1.2104,
+    "target_rank": 13
    }
   },
   {
@@ -1264,7 +1253,7 @@
     "removes or retires a symbol, endpoint, flag, or module"
    ],
    "lexical": {
-    "target_score": 9.784,
+    "target_score": 9.6157,
     "target_rank": 1
    }
   },
@@ -1279,7 +1268,7 @@
     "migrates callers off an old shape"
    ],
    "lexical": {
-    "target_score": 20.4985,
+    "target_score": 19.7072,
     "target_rank": 1
    }
   },
@@ -1293,7 +1282,7 @@
     "migrates callers off an old shape"
    ],
    "lexical": {
-    "target_score": 10.8056,
+    "target_score": 10.6373,
     "target_rank": 1
    }
   },
@@ -1307,7 +1296,7 @@
     "removes or retires a symbol, endpoint, flag, or module"
    ],
    "lexical": {
-    "target_score": 21.5018,
+    "target_score": 21.1653,
     "target_rank": 1
    }
   },
@@ -1321,7 +1310,7 @@
     "migrates callers off an old shape"
    ],
    "lexical": {
-    "target_score": 17.4075,
+    "target_score": 16.6723,
     "target_rank": 1
    }
   },
@@ -1333,7 +1322,7 @@
    "chosen": null,
    "relied_on": [],
    "lexical": {
-    "target_score": 8.3489,
+    "target_score": 8.1806,
     "target_rank": 1
    }
   },
@@ -1345,8 +1334,8 @@
    "chosen": null,
    "relied_on": [],
    "lexical": {
-    "target_score": 3.6019,
-    "target_rank": 3
+    "target_score": 3.035,
+    "target_rank": 5
    }
   },
   {
@@ -1360,7 +1349,7 @@
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 21
+    "target_rank": 22
    }
   },
   {
@@ -1371,7 +1360,7 @@
    "chosen": null,
    "relied_on": [],
    "lexical": {
-    "target_score": 5.5943,
+    "target_score": 5.4821,
     "target_rank": 3
    }
   },
@@ -1398,7 +1387,7 @@
     "minimum implementation"
    ],
    "lexical": {
-    "target_score": 23.0486,
+    "target_score": 23.1668,
     "target_rank": 1
    }
   },
@@ -1412,7 +1401,7 @@
     "approved, spec-backed change"
    ],
    "lexical": {
-    "target_score": 16.9838,
+    "target_score": 16.8895,
     "target_rank": 1
    }
   },
@@ -1427,7 +1416,7 @@
     "approved, spec-backed change"
    ],
    "lexical": {
-    "target_score": 20.6287,
+    "target_score": 19.8217,
     "target_rank": 1
    }
   },
@@ -1442,7 +1431,7 @@
     "approved, spec-backed change"
    ],
    "lexical": {
-    "target_score": 5.9512,
+    "target_score": 5.8761,
     "target_rank": 3
    }
   },
@@ -1457,7 +1446,7 @@
     "approved, spec-backed change"
    ],
    "lexical": {
-    "target_score": 11.2091,
+    "target_score": 11.0217,
     "target_rank": 1
    }
   },
@@ -1471,8 +1460,8 @@
     "exploring an approach"
    ],
    "lexical": {
-    "target_score": 0.1915,
-    "target_rank": 9
+    "target_score": 0.3066,
+    "target_rank": 8
    }
   },
   {
@@ -1485,7 +1474,7 @@
     "failing tests written"
    ],
    "lexical": {
-    "target_score": 5.0574,
+    "target_score": 4.9452,
     "target_rank": 5
    }
   },
@@ -1500,7 +1489,7 @@
     "tests are GREEN"
    ],
    "lexical": {
-    "target_score": 5.5682,
+    "target_score": 5.4561,
     "target_rank": 2
    }
   },
@@ -1512,7 +1501,7 @@
    "chosen": null,
    "relied_on": [],
    "lexical": {
-    "target_score": 3.6019,
+    "target_score": 3.5458,
     "target_rank": 1
    }
   },
@@ -1541,7 +1530,7 @@
     "site URLs"
    ],
    "lexical": {
-    "target_score": 26.7314,
+    "target_score": 26.3949,
     "target_rank": 1
    }
   },
@@ -1555,7 +1544,7 @@
     "site URLs"
    ],
    "lexical": {
-    "target_score": 5.3936,
+    "target_score": 5.2814,
     "target_rank": 2
    }
   },
@@ -1569,7 +1558,7 @@
     "published documentation topics"
    ],
    "lexical": {
-    "target_score": 11.284,
+    "target_score": 11.1157,
     "target_rank": 1
    }
   },
@@ -1584,7 +1573,7 @@
     "site URLs"
    ],
    "lexical": {
-    "target_score": 19.1992,
+    "target_score": 18.9188,
     "target_rank": 1
    }
   },
@@ -1596,8 +1585,8 @@
    "chosen": "docs",
    "relied_on": [],
    "lexical": {
-    "target_score": 2.3026,
-    "target_rank": 1
+    "target_score": 2.2465,
+    "target_rank": 2
    }
   },
   {
@@ -1611,7 +1600,7 @@
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 23
+    "target_rank": 24
    }
   },
   {
@@ -1626,7 +1615,7 @@
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 22
+    "target_rank": 24
    }
   },
   {
@@ -1639,8 +1628,8 @@
     "every /mokata command and bundled skill on one screen"
    ],
    "lexical": {
-    "target_score": 1.8673,
-    "target_rank": 8
+    "target_score": 1.7,
+    "target_rank": 10
    }
   },
   {
@@ -1651,8 +1640,8 @@
    "chosen": null,
    "relied_on": [],
    "lexical": {
-    "target_score": -0.0477,
-    "target_rank": 54
+    "target_score": -0.0757,
+    "target_rank": 51
    }
   },
   {
@@ -1679,7 +1668,7 @@
     "ADR / decision record / changelog"
    ],
    "lexical": {
-    "target_score": 6.6929,
+    "target_score": 6.5807,
     "target_rank": 1
    }
   },
@@ -1694,7 +1683,7 @@
     "ADR / decision record / changelog"
    ],
    "lexical": {
-    "target_score": 8.0864,
+    "target_score": 7.9462,
     "target_rank": 1
    }
   },
@@ -1709,7 +1698,7 @@
     "ADR / decision record / changelog"
    ],
    "lexical": {
-    "target_score": 13.2501,
+    "target_score": 13.4777,
     "target_rank": 1
    }
   },
@@ -1724,7 +1713,7 @@
     "ADR / decision record / changelog"
    ],
    "lexical": {
-    "target_score": 17.5493,
+    "target_score": 17.325,
     "target_rank": 1
    }
   },
@@ -1738,7 +1727,7 @@
     "ADR / decision record / changelog"
    ],
    "lexical": {
-    "target_score": 12.3056,
+    "target_score": 12.1373,
     "target_rank": 1
    }
   },
@@ -1753,8 +1742,8 @@
     "docs may have gone stale"
    ],
    "lexical": {
-    "target_score": 1.5201,
-    "target_rank": 19
+    "target_score": 1.5722,
+    "target_rank": 10
    }
   },
   {
@@ -1766,7 +1755,7 @@
    "relied_on": [],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 19
+    "target_rank": 18
    }
   },
   {
@@ -1780,7 +1769,7 @@
     "site URLs"
    ],
    "lexical": {
-    "target_score": 3.091,
+    "target_score": 3.035,
     "target_rank": 2
    }
   },
@@ -1793,22 +1782,21 @@
    "relied_on": [],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 27
+    "target_rank": 28
    }
   },
   {
    "target": "docs-adr",
    "kind": "near_miss",
    "prompt": "Plan the rollout and rollback thresholds for the release",
-   "expect": "shipping",
-   "chosen": "shipping",
+   "expect": "ship",
+   "chosen": "ship",
    "relied_on": [
-    "rollout strategy (staged, canary, blue-green, feature-flagged)",
-    "rollback or abort thresholds"
+    "finish, merge, release, or wrap up a change"
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 19
+    "target_rank": 20
    }
   },
   {
@@ -1822,7 +1810,7 @@
     "docs may have gone stale"
    ],
    "lexical": {
-    "target_score": 20.9649,
+    "target_score": 20.9789,
     "target_rank": 1
    }
   },
@@ -1837,7 +1825,7 @@
     "docs may have gone stale"
    ],
    "lexical": {
-    "target_score": 20.0018,
+    "target_score": 19.6653,
     "target_rank": 1
    }
   },
@@ -1853,7 +1841,7 @@
     "drift"
    ],
    "lexical": {
-    "target_score": 19.9506,
+    "target_score": 20.301,
     "target_rank": 1
    }
   },
@@ -1868,7 +1856,7 @@
     "docs may have gone stale"
    ],
    "lexical": {
-    "target_score": 11.8426,
+    "target_score": 11.9859,
     "target_rank": 1
    }
   },
@@ -1884,7 +1872,7 @@
     "drift"
    ],
    "lexical": {
-    "target_score": 18.1471,
+    "target_score": 17.9037,
     "target_rank": 1
    }
   },
@@ -1896,8 +1884,8 @@
    "chosen": null,
    "relied_on": [],
    "lexical": {
-    "target_score": -1.7346,
-    "target_rank": 52
+    "target_score": -1.8458,
+    "target_rank": 49
    }
   },
   {
@@ -1908,7 +1896,7 @@
    "chosen": null,
    "relied_on": [],
    "lexical": {
-    "target_score": 6.0607,
+    "target_score": 5.8252,
     "target_rank": 1
    }
   },
@@ -1938,7 +1926,7 @@
     "site URLs"
    ],
    "lexical": {
-    "target_score": 2.3026,
+    "target_score": 2.2465,
     "target_rank": 8
    }
   },
@@ -1952,7 +1940,7 @@
     "team write journal"
    ],
    "lexical": {
-    "target_score": 1.8673,
+    "target_score": 1.7,
     "target_rank": 6
    }
   },
@@ -1966,7 +1954,7 @@
     "Check mokata's install"
    ],
    "lexical": {
-    "target_score": 5.7711,
+    "target_score": 5.6589,
     "target_rank": 1
    }
   },
@@ -1978,7 +1966,7 @@
    "chosen": "doctor",
    "relied_on": [],
    "lexical": {
-    "target_score": 3.6019,
+    "target_score": 3.5458,
     "target_rank": 1
    }
   },
@@ -1992,7 +1980,7 @@
     "Check mokata's install"
    ],
    "lexical": {
-    "target_score": 23.671,
+    "target_score": 23.2783,
     "target_rank": 1
    }
   },
@@ -2006,7 +1994,7 @@
     "Check mokata's install"
    ],
    "lexical": {
-    "target_score": 14.8934,
+    "target_score": 14.5087,
     "target_rank": 1
    }
   },
@@ -2020,7 +2008,7 @@
     "Check mokata's install"
    ],
    "lexical": {
-    "target_score": 11.1647,
+    "target_score": 10.9403,
     "target_rank": 1
    }
   },
@@ -2036,7 +2024,7 @@
     "/mcp doesn't list mokata"
    ],
    "lexical": {
-    "target_score": 7.0091,
+    "target_score": 6.897,
     "target_rank": 2
    }
   },
@@ -2062,7 +2050,7 @@
    "chosen": null,
    "relied_on": [],
    "lexical": {
-    "target_score": 2.1355,
+    "target_score": 2.0794,
     "target_rank": 3
    }
   },
@@ -2076,8 +2064,8 @@
     "Guided first-run setup"
    ],
    "lexical": {
-    "target_score": 2.3026,
-    "target_rank": 7
+    "target_score": 2.2465,
+    "target_rank": 6
    }
   },
   {
@@ -2090,7 +2078,7 @@
     "installed version"
    ],
    "lexical": {
-    "target_score": 4.8901,
+    "target_score": 4.7779,
     "target_rank": 2
    }
   },
@@ -2104,7 +2092,7 @@
     "Enter the pipeline at a phase"
    ],
    "lexical": {
-    "target_score": 10.3284,
+    "target_score": 10.1602,
     "target_rank": 1
    }
   },
@@ -2118,7 +2106,7 @@
     "Enter the pipeline at a phase"
    ],
    "lexical": {
-    "target_score": 8.1929,
+    "target_score": 8.0807,
     "target_rank": 1
    }
   },
@@ -2132,7 +2120,7 @@
     "Enter the pipeline at a phase"
    ],
    "lexical": {
-    "target_score": 12.1263,
+    "target_score": 12.8493,
     "target_rank": 1
    }
   },
@@ -2146,7 +2134,7 @@
     "Enter the pipeline at a phase"
    ],
    "lexical": {
-    "target_score": 6.6929,
+    "target_score": 6.5807,
     "target_rank": 1
    }
   },
@@ -2160,7 +2148,7 @@
     "Enter the pipeline at a phase"
    ],
    "lexical": {
-    "target_score": 10.3284,
+    "target_score": 10.1602,
     "target_rank": 1
    }
   },
@@ -2175,7 +2163,7 @@
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 28
+    "target_rank": 26
    }
   },
   {
@@ -2189,7 +2177,7 @@
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 30
+    "target_rank": 28
    }
   },
   {
@@ -2200,7 +2188,7 @@
    "chosen": null,
    "relied_on": [],
    "lexical": {
-    "target_score": 3.6019,
+    "target_score": 3.5458,
     "target_rank": 1
    }
   },
@@ -2216,7 +2204,7 @@
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 32
+    "target_rank": 30
    }
   },
   {
@@ -2230,7 +2218,7 @@
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 21
+    "target_rank": 22
    }
   },
   {
@@ -2244,7 +2232,7 @@
     "parallel subagents"
    ],
    "lexical": {
-    "target_score": 16.858,
+    "target_score": 16.6989,
     "target_rank": 1
    }
   },
@@ -2258,7 +2246,7 @@
     "execution mode for a run"
    ],
    "lexical": {
-    "target_score": 10.6575,
+    "target_score": 10.6546,
     "target_rank": 1
    }
   },
@@ -2273,7 +2261,7 @@
     "parallel subagents"
    ],
    "lexical": {
-    "target_score": 17.1945,
+    "target_score": 17.0354,
     "target_rank": 1
    }
   },
@@ -2288,7 +2276,7 @@
     "parallel subagents"
    ],
    "lexical": {
-    "target_score": 9.0016,
+    "target_score": 8.9547,
     "target_rank": 1
    }
   },
@@ -2302,7 +2290,7 @@
     "execution mode for a run"
    ],
    "lexical": {
-    "target_score": 11.4583,
+    "target_score": 11.29,
     "target_rank": 1
    }
   },
@@ -2317,7 +2305,7 @@
     "7-phase tracker"
    ],
    "lexical": {
-    "target_score": 4.4105,
+    "target_score": 4.3984,
     "target_rank": 3
    }
   },
@@ -2332,7 +2320,7 @@
     "team-readiness preflight"
    ],
    "lexical": {
-    "target_score": 3.8997,
+    "target_score": 3.9089,
     "target_rank": 3
    }
   },
@@ -2372,7 +2360,7 @@
     "live, clickable dashboard of the run"
    ],
    "lexical": {
-    "target_score": 1.1451,
+    "target_score": 1.2104,
     "target_rank": 8
    }
   },
@@ -2387,7 +2375,7 @@
     "cited review page"
    ],
    "lexical": {
-    "target_score": 11.9914,
+    "target_score": 11.8601,
     "target_rank": 1
    }
   },
@@ -2401,7 +2389,7 @@
     "cited review page"
    ],
    "lexical": {
-    "target_score": 11.0976,
+    "target_score": 10.9293,
     "target_rank": 1
    }
   },
@@ -2415,7 +2403,7 @@
     "Explain a change set"
    ],
    "lexical": {
-    "target_score": 21.9368,
+    "target_score": 21.8604,
     "target_rank": 1
    }
   },
@@ -2430,7 +2418,7 @@
     "cited review page"
    ],
    "lexical": {
-    "target_score": 9.5022,
+    "target_score": 9.371,
     "target_rank": 1
    }
   },
@@ -2445,7 +2433,7 @@
     "cited review page"
    ],
    "lexical": {
-    "target_score": 6.8895,
+    "target_score": 6.8143,
     "target_rank": 1
    }
   },
@@ -2459,7 +2447,7 @@
     "check/review a diff or change"
    ],
    "lexical": {
-    "target_score": 1.9924,
+    "target_score": 1.9363,
     "target_rank": 6
    }
   },
@@ -2474,7 +2462,7 @@
     "live diff"
    ],
    "lexical": {
-    "target_score": 1.9924,
+    "target_score": 1.9363,
     "target_rank": 6
    }
   },
@@ -2486,7 +2474,7 @@
    "chosen": null,
    "relied_on": [],
    "lexical": {
-    "target_score": 3.6019,
+    "target_score": 3.5458,
     "target_rank": 1
    }
   },
@@ -2501,7 +2489,7 @@
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 30
+    "target_rank": 28
    }
   },
   {
@@ -2516,7 +2504,7 @@
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 25
+    "target_rank": 26
    }
   },
   {
@@ -2529,7 +2517,7 @@
     "UI component, a view, a template, or a stylesheet"
    ],
    "lexical": {
-    "target_score": 5.9045,
+    "target_score": 6.2443,
     "target_rank": 1
    }
   },
@@ -2543,7 +2531,7 @@
     "colour/contrast choice"
    ],
    "lexical": {
-    "target_score": 19.543,
+    "target_score": 19.2626,
     "target_rank": 1
    }
   },
@@ -2557,7 +2545,7 @@
     "UI component, a view, a template, or a stylesheet"
    ],
    "lexical": {
-    "target_score": 7.2037,
+    "target_score": 7.0916,
     "target_rank": 1
    }
   },
@@ -2571,7 +2559,7 @@
     "UI component, a view, a template, or a stylesheet"
    ],
    "lexical": {
-    "target_score": 14.6082,
+    "target_score": 14.325,
     "target_rank": 1
    }
   },
@@ -2585,7 +2573,7 @@
     "UI component, a view, a template, or a stylesheet"
    ],
    "lexical": {
-    "target_score": 4.4957,
+    "target_score": 4.4766,
     "target_rank": 3
    }
   },
@@ -2597,7 +2585,7 @@
    "chosen": null,
    "relied_on": [],
    "lexical": {
-    "target_score": 0.8938,
+    "target_score": 0.9308,
     "target_rank": 13
    }
   },
@@ -2609,37 +2597,32 @@
    "chosen": null,
    "relied_on": [],
    "lexical": {
-    "target_score": -4.7005,
-    "target_rank": 54
+    "target_score": -4.6444,
+    "target_rank": 51
    }
   },
   {
    "target": "frontend-a11y",
    "kind": "near_miss",
    "prompt": "The React bundle is too big, measure and cut it",
-   "expect": "frontend-perf",
-   "chosen": "frontend-perf",
-   "relied_on": [
-    "bundle-size, render-count or load-time budget",
-    "React web change is made in the name of speed"
-   ],
+   "expect": "performance",
+   "chosen": "performance",
+   "relied_on": [],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 26
+    "target_rank": 25
    }
   },
   {
    "target": "frontend-a11y",
    "kind": "near_miss",
    "prompt": "Add a Server Function that reads protected data",
-   "expect": "frontend-security",
-   "chosen": "frontend-security",
-   "relied_on": [
-    "Server Function, a route handler, a page that reads protected data"
-   ],
+   "expect": "security",
+   "chosen": "security",
+   "relied_on": [],
    "lexical": {
-    "target_score": 0.7571,
-    "target_rank": 15
+    "target_score": 0.9256,
+    "target_rank": 12
    }
   },
   {
@@ -2650,146 +2633,8 @@
    "chosen": "performance",
    "relied_on": [],
    "lexical": {
-    "target_score": 2.3026,
-    "target_rank": 6
-   }
-  },
-  {
-   "target": "frontend-perf",
-   "kind": "positive",
-   "prompt": "Our React web page's bundle size is over budget; measure and cut it",
-   "expect": "frontend-perf",
-   "chosen": "frontend-perf",
-   "relied_on": [
-    "bundle-size, render-count or load-time budget",
-    "React web change is made in the name of speed"
-   ],
-   "lexical": {
-    "target_score": 23.6158,
-    "target_rank": 1
-   }
-  },
-  {
-   "target": "frontend-perf",
-   "kind": "positive",
-   "prompt": "The product list re-renders too often in React; there's a render-count budget in the AC",
-   "expect": "frontend-perf",
-   "chosen": "frontend-perf",
-   "relied_on": [
-    "bundle-size, render-count or load-time budget",
-    "React web change is made in the name of speed"
-   ],
-   "lexical": {
-    "target_score": 13.1912,
-    "target_rank": 1
-   }
-  },
-  {
-   "target": "frontend-perf",
-   "kind": "positive",
-   "prompt": "Speed up the load time of the Next.js landing page; it must stay under 2s",
-   "expect": "frontend-perf",
-   "chosen": "frontend-perf",
-   "relied_on": [
-    "bundle-size, render-count or load-time budget",
-    "React web change is made in the name of speed"
-   ],
-   "lexical": {
-    "target_score": 12.0157,
-    "target_rank": 1
-   }
-  },
-  {
-   "target": "frontend-perf",
-   "kind": "positive",
-   "prompt": "This React web change is for speed: memoize the expensive table",
-   "expect": "frontend-perf",
-   "chosen": "frontend-perf",
-   "relied_on": [
-    "React web change is made in the name of speed"
-   ],
-   "lexical": {
-    "target_score": 12.1575,
-    "target_rank": 1
-   }
-  },
-  {
-   "target": "frontend-perf",
-   "kind": "positive",
-   "prompt": "Audit the React dashboard's render performance and fix it on request",
-   "expect": "frontend-perf",
-   "chosen": "frontend-perf",
-   "relied_on": [
-    "bundle-size, render-count or load-time budget",
-    "React web change is made in the name of speed"
-   ],
-   "lexical": {
-    "target_score": 17.3241,
-    "target_rank": 1
-   }
-  },
-  {
-   "target": "frontend-perf",
-   "kind": "near_miss",
-   "prompt": "Our Postgres query behind the API is slow",
-   "expect": "performance",
-   "chosen": "performance",
-   "relied_on": [
-    "hot path, a database query, a cache, or a batch/loop"
-   ],
-   "lexical": {
-    "target_score": 0.0,
-    "target_rank": 23
-   }
-  },
-  {
-   "target": "frontend-perf",
-   "kind": "near_miss",
-   "prompt": "Speed up the React Native list screen on Android",
-   "expect": null,
-   "chosen": null,
-   "relied_on": [],
-   "lexical": {
-    "target_score": 3.1589,
-    "target_rank": 2
-   }
-  },
-  {
-   "target": "frontend-perf",
-   "kind": "near_miss",
-   "prompt": "Make the app faster — I haven't measured anything, just guess",
-   "expect": null,
-   "chosen": null,
-   "relied_on": [],
-   "lexical": {
-    "target_score": -1.3966,
-    "target_rank": 53
-   }
-  },
-  {
-   "target": "frontend-perf",
-   "kind": "near_miss",
-   "prompt": "Add a Server Function that reads the user's invoices",
-   "expect": "frontend-security",
-   "chosen": "frontend-security",
-   "relied_on": [
-    "Server Function, a route handler, a page that reads protected data"
-   ],
-   "lexical": {
-    "target_score": 0.0,
-    "target_rank": 27
-   }
-  },
-  {
-   "target": "frontend-perf",
-   "kind": "near_miss",
-   "prompt": "Add alt text to the hero image",
-   "expect": "frontend-a11y",
-   "chosen": "frontend-a11y",
-   "relied_on": [],
-   "lexical": {
-    "target_score": 0.0,
-    "target_rank": 21
+    "target_score": 2.6985,
+    "target_rank": 4
    }
   },
   {
@@ -2802,7 +2647,7 @@
     ".jsx/.tsx file in a package that depends on react-dom or next"
    ],
    "lexical": {
-    "target_score": 7.0091,
+    "target_score": 6.897,
     "target_rank": 1
    }
   },
@@ -2816,7 +2661,7 @@
     ".jsx/.tsx file in a package that depends on react-dom or next"
    ],
    "lexical": {
-    "target_score": 3.6019,
+    "target_score": 3.5458,
     "target_rank": 3
    }
   },
@@ -2830,7 +2675,7 @@
     ".jsx/.tsx file in a package that depends on react-dom or next"
    ],
    "lexical": {
-    "target_score": 16.7161,
+    "target_score": 16.4357,
     "target_rank": 1
    }
   },
@@ -2844,7 +2689,7 @@
     ".jsx/.tsx file in a package that depends on react-dom or next"
    ],
    "lexical": {
-    "target_score": 3.6019,
+    "target_score": 3.5458,
     "target_rank": 1
    }
   },
@@ -2858,7 +2703,7 @@
     ".jsx/.tsx file in a package that depends on react-dom or next"
    ],
    "lexical": {
-    "target_score": 5.2082,
+    "target_score": 5.1241,
     "target_rank": 3
    }
   },
@@ -2870,8 +2715,8 @@
    "chosen": null,
    "relied_on": [],
    "lexical": {
-    "target_score": 0.4043,
-    "target_rank": 9
+    "target_score": 0.3763,
+    "target_rank": 10
    }
   },
   {
@@ -2886,7 +2731,7 @@
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 22
+    "target_rank": 19
    }
   },
   {
@@ -2897,8 +2742,8 @@
    "chosen": null,
    "relied_on": [],
    "lexical": {
-    "target_score": -3.4914,
-    "target_rank": 53
+    "target_score": -3.4634,
+    "target_rank": 50
    }
   },
   {
@@ -2912,7 +2757,7 @@
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 26
+    "target_rank": 23
    }
   },
   {
@@ -2923,141 +2768,8 @@
    "chosen": null,
    "relied_on": [],
    "lexical": {
-    "target_score": -4.7005,
-    "target_rank": 53
-   }
-  },
-  {
-   "target": "frontend-security",
-   "kind": "positive",
-   "prompt": "Add a Server Function in our Next.js app that updates the user's billing address",
-   "expect": "frontend-security",
-   "chosen": "frontend-security",
-   "relied_on": [
-    "Server Function, a route handler, a page that reads protected data"
-   ],
-   "lexical": {
-    "target_score": 7.8088,
-    "target_rank": 1
-   }
-  },
-  {
-   "target": "frontend-security",
-   "kind": "positive",
-   "prompt": "This React page renders user-controlled HTML from comments; make it safe",
-   "expect": "frontend-security",
-   "chosen": "frontend-security",
-   "relied_on": [
-    "Server Function, a route handler, a page that reads protected data",
-    "renders user-controlled HTML or URLs"
-   ],
-   "lexical": {
-    "target_score": 18.2161,
-    "target_rank": 1
-   }
-  },
-  {
-   "target": "frontend-security",
-   "kind": "positive",
-   "prompt": "Expose a new environment variable to the client in the Next app — is that a secret leak?",
-   "expect": "frontend-security",
-   "chosen": "frontend-security",
-   "relied_on": [],
-   "lexical": {
-    "target_score": 16.0605,
-    "target_rank": 1
-   }
-  },
-  {
-   "target": "frontend-security",
-   "kind": "positive",
-   "prompt": "Add a route handler in the Next app that reads protected invoice data",
-   "expect": "frontend-security",
-   "chosen": "frontend-security",
-   "relied_on": [
-    "Server Function, a route handler, a page that reads protected data"
-   ],
-   "lexical": {
-    "target_score": 16.7391,
-    "target_rank": 1
-   }
-  },
-  {
-   "target": "frontend-security",
-   "kind": "positive",
-   "prompt": "Audit the React web app for injection sinks and secrets in the bundle",
-   "expect": "frontend-security",
-   "chosen": "frontend-security",
-   "relied_on": [],
-   "lexical": {
-    "target_score": 22.6237,
-    "target_rank": 1
-   }
-  },
-  {
-   "target": "frontend-security",
-   "kind": "near_miss",
-   "prompt": "Harden the Go backend's auth service against brute force",
-   "expect": "security",
-   "chosen": "security",
-   "relied_on": [],
-   "lexical": {
-    "target_score": -3.8958,
-    "target_rank": 54
-   }
-  },
-  {
-   "target": "frontend-security",
-   "kind": "near_miss",
-   "prompt": "Change the button colour on the landing page",
-   "expect": null,
-   "chosen": null,
-   "relied_on": [],
-   "lexical": {
-    "target_score": 3.3971,
-    "target_rank": 6
-   }
-  },
-  {
-   "target": "frontend-security",
-   "kind": "near_miss",
-   "prompt": "Add biometric login to the React Native app",
-   "expect": null,
-   "chosen": null,
-   "relied_on": [],
-   "lexical": {
-    "target_score": 0.3567,
-    "target_rank": 6
-   }
-  },
-  {
-   "target": "frontend-security",
-   "kind": "near_miss",
-   "prompt": "Shrink the React bundle size and cut the render count",
-   "expect": "frontend-perf",
-   "chosen": "frontend-perf",
-   "relied_on": [
-    "bundle-size, render-count or load-time budget",
-    "React web change is made in the name of speed"
-   ],
-   "lexical": {
-    "target_score": 8.0124,
-    "target_rank": 2
-   }
-  },
-  {
-   "target": "frontend-security",
-   "kind": "near_miss",
-   "prompt": "Add a NestJS guard to the admin controller",
-   "expect": "backend-nestjs",
-   "chosen": "backend-nestjs",
-   "relied_on": [
-    "controller, module, provider, guard, pipe or DTO",
-    "@nestjs/core"
-   ],
-   "lexical": {
-    "target_score": 2.3026,
-    "target_rank": 6
+    "target_score": -4.6444,
+    "target_rank": 51
    }
   },
   {
@@ -3070,7 +2782,7 @@
     "commit structure"
    ],
    "lexical": {
-    "target_score": 9.5976,
+    "target_score": 9.5224,
     "target_rank": 1
    }
   },
@@ -3084,7 +2796,7 @@
     "branching or merge strategy"
    ],
    "lexical": {
-    "target_score": 14.583,
+    "target_score": 15.0365,
     "target_rank": 1
    }
   },
@@ -3098,7 +2810,7 @@
     ".gitignore/.gitattributes policy"
    ],
    "lexical": {
-    "target_score": 12.2601,
+    "target_score": 12.1199,
     "target_rank": 1
    }
   },
@@ -3110,7 +2822,7 @@
    "chosen": "git",
    "relied_on": [],
    "lexical": {
-    "target_score": 11.0722,
+    "target_score": 11.0149,
     "target_rank": 1
    }
   },
@@ -3124,7 +2836,7 @@
     "commit structure"
    ],
    "lexical": {
-    "target_score": 11.7948,
+    "target_score": 11.6265,
     "target_rank": 1
    }
   },
@@ -3139,7 +2851,7 @@
     "quality-gate step"
    ],
    "lexical": {
-    "target_score": 3.091,
+    "target_score": 3.035,
     "target_rank": 2
    }
   },
@@ -3152,19 +2864,16 @@
    "relied_on": [],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 27
+    "target_rank": 25
    }
   },
   {
    "target": "git",
    "kind": "near_miss",
    "prompt": "Plan a staged rollout to users with rollback thresholds",
-   "expect": "shipping",
-   "chosen": "shipping",
-   "relied_on": [
-    "rollout strategy (staged, canary, blue-green, feature-flagged)",
-    "rollback or abort thresholds"
-   ],
+   "expect": "ship",
+   "chosen": "ship",
+   "relied_on": [],
    "lexical": {
     "target_score": 0.0,
     "target_rank": 27
@@ -3182,7 +2891,7 @@
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 27
+    "target_rank": 26
    }
   },
   {
@@ -3193,7 +2902,7 @@
    "chosen": null,
    "relied_on": [],
    "lexical": {
-    "target_score": 2.7546,
+    "target_score": 2.6985,
     "target_rank": 4
    }
   },
@@ -3207,7 +2916,7 @@
     "see the governed state"
    ],
    "lexical": {
-    "target_score": 24.5355,
+    "target_score": 24.3996,
     "target_rank": 1
    }
   },
@@ -3221,7 +2930,7 @@
     "what mokata is currently enforcing or remembering"
    ],
    "lexical": {
-    "target_score": 12.784,
+    "target_score": 12.6157,
     "target_rank": 1
    }
   },
@@ -3233,7 +2942,7 @@
    "chosen": "govern",
    "relied_on": [],
    "lexical": {
-    "target_score": 30.7439,
+    "target_score": 30.6753,
     "target_rank": 1
    }
   },
@@ -3245,7 +2954,7 @@
    "chosen": "govern",
    "relied_on": [],
    "lexical": {
-    "target_score": 12.9988,
+    "target_score": 12.7744,
     "target_rank": 1
    }
   },
@@ -3259,7 +2968,7 @@
     "see the governed state"
    ],
    "lexical": {
-    "target_score": 14.0974,
+    "target_score": 13.873,
     "target_rank": 1
    }
   },
@@ -3274,7 +2983,7 @@
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 25
+    "target_rank": 23
    }
   },
   {
@@ -3285,8 +2994,8 @@
    "chosen": null,
    "relied_on": [],
    "lexical": {
-    "target_score": 4.4381,
-    "target_rank": 2
+    "target_score": 4.3259,
+    "target_rank": 3
    }
   },
   {
@@ -3299,8 +3008,8 @@
     "Show where the run is"
    ],
    "lexical": {
-    "target_score": -1.6403,
-    "target_rank": 54
+    "target_score": -1.6449,
+    "target_rank": 51
    }
   },
   {
@@ -3311,7 +3020,7 @@
    "chosen": null,
    "relied_on": [],
    "lexical": {
-    "target_score": 3.091,
+    "target_score": 3.035,
     "target_rank": 2
    }
   },
@@ -3326,7 +3035,7 @@
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 31
+    "target_rank": 30
    }
   },
   {
@@ -3339,7 +3048,7 @@
     "Initialize mokata or switch profile"
    ],
    "lexical": {
-    "target_score": 9.9583,
+    "target_score": 10.1265,
     "target_rank": 1
    }
   },
@@ -3353,7 +3062,7 @@
     "Initialize mokata or switch profile"
    ],
    "lexical": {
-    "target_score": 15.5385,
+    "target_score": 15.6506,
     "target_rank": 1
    }
   },
@@ -3365,7 +3074,7 @@
    "chosen": "init",
    "relied_on": [],
    "lexical": {
-    "target_score": 6.6929,
+    "target_score": 6.5807,
     "target_rank": 1
    }
   },
@@ -3379,7 +3088,7 @@
     "Initialize mokata or switch profile"
    ],
    "lexical": {
-    "target_score": 9.9583,
+    "target_score": 10.1265,
     "target_rank": 1
    }
   },
@@ -3393,7 +3102,7 @@
     "Initialize mokata or switch profile"
    ],
    "lexical": {
-    "target_score": 6.3564,
+    "target_score": 6.5807,
     "target_rank": 1
    }
   },
@@ -3410,7 +3119,7 @@
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 26
+    "target_rank": 24
    }
   },
   {
@@ -3422,7 +3131,7 @@
    "relied_on": [],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 28
+    "target_rank": 25
    }
   },
   {
@@ -3433,7 +3142,7 @@
    "chosen": null,
    "relied_on": [],
    "lexical": {
-    "target_score": 3.6019,
+    "target_score": 3.5458,
     "target_rank": 1
    }
   },
@@ -3448,7 +3157,7 @@
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 28
+    "target_rank": 25
    }
   },
   {
@@ -3462,7 +3171,7 @@
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 31
+    "target_rank": 29
    }
   },
   {
@@ -3476,7 +3185,7 @@
     "/mcp doesn't list mokata"
    ],
    "lexical": {
-    "target_score": 11.659,
+    "target_score": 11.4908,
     "target_rank": 1
    }
   },
@@ -3491,7 +3200,7 @@
     "/mcp doesn't list mokata"
    ],
    "lexical": {
-    "target_score": 18.6682,
+    "target_score": 18.8397,
     "target_rank": 1
    }
   },
@@ -3505,7 +3214,7 @@
     "tools are missing"
    ],
    "lexical": {
-    "target_score": 14.3489,
+    "target_score": 13.9642,
     "target_rank": 1
    }
   },
@@ -3520,7 +3229,7 @@
     "/mcp doesn't list mokata"
    ],
    "lexical": {
-    "target_score": 12.111,
+    "target_score": 11.9427,
     "target_rank": 1
    }
   },
@@ -3536,7 +3245,7 @@
     "/mcp doesn't list mokata"
    ],
    "lexical": {
-    "target_score": 20.7963,
+    "target_score": 20.5599,
     "target_rank": 1
    }
   },
@@ -3550,8 +3259,8 @@
     "Guided first-run setup"
    ],
    "lexical": {
-    "target_score": 1.5478,
-    "target_rank": 22
+    "target_score": 1.5489,
+    "target_rank": 12
    }
   },
   {
@@ -3562,7 +3271,7 @@
    "chosen": null,
    "relied_on": [],
    "lexical": {
-    "target_score": 8.8764,
+    "target_score": 8.5969,
     "target_rank": 1
    }
   },
@@ -3575,7 +3284,7 @@
    "relied_on": [],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 28
+    "target_rank": 26
    }
   },
   {
@@ -3586,7 +3295,7 @@
    "chosen": "debug",
    "relied_on": [],
    "lexical": {
-    "target_score": 2.3026,
+    "target_score": 2.2465,
     "target_rank": 6
    }
   },
@@ -3600,7 +3309,7 @@
     "installed version"
    ],
    "lexical": {
-    "target_score": 2.1355,
+    "target_score": 2.0794,
     "target_rank": 5
    }
   },
@@ -3614,7 +3323,7 @@
     "every /mokata command and bundled skill on one screen"
    ],
    "lexical": {
-    "target_score": 18.5776,
+    "target_score": 18.4372,
     "target_rank": 1
    }
   },
@@ -3628,7 +3337,7 @@
     "every /mokata command and bundled skill on one screen"
    ],
    "lexical": {
-    "target_score": 5.9045,
+    "target_score": 5.7923,
     "target_rank": 1
    }
   },
@@ -3642,7 +3351,7 @@
     "every /mokata command and bundled skill on one screen"
    ],
    "lexical": {
-    "target_score": 7.4045,
+    "target_score": 7.2923,
     "target_rank": 1
    }
   },
@@ -3656,7 +3365,7 @@
     "every /mokata command and bundled skill on one screen"
    ],
    "lexical": {
-    "target_score": 8.2131,
+    "target_score": 8.9922,
     "target_rank": 1
    }
   },
@@ -3670,7 +3379,7 @@
     "every /mokata command and bundled skill on one screen"
    ],
    "lexical": {
-    "target_score": 8.207,
+    "target_score": 8.0388,
     "target_rank": 1
    }
   },
@@ -3685,7 +3394,7 @@
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 28
+    "target_rank": 26
    }
   },
   {
@@ -3699,7 +3408,7 @@
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 28
+    "target_rank": 26
    }
   },
   {
@@ -3710,7 +3419,7 @@
    "chosen": null,
    "relied_on": [],
    "lexical": {
-    "target_score": 3.6019,
+    "target_score": 3.5458,
     "target_rank": 1
    }
   },
@@ -3725,7 +3434,7 @@
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 37
+    "target_rank": 36
    }
   },
   {
@@ -3739,7 +3448,7 @@
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 34
+    "target_rank": 32
    }
   },
   {
@@ -3753,7 +3462,7 @@
     "team-readiness preflight"
    ],
    "lexical": {
-    "target_score": 14.5048,
+    "target_score": 14.4018,
     "target_rank": 1
    }
   },
@@ -3768,7 +3477,7 @@
     "team-readiness preflight"
    ],
    "lexical": {
-    "target_score": 7.903,
+    "target_score": 7.8561,
     "target_rank": 1
    }
   },
@@ -3783,7 +3492,7 @@
     "team-readiness preflight"
    ],
    "lexical": {
-    "target_score": 16.0959,
+    "target_score": 16.4476,
     "target_rank": 1
    }
   },
@@ -3797,7 +3506,7 @@
     "run mode (local | team)"
    ],
    "lexical": {
-    "target_score": 8.492,
+    "target_score": 8.4908,
     "target_rank": 1
    }
   },
@@ -3812,7 +3521,7 @@
     "team-readiness preflight"
    ],
    "lexical": {
-    "target_score": 10.5157,
+    "target_score": 10.3914,
     "target_rank": 1
    }
   },
@@ -3827,8 +3536,8 @@
     "parallel subagents"
    ],
    "lexical": {
-    "target_score": 1.1451,
-    "target_rank": 14
+    "target_score": 1.2104,
+    "target_rank": 12
    }
   },
   {
@@ -3841,7 +3550,7 @@
     "team join"
    ],
    "lexical": {
-    "target_score": 2.5033,
+    "target_score": 2.4472,
     "target_rank": 5
    }
   },
@@ -3856,7 +3565,7 @@
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 34
+    "target_rank": 33
    }
   },
   {
@@ -3867,7 +3576,7 @@
    "chosen": null,
    "relied_on": [],
    "lexical": {
-    "target_score": 2.7546,
+    "target_score": 2.6985,
     "target_rank": 3
    }
   },
@@ -3882,7 +3591,7 @@
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 37
+    "target_rank": 36
    }
   },
   {
@@ -3895,7 +3604,7 @@
     "teach mokata the project's rules"
    ],
    "lexical": {
-    "target_score": 12.5063,
+    "target_score": 12.3381,
     "target_rank": 1
    }
   },
@@ -3909,7 +3618,7 @@
     "capturing institutional knowledge"
    ],
    "lexical": {
-    "target_score": 11.3317,
+    "target_score": 11.3587,
     "target_rank": 1
    }
   },
@@ -3921,7 +3630,7 @@
    "chosen": "onboard",
    "relied_on": [],
    "lexical": {
-    "target_score": 10.4627,
+    "target_score": 10.3765,
     "target_rank": 1
    }
   },
@@ -3935,7 +3644,7 @@
     "teach mokata the project's rules"
    ],
    "lexical": {
-    "target_score": 11.7948,
+    "target_score": 11.6265,
     "target_rank": 1
    }
   },
@@ -3949,7 +3658,7 @@
     "capturing institutional knowledge"
    ],
    "lexical": {
-    "target_score": 15.3966,
+    "target_score": 15.1723,
     "target_rank": 1
    }
   },
@@ -3963,7 +3672,7 @@
     "what mokata is currently enforcing or remembering"
    ],
    "lexical": {
-    "target_score": 2.3026,
+    "target_score": 2.2465,
     "target_rank": 5
    }
   },
@@ -3975,7 +3684,7 @@
    "chosen": null,
    "relied_on": [],
    "lexical": {
-    "target_score": 3.091,
+    "target_score": 3.035,
     "target_rank": 3
    }
   },
@@ -3989,7 +3698,7 @@
     "team join"
    ],
    "lexical": {
-    "target_score": 2.1355,
+    "target_score": 2.0794,
     "target_rank": 9
    }
   },
@@ -4001,8 +3710,8 @@
    "chosen": null,
    "relied_on": [],
    "lexical": {
-    "target_score": -3.8958,
-    "target_rank": 54
+    "target_score": -3.8397,
+    "target_rank": 51
    }
   },
   {
@@ -4015,7 +3724,7 @@
     "Guided first-run setup"
    ],
    "lexical": {
-    "target_score": 5.5091,
+    "target_score": 5.397,
     "target_rank": 3
    }
   },
@@ -4025,12 +3734,10 @@
    "prompt": "Make the CSV parser faster and prove it with a before/after benchmark",
    "expect": "optimize",
    "chosen": "optimize",
-   "relied_on": [
-    "faster or lighter"
-   ],
+   "relied_on": [],
    "lexical": {
-    "target_score": 3.6019,
-    "target_rank": 1
+    "target_score": 0.0,
+    "target_rank": 29
    }
   },
   {
@@ -4040,12 +3747,11 @@
    "expect": "optimize",
    "chosen": "optimize",
    "relied_on": [
-    "faster or lighter",
-    "measured"
+    "Measure first"
    ],
    "lexical": {
-    "target_score": 22.1098,
-    "target_rank": 1
+    "target_score": 5.4821,
+    "target_rank": 2
    }
   },
   {
@@ -4055,11 +3761,11 @@
    "expect": "optimize",
    "chosen": "optimize",
    "relied_on": [
-    "measured"
+    "Measure first"
    ],
    "lexical": {
-    "target_score": 4.8901,
-    "target_rank": 2
+    "target_score": 3.035,
+    "target_rank": 4
    }
   },
   {
@@ -4068,9 +3774,11 @@
    "prompt": "Optimize this loop and prove the win before keeping it",
    "expect": "optimize",
    "chosen": "optimize",
-   "relied_on": [],
+   "relied_on": [
+    "proven, behaviour-preserving wins"
+   ],
    "lexical": {
-    "target_score": 9.5063,
+    "target_score": 9.0279,
     "target_rank": 1
    }
   },
@@ -4081,11 +3789,10 @@
    "expect": "optimize",
    "chosen": "optimize",
    "relied_on": [
-    "faster or lighter",
-    "measured"
+    "Measure first"
    ],
    "lexical": {
-    "target_score": 4.9792,
+    "target_score": 3.035,
     "target_rank": 3
    }
   },
@@ -4097,8 +3804,8 @@
    "chosen": null,
    "relied_on": [],
    "lexical": {
-    "target_score": 4.4957,
-    "target_rank": 1
+    "target_score": 0.0,
+    "target_rank": 33
    }
   },
   {
@@ -4110,7 +3817,7 @@
    "relied_on": [],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 31
+    "target_rank": 29
    }
   },
   {
@@ -4122,18 +3829,17 @@
    "relied_on": [],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 37
+    "target_rank": 35
    }
   },
   {
    "target": "optimize",
    "kind": "near_miss",
    "prompt": "The React page re-renders too much, budget is in the AC",
-   "expect": "frontend-perf",
-   "chosen": "frontend-perf",
+   "expect": "performance",
+   "chosen": "performance",
    "relied_on": [
-    "bundle-size, render-count or load-time budget",
-    "React web change is made in the name of speed"
+    "latency/throughput/size budget"
    ],
    "lexical": {
     "target_score": 0.0,
@@ -4148,7 +3854,7 @@
    "chosen": null,
    "relied_on": [],
    "lexical": {
-    "target_score": 3.6019,
+    "target_score": 3.035,
     "target_rank": 1
    }
   },
@@ -4162,7 +3868,7 @@
     "hot path, a database query, a cache, or a batch/loop"
    ],
    "lexical": {
-    "target_score": 11.4583,
+    "target_score": 14.8358,
     "target_rank": 1
    }
   },
@@ -4176,7 +3882,7 @@
     "latency/throughput/size budget"
    ],
    "lexical": {
-    "target_score": 10.6962,
+    "target_score": 11.29,
     "target_rank": 1
    }
   },
@@ -4190,7 +3896,7 @@
     "hot path, a database query, a cache, or a batch/loop"
    ],
    "lexical": {
-    "target_score": 13.9971,
+    "target_score": 19.3708,
     "target_rank": 1
    }
   },
@@ -4204,7 +3910,7 @@
     "hot path, a database query, a cache, or a batch/loop"
    ],
    "lexical": {
-    "target_score": 8.6002,
+    "target_score": 8.9427,
     "target_rank": 1
    }
   },
@@ -4219,7 +3925,71 @@
     "latency/throughput/size budget"
    ],
    "lexical": {
-    "target_score": 13.7872,
+    "target_score": 14.8358,
+    "target_rank": 1
+   }
+  },
+  {
+   "target": "performance",
+   "kind": "positive",
+   "prompt": "Our React web page's bundle size is over budget; measure and cut it",
+   "expect": "performance",
+   "chosen": "performance",
+   "relied_on": [
+    "latency/throughput/size budget"
+   ],
+   "lexical": {
+    "target_score": 29.7041,
+    "target_rank": 1
+   }
+  },
+  {
+   "target": "performance",
+   "kind": "positive",
+   "prompt": "The product list re-renders too often in React; there's a render-count budget in the AC",
+   "expect": "performance",
+   "chosen": "performance",
+   "relied_on": [
+    "latency/throughput/size budget"
+   ],
+   "lexical": {
+    "target_score": 13.8142,
+    "target_rank": 1
+   }
+  },
+  {
+   "target": "performance",
+   "kind": "positive",
+   "prompt": "Speed up the load time of the Next.js landing page; it must stay under 2s",
+   "expect": "performance",
+   "chosen": "performance",
+   "relied_on": [],
+   "lexical": {
+    "target_score": 12.6386,
+    "target_rank": 1
+   }
+  },
+  {
+   "target": "performance",
+   "kind": "positive",
+   "prompt": "This React web change is for speed: memoize the expensive table",
+   "expect": "performance",
+   "chosen": "performance",
+   "relied_on": [],
+   "lexical": {
+    "target_score": 11.3736,
+    "target_rank": 1
+   }
+  },
+  {
+   "target": "performance",
+   "kind": "positive",
+   "prompt": "Audit the React dashboard's render performance and fix it on request",
+   "expect": "performance",
+   "chosen": "performance",
+   "relied_on": [],
+   "lexical": {
+    "target_score": 9.2792,
     "target_rank": 1
    }
   },
@@ -4230,27 +4000,11 @@
    "expect": "bug",
    "chosen": "bug",
    "relied_on": [
-    "concrete reproducer or bug report",
-    "regression test then a fix"
+    "a failing test, then fix"
    ],
    "lexical": {
-    "target_score": -2.3502,
-    "target_rank": 54
-   }
-  },
-  {
-   "target": "performance",
-   "kind": "near_miss",
-   "prompt": "The React bundle exceeds its size budget",
-   "expect": "frontend-perf",
-   "chosen": "frontend-perf",
-   "relied_on": [
-    "bundle-size, render-count or load-time budget",
-    "React web change is made in the name of speed"
-   ],
-   "lexical": {
-    "target_score": 7.3456,
-    "target_rank": 2
+    "target_score": -2.3222,
+    "target_rank": 51
    }
   },
   {
@@ -4262,7 +4016,7 @@
    "relied_on": [],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 32
+    "target_rank": 29
    }
   },
   {
@@ -4276,7 +4030,7 @@
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 37
+    "target_rank": 36
    }
   },
   {
@@ -4287,8 +4041,20 @@
    "chosen": null,
    "relied_on": [],
    "lexical": {
-    "target_score": 2.7546,
-    "target_rank": 3
+    "target_score": 3.5458,
+    "target_rank": 1
+   }
+  },
+  {
+   "target": "performance",
+   "kind": "near_miss",
+   "prompt": "Write a short poem about how fast the morning train is",
+   "expect": null,
+   "chosen": null,
+   "relied_on": [],
+   "lexical": {
+    "target_score": 0.0,
+    "target_rank": 35
    }
   },
   {
@@ -4301,7 +4067,7 @@
     "full pipeline end-to-end"
    ],
    "lexical": {
-    "target_score": 28.7912,
+    "target_score": 28.5199,
     "target_rank": 1
    }
   },
@@ -4315,7 +4081,7 @@
     "smoke-test the whole brainstorm-to-ship story"
    ],
    "lexical": {
-    "target_score": 24.9277,
+    "target_score": 24.7919,
     "target_rank": 1
    }
   },
@@ -4327,7 +4093,7 @@
    "chosen": "playbook",
    "relied_on": [],
    "lexical": {
-    "target_score": 25.1881,
+    "target_score": 24.973,
     "target_rank": 1
    }
   },
@@ -4342,7 +4108,7 @@
     "smoke-test the whole brainstorm-to-ship story"
    ],
    "lexical": {
-    "target_score": 22.031,
+    "target_score": 21.8719,
     "target_rank": 1
    }
   },
@@ -4357,7 +4123,7 @@
     "smoke-test the whole brainstorm-to-ship story"
    ],
    "lexical": {
-    "target_score": 18.555,
+    "target_score": 18.2746,
     "target_rank": 1
    }
   },
@@ -4371,8 +4137,8 @@
     "write or define the spec"
    ],
    "lexical": {
-    "target_score": -0.9336,
-    "target_rank": 53
+    "target_score": -0.85,
+    "target_rank": 50
    }
   },
   {
@@ -4385,8 +4151,8 @@
     "chain of skills to run in order"
    ],
    "lexical": {
-    "target_score": 2.7546,
-    "target_rank": 8
+    "target_score": 2.6985,
+    "target_rank": 7
    }
   },
   {
@@ -4400,7 +4166,7 @@
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 36
+    "target_rank": 33
    }
   },
   {
@@ -4411,7 +4177,7 @@
    "chosen": null,
    "relied_on": [],
    "lexical": {
-    "target_score": 2.6682,
+    "target_score": 2.6958,
     "target_rank": 2
    }
   },
@@ -4425,7 +4191,7 @@
     "Enter the pipeline at a phase"
    ],
    "lexical": {
-    "target_score": 2.1355,
+    "target_score": 2.0794,
     "target_rank": 6
    }
   },
@@ -4440,7 +4206,7 @@
     "7-phase tracker"
    ],
    "lexical": {
-    "target_score": 7.3272,
+    "target_score": 7.2803,
     "target_rank": 1
    }
   },
@@ -4455,7 +4221,7 @@
     "7-phase tracker"
    ],
    "lexical": {
-    "target_score": 18.0418,
+    "target_score": 17.8614,
     "target_rank": 1
    }
   },
@@ -4469,7 +4235,7 @@
     "Show where the run is"
    ],
    "lexical": {
-    "target_score": 13.7486,
+    "target_score": 13.6896,
     "target_rank": 1
    }
   },
@@ -4484,7 +4250,7 @@
     "7-phase tracker"
    ],
    "lexical": {
-    "target_score": 8.3489,
+    "target_score": 8.2807,
     "target_rank": 1
    }
   },
@@ -4498,7 +4264,7 @@
     "Show where the run is"
    ],
    "lexical": {
-    "target_score": 7.903,
+    "target_score": 7.9561,
     "target_rank": 1
    }
   },
@@ -4512,8 +4278,8 @@
     "live, clickable dashboard of the run"
    ],
    "lexical": {
-    "target_score": 1.1451,
-    "target_rank": 14
+    "target_score": 1.2104,
+    "target_rank": 12
    }
   },
   {
@@ -4527,7 +4293,7 @@
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 34
+    "target_rank": 32
    }
   },
   {
@@ -4540,8 +4306,8 @@
     "see the governed state"
    ],
    "lexical": {
-    "target_score": 1.656,
-    "target_rank": 12
+    "target_score": 1.7,
+    "target_rank": 10
    }
   },
   {
@@ -4552,7 +4318,7 @@
    "chosen": null,
    "relied_on": [],
    "lexical": {
-    "target_score": 3.6019,
+    "target_score": 3.5458,
     "target_rank": 1
    }
   },
@@ -4567,8 +4333,8 @@
     "parallel subagents"
    ],
    "lexical": {
-    "target_score": 3.8997,
-    "target_rank": 3
+    "target_score": 3.9089,
+    "target_rank": 2
    }
   },
   {
@@ -4581,8 +4347,8 @@
     "add/remove an integration, switch a backend, change profile"
    ],
    "lexical": {
-    "target_score": 5.3936,
-    "target_rank": 2
+    "target_score": 5.7334,
+    "target_rank": 1
    }
   },
   {
@@ -4595,7 +4361,7 @@
     "add/remove an integration, switch a backend, change profile"
    ],
    "lexical": {
-    "target_score": 8.4847,
+    "target_score": 8.3164,
     "target_rank": 1
    }
   },
@@ -4609,7 +4375,7 @@
     "add/remove an integration, switch a backend, change profile"
    ],
    "lexical": {
-    "target_score": 6.1821,
+    "target_score": 6.0699,
     "target_rank": 1
    }
   },
@@ -4623,7 +4389,7 @@
     "add/remove an integration, switch a backend, change profile"
    ],
    "lexical": {
-    "target_score": 7.7874,
+    "target_score": 7.7123,
     "target_rank": 1
    }
   },
@@ -4637,7 +4403,7 @@
     "add/remove an integration, switch a backend, change profile"
    ],
    "lexical": {
-    "target_score": 8.9955,
+    "target_score": 9.2792,
     "target_rank": 1
    }
   },
@@ -4667,7 +4433,7 @@
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 34
+    "target_rank": 33
    }
   },
   {
@@ -4678,7 +4444,7 @@
    "chosen": null,
    "relied_on": [],
    "lexical": {
-    "target_score": 3.6019,
+    "target_score": 3.5458,
     "target_rank": 1
    }
   },
@@ -4694,7 +4460,7 @@
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 40
+    "target_rank": 38
    }
   },
   {
@@ -4706,7 +4472,7 @@
    "relied_on": [],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 35
+    "target_rank": 33
    }
   },
   {
@@ -4720,7 +4486,7 @@
     "what to refactor, harden, or clean up"
    ],
    "lexical": {
-    "target_score": 14.3967,
+    "target_score": 13.9559,
     "target_rank": 1
    }
   },
@@ -4734,7 +4500,7 @@
     "what to refactor, harden, or clean up"
    ],
    "lexical": {
-    "target_score": 13.2948,
+    "target_score": 13.1265,
     "target_rank": 1
    }
   },
@@ -4748,7 +4514,7 @@
     "deep, steerable review of EXISTING code"
    ],
    "lexical": {
-    "target_score": 22.6677,
+    "target_score": 22.4982,
     "target_rank": 1
    }
   },
@@ -4762,7 +4528,7 @@
     "deep, steerable review of EXISTING code"
    ],
    "lexical": {
-    "target_score": 15.4324,
+    "target_score": 15.5394,
     "target_rank": 1
    }
   },
@@ -4777,7 +4543,7 @@
     "what to refactor, harden, or clean up"
    ],
    "lexical": {
-    "target_score": 9.1962,
+    "target_score": 9.0279,
     "target_rank": 1
    }
   },
@@ -4789,7 +4555,7 @@
    "chosen": "develop",
    "relied_on": [],
    "lexical": {
-    "target_score": 1.8009,
+    "target_score": 1.7729,
     "target_rank": 2
    }
   },
@@ -4803,8 +4569,8 @@
     "describing a NEW problem/feature"
    ],
    "lexical": {
-    "target_score": -6.5247,
-    "target_rank": 54
+    "target_score": -6.4125,
+    "target_rank": 51
    }
   },
   {
@@ -4817,7 +4583,7 @@
     "check/review a diff or change"
    ],
    "lexical": {
-    "target_score": 1.9924,
+    "target_score": 1.9363,
     "target_rank": 8
    }
   },
@@ -4829,7 +4595,7 @@
    "chosen": null,
    "relied_on": [],
    "lexical": {
-    "target_score": 3.6019,
+    "target_score": 3.5458,
     "target_rank": 1
    }
   },
@@ -4837,14 +4603,14 @@
    "target": "refine",
    "kind": "near_miss",
    "prompt": "Make the hot loop faster with measurements",
-   "expect": "optimize",
-   "chosen": "optimize",
+   "expect": "performance",
+   "chosen": "performance",
    "relied_on": [
-    "faster or lighter"
+    "hot path, a database query, a cache, or a batch/loop"
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 35
+    "target_rank": 33
    }
   },
   {
@@ -4857,7 +4623,7 @@
     "Pick up where you left off"
    ],
    "lexical": {
-    "target_score": 9.338,
+    "target_score": 9.2911,
     "target_rank": 1
    }
   },
@@ -4869,7 +4635,7 @@
    "chosen": "resume",
    "relied_on": [],
    "lexical": {
-    "target_score": 4.2362,
+    "target_score": 4.2454,
     "target_rank": 1
    }
   },
@@ -4881,7 +4647,7 @@
    "chosen": "resume",
    "relied_on": [],
    "lexical": {
-    "target_score": 5.7362,
+    "target_score": 5.7454,
     "target_rank": 2
    }
   },
@@ -4893,7 +4659,7 @@
    "chosen": "resume",
    "relied_on": [],
    "lexical": {
-    "target_score": 8.8272,
+    "target_score": 8.7803,
     "target_rank": 1
    }
   },
@@ -4907,8 +4673,8 @@
     "Pick up where you left off"
    ],
    "lexical": {
-    "target_score": 4.2362,
-    "target_rank": 1
+    "target_score": 4.2454,
+    "target_rank": 2
    }
   },
   {
@@ -4923,7 +4689,7 @@
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 40
+    "target_rank": 39
    }
   },
   {
@@ -4938,7 +4704,7 @@
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 37
+    "target_rank": 36
    }
   },
   {
@@ -4949,7 +4715,7 @@
    "chosen": null,
    "relied_on": [],
    "lexical": {
-    "target_score": 3.091,
+    "target_score": 3.035,
     "target_rank": 3
    }
   },
@@ -4964,7 +4730,7 @@
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 39
+    "target_rank": 37
    }
   },
   {
@@ -4978,7 +4744,7 @@
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 38
+    "target_rank": 36
    }
   },
   {
@@ -4992,7 +4758,7 @@
     "tests are GREEN"
    ],
    "lexical": {
-    "target_score": 13.9394,
+    "target_score": 13.789,
     "target_rank": 1
    }
   },
@@ -5006,7 +4772,7 @@
     "check/review a diff or change"
    ],
    "lexical": {
-    "target_score": 9.338,
+    "target_score": 9.1698,
     "target_rank": 1
    }
   },
@@ -5020,7 +4786,7 @@
     "check/review a diff or change"
    ],
    "lexical": {
-    "target_score": 3.9232,
+    "target_score": 3.9411,
     "target_rank": 2
    }
   },
@@ -5034,7 +4800,7 @@
     "check/review a diff or change"
    ],
    "lexical": {
-    "target_score": 11.9771,
+    "target_score": 11.7527,
     "target_rank": 1
    }
   },
@@ -5048,7 +4814,7 @@
     "check/review a diff or change"
    ],
    "lexical": {
-    "target_score": 12.1962,
+    "target_score": 12.0279,
     "target_rank": 1
    }
   },
@@ -5063,8 +4829,8 @@
     "what to refactor, harden, or clean up"
    ],
    "lexical": {
-    "target_score": 1.2099,
-    "target_rank": 19
+    "target_score": 1.2621,
+    "target_rank": 21
    }
   },
   {
@@ -5078,7 +4844,7 @@
     "live diff"
    ],
    "lexical": {
-    "target_score": 5.0835,
+    "target_score": 4.9713,
     "target_rank": 3
    }
   },
@@ -5090,8 +4856,8 @@
    "chosen": null,
    "relied_on": [],
    "lexical": {
-    "target_score": 0.7408,
-    "target_rank": 16
+    "target_score": 0.7128,
+    "target_rank": 17
    }
   },
   {
@@ -5105,8 +4871,8 @@
     "describing a NEW problem/feature"
    ],
    "lexical": {
-    "target_score": -1.2516,
-    "target_rank": 51
+    "target_score": -1.2236,
+    "target_rank": 48
    }
   },
   {
@@ -5120,8 +4886,51 @@
     "approved, spec-backed change"
    ],
    "lexical": {
-    "target_score": 1.5201,
-    "target_rank": 18
+    "target_score": 1.5722,
+    "target_rank": 13
+   }
+  },
+  {
+   "target": "review",
+   "kind": "positive",
+   "prompt": "Run an independent whole-code review of this change",
+   "expect": "review",
+   "chosen": "review",
+   "relied_on": [
+    "check/review a diff or change"
+   ],
+   "lexical": {
+    "target_score": 5.1898,
+    "target_rank": 1
+   }
+  },
+  {
+   "target": "review",
+   "kind": "positive",
+   "prompt": "Get a second opinion review of my diff: inconsistencies elsewhere in the code",
+   "expect": "review",
+   "chosen": "review",
+   "relied_on": [
+    "check/review a diff or change"
+   ],
+   "lexical": {
+    "target_score": 14.0741,
+    "target_rank": 1
+   }
+  },
+  {
+   "target": "review",
+   "kind": "near_miss",
+   "prompt": "Improve this code: what should we clean up and refactor in the existing module?",
+   "expect": "refine",
+   "chosen": "refine",
+   "relied_on": [
+    "deep, steerable review of EXISTING code",
+    "what to refactor, harden, or clean up"
+   ],
+   "lexical": {
+    "target_score": -0.7023,
+    "target_rank": 52
    }
   },
   {
@@ -5134,7 +4943,7 @@
     "Open the review window"
    ],
    "lexical": {
-    "target_score": 16.2764,
+    "target_score": 15.7156,
     "target_rank": 1
    }
   },
@@ -5149,7 +4958,7 @@
     "live diff"
    ],
    "lexical": {
-    "target_score": 17.531,
+    "target_score": 16.914,
     "target_rank": 1
    }
   },
@@ -5163,7 +4972,7 @@
     "Open the review window"
    ],
    "lexical": {
-    "target_score": 18.7796,
+    "target_score": 19.01,
     "target_rank": 1
    }
   },
@@ -5177,7 +4986,7 @@
     "live diff"
    ],
    "lexical": {
-    "target_score": 14.0385,
+    "target_score": 13.4777,
     "target_rank": 1
    }
   },
@@ -5191,7 +5000,7 @@
     "Open the review window"
    ],
    "lexical": {
-    "target_score": 11.6853,
+    "target_score": 11.5171,
     "target_rank": 1
    }
   },
@@ -5205,7 +5014,7 @@
     "check/review a diff or change"
    ],
    "lexical": {
-    "target_score": 5.0835,
+    "target_score": 4.9713,
     "target_rank": 2
    }
   },
@@ -5219,7 +5028,7 @@
     "live, clickable dashboard of the run"
    ],
    "lexical": {
-    "target_score": 5.8456,
+    "target_score": 5.7334,
     "target_rank": 2
    }
   },
@@ -5231,7 +5040,7 @@
    "chosen": null,
    "relied_on": [],
    "lexical": {
-    "target_score": 6.6929,
+    "target_score": 6.5807,
     "target_rank": 1
    }
   },
@@ -5247,7 +5056,7 @@
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 41
+    "target_rank": 39
    }
   },
   {
@@ -5261,8 +5070,8 @@
     "hand off their session state to a teammate"
    ],
    "lexical": {
-    "target_score": 3.091,
-    "target_rank": 2
+    "target_score": 2.6985,
+    "target_rank": 3
    }
   },
   {
@@ -5275,7 +5084,7 @@
     "authentication, authorization, input handling, secrets, cryptography"
    ],
    "lexical": {
-    "target_score": 3.6019,
+    "target_score": 3.5458,
     "target_rank": 1
    }
   },
@@ -5290,7 +5099,7 @@
     "untrusted input"
    ],
    "lexical": {
-    "target_score": 12.2021,
+    "target_score": 15.0126,
     "target_rank": 1
    }
   },
@@ -5304,7 +5113,7 @@
     "authentication, authorization, input handling, secrets, cryptography"
    ],
    "lexical": {
-    "target_score": 9.707,
+    "target_score": 9.79,
     "target_rank": 1
    }
   },
@@ -5318,7 +5127,7 @@
     "authentication, authorization, input handling, secrets, cryptography"
    ],
    "lexical": {
-    "target_score": 3.091,
+    "target_score": 3.5458,
     "target_rank": 2
    }
   },
@@ -5332,22 +5141,72 @@
     "untrusted input"
    ],
    "lexical": {
-    "target_score": 8.7037,
+    "target_score": 8.5916,
     "target_rank": 1
    }
   },
   {
    "target": "security",
-   "kind": "near_miss",
-   "prompt": "Add a React Server Function that reads protected data",
-   "expect": "frontend-security",
-   "chosen": "frontend-security",
+   "kind": "positive",
+   "prompt": "Add a Server Function in our Next.js app that updates the user's billing address",
+   "expect": "security",
+   "chosen": "security",
+   "relied_on": [],
+   "lexical": {
+    "target_score": 7.2334,
+    "target_rank": 1
+   }
+  },
+  {
+   "target": "security",
+   "kind": "positive",
+   "prompt": "This React page renders user-controlled HTML from comments; make it safe",
+   "expect": "security",
+   "chosen": "security",
+   "relied_on": [],
+   "lexical": {
+    "target_score": 13.7372,
+    "target_rank": 1
+   }
+  },
+  {
+   "target": "security",
+   "kind": "positive",
+   "prompt": "Expose a new environment variable to the client in the Next app — is that a secret leak?",
+   "expect": "security",
+   "chosen": "security",
    "relied_on": [
-    "Server Function, a route handler, a page that reads protected data"
+    "authentication, authorization, input handling, secrets, cryptography"
    ],
    "lexical": {
-    "target_score": -1.5455,
-    "target_rank": 53
+    "target_score": 9.79,
+    "target_rank": 1
+   }
+  },
+  {
+   "target": "security",
+   "kind": "positive",
+   "prompt": "Add a route handler in the Next app that reads protected invoice data",
+   "expect": "security",
+   "chosen": "security",
+   "relied_on": [],
+   "lexical": {
+    "target_score": 8.5543,
+    "target_rank": 1
+   }
+  },
+  {
+   "target": "security",
+   "kind": "positive",
+   "prompt": "Audit the React web app for injection sinks and secrets in the bundle",
+   "expect": "security",
+   "chosen": "security",
+   "relied_on": [
+    "authentication, authorization, input handling, secrets, cryptography"
+   ],
+   "lexical": {
+    "target_score": 9.5954,
+    "target_rank": 2
    }
   },
   {
@@ -5358,8 +5217,8 @@
    "chosen": null,
    "relied_on": [],
    "lexical": {
-    "target_score": -2.3502,
-    "target_rank": 54
+    "target_score": 0.7128,
+    "target_rank": 5
    }
   },
   {
@@ -5372,8 +5231,8 @@
     "colour/contrast choice"
    ],
    "lexical": {
-    "target_score": 0.8938,
-    "target_rank": 19
+    "target_score": 3.378,
+    "target_rank": 4
    }
   },
   {
@@ -5384,8 +5243,8 @@
    "chosen": null,
    "relied_on": [],
    "lexical": {
-    "target_score": 3.091,
-    "target_rank": 2
+    "target_score": 3.5458,
+    "target_rank": 1
    }
   },
   {
@@ -5399,7 +5258,19 @@
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 39
+    "target_rank": 37
+   }
+  },
+  {
+   "target": "security",
+   "kind": "near_miss",
+   "prompt": "Write a security guard rota for the office building",
+   "expect": null,
+   "chosen": null,
+   "relied_on": [],
+   "lexical": {
+    "target_score": 6.2443,
+    "target_rank": 1
    }
   },
   {
@@ -5413,7 +5284,7 @@
     "hand off their session state to a teammate"
    ],
    "lexical": {
-    "target_score": 11.6853,
+    "target_score": 11.1806,
     "target_rank": 1
    }
   },
@@ -5428,7 +5299,7 @@
     "hand off their session state to a teammate"
    ],
    "lexical": {
-    "target_score": 15.7392,
+    "target_score": 15.3791,
     "target_rank": 1
    }
   },
@@ -5443,7 +5314,7 @@
     "hand off their session state to a teammate"
    ],
    "lexical": {
-    "target_score": 11.9863,
+    "target_score": 11.7048,
     "target_rank": 1
    }
   },
@@ -5458,7 +5329,7 @@
     "hand off their session state to a teammate"
    ],
    "lexical": {
-    "target_score": 6.6837,
+    "target_score": 6.207,
     "target_rank": 1
    }
   },
@@ -5473,7 +5344,7 @@
     "hand off their session state to a teammate"
    ],
    "lexical": {
-    "target_score": 8.6853,
+    "target_score": 8.1806,
     "target_rank": 1
    }
   },
@@ -5487,7 +5358,7 @@
     "Pick up where you left off"
    ],
    "lexical": {
-    "target_score": 3.6019,
+    "target_score": 3.5458,
     "target_rank": 2
    }
   },
@@ -5499,8 +5370,8 @@
    "chosen": null,
    "relied_on": [],
    "lexical": {
-    "target_score": -1.8009,
-    "target_rank": 54
+    "target_score": -1.7729,
+    "target_rank": 51
    }
   },
   {
@@ -5513,7 +5384,7 @@
     "Share design artifacts (brainstorm/spec) with the team"
    ],
    "lexical": {
-    "target_score": 2.5033,
+    "target_score": 2.4472,
     "target_rank": 7
    }
   },
@@ -5528,7 +5399,7 @@
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 46
+    "target_rank": 44
    }
   },
   {
@@ -5539,7 +5410,7 @@
    "chosen": null,
    "relied_on": [],
    "lexical": {
-    "target_score": 3.091,
+    "target_score": 2.6985,
     "target_rank": 2
    }
   },
@@ -5553,7 +5424,7 @@
     "Guided first-run setup"
    ],
    "lexical": {
-    "target_score": 12.8102,
+    "target_score": 12.3845,
     "target_rank": 1
    }
   },
@@ -5565,7 +5436,7 @@
    "chosen": "setup",
    "relied_on": [],
    "lexical": {
-    "target_score": 11.4847,
+    "target_score": 9.8164,
     "target_rank": 1
    }
   },
@@ -5579,7 +5450,7 @@
     "Guided first-run setup"
    ],
    "lexical": {
-    "target_score": 13.6128,
+    "target_score": 12.8796,
     "target_rank": 1
    }
   },
@@ -5593,7 +5464,7 @@
     "Guided first-run setup"
    ],
    "lexical": {
-    "target_score": 6.6037,
+    "target_score": 7.5825,
     "target_rank": 2
    }
   },
@@ -5607,7 +5478,7 @@
     "Guided first-run setup"
    ],
    "lexical": {
-    "target_score": 6.6543,
+    "target_score": 6.6074,
     "target_rank": 1
    }
   },
@@ -5623,7 +5494,7 @@
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 40
+    "target_rank": 38
    }
   },
   {
@@ -5636,8 +5507,8 @@
     "add/remove an integration, switch a backend, change profile"
    ],
    "lexical": {
-    "target_score": 2.3026,
-    "target_rank": 9
+    "target_score": 3.9464,
+    "target_rank": 2
    }
   },
   {
@@ -5649,7 +5520,7 @@
    "relied_on": [],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 43
+    "target_rank": 40
    }
   },
   {
@@ -5661,7 +5532,7 @@
    "relied_on": [],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 42
+    "target_rank": 40
    }
   },
   {
@@ -5676,7 +5547,7 @@
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 40
+    "target_rank": 38
    }
   },
   {
@@ -5689,7 +5560,7 @@
     "needs verifying and landing"
    ],
    "lexical": {
-    "target_score": 19.3674,
+    "target_score": 19.5978,
     "target_rank": 1
    }
   },
@@ -5703,7 +5574,7 @@
     "finish, merge, release, or wrap up a change"
    ],
    "lexical": {
-    "target_score": 8.7503,
+    "target_score": 8.6751,
     "target_rank": 1
    }
   },
@@ -5718,7 +5589,7 @@
     "finish, merge, release, or wrap up a change"
    ],
    "lexical": {
-    "target_score": 10.4183,
+    "target_score": 9.9788,
     "target_rank": 1
    }
   },
@@ -5732,7 +5603,7 @@
     "needs verifying and landing"
    ],
    "lexical": {
-    "target_score": 13.2764,
+    "target_score": 13.5629,
     "target_rank": 1
    }
   },
@@ -5747,23 +5618,70 @@
     "finish, merge, release, or wrap up a change"
    ],
    "lexical": {
-    "target_score": 14.085,
+    "target_score": 14.4085,
     "target_rank": 1
    }
   },
   {
    "target": "ship",
-   "kind": "near_miss",
-   "prompt": "Plan a canary rollout with abort thresholds for users",
-   "expect": "shipping",
-   "chosen": "shipping",
+   "kind": "positive",
+   "prompt": "Plan a staged rollout of the new checkout with a canary",
+   "expect": "ship",
+   "chosen": "ship",
+   "relied_on": [],
+   "lexical": {
+    "target_score": 10.1265,
+    "target_rank": 1
+   }
+  },
+  {
+   "target": "ship",
+   "kind": "positive",
+   "prompt": "Define rollback thresholds for the release — abort if errors double",
+   "expect": "ship",
+   "chosen": "ship",
    "relied_on": [
-    "rollout strategy (staged, canary, blue-green, feature-flagged)",
-    "rollback or abort thresholds"
+    "finish, merge, release, or wrap up a change"
    ],
    "lexical": {
-    "target_score": 0.0,
-    "target_rank": 45
+    "target_score": 10.8381,
+    "target_rank": 1
+   }
+  },
+  {
+   "target": "ship",
+   "kind": "positive",
+   "prompt": "Add a pre-launch checklist for the payments launch",
+   "expect": "ship",
+   "chosen": "ship",
+   "relied_on": [],
+   "lexical": {
+    "target_score": 13.1265,
+    "target_rank": 1
+   }
+  },
+  {
+   "target": "ship",
+   "kind": "positive",
+   "prompt": "Should we use blue-green or a feature flag to launch this to users?",
+   "expect": "ship",
+   "chosen": "ship",
+   "relied_on": [],
+   "lexical": {
+    "target_score": 26.6544,
+    "target_rank": 1
+   }
+  },
+  {
+   "target": "ship",
+   "kind": "positive",
+   "prompt": "Is this ready to go to users, and how do we back it out?",
+   "expect": "ship",
+   "chosen": "ship",
+   "relied_on": [],
+   "lexical": {
+    "target_score": 6.5807,
+    "target_rank": 1
    }
   },
   {
@@ -5776,8 +5694,8 @@
     "failing test is on record"
    ],
    "lexical": {
-    "target_score": -2.328,
-    "target_rank": 54
+    "target_score": -2.2719,
+    "target_rank": 51
    }
   },
   {
@@ -5790,7 +5708,7 @@
     "check/review a diff or change"
    ],
    "lexical": {
-    "target_score": 1.9924,
+    "target_score": 1.9363,
     "target_rank": 7
    }
   },
@@ -5802,7 +5720,7 @@
    "chosen": null,
    "relied_on": [],
    "lexical": {
-    "target_score": 2.3026,
+    "target_score": 2.4472,
     "target_rank": 4
    }
   },
@@ -5818,142 +5736,19 @@
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 41
+    "target_rank": 39
    }
   },
   {
-   "target": "shipping",
-   "kind": "positive",
-   "prompt": "Plan a staged rollout of the new checkout with a canary",
-   "expect": "shipping",
-   "chosen": "shipping",
-   "relied_on": [
-    "rollout strategy (staged, canary, blue-green, feature-flagged)"
-   ],
-   "lexical": {
-    "target_score": 11.7948,
-    "target_rank": 1
-   }
-  },
-  {
-   "target": "shipping",
-   "kind": "positive",
-   "prompt": "Define rollback thresholds for the release — abort if errors double",
-   "expect": "shipping",
-   "chosen": "shipping",
-   "relied_on": [
-    "rollback or abort thresholds"
-   ],
-   "lexical": {
-    "target_score": 17.5322,
-    "target_rank": 1
-   }
-  },
-  {
-   "target": "shipping",
-   "kind": "positive",
-   "prompt": "Add a pre-launch checklist for the payments launch",
-   "expect": "shipping",
-   "chosen": "shipping",
-   "relied_on": [],
-   "lexical": {
-    "target_score": 17.0974,
-    "target_rank": 1
-   }
-  },
-  {
-   "target": "shipping",
-   "kind": "positive",
-   "prompt": "Should we use blue-green or a feature flag to launch this to users?",
-   "expect": "shipping",
-   "chosen": "shipping",
-   "relied_on": [
-    "rollout strategy (staged, canary, blue-green, feature-flagged)"
-   ],
-   "lexical": {
-    "target_score": 23.9909,
-    "target_rank": 1
-   }
-  },
-  {
-   "target": "shipping",
-   "kind": "positive",
-   "prompt": "Is this ready to go to users, and how do we back it out?",
-   "expect": "shipping",
-   "chosen": "shipping",
-   "relied_on": [],
-   "lexical": {
-    "target_score": 17.8858,
-    "target_rank": 1
-   }
-  },
-  {
-   "target": "shipping",
+   "target": "ship",
    "kind": "near_miss",
-   "prompt": "Merge my finished change after verifying it",
-   "expect": "ship",
-   "chosen": "ship",
-   "relied_on": [
-    "needs verifying and landing",
-    "finish, merge, release, or wrap up a change"
-   ],
-   "lexical": {
-    "target_score": 0.8938,
-    "target_rank": 20
-   }
-  },
-  {
-   "target": "shipping",
-   "kind": "near_miss",
-   "prompt": "Add a step to the CI pipeline that builds the docker image",
-   "expect": "ci-cd",
-   "chosen": "ci-cd",
-   "relied_on": [
-    "CI/CD pipeline",
-    "GitHub Actions or other CI workflow",
-    "quality-gate step"
-   ],
-   "lexical": {
-    "target_score": -0.5661,
-    "target_rank": 49
-   }
-  },
-  {
-   "target": "shipping",
-   "kind": "near_miss",
-   "prompt": "Implement the failing test for the cart",
-   "expect": "develop",
-   "chosen": "develop",
-   "relied_on": [
-    "failing test is on record"
-   ],
-   "lexical": {
-    "target_score": 0.0,
-    "target_rank": 44
-   }
-  },
-  {
-   "target": "shipping",
-   "kind": "near_miss",
-   "prompt": "Compare shipping carriers for our e-commerce store",
+   "prompt": "Ship the parcel to the customer by courier tomorrow",
    "expect": null,
    "chosen": null,
    "relied_on": [],
    "lexical": {
-    "target_score": 2.3026,
-    "target_rank": 6
-   }
-  },
-  {
-   "target": "shipping",
-   "kind": "near_miss",
-   "prompt": "Tag the release in git",
-   "expect": "git",
-   "chosen": "git",
-   "relied_on": [],
-   "lexical": {
-    "target_score": 2.1355,
-    "target_rank": 7
+    "target_score": 2.4472,
+    "target_rank": 4
    }
   },
   {
@@ -5966,7 +5761,7 @@
     "Author a new mokata skill test-first"
    ],
    "lexical": {
-    "target_score": 17.6287,
+    "target_score": 17.0254,
     "target_rank": 1
    }
   },
@@ -5980,7 +5775,7 @@
     "Author a new mokata skill test-first"
    ],
    "lexical": {
-    "target_score": 19.07,
+    "target_score": 18.6222,
     "target_rank": 1
    }
   },
@@ -5994,7 +5789,7 @@
     "Author a new mokata skill test-first"
    ],
    "lexical": {
-    "target_score": 4.6052,
+    "target_score": 4.493,
     "target_rank": 2
    }
   },
@@ -6008,7 +5803,7 @@
     "Author a new mokata skill test-first"
    ],
    "lexical": {
-    "target_score": 5.9045,
+    "target_score": 5.7923,
     "target_rank": 1
    }
   },
@@ -6022,7 +5817,7 @@
     "Author a new mokata skill test-first"
    ],
    "lexical": {
-    "target_score": 12.5268,
+    "target_score": 11.9797,
     "target_rank": 1
    }
   },
@@ -6037,7 +5832,7 @@
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 47
+    "target_rank": 44
    }
   },
   {
@@ -6050,7 +5845,7 @@
     "every /mokata command and bundled skill on one screen"
    ],
    "lexical": {
-    "target_score": 2.3026,
+    "target_score": 2.2465,
     "target_rank": 7
    }
   },
@@ -6062,7 +5857,7 @@
    "chosen": null,
    "relied_on": [],
    "lexical": {
-    "target_score": 2.3026,
+    "target_score": 2.2465,
     "target_rank": 5
    }
   },
@@ -6078,7 +5873,7 @@
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 47
+    "target_rank": 44
    }
   },
   {
@@ -6091,7 +5886,7 @@
     "failing tests written"
    ],
    "lexical": {
-    "target_score": 3.4323,
+    "target_score": 3.2088,
     "target_rank": 8
    }
   },
@@ -6105,7 +5900,7 @@
     "acceptance criteria"
    ],
    "lexical": {
-    "target_score": 18.025,
+    "target_score": 18.5221,
     "target_rank": 1
    }
   },
@@ -6119,7 +5914,7 @@
     "write or define the spec"
    ],
    "lexical": {
-    "target_score": 3.6549,
+    "target_score": 3.5616,
     "target_rank": 1
    }
   },
@@ -6134,7 +5929,7 @@
     "write or define the spec"
    ],
    "lexical": {
-    "target_score": 13.2764,
+    "target_score": 13.8142,
     "target_rank": 1
    }
   },
@@ -6148,7 +5943,7 @@
     "write or define the spec"
    ],
    "lexical": {
-    "target_score": 14.8552,
+    "target_score": 14.1904,
     "target_rank": 1
    }
   },
@@ -6162,7 +5957,7 @@
     "acceptance criteria"
    ],
    "lexical": {
-    "target_score": 8.5639,
+    "target_score": 8.684,
     "target_rank": 1
    }
   },
@@ -6175,7 +5970,7 @@
    "relied_on": [],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 45
+    "target_rank": 42
    }
   },
   {
@@ -6189,8 +5984,8 @@
     "weighing options or trade-offs"
    ],
    "lexical": {
-    "target_score": 1.3332,
-    "target_rank": 15
+    "target_score": 1.3486,
+    "target_rank": 14
    }
   },
   {
@@ -6203,8 +5998,8 @@
     "failing tests written"
    ],
    "lexical": {
-    "target_score": 2.5251,
-    "target_rank": 8
+    "target_score": 2.3668,
+    "target_rank": 10
    }
   },
   {
@@ -6217,7 +6012,7 @@
     "independent subtasks + a dependency plan"
    ],
    "lexical": {
-    "target_score": 3.3971,
+    "target_score": 3.378,
     "target_rank": 3
    }
   },
@@ -6231,8 +6026,8 @@
     "check/review a diff or change"
    ],
    "lexical": {
-    "target_score": 0.8938,
-    "target_rank": 24
+    "target_score": 0.9308,
+    "target_rank": 21
    }
   },
   {
@@ -6246,7 +6041,7 @@
     "per-framework stacks"
    ],
    "lexical": {
-    "target_score": 8.1929,
+    "target_score": 8.0807,
     "target_rank": 1
    }
   },
@@ -6261,7 +6056,7 @@
     "per-framework stacks"
    ],
    "lexical": {
-    "target_score": 10.3284,
+    "target_score": 10.1602,
     "target_rank": 1
    }
   },
@@ -6276,7 +6071,7 @@
     "per-framework stacks"
    ],
    "lexical": {
-    "target_score": 16.8966,
+    "target_score": 16.6723,
     "target_rank": 1
    }
   },
@@ -6291,7 +6086,7 @@
     "per-framework stacks"
    ],
    "lexical": {
-    "target_score": 3.091,
+    "target_score": 3.035,
     "target_rank": 2
    }
   },
@@ -6306,7 +6101,7 @@
     "per-framework stacks"
    ],
    "lexical": {
-    "target_score": 6.7266,
+    "target_score": 6.6144,
     "target_rank": 1
    }
   },
@@ -6320,7 +6115,7 @@
     "team join"
    ],
    "lexical": {
-    "target_score": 4.9583,
+    "target_score": 4.7349,
     "target_rank": 4
    }
   },
@@ -6332,7 +6127,7 @@
    "chosen": null,
    "relied_on": [],
    "lexical": {
-    "target_score": 3.091,
+    "target_score": 3.035,
     "target_rank": 2
    }
   },
@@ -6347,7 +6142,7 @@
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 45
+    "target_rank": 42
    }
   },
   {
@@ -6360,7 +6155,7 @@
     "Share design artifacts (brainstorm/spec) with the team"
    ],
    "lexical": {
-    "target_score": 2.7546,
+    "target_score": 2.6985,
     "target_rank": 4
    }
   },
@@ -6375,7 +6170,7 @@
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 41
+    "target_rank": 38
    }
   },
   {
@@ -6388,7 +6183,7 @@
     "team write journal"
    ],
    "lexical": {
-    "target_score": 23.6794,
+    "target_score": 23.2316,
     "target_rank": 1
    }
   },
@@ -6402,7 +6197,7 @@
     "compare-and-set conflicts"
    ],
    "lexical": {
-    "target_score": 20.0214,
+    "target_score": 19.908,
     "target_rank": 1
    }
   },
@@ -6416,7 +6211,7 @@
     "team write journal"
    ],
    "lexical": {
-    "target_score": 11.4648,
+    "target_score": 11.1292,
     "target_rank": 1
    }
   },
@@ -6430,7 +6225,7 @@
     "team write journal"
    ],
    "lexical": {
-    "target_score": 13.0743,
+    "target_score": 12.7387,
     "target_rank": 1
    }
   },
@@ -6444,8 +6239,8 @@
     "compare-and-set conflicts"
    ],
    "lexical": {
-    "target_score": 4.4105,
-    "target_rank": 1
+    "target_score": 3.5458,
+    "target_rank": 3
    }
   },
   {
@@ -6459,7 +6254,7 @@
     "docs may have gone stale"
    ],
    "lexical": {
-    "target_score": 3.091,
+    "target_score": 3.035,
     "target_rank": 4
    }
   },
@@ -6472,7 +6267,7 @@
    "relied_on": [],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 48
+    "target_rank": 45
    }
   },
   {
@@ -6485,7 +6280,7 @@
     "team join"
    ],
    "lexical": {
-    "target_score": 2.5033,
+    "target_score": 2.4472,
     "target_rank": 4
    }
   },
@@ -6501,7 +6296,7 @@
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 49
+    "target_rank": 47
    }
   },
   {
@@ -6515,7 +6310,7 @@
     "team-readiness preflight"
    ],
    "lexical": {
-    "target_score": 5.2578,
+    "target_score": 5.1456,
     "target_rank": 2
    }
   },
@@ -6530,7 +6325,7 @@
     "wires a new teammate"
    ],
    "lexical": {
-    "target_score": 21.7937,
+    "target_score": 21.4572,
     "target_rank": 1
    }
   },
@@ -6545,7 +6340,7 @@
     "wires a new teammate"
    ],
    "lexical": {
-    "target_score": 20.1575,
+    "target_score": 19.6537,
     "target_rank": 1
    }
   },
@@ -6559,7 +6354,7 @@
     "team join"
    ],
    "lexical": {
-    "target_score": 11.7331,
+    "target_score": 11.5087,
     "target_rank": 1
    }
   },
@@ -6574,7 +6369,7 @@
     "wires a new teammate"
    ],
    "lexical": {
-    "target_score": 20.7935,
+    "target_score": 20.4009,
     "target_rank": 1
    }
   },
@@ -6588,7 +6383,7 @@
     "team join"
    ],
    "lexical": {
-    "target_score": 11.7764,
+    "target_score": 11.552,
     "target_rank": 1
    }
   },
@@ -6602,7 +6397,7 @@
     "team write journal"
    ],
    "lexical": {
-    "target_score": 2.5033,
+    "target_score": 2.4472,
     "target_rank": 4
    }
   },
@@ -6617,7 +6412,7 @@
     "team-readiness preflight"
    ],
    "lexical": {
-    "target_score": 2.5033,
+    "target_score": 2.4472,
     "target_rank": 6
    }
   },
@@ -6629,7 +6424,7 @@
    "chosen": null,
    "relied_on": [],
    "lexical": {
-    "target_score": 2.5033,
+    "target_score": 2.4472,
     "target_rank": 3
    }
   },
@@ -6643,7 +6438,7 @@
     "Share design artifacts (brainstorm/spec) with the team"
    ],
    "lexical": {
-    "target_score": 7.7611,
+    "target_score": 7.5928,
     "target_rank": 2
    }
   },
@@ -6658,7 +6453,7 @@
     "per-framework stacks"
    ],
    "lexical": {
-    "target_score": 3.091,
+    "target_score": 3.035,
     "target_rank": 2
    }
   },
@@ -6672,7 +6467,7 @@
     "failing tests written"
    ],
    "lexical": {
-    "target_score": 21.5147,
+    "target_score": 21.3552,
     "target_rank": 1
    }
   },
@@ -6686,7 +6481,7 @@
     "failing tests written"
    ],
    "lexical": {
-    "target_score": 16.6317,
+    "target_score": 16.184,
     "target_rank": 1
    }
   },
@@ -6701,7 +6496,7 @@
     "starting TDD"
    ],
    "lexical": {
-    "target_score": 13.4712,
+    "target_score": 12.9611,
     "target_rank": 1
    }
   },
@@ -6715,7 +6510,7 @@
     "failing tests written"
    ],
    "lexical": {
-    "target_score": 8.4247,
+    "target_score": 8.1452,
     "target_rank": 1
    }
   },
@@ -6729,7 +6524,7 @@
     "failing tests written"
    ],
    "lexical": {
-    "target_score": 12.7381,
+    "target_score": 12.4025,
     "target_rank": 1
    }
   },
@@ -6743,7 +6538,7 @@
     "failing test is on record"
    ],
    "lexical": {
-    "target_score": 3.8735,
+    "target_score": 3.8696,
     "target_rank": 4
    }
   },
@@ -6758,7 +6553,7 @@
     "write or define the spec"
    ],
    "lexical": {
-    "target_score": 7.9881,
+    "target_score": 8.1643,
     "target_rank": 2
    }
   },
@@ -6770,7 +6565,7 @@
    "chosen": null,
    "relied_on": [],
    "lexical": {
-    "target_score": 3.7005,
+    "target_score": 3.5883,
     "target_rank": 4
    }
   },
@@ -6785,7 +6580,7 @@
     "running browser"
    ],
    "lexical": {
-    "target_score": 3.4323,
+    "target_score": 3.2088,
     "target_rank": 5
    }
   },
@@ -6797,8 +6592,8 @@
    "chosen": null,
    "relied_on": [],
    "lexical": {
-    "target_score": 1.565,
-    "target_rank": 14
+    "target_score": 1.5089,
+    "target_rank": 12
    }
   },
   {
@@ -6811,7 +6606,7 @@
     "60-second read-only demo"
    ],
    "lexical": {
-    "target_score": 17.1729,
+    "target_score": 17.3838,
     "target_rank": 1
    }
   },
@@ -6823,8 +6618,8 @@
    "chosen": "tour",
    "relied_on": [],
    "lexical": {
-    "target_score": 3.6019,
-    "target_rank": 1
+    "target_score": 3.035,
+    "target_rank": 2
    }
   },
   {
@@ -6837,7 +6632,7 @@
     "60-second read-only demo"
    ],
    "lexical": {
-    "target_score": 29.1062,
+    "target_score": 28.161,
     "target_rank": 1
    }
   },
@@ -6849,8 +6644,8 @@
    "chosen": "tour",
    "relied_on": [],
    "lexical": {
-    "target_score": 3.6019,
-    "target_rank": 2
+    "target_score": 3.035,
+    "target_rank": 3
    }
   },
   {
@@ -6863,7 +6658,7 @@
     "60-second read-only demo"
    ],
    "lexical": {
-    "target_score": 6.9691,
+    "target_score": 7.2923,
     "target_rank": 1
    }
   },
@@ -6878,7 +6673,7 @@
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 49
+    "target_rank": 47
    }
   },
   {
@@ -6892,7 +6687,7 @@
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 50
+    "target_rank": 47
    }
   },
   {
@@ -6903,8 +6698,8 @@
    "chosen": null,
    "relied_on": [],
    "lexical": {
-    "target_score": 3.6019,
-    "target_rank": 1
+    "target_score": 3.035,
+    "target_rank": 2
    }
   },
   {
@@ -6918,7 +6713,7 @@
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 49
+    "target_rank": 47
    }
   },
   {
@@ -6932,7 +6727,7 @@
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 51
+    "target_rank": 48
    }
   },
   {
@@ -6945,7 +6740,7 @@
     "Update mokata"
    ],
    "lexical": {
-    "target_score": 10.3284,
+    "target_score": 10.3272,
     "target_rank": 1
    }
   },
@@ -6957,7 +6752,7 @@
    "chosen": "update",
    "relied_on": [],
    "lexical": {
-    "target_score": 3.6019,
+    "target_score": 3.5458,
     "target_rank": 1
    }
   },
@@ -6971,7 +6766,7 @@
     "Update mokata"
    ],
    "lexical": {
-    "target_score": 3.091,
+    "target_score": 3.035,
     "target_rank": 2
    }
   },
@@ -6983,7 +6778,7 @@
    "chosen": "update",
    "relied_on": [],
    "lexical": {
-    "target_score": 3.6019,
+    "target_score": 3.5458,
     "target_rank": 1
    }
   },
@@ -6995,7 +6790,7 @@
    "chosen": "update",
    "relied_on": [],
    "lexical": {
-    "target_score": 4.747,
+    "target_score": 4.7562,
     "target_rank": 1
    }
   },
@@ -7010,7 +6805,7 @@
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 52
+    "target_rank": 49
    }
   },
   {
@@ -7021,7 +6816,7 @@
    "chosen": null,
    "relied_on": [],
    "lexical": {
-    "target_score": 3.6019,
+    "target_score": 3.5458,
     "target_rank": 1
    }
   },
@@ -7038,7 +6833,7 @@
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 50
+    "target_rank": 47
    }
   },
   {
@@ -7052,7 +6847,7 @@
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 51
+    "target_rank": 48
    }
   },
   {
@@ -7066,7 +6861,7 @@
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 45
+    "target_rank": 42
    }
   },
   {
@@ -7079,7 +6874,7 @@
     "Share design artifacts (brainstorm/spec) with the team"
    ],
    "lexical": {
-    "target_score": 11.6143,
+    "target_score": 11.3899,
     "target_rank": 1
    }
   },
@@ -7093,7 +6888,7 @@
     "Share design artifacts (brainstorm/spec) with the team"
    ],
    "lexical": {
-    "target_score": 7.2503,
+    "target_score": 7.1751,
     "target_rank": 1
    }
   },
@@ -7107,7 +6902,7 @@
     "Share design artifacts (brainstorm/spec) with the team"
    ],
    "lexical": {
-    "target_score": 6.7394,
+    "target_score": 6.6643,
     "target_rank": 1
    }
   },
@@ -7121,7 +6916,7 @@
     "Share design artifacts (brainstorm/spec) with the team"
    ],
    "lexical": {
-    "target_score": 10.1549,
+    "target_score": 10.0236,
     "target_rank": 1
    }
   },
@@ -7135,7 +6930,7 @@
     "Share design artifacts (brainstorm/spec) with the team"
    ],
    "lexical": {
-    "target_score": 13.3656,
+    "target_score": 13.1412,
     "target_rank": 1
    }
   },
@@ -7151,7 +6946,7 @@
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 52
+    "target_rank": 50
    }
   },
   {
@@ -7162,7 +6957,7 @@
    "chosen": null,
    "relied_on": [],
    "lexical": {
-    "target_score": 2.7546,
+    "target_score": 2.6985,
     "target_rank": 4
    }
   },
@@ -7176,7 +6971,7 @@
     "team join"
    ],
    "lexical": {
-    "target_score": 5.0065,
+    "target_score": 4.8943,
     "target_rank": 3
    }
   },
@@ -7190,8 +6985,8 @@
     "write or define the spec"
    ],
    "lexical": {
-    "target_score": 0.8938,
-    "target_rank": 30
+    "target_score": 0.9308,
+    "target_rank": 26
    }
   },
   {
@@ -7204,7 +6999,7 @@
     "team write journal"
    ],
    "lexical": {
-    "target_score": 2.5033,
+    "target_score": 2.4472,
     "target_rank": 4
    }
   },
@@ -7218,7 +7013,7 @@
     "installed version"
    ],
    "lexical": {
-    "target_score": 4.8901,
+    "target_score": 4.7779,
     "target_rank": 2
    }
   },
@@ -7232,7 +7027,7 @@
     "installed version"
    ],
    "lexical": {
-    "target_score": 9.5461,
+    "target_score": 9.4779,
     "target_rank": 1
    }
   },
@@ -7246,7 +7041,7 @@
     "installed version"
    ],
    "lexical": {
-    "target_score": 2.7546,
+    "target_score": 2.6985,
     "target_rank": 3
    }
   },
@@ -7260,7 +7055,7 @@
     "installed version"
    ],
    "lexical": {
-    "target_score": 2.7546,
+    "target_score": 2.6985,
     "target_rank": 3
    }
   },
@@ -7274,7 +7069,7 @@
     "installed version"
    ],
    "lexical": {
-    "target_score": 14.1371,
+    "target_score": 14.0128,
     "target_rank": 1
    }
   },
@@ -7287,7 +7082,7 @@
    "relied_on": [],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 53
+    "target_rank": 50
    }
   },
   {
@@ -7298,7 +7093,7 @@
    "chosen": "git",
    "relied_on": [],
    "lexical": {
-    "target_score": 2.7546,
+    "target_score": 2.6985,
     "target_rank": 5
    }
   },
@@ -7310,7 +7105,7 @@
    "chosen": null,
    "relied_on": [],
    "lexical": {
-    "target_score": 2.7546,
+    "target_score": 2.6985,
     "target_rank": 4
    }
   },
@@ -7324,8 +7119,8 @@
     "see the governed state"
    ],
    "lexical": {
-    "target_score": 1.656,
-    "target_rank": 14
+    "target_score": 1.7,
+    "target_rank": 13
    }
   },
   {
@@ -7338,8 +7133,8 @@
     "every /mokata command and bundled skill on one screen"
    ],
    "lexical": {
-    "target_score": 1.656,
-    "target_rank": 14
+    "target_score": 1.7,
+    "target_rank": 13
    }
   },
   {
@@ -7352,7 +7147,7 @@
     "live, clickable dashboard of the run"
    ],
    "lexical": {
-    "target_score": 20.1945,
+    "target_score": 20.0354,
     "target_rank": 1
    }
   },
@@ -7366,7 +7161,7 @@
     "live, clickable dashboard of the run"
    ],
    "lexical": {
-    "target_score": 14.8472,
+    "target_score": 14.6881,
     "target_rank": 1
    }
   },
@@ -7380,7 +7175,7 @@
     "live, clickable dashboard of the run"
    ],
    "lexical": {
-    "target_score": 11.7561,
+    "target_score": 12.99,
     "target_rank": 1
    }
   },
@@ -7394,7 +7189,7 @@
     "live, clickable dashboard of the run"
    ],
    "lexical": {
-    "target_score": 7.838,
+    "target_score": 7.7911,
     "target_rank": 1
    }
   },
@@ -7408,7 +7203,7 @@
     "live, clickable dashboard of the run"
    ],
    "lexical": {
-    "target_score": 8.492,
+    "target_score": 8.3237,
     "target_rank": 1
    }
   },
@@ -7424,7 +7219,7 @@
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 53
+    "target_rank": 50
    }
   },
   {
@@ -7438,7 +7233,7 @@
     "live diff"
    ],
    "lexical": {
-    "target_score": 5.8456,
+    "target_score": 5.7334,
     "target_rank": 2
    }
   },
@@ -7450,7 +7245,7 @@
    "chosen": null,
    "relied_on": [],
    "lexical": {
-    "target_score": 3.6019,
+    "target_score": 3.5458,
     "target_rank": 1
    }
   },
@@ -7462,8 +7257,8 @@
    "chosen": "resume",
    "relied_on": [],
    "lexical": {
-    "target_score": 1.1451,
-    "target_rank": 18
+    "target_score": 1.2104,
+    "target_rank": 16
    }
   },
   {
@@ -7477,7 +7272,36 @@
    ],
    "lexical": {
     "target_score": 0.0,
-    "target_rank": 54
+    "target_rank": 51
+   }
+  },
+  {
+   "target": "brainstorm",
+   "kind": "positive",
+   "prompt": "Before any implementation, show the approach we're exploring as a page of user paths and edge cases",
+   "expect": "brainstorm",
+   "chosen": "brainstorm",
+   "relied_on": [
+    "exploring an approach"
+   ],
+   "lexical": {
+    "target_score": 7.2376,
+    "target_rank": 2
+   }
+  },
+  {
+   "target": "brainstorm",
+   "kind": "near_miss",
+   "prompt": "Explain my diff as a cited review page with a flow diagram",
+   "expect": "explain",
+   "chosen": "explain",
+   "relied_on": [
+    "Explain a change set",
+    "cited review page"
+   ],
+   "lexical": {
+    "target_score": 0.0,
+    "target_rank": 13
    }
   }
  ]

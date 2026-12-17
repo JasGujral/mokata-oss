@@ -309,21 +309,21 @@ class TestTheShippedGuardIsStillOnThePath(unittest.TestCase):
         sibling" drift, which is the exact failure `_approval_key`'s docstring was written to
         prevent. This asserts the group path is routed through the SHIPPED function: neutralise
         `retire_without_replace_refusal` and the group decision must stop refusing."""
-        import mokata.team_journal as tj
+        import mokata.team_journal_flush as team_journal_flush
         with tempfile.TemporaryDirectory() as d:
             surface = _team_repo(d)
             _retire_and_replace(surface)
             _store(surface).apply_proposal(_member(surface, "new-fact"), "discard",
                                            assume_yes=True)
-            original = tj.retire_without_replace_refusal
+            original = team_journal_flush.retire_without_replace_refusal
             calls = []
             try:
-                tj.retire_without_replace_refusal = (
+                team_journal_flush.retire_without_replace_refusal = (
                     lambda *a, **k: calls.append(a) or original(*a, **k))
                 res = _store(surface).apply_group_decision(_member(surface, "old-fact"), "approve",
                                                            assume_yes=True)
             finally:
-                tj.retire_without_replace_refusal = original
+                team_journal_flush.retire_without_replace_refusal = original
             self.assertTrue(calls, "the group path never called the shipped I1b guard")
             self.assertTrue(res.refused)
 
@@ -420,7 +420,7 @@ def _tree_snapshot(root):
     of would miss it. Bytes, not mtimes — a re-read that rewrites identical content is not a write
     in the sense this pins."""
     snap = {}
-    for base, _dirs, files in os.walk(root):
+    for base, _dirs, files in os.walk(_support.fixture_root(root)):
         for name in sorted(files):
             p = os.path.join(base, name)
             with open(p, "rb") as fh:
@@ -491,8 +491,8 @@ class TestTheAskersAreBehaviourallyWriteFree(unittest.TestCase):
 
     # --- the group asker: all four decision paths -------------------------------------------
     def _ask_group(self, surface, group, *, emit, **kw):
-        from mokata import team_journal
-        return team_journal._ask_group(group, emit=emit, **kw)
+        from mokata import team_journal_flush
+        return team_journal_flush._ask_group(group, emit=emit, **kw)
 
     def test_the_group_asker_writes_nothing_when_the_human_keeps_local(self):
         self._assert_write_free(self._ask_group, expected="approve",
@@ -530,8 +530,8 @@ class TestTheAskersAreBehaviourallyWriteFree(unittest.TestCase):
 
     # --- the sibling it defines itself by --------------------------------------------------
     def _ask_conflict(self, surface, group, *, emit, **kw):
-        from mokata import team_journal
-        return team_journal._ask_conflict(group[0], emit=emit, **kw)
+        from mokata import team_journal_flush
+        return team_journal_flush._ask_conflict(group[0], emit=emit, **kw)
 
     def test_the_single_asker_is_write_free_too(self):
         """`_ask_group`'s docstring defines its charter BY REFERENCE — "settles nothing, exactly as
@@ -675,11 +675,12 @@ class TestSyncOffersTheGroupDecision(unittest.TestCase):
         """MUTATION: leave `sync` on the per-conflict loop and this goes RED at 2 questions — and
         the first of them is the retirement, which is refused, which is the extra pass."""
         from mokata import team_health, team_journal
+        from mokata import team_journal_flush
         with tempfile.TemporaryDirectory() as d:
             surface = _team_repo(d)
             pg = _retire_and_replace(surface)
             asked = []
-            res = team_journal.sync(
+            res = team_journal_flush.sync(
                 surface, health=team_health.HealthVerdict(team_health.HEALTHY, "reachable"),
                 connect=lambda *a, **k: pg,
                 confirm=lambda t: (asked.append(t), True)[1])
@@ -693,11 +694,12 @@ class TestSyncOffersTheGroupDecision(unittest.TestCase):
         """The ergonomic debt itself, measured. Resolving in journal order used to REFUSE the
         retirement (it comes first) and need a second pass. One pass now leaves the fact retired
         and replaced on the shared row."""
-        from mokata import team_health, team_journal
+        from mokata import team_health
+        from mokata import team_journal_flush
         with tempfile.TemporaryDirectory() as d:
             surface = _team_repo(d)
             pg = _retire_and_replace(surface)
-            team_journal.sync(
+            team_journal_flush.sync(
                 surface, health=team_health.HealthVerdict(team_health.HEALTHY, "reachable"),
                 connect=lambda *a, **k: pg, confirm=lambda _t: True)
             self.assertEqual("the new value", json.loads(pg.rows["new-fact"]["doc"])["value"])
@@ -710,9 +712,12 @@ class TestSyncOffersTheGroupDecision(unittest.TestCase):
         import ast
 
         import mokata.team_journal as tj
-        with open(tj.__file__, encoding="utf-8") as fh:
-            tree = ast.parse(fh.read())
-        fn = next(n for n in tree.body
+        # X2b2: `sync` moved out of `team_journal.py`; read every `team_journal*.py` beside it, so a
+        # guard on the module-level sync path cannot go blind to code that moved to a sibling.
+        import pathlib
+        fn = next(n for f in _support.files(pathlib.Path(tj.__file__).parent, "team_journal*.py",
+                                            _support.SHIPS, recursive=False)
+                  for n in ast.parse(f.read_text(encoding="utf-8")).body
                   if isinstance(n, ast.FunctionDef) and n.name == "sync")
         calls = {ast.unparse(n.func) for n in ast.walk(fn) if isinstance(n, ast.Call)}
         self.assertNotIn("journal.resolve_group", calls)
@@ -721,13 +726,14 @@ class TestSyncOffersTheGroupDecision(unittest.TestCase):
     def test_a_solo_conflict_still_asks_the_ordinary_question(self):
         """Regression: the group path must not reshape the ONE-conflict prompt every existing
         sync test (and every user) already knows."""
-        from mokata import team_health, team_journal
+        from mokata import team_health
+        from mokata import team_journal_flush
         from test_db_s6_cross_writer_healing import _plant_conflict
         with tempfile.TemporaryDirectory() as d:
             surface = _team_repo(d)
             pg = _plant_conflict(surface)
             asked = []
-            team_journal.sync(
+            team_journal_flush.sync(
                 surface, health=team_health.HealthVerdict(team_health.HEALTHY, "reachable"),
                 connect=lambda *a, **k: pg,
                 confirm=lambda t: (asked.append(t), True)[1])

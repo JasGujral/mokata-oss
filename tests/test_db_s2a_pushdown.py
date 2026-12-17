@@ -36,11 +36,8 @@ import unittest
 import _support  # noqa: F401  (puts src/ on the path)
 from _translating import Declaration, TranslatingConnection, placeholder_rewrite
 
-from mokata.memory.backends import (
-    PostgresBackend,
-    SQLiteBackend,
-    filter_clause_for,
-)
+from mokata.memory.backends import SQLiteBackend, filter_clause_for
+from mokata.memory.backends_postgres import PostgresBackend
 from mokata.memory.item import ACTIVE, PERSISTENT, PROPOSED, STALE, MemoryItem
 
 EPHEMERAL = "ephemeral"

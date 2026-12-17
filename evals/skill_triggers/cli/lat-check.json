@@ -1,0 +1,34 @@
+{
+ "command": "lat-check",
+ "triggers": [
+  "scan the @lat anchors",
+  "concept drift"
+ ],
+ "positive": [
+  "Scan the @lat anchors for concept drift",
+  "Check whether the anchored text still matches the code",
+  "Has any @lat anchor drifted?",
+  "Find concept drift in the anchors",
+  "Run the lat check"
+ ],
+ "near_miss": [
+  {
+   "prompt": "Measure the request latency"
+  },
+  {
+   "prompt": "Check whether the docs match the code",
+   "expect": "docsync"
+  },
+  {
+   "prompt": "Which files are stale in the index",
+   "expect": "index"
+  },
+  {
+   "prompt": "Check latitude and longitude parsing"
+  },
+  {
+   "prompt": "Check a change against the saved specs",
+   "expect": "spec-check"
+  }
+ ]
+}

@@ -42,6 +42,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 import os
 from dataclasses import dataclass, field
@@ -644,6 +645,7 @@ def wire_mode(
                             f"plan — keyword ranking meanwhile")
                 e.status = ACTIVE
             except Exception as exc:                  # noqa: BLE001 — see the D5 register
+                swallowed()
                 e.status = BLOCKED
                 e.cause = (f"the model ({MODEL_SIZE}) could not be fetched: "
                            + model_fetch_cause(f"{type(exc).__name__}: {exc}"))
@@ -720,6 +722,7 @@ def wire_mode(
     except Exception as exc:                      # noqa: BLE001 — DEGRADE_CLEAN
         # The repo is already wired; a dependency step that blows up costs the user the extra
         # tiers, never their setup. Same posture as onboarding.run_wizard.
+        swallowed()
         result.notes.append(f"dependency step skipped ({type(exc).__name__}: {exc})")
         emit(f"note: the dependency step was skipped ({type(exc).__name__}: {exc}); "
              f"mokata's built-in floors are active.")

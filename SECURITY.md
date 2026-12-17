@@ -1,7 +1,7 @@
 # Security Policy
 
 Documentation: <https://mokata.ai/> ·
-Supply-chain details: <https://mokata.ai/reference/supply-chain/>
+Supply-chain details: <https://mokata.ai/security/#release-supply-chain>
 
 mokata follows a **coordinated (responsible) disclosure** policy: report privately, we
 investigate and fix, and we disclose together once a fix is available.
@@ -67,7 +67,7 @@ What mokata sends over the network, and when, is listed under
 ## Verifying a release (supply chain)
 
 Releases are built in CI at tag time with three trust signals (see the
-[supply-chain reference](https://mokata.ai/reference/supply-chain/)):
+[supply-chain reference](https://mokata.ai/security/#release-supply-chain)):
 
 - **Build-provenance attestation** (Sigstore / SLSA) — verify a downloaded artifact with:
 

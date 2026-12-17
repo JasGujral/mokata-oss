@@ -1,0 +1,35 @@
+{
+ "command": "worktree",
+ "triggers": [
+  "its own git worktree",
+  "merge session worktrees"
+ ],
+ "positive": [
+  "Let this session work in its own git worktree",
+  "List and clean the session worktrees",
+  "Merge my session worktree back",
+  "Isolate this window from the others with a worktree",
+  "Remove the stale worktree"
+ ],
+ "near_miss": [
+  {
+   "prompt": "What branching strategy should we use",
+   "expect": "git"
+  },
+  {
+   "prompt": "Which windows are open on this repo",
+   "expect": "windows"
+  },
+  {
+   "prompt": "Commit my changes"
+  },
+  {
+   "prompt": "Ship this change",
+   "expect": "ship"
+  },
+  {
+   "prompt": "List the runs",
+   "expect": "sessions"
+  }
+ ]
+}

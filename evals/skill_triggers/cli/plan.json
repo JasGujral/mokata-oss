@@ -1,0 +1,35 @@
+{
+ "command": "plan",
+ "triggers": [
+  "list the saved brainstorm plans",
+  "export a plan file"
+ ],
+ "positive": [
+  "List the saved brainstorm plans",
+  "Show the plan from yesterday's brainstorm",
+  "Export a plan file I can commit to the repo",
+  "Where are my saved plans",
+  "Show plan auth-rework"
+ ],
+ "near_miss": [
+  {
+   "prompt": "Plan a new feature from scratch",
+   "expect": "brainstorm"
+  },
+  {
+   "prompt": "Split the spec into tasks",
+   "expect": "decompose"
+  },
+  {
+   "prompt": "Dry-run the pipeline phases",
+   "expect": "preview"
+  },
+  {
+   "prompt": "Make a project plan for Q3"
+  },
+  {
+   "prompt": "Turn the plan into acceptance criteria",
+   "expect": "spec"
+  }
+ ]
+}

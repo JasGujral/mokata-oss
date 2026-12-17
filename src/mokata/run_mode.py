@@ -19,6 +19,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 import os
 from dataclasses import dataclass, field
@@ -74,6 +75,7 @@ def stored_mode(surface: Any) -> Optional[str]:
         # it made the docstring's "never an exception" a lie, and `flush_liveness` deleted two
         # guards of its own precisely because `read_mode` cannot raise. Narrowing here silently
         # re-armed those. The contract is load-bearing for other modules — it stays broad.
+        swallowed()
         return None
     return val if isinstance(val, str) and val else None
 
@@ -210,6 +212,7 @@ def _db_checks(dsn: str, probe: Optional[Any]) -> List[PreflightCheck]:
     try:
         res = probe(dsn)
     except Exception as exc:  # pragma: no cover - the probe is itself fail-closed
+        swallowed()
         return [PreflightCheck("shared-database", False,
                                f"probe failed: {exc}",
                                fix=_POOLER_HINT)]

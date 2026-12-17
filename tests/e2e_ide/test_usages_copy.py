@@ -9,6 +9,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 import unittest
 
 import _harness as H
+from _fixture_root import fixture_root  # stdlib-only: the e2e job has no PyYAML for `_support`
 
 
 class CopyRefContextAndUsages(H.IdeFlow):
@@ -165,7 +166,7 @@ class CopyRefContextAndUsages(H.IdeFlow):
         spill = os.path.join(self.repo, ".mokata", "temp_local", "ide", "spill")
 
         def count():
-            return len([n for n in os.listdir(spill) if n.endswith(".spill")]) \
+            return len([n for n in os.listdir(fixture_root(spill)) if n.endswith(".spill")]) \
                 if os.path.isdir(spill) else 0
         self.go("navigate")
         self.open_file("shop/text.py")

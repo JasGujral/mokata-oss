@@ -11,7 +11,6 @@ double-quoted shell word, so a name written in backticks inside one is a command
 `RUN-REG` (structural) and `SIGNAL-1-IS-DEAD-BEFORE-A-RUN-IS-REGISTERED` are NOT closed here. Both
 need a ruling first (see the stage report); nothing in this file claims them.
 """
-import glob
 import io
 import os
 import tempfile
@@ -169,9 +168,10 @@ class BLifeFuTheHarnessHasParity(unittest.TestCase):
 class MutantLabelsAreNotCommands(unittest.TestCase):
 
     def _corpus(self):
-        # CORPUS: THE WORKING TREE — the drivers a person can run from this checkout.
+        # the drivers a person can run from this checkout.
         out = {}
-        for p in glob.glob(os.path.join(ROOT, "tests", "_*mutants*.sh")):
+        for p in _support.files(os.path.join(ROOT, "tests"), "_*mutants*.sh", _support.SHIPS,
+                                recursive=False):
             with open(p, encoding="utf-8") as fh:
                 out[os.path.basename(p)] = fh.read()
         return out

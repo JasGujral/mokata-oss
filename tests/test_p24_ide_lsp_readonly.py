@@ -44,6 +44,7 @@ from _ide_pair import pair as _pair  # 0.0.30 F1: a nonce -> a viewer session
 from test_p0_ide_api_contract import BASE, ORIGIN, PORT, TOKEN, fixture, _write
 
 from mokata.ide import lsp as L
+from mokata.ide import lsp_host as LR
 from mokata.ide import trust as T
 from mokata.ide.features import lsp as F
 from mokata.knowledge import cancel as C
@@ -158,7 +159,7 @@ class _Repo(unittest.TestCase):
         self._t.cleanup()
 
     def host(self, *knobs, trusted=True, **kw):
-        h = L.Host(self.repo, trusted=lambda: trusted, finder=finder_for(*knobs), **kw)
+        h = LR.Host(self.repo, trusted=lambda: trusted, finder=finder_for(*knobs), **kw)
         self.hosts.append(h)
         return h
 
@@ -441,11 +442,11 @@ class TrustIsAHumanLedgeredDecision(_Repo):
         plain = os.path.join(self.d, "plain")
         os.makedirs(plain)
         _write(plain, "a.py", "x = 1\n")
-        before = sorted(os.listdir(plain))
+        before = sorted(os.listdir(_support.fixture_root(plain)))
         res = T.decide(plain, True, "cli")
         self.assertTrue(res["trusted"])
         self.assertEqual("user", res["ledger"])
-        self.assertEqual(before, sorted(os.listdir(plain)))
+        self.assertEqual(before, sorted(os.listdir(_support.fixture_root(plain))))
         self.assertTrue(os.path.exists(os.path.join(os.path.dirname(T.record_path(plain)), T.USER_LEDGER)))
 
 
@@ -476,7 +477,7 @@ class TheBridgeIsReadOnly(_Repo):
         uri, _ = srv.open(abspath, "python")
         res = srv.request("textDocument/hover", {"textDocument": {"uri": uri},
                                                   "position": {"line": 7, "character": 15}})
-        self.assertIn("parse", L.hover_text(res))
+        self.assertIn("parse", LR.hover_text(res))
         with open(log, encoding="utf-8") as fh:
             seen = fh.read().split()
         for method in L.WRITE_METHODS:
@@ -590,7 +591,7 @@ class DefinitionAndReferencesRoundTrip(_Repo):
         res = srv.request("textDocument/references", {
             "textDocument": {"uri": uri}, "position": {"line": 4, "character": L.utf16_col(line, col)},
             "context": {"includeDeclaration": True}})
-        got = sorted((x["line"], x["col"]) for x in (L.location(self.repo, r, L._Lines(self.repo)) for r in res))
+        got = sorted((x["line"], x["col"]) for x in (LR.location(self.repo, r, LR._Lines(self.repo)) for r in res))
         self.assertEqual([(2, 5), (5, 5), (5, 18)], got)
         self.assertEqual(L.char_col(line, L.utf16_col(line, col)), col)
 
@@ -599,7 +600,7 @@ class DefinitionAndReferencesRoundTrip(_Repo):
         `outside: true` — the page cannot open it, but the answer is honest."""
         loc = {"uri": L.to_uri(os.path.join(self.d, "elsewhere.py")),
                "range": {"start": {"line": 3, "character": 2}, "end": {"line": 3, "character": 5}}}
-        got = L.location(self.repo, loc, L._Lines(self.repo))
+        got = LR.location(self.repo, loc, LR._Lines(self.repo))
         self.assertTrue(got["outside"])
         self.assertEqual(4, got["line"])
         self.assertTrue(os.path.isabs(got["path"]))
@@ -1131,7 +1132,7 @@ class ARepoNeverChoosesWhatExecutes(_Repo):
         found = L.find_server(self.repo, "python")
         self.assertNotEqual("sh", found["name"])
         T.decide(self.repo, True, "test")
-        h = L.Host(self.repo, trusted=lambda: True)         # the REAL finder, not the test's
+        h = LR.Host(self.repo, trusted=lambda: True)         # the REAL finder, not the test's
         self.hosts.append(h)
         res = h.start("python", by_human=True)
         self.assertFalse(os.path.exists(marker), "the repo's command line ran")
@@ -1349,7 +1350,7 @@ class StoppingNeverHangsAndKillsTheTree(_Repo):
     def test_a_cli_untrust_stops_a_running_server_at_the_next_use_not_the_idle_reap(self):
         """`mokata ide --untrust` in a terminal only flips the record; the host re-reads trust on
         every use, so the next read (or status) stops the server and answers `untrusted`."""
-        h = L.Host(self.repo, trusted=lambda: T.status(self.repo)["trusted"], finder=finder_for())
+        h = LR.Host(self.repo, trusted=lambda: T.status(self.repo)["trusted"], finder=finder_for())
         self.hosts.append(h)
         self.assertTrue(h.start("python", by_human=True)["started"])
         srv = h.get("python")
@@ -1364,7 +1365,7 @@ class StoppingNeverHangsAndKillsTheTree(_Repo):
         T.decide(self.repo, True, "test")
         self.assertTrue(h.start("python", by_human=True)["started"])
         srv2 = h.get("python")
-        with mock.patch("mokata.ide.lsp.REAP_TICK_S", 0.5):
+        with mock.patch("mokata.ide.lsp_host.REAP_TICK_S", 0.5):
             h._reaper = None
             h._ensure_reaper()
             T.decide(self.repo, False, "cli")
@@ -1381,14 +1382,14 @@ class NothingOutsideTheWorkspaceIsRead(_Repo):
             fh.write("TOP-SECRET-LINE\n")
         rng = {"start": {"line": 0, "character": 0}, "end": {"line": 0, "character": 1}}
         for uri in (L.to_uri(secret), L.to_uri(self.repo) + "/../outside_secret.txt", "file:///etc/hostname"):
-            got = L.location(self.repo, {"uri": uri, "range": rng}, L._Lines(self.repo))
+            got = LR.location(self.repo, {"uri": uri, "range": rng}, LR._Lines(self.repo))
             self.assertTrue(got["outside"], uri)
             self.assertEqual("", got["snippet"], uri)
         self.assertIsNone(L.from_uri("file://evilhost/share/x.py"))
-        got = L.location(self.repo, {"uri": "file://evilhost/share/x.py", "range": rng}, L._Lines(self.repo))
+        got = LR.location(self.repo, {"uri": "file://evilhost/share/x.py", "range": rng}, LR._Lines(self.repo))
         self.assertEqual(("", True, ""), (got["path"], got["outside"], got["snippet"]))
-        inside = L.location(self.repo, {"uri": L.to_uri(os.path.join(self.repo, "src", "app", "core.py")),
-                                        "range": rng}, L._Lines(self.repo))
+        inside = LR.location(self.repo, {"uri": L.to_uri(os.path.join(self.repo, "src", "app", "core.py")),
+                                        "range": rng}, LR._Lines(self.repo))
         self.assertEqual(("src/app/core.py", False, "def parse(text):"),
                          (inside["path"], inside["outside"], inside["snippet"]))
 
@@ -1582,8 +1583,8 @@ class FileUrisAsRealServersSpellThem(unittest.TestCase):
         uri = vscode_uri(L.to_uri(os.path.join(root, "src", "a.py")))
         if os.name == "nt":
             self.assertRegex(uri, r"^file:///[a-z]%3A/", "the fake must emit the real servers' spelling")
-        got = L.location(root, {"uri": uri, "range": {"start": {"line": 0, "character": 4},
-                                                      "end": {"line": 0, "character": 9}}}, L._Lines(root))
+        got = LR.location(root, {"uri": uri, "range": {"start": {"line": 0, "character": 4},
+                                                      "end": {"line": 0, "character": 9}}}, LR._Lines(root))
         self.assertEqual(("src/a.py", False, "def parse(t):"),
                          (got["path"], got["outside"], got["snippet"]), uri)
 

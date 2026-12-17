@@ -85,7 +85,7 @@ audit ledger — 3 entries:
   #3   gate        gate=spec-persisted phase=develop decision=blocked reason=no saved spec ...
 ```
 
-<!-- mokata:claim:TRUST-SUMMARY:start -->MCP write proposals are staged for your approval (record tools and CLI writes are not). What mokata enforces, and what it doesn't: [mokata.ai/security](https://mokata.ai/security/#what-mokata-enforces-and-what-it-doesnt).<!-- mokata:claim:TRUST-SUMMARY:end --> An approval is single-use, content-hashed, and expires. And if you *do* approve
+<!-- mokata:claim:TRUST-SUMMARY:start -->MCP write proposals are staged for your approval (record tools and CLI writes are not). What mokata enforces, and what it doesn't: [mokata.ai/security](https://mokata.ai/security/#what-mokata-enforces-and-what-it-doesnt).<!-- mokata:claim:TRUST-SUMMARY:end --> An approval is single-use, content-hashed, and expires. Approving takes your approval passphrase — typed at your own terminal, or into the review window's masked field — which the model never sees. And if you *do* approve
 a write that carries a secret, the secret-guard still refuses it: approval is a methodology gate, not a security override.
 
 There is a second block: during an active run in Claude Code, reaching past mokata's tools for the
@@ -163,8 +163,8 @@ removal command each.
 
 Every route, step by step: [Getting started](docs/getting-started.md) ·
 [Install mokata](docs/how-to/install-mokata.md) ·
-[Install the Claude plugin](docs/how-to/install-plugin.md) ·
-[Integrate with other AI tools](docs/how-to/integrate-other-ai-tools.md).
+[Install the Claude Code plugin](docs/how-to/install-mokata.md#install-the-claude-code-plugin) ·
+[Use mokata with other AI agents](docs/how-to/use-with-other-agents.md).
 
 <!-- mokata:directory-listing:start -->
 > **Installs today as a Claude Code plugin** from mokata's own marketplace — inside Claude
@@ -236,9 +236,9 @@ axis. See [Getting started](docs/getting-started.md).
 > `mokata setup claude`), which refreshes the wiring and
 > keeps your config; a package upgrade alone leaves the old wiring in place.
 > Decision table + upgrade runbook:
-> [Which setup command do I need?](https://mokata.ai/how-to/which-setup-command/)
+> [Which setup command do I need?](https://mokata.ai/how-to/install-mokata/#which-setup-command-do-i-need)
 
-Full walkthrough: [`docs/quickstart.md`](docs/quickstart.md) · full hands-on guide → [the Complete Guide](https://mokata.ai/tutorials/mokata-complete-guide/) (with a downloadable PDF) · published docs: <https://mokata.ai/>
+Full walkthrough: [`docs/getting-started.md`](docs/getting-started.md) · published docs: <https://mokata.ai/>
 
 ## Core concepts
 
@@ -276,21 +276,25 @@ What each harness gets, from `mokata harness`:
 | `standard` **(default)** | + knowledge, memory | code graph (ast→ripgrep→grep) + memory (SQLite) |
 | `full` | all | every known graph + memory provider (degrade to floors) |
 
-Per-layer / per-tool toggles, the trust dial (per write surface or per tool), and profiles are all in the committed manifest. See [`docs/profiles.md`](docs/profiles.md).
+Per-layer / per-tool toggles, the trust dial (per write surface or per tool), and profiles are all in the committed manifest. See [`docs/how-to/configure-a-profile.md`](docs/how-to/configure-a-profile.md).
 
 ## Commands & skills
 
-`mokata skills` lists the catalog — **16 curated skills** Claude can auto-engage (each also a slash command — bare `/<name>` on the pip + `mokata setup claude` route): the pipeline (`brainstorm`, `refine`, `onboard`, `spec`, `test`, `develop`, `review`, `debug`, `optimize`, `bug`, `ship`) plus standalone/auto-firing `govern`, `session`, `playbook`, `docsync` (docs↔code reconciler), and `mcp-repair` — and **14 domain-knowledge skills** (API design, security, performance, frontend/accessibility, browser testing, CI/CD, git workflow, deprecation, docs/ADRs, shipping, plus React, NestJS, frontend performance and frontend security) that attach to the pipeline phase where they apply. Utilities like `version` stay CLI-only.
+`mokata skills` lists the catalog — **14 curated skills** Claude can auto-engage (each also a slash command — bare `/<name>` on the pip + `mokata setup claude` route): the pipeline (`brainstorm`, `refine`, `onboard`, `spec`, `test`, `develop`, `review`, `debug`, `ship`; the `/bug` and `/optimize` commands are entries into `debug` and `performance`) plus standalone/auto-firing `govern`, `session`, `playbook`, `docsync` (docs↔code reconciler), and `mcp-repair` — and **11 domain-knowledge skills** (API design, security, performance, frontend/accessibility, browser testing, CI/CD, git workflow, deprecation, docs/ADRs, plus React and NestJS; the shipping, frontend-performance and frontend-security domains load as references of `ship`, `performance` and `security`) that attach to the pipeline phase where they apply. Utilities like `version` stay CLI-only.
 
-The CLI exposes 69 subcommands, including:
+<!-- mokata:cli-commands:start (generated by python -m mokata.catalog --write) -->
+The CLI has 73 commands in nine groups (`mokata --help` lists them all). Start here: `setup`, `tour`, `brainstorm`, `status`, `doctor`, `ide`, `memory`, `update`.
 
-- **Pipeline & skills** — `brainstorm`, `spec` (`show`/`amend`), `test`, `develop`, `review`, `ship`, `refine`, `debug`, `bug`, `optimize`, `onboard`, plus `run`/`enter`/`exec`/`playbook` (`--dense`)/`preview`/`chain` and `skill author`.
-- **Approvals & gates (the seatbelt)** — `approve [<id>]` (mint the approval for a proposed write; bare `approve` lists what's pending. Approving takes **your approval passphrase** — typed at your own terminal, or into the review window's masked field — which the model never sees. There is no approve MCP tool and no approve slash command) and `gate` (`status`/`override`/`clear` — the run-state gates; an override needs a reason and is ledgered).
-- **Inspection & status** — `status`, `query`, `rules`, `audit` (`--why`), `budget`, `coverage`, `lat-check`, `index`, `doctor`, `baseline`, `harness`, `progress` (`--lanes`), `watch`, `govern`, `sessions`, `windows` (concurrent Claude Code windows on one repo).
-- **Memory & knowledge** — `memory` (`edit`/`export`/`import`/`migrate`/`reembed`/`consolidate`/`promote`/`review`), `govern`.
-- **Session lifecycle & portability** — `sessions`, `resume`, `enter`, `session` (`save`/`push`/`pull`/`list`/`name`), `worktree create` (give a window its own working tree).
-- **Team, stacks & sharing** — `team` (`init`/`join`/`adopt`/`connect`/`disconnect`), `mode`, `sync`, `stacks` (`list`/`search`/`show`/`install`), `vault`.
-- **Setup, config & distribution** — `init`, `setup`/`unsetup`, `reconfigure`, `tour`, `config`, `bootstrap`, `validate`, `route`, `detect`, `reset`, `suggest`, `mcp`, `ci-check`, `export`/`import`, `version`/`update`, `release-check`.
+- **setup** (10) — `config`, `init`, `mcp`, `migrate`, `mode`, `reconfigure`, `reset`, `setup`, `unsetup`, `update`
+- **pipeline** (14) — `approve`, `brainstorm`, `chain`, `decompose`, `enter`, `exec`, `explain`, `gate`, `plan`, `playbook`, `preview`, `run`, `spec`, `spec-check`
+- **sessions** (9) — `evidence`, `ide`, `progress`, `resume`, `session`, `sessions`, `watch`, `windows`, `worktree`
+- **knowledge** (8) — `docs`, `docsync`, `graph`, `index`, `lat-check`, `memory`, `onboard`, `query`
+- **governance** (6) — `audit`, `budget`, `coverage`, `govern`, `rules`, `secret`
+- **team** (6) — `export`, `import`, `stacks`, `sync`, `team`, `vault`
+- **status** (6) — `baseline`, `detect`, `doctor`, `events`, `harness`, `status`
+- **discovery** (6) — `menu`, `route`, `skill`, `skills`, `suggest`, `tour`
+- **maintainer** (8) — `bench`, `bootstrap`, `branch-protection-check`, `ci-check`, `release-check`, `release-notes-check`, `validate`, `version`
+<!-- mokata:cli-commands:end -->
 
 Full list with flags: the [CLI reference](https://mokata.ai/reference/cli/).
 

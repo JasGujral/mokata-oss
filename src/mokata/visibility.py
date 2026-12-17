@@ -28,6 +28,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 import json
 import os
@@ -73,7 +74,7 @@ def build_state_fingerprint(surface: Any) -> Dict[str, Any]:
     from sqlite3 import Error as SQLiteError
     # mokata's OWN typed memory error, NOT the builtin `MemoryError` (an out-of-memory condition,
     # which must never be swallowed). Bound before the try so the except clause is always valid.
-    from .memory.store import MemoryError as MemoryStoreError
+    from .memory.store_types import MemoryError as MemoryStoreError
 
     memory: Dict[str, str] = {}
     rules: List[str] = []
@@ -264,6 +265,7 @@ def changed_since_line(surface: Any) -> Optional[str]:
         # notice for the failure that matters (an unreadable memory store) — so silence here loses no
         # signal. Broad because the callee spans memory + ledger + snapshot IO; re-listing its
         # classes here would drift from it, and a NameError in the briefing must not block a session.
+        swallowed()
         return None
 
 

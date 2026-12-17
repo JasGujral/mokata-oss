@@ -717,7 +717,10 @@ class TheRendererIsVendoredAndInert(unittest.TestCase):
             r = c.get("/static/mermaid-frame.html")
             self.assertEqual(200, r.status_code)
             csp = r.headers["content-security-policy"]
-            for part in ("default-src 'none'", "script-src 'self'", "frame-ancestors 'self'",
+            # 0.0.31 S4: the frame's origin is opaque, so `'self'` is not this server in every
+            # browser: script-src names this server's two hosts
+            for part in ("default-src 'none'", "script-src http://127.0.0.1:9999 http://localhost:9999",
+                         "frame-ancestors 'self'",
                          "img-src data:", "font-src data:", "style-src 'unsafe-inline'"):
                 self.assertIn(part, csp)
             self.assertNotIn("unsafe-eval", csp)

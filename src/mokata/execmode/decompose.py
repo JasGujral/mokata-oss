@@ -22,6 +22,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from ..swallow import swallowed
 
 import re
 from dataclasses import dataclass, field
@@ -253,6 +254,7 @@ def _graph_expand(symbols: Sequence[str],
             # types are not importable at module scope; narrowing would let a driver's own class
             # escape and crash a read-only planner. No longer silent — `faulted` propagates, drops
             # `graph_backed`, and withholds the parallel recommendation.
+            swallowed()
             faulted = True
             continue
         if res is None or getattr(res, "degraded", False):

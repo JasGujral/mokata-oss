@@ -104,8 +104,10 @@ def safe_load(text, what="sweep workflow action pins"):
 
 def workflow_files(corpus_dir):
     """Every workflow file in the corpus, sorted. Name-only, so callers can print them."""
+    import _support
     return tuple(sorted(
-        n for n in os.listdir(corpus_dir) if n.endswith((".yml", ".yaml"))))
+        n for n in _support.listdir(corpus_dir, _support.SHIPS)
+        if n.endswith((".yml", ".yaml"))))
 
 
 def action_refs(corpus_dir):

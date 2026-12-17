@@ -165,14 +165,15 @@ class TestTheGroupDecisionOnRealPostgres(_LivePgCase):
     def test_sync_settles_the_whole_approval_in_one_question_on_a_real_engine(self):
         """End-to-end through the surface a human actually uses, against a real DSN and a real
         second writer. One question, both rows landed, no second `mokata sync` pass."""
-        from mokata import team_health, team_journal
+        from mokata import team_health
+        from mokata import team_journal_flush
         from mokata.memory.item import SUPERSEDED
         with tempfile.TemporaryDirectory() as da, tempfile.TemporaryDirectory() as db:
             a, b = _writer(da, self.dsn), _writer(db, self.dsn)
             self._rolled_back_group(a, b)
 
             asked = []
-            res = team_journal.sync(
+            res = team_journal_flush.sync(
                 a, health=team_health.HealthVerdict(team_health.HEALTHY, "reachable"),
                 confirm=lambda t: (asked.append(t), True)[1])
             self.assertEqual(1, len(asked),

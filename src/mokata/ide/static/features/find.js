@@ -47,9 +47,12 @@
     const pane = document.querySelector("main.center > section.view-pane:not([hidden])");
     if (!pane) return null;
     if (pane.id === "view-navigate") {
-      const code = document.getElementById("code");
       const path = MK.nav && MK.nav.path;
-      return { root: code, code: true, label: path ? path.slice(path.lastIndexOf("/") + 1) : "file" };
+      const label = path ? path.slice(path.lastIndexOf("/") + 1) : "file";
+      // 0.0.31 S4: a Markdown file shown rendered is searched as it reads, not its hidden source
+      const shown = document.getElementById("rv-md-preview");
+      if (shown && !shown.hidden) return { root: shown, code: false, label };
+      return { root: document.getElementById("code"), code: true, label };
     }
     const mode = pane.id.replace(/^view-/, "");
     return { root: pane, code: false, label: mode.charAt(0).toUpperCase() + mode.slice(1) };

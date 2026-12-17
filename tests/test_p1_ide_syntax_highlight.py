@@ -371,20 +371,25 @@ console.log(JSON.stringify(t.kids.map((k) => [k.tag, k.className || "", k.text])
         self.assertEqual([["span", "tk-kw", "def"], ["#text", "", " "],
                           ["span", "tk-str", "'<b>x</b>'"]], out)
 
-    def test_a_spec_fence_becomes_a_code_block_handed_to_the_highlighter(self):
+    def test_a_markdown_fence_is_handed_to_the_highlighter_with_its_language(self):
+        """0.0.31 S4: spec / AC / any rendered Markdown goes through MK.render; each rendered chunk's
+        fenced code (`<pre class="md-code"><code class="language-x">`) is handed to the server's lexer
+        with the fence's language, and a fence with no language is left plain."""
         import re
-        js = (STATIC / "plan.js").read_text(encoding="utf-8")
-        body = re.search(r"// --- mdLite ---(.*?)// --- end mdLite ---", js, re.S).group(1)
+        js = (STATIC / "features" / "render.js").read_text(encoding="utf-8")
+        self.assertIn('e.className = "md-code"', js)
+        body = re.search(r"\n  function highlight\(chunk\) \{.*?\n  \}\n", js, re.S).group(0)
         out = self._node(self.DOM + r"""
 const asked = [];
-const MK = { hl: { snippet: (pre, lang) => asked.push([pre.tag, lang, pre.text]) } };
-const el = window.MK.el;
+const MK = { hl: { snippet: (pre, lang) => asked.push([pre.id, lang]) } };
+const pre = (id, cls) => ({ id, querySelector: () => (cls ? { className: cls } : null) });
+const chunk = { querySelectorAll: (sel) => sel === "pre.md-code"
+  ? [pre("a", "language-python"), pre("b", null), pre("c", "language-c++")] : [] };
 """ + body + r"""
-const f = mdLite("Given:\n\n```python\ndef f():\n    return 1\n```\n\nthen it holds");
-console.log(JSON.stringify({ kids: f.kids.map((k) => k.tag), asked }));
+highlight(chunk);
+console.log(JSON.stringify(asked));
 """)
-        self.assertEqual(["#frag", "pre", "#frag"], out["kids"])
-        self.assertEqual([["pre", "python", "def f():\n    return 1"]], out["asked"])
+        self.assertEqual([["a", "python"], ["c", "c++"]], out)
 
     def test_every_token_class_has_a_theme_colour_in_each_theme(self):
         css = (STATIC / "features" / "highlight.css").read_text(encoding="utf-8")

@@ -1,6 +1,8 @@
 """index / lat-check / coverage — the freshness index, @lat drift scan, and capability coverage report."""
 from __future__ import annotations
 
+from ._common import add_command
+
 import argparse
 
 from ..knowledge.index import coverage_line, skipped_checkout_lines
@@ -79,21 +81,18 @@ def cmd_lat_check(args: argparse.Namespace) -> int:
 
 
 def register(sub, common):
-    p_index = sub.add_parser(
-        "index", parents=[common],
+    p_index = add_command(sub, "index", group="knowledge", engage='Engage when you want to build or refresh the freshness index and find which files are stale since they were last indexed', not_='for a database index or a search engine index in your app', parents=[common],
         help="build/refresh the freshness index (incremental); report stale files",
     )
     p_index.set_defaults(func=cmd_index)
 
-    p_lat = sub.add_parser(
-        "lat-check", parents=[common],
+    p_lat = add_command(sub, "lat-check", group="knowledge", engage='Engage when you want to scan the @lat anchors in the code and find concept drift between the anchored text and the code', not_='for latency measurement (that is optimize)', parents=[common],
         help="scan @lat anchors and flag concept drift (degrades cleanly when absent)",
     )
     p_lat.set_defaults(func=cmd_lat_check)
 
-    p_cov = sub.add_parser(
-        "coverage", parents=[common],
-        help="report capability coverage + unmet gaps + overlaps (A6/H6)",
+    p_cov = add_command(sub, "coverage", group="governance", engage='Engage when you ask which capabilities are covered, which tools are missing for a layer, or where two tools overlap', not_='for test coverage or line coverage of your code', parents=[common],
+        help='report which capabilities are covered by an installed tool, the unmet gaps and the overlaps',
     )
     p_cov.set_defaults(func=cmd_coverage)
 

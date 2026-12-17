@@ -19,6 +19,7 @@ absent; lexical always works. Nothing crashes when a tier is unavailable.
 """
 
 from __future__ import annotations
+from ..swallow import swallowed
 
 from dataclasses import dataclass, replace
 from typing import Any, Callable, List, Optional, Sequence
@@ -250,6 +251,7 @@ def lexical_tier(store: Any, query: str, items: List[Any], top_k: int,
             # psycopg driver error (an OPTIONAL extra, not nameable at module scope), a sqlite3
             # error, and the decode of each stored doc. Narrowing to what we CAN name would let a
             # driver error crash every recall — a swallow turned into an outage.
+            swallowed()
             note_degraded("memory-lexical", failure_class_of(exc) or FAILURE_UNREACHABLE,
                           fallback="lexical recall fell back to keyword overlap (jaccard)",
                           fix="run `mokata doctor` to check the memory store",
@@ -397,6 +399,7 @@ def _nominate(store: Any, query: str, top_k: int,
         # here, the full-set scan, so a failed nomination degrades to the pre-R-1 read rather than
         # to an empty result. Announced once, because "nomination failed" and "nothing matched"
         # must not look alike.
+        swallowed()
         note_degraded("memory-candidates", failure_class_of(exc) or FAILURE_UNREACHABLE,
                       fallback="candidate selection is OFF — recall read the whole active set",
                       fix="run `mokata doctor` to check the memory store",
@@ -557,6 +560,7 @@ def tiered_recall(store: Any, query: str, *, embedder: Optional[Embedder] = None
                 # extra — not nameable at module scope), the embedder's own errors, and the decode of
                 # each stored doc. Narrowing to the subset we CAN name would let a driver error crash
                 # every recall — turning a swallow into a crash, which is worse than the bug.
+                swallowed()
                 sem = {}                              # degrade to the lexical floor
                 note_degraded("memory-semantic", failure_class_of(exc) or FAILURE_UNREACHABLE,
                               fallback="semantic recall is OFF — ranking is lexical-only",
@@ -578,6 +582,7 @@ def tiered_recall(store: Any, query: str, *, embedder: Optional[Embedder] = None
                 # It contributes 0.0 — the item still ranks on lexical (+ semantic), so nothing is
                 # hidden and no result is lost; only a boost is. A notice per item would be noise,
                 # and the tier is off by default anyway (`graph_scorer is None`).
+                swallowed()
                 grp[it.id] = 0.0
 
     # DB.S5 — the usage telemetry for exactly the candidates being ranked: ONE bounded read keyed
@@ -596,6 +601,7 @@ def tiered_recall(store: Any, query: str, *, embedder: Optional[Embedder] = None
             # that no tier can crash a recall, and a signal that arrived after that contract was
             # written does not get an exemption from it. Empty = the zero signal = the pre-DB.S5
             # ranking, which is the same floor every other tier degrades to.
+            swallowed()
             usage_signals = {}
 
     # DB.S8f (K2) — the semantic tier's weight is derived from the LIVE embedder's noise floor, once
@@ -755,6 +761,7 @@ def _expansion_tier(hits: List[RetrievalHit], match: dict, expander: Optional[Ca
         # right — the direct matches are still ranked correctly — but silence would make "the walk
         # failed" indistinguishable from "there are no edges", which is the exact ambiguity D5
         # exists to end.
+        swallowed()
         note_degraded("memory-expansion", failure_class_of(exc) or FAILURE_UNREACHABLE,
                       fallback="edge expansion is OFF — ranking is direct-match only",
                       fix="run `mokata doctor` to check the memory store",

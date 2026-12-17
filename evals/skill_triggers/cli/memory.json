@@ -1,0 +1,34 @@
+{
+ "command": "memory",
+ "triggers": [
+  "see what mokata remembers",
+  "back memory up to a file"
+ ],
+ "positive": [
+  "What memories has mokata stored for this project?",
+  "List the stored memories and decisions",
+  "Back memory up to a file",
+  "Restore memory from yesterday's backup",
+  "Edit the remembered decision about the database"
+ ],
+ "near_miss": [
+  {
+   "prompt": "Capture our coding conventions step by step",
+   "expect": "onboard"
+  },
+  {
+   "prompt": "Fix the memory leak in the worker"
+  },
+  {
+   "prompt": "Show the governed state and pending proposals",
+   "expect": "govern"
+  },
+  {
+   "prompt": "How much RAM does this use"
+  },
+  {
+   "prompt": "Share my mokata setup as a stack",
+   "expect": "export"
+  }
+ ]
+}

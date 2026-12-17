@@ -24,6 +24,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 import difflib
 import json
@@ -581,7 +582,8 @@ def run_reconfigure(root: str = ".", *, ask: Optional[Callable] = None,
             applied_cfg.append(key)
 
     if plan.harness_action == "add":
-        from .harness_setup import SetupError, setup_harness
+        from .harness_setup import SetupError
+        from .harness_apply import setup_harness
         try:
             setup_harness(harness=plan.harness, root=root, scope=plan.scope,
                           profile=plan.target_profile, assume_yes=True, home=home,
@@ -589,7 +591,7 @@ def run_reconfigure(root: str = ".", *, ask: Optional[Callable] = None,
         except SetupError as exc:
             emit(f"  harness not wired (degraded: {exc})")
     elif plan.harness_action == "remove":
-        from .harness_setup import unsetup_harness
+        from .harness_apply import unsetup_harness
         unsetup_harness(harness=plan.harness, root=root, scope=plan.scope, assume_yes=True,
                         home=home, out=lambda _s: None)
 
@@ -688,7 +690,8 @@ def run_wizard(root: str = ".", *, ask: Optional[Callable] = None,
 
     harness_wired = False
     if wire_harness:
-        from .harness_setup import SetupError, setup_harness
+        from .harness_setup import SetupError
+        from .harness_apply import setup_harness
         try:
             sres = setup_harness(harness=harness, root=root, scope=scope, profile=profile,
                                  assume_yes=True, force=force, home=home, out=lambda _s: None)
@@ -712,6 +715,7 @@ def run_wizard(root: str = ".", *, ask: Optional[Callable] = None,
         except Exception as exc:
             # DEGRADE_CLEAN: an optional post-setup offer must never abort a setup that has
             # already succeeded. The repo is wired; the user simply stays on the hashing tier.
+            swallowed()
             emit(f"note: the embeddings offer was skipped ({type(exc).__name__}: {exc}); "
                  f"mokata's built-in hashing tier is active.")
 

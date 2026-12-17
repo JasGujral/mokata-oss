@@ -26,6 +26,7 @@ import os
 import re
 import unittest
 
+import _support
 from _support import sample_manifest_data  # noqa: F401  (path-fix side-effect)
 from _workflow_pins import safe_load
 
@@ -59,10 +60,10 @@ def _named_modules(run_text, workdir):
 def _workflow_named_modules():
     """Every (workflow, step name, module, working-directory) pair in .github/workflows."""
     found = []
-    # CORPUS: THE WORKING TREE. `sync-public.sh` rsyncs `tests/` to the public mirror, so an
-    # untracked test file ships and must be held to this rule. Converting to the index here is
-    # what would reintroduce `SHIPPED-TEST-READS-INTERNAL-FILE` from the blind side.
-    for name in sorted(os.listdir(WORKFLOW_DIR)):
+    # SHIPS: `sync-public.sh` rsyncs `tests/` to the public mirror, so an untracked test file
+    # ships and must be held to this rule. Converting to the index here is what would
+    # reintroduce `SHIPPED-TEST-READS-INTERNAL-FILE` from the blind side.
+    for name in _support.listdir(WORKFLOW_DIR, _support.SHIPS):
         if not name.endswith((".yml", ".yaml")):
             continue
         path = os.path.join(WORKFLOW_DIR, name)

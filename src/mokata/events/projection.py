@@ -168,6 +168,13 @@ KIND_REGISTER: Dict[str, Tuple[Optional[str], str]] = {
     "spec_amend": (UNMAPPED, "a spec document edit. It passes a gate, and THAT gate's own entry "
                              "is the governance event; this row is the artifact change"),
     "spec_reemit": (UNMAPPED, "the same, for a re-emitted spec version"),
+    "route_measured": (UNMAPPED, "a small-route MEASUREMENT at review (files, lines, "
+                                 "held). A number, not a decision: the verdict and ship are the "
+                                 "gate's own entries"),
+    "route_left": (UNMAPPED, "a committed amend left the small route. The amend's "
+                             "approval is the decision; this row says which route it moved to"),
+    "runs_retired": (UNMAPPED, "the count of idle runs a person retired. The person's "
+                               "approval (`approval` redeemed) is the decision; this is its effect"),
     "model_tier": (UNMAPPED, "R6 — a FACT about a spawn (which model tier a role's subagent ran "
                              "on). A refused tier is a gate block on stderr, not this row"),
     "spec_quality": (UNMAPPED, "SQ.S1 — one cycle of the spec-quality fix loop (findings → "
@@ -184,12 +191,13 @@ KIND_REGISTER: Dict[str, Tuple[Optional[str], str]] = {
     "domain": (UNMAPPED, "a domain-pack bookkeeping row"),
     "deprecation_notice": (UNMAPPED, "a user-facing deprecation notice was shown"),
     "removal_notice": (UNMAPPED, "a user-facing removal notice was shown"),
-    "optimize": (UNMAPPED, "a dev-mode optimise step log"),
-    "debug": (UNMAPPED, "a dev-mode debug step log"),
-    "bug": (UNMAPPED, "a dev-mode bug-mode step log"),
     "change_explained": (UNMAPPED, "P46 — a change-explainer page was stored (ids and "
-                                   "hashes, no prose). No typed event: the session history reads "
-                                   "the page sidecars directly, so a projection would be a copy"),
+                                   "hashes, no prose; `page_kind` says change, proposal or "
+                                   "review). No typed event: the session history reads the page "
+                                   "sidecars directly, so a projection would be a copy"),
+    "change_page_replaced": (UNMAPPED, "S2 — approving a DIFFERENT approach replaced the "
+                                       "approved change-page item set (the dropped ids). It is "
+                                       "part of an approval, whose own record is the hand-off"),
 }
 
 

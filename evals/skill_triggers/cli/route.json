@@ -1,0 +1,34 @@
+{
+ "command": "route",
+ "triggers": [
+  "which tool provides a capability",
+  "what the fallback is"
+ ],
+ "positive": [
+  "Which tool provides the code graph capability?",
+  "Which tool provides memory, and what is the fallback",
+  "Resolve the search capability to its tool",
+  "Which tool provides the knowledge capability",
+  "Show the capability to tool mapping"
+ ],
+ "near_miss": [
+  {
+   "prompt": "Which mokata command should I use for a flaky test",
+   "expect": "suggest"
+  },
+  {
+   "prompt": "Add a route to the Express app"
+  },
+  {
+   "prompt": "Which capabilities are unmet",
+   "expect": "coverage"
+  },
+  {
+   "prompt": "Which tools are installed",
+   "expect": "detect"
+  },
+  {
+   "prompt": "Set up routing in Next.js"
+  }
+ ]
+}

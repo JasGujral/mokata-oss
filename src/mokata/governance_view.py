@@ -11,6 +11,7 @@ moved here unchanged; the IDE absorbing it is ID.S7 (doc 109).
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 import html
 import os
@@ -73,7 +74,7 @@ def build_governance_view(surface: Any) -> GovernanceView:
     # mokata's OWN typed memory error (`MokataError`), NOT the builtin `MemoryError` — the builtin
     # is an out-of-memory condition and must never be swallowed here. Bound BEFORE the try, so the
     # except clause can never be evaluated against an unbound name.
-    from .memory.store import MemoryError as MemoryStoreError
+    from .memory.store_types import MemoryError as MemoryStoreError
     rs = always_on_rules_for(surface)
     m = surface.manifest
     enabled, reads, writes, ratio = False, 0, 0, 0.0
@@ -116,6 +117,7 @@ def build_governance_view(surface: Any) -> GovernanceView:
         # session") can never take the whole governance view down with it; the block simply doesn't
         # render, which is exactly what a first session looks like. Broad because the callee spans
         # memory + ledger + snapshot IO and re-listing its classes here would drift from it.
+        swallowed()
         session_diff = None
     return GovernanceView(
         version=m.mokata_version, profile=m.profile,

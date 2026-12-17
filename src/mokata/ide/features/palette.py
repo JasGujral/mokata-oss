@@ -47,3 +47,13 @@ def routes(reg, ctx) -> None:
                 "joined": ctx.state.joined}
 
     reg.register("/api/palette/commands", commands, kind="json", feature="palette")
+
+    def route(request) -> Dict[str, Any]:
+        """0.0.31 X1 (RT-12) — "what handles this": the router's answer for `q`, the SAME
+        `skill_router.route()` `mokata suggest "<q>"` prints (one JSON, `Answer.to_dict()`), over
+        this window's repo. A pick is copied, never sent (P2)."""
+        from ...skill_router import context_for, route as _route
+        q = str(request.query_params.get("q", "") or "")[:2000]
+        return _route(q, context_for(ctx.state.root)).to_dict()
+
+    reg.register("/api/palette/route", route, kind="json", feature="palette")

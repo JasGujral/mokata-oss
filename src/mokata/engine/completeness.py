@@ -92,6 +92,9 @@ class GateResult:
     evidence_finding: Any = None
     # 0.0.25 Lane D — UI criteria whose state matrix is incomplete: {ac_id: [missing states]}.
     ui_incomplete: Dict[str, List[str]] = field(default_factory=dict)
+    # 0.0.31 S2 — the approved change-page check (`PageCheck`), or None when no page was ever asked
+    # for (no item and no `covers`): then nothing here differs from a pre-S2 result.
+    page: Any = None
 
     @property
     def standalone(self) -> bool:
@@ -111,6 +114,8 @@ class GateResult:
             lines.append(f"  unmapped: {', '.join(self.unmapped_ids)}")
         for ac_id, missing in self.ui_incomplete.items():
             lines.append(f"  UI state matrix incomplete: {ac_id} (missing {', '.join(missing)})")
+        if self.page is not None:
+            lines.extend(self.page.lines())
         for w in self.warnings:
             lines.append(f"  ⚠ {w}")
         if self.approach_present:
@@ -213,6 +218,10 @@ def run_completeness_gate(spec: Spec, tests: List[TestRef],
         passed = True
         reason = (f"all {len(spec.criteria)} acceptance criteria map to tests "
                   "(RED-before-GREEN traceability)")
+    page = check_page(spec, handoff)
+    if page is not None and not page.ok:
+        reason = page.reason() if passed else f"{reason}; {page.reason()}"
+        passed = False
 
     # AP-SD — WARN (never block) when an approved approach carries no structured decisions[]. Scoped
     # to when an approach is actually present: a standalone/refine run has no approach to hang
@@ -248,8 +257,70 @@ def run_completeness_gate(spec: Spec, tests: List[TestRef],
         ui_incomplete=ui_incomplete,
         refinements_present=refinements is not None,
         refinements=refinements.label if refinements is not None else None,
-        warnings=warnings,
+        warnings=warnings, page=page,
     )
+
+
+@dataclass
+class PageCheck:
+    """0.0.31 S2 — the approved change-page item set against the spec's `covers`: every item named
+    by an AC or a deferral, and no `covers` id outside the set. Proves NAMED and MAPPED, not tested."""
+
+    items: List[Dict[str, Any]]
+    missing: List[str]
+    unknown: List[str]
+
+    @property
+    def ok(self) -> bool:
+        return not (self.missing or self.unknown)
+
+    def _label(self, iid: str) -> str:
+        return next((str(i.get("label", "")) for i in self.items if i.get("id") == iid), "")
+
+    def reason(self) -> str:
+        parts = []
+        if self.missing:
+            parts.append(f"{len(self.missing)} approved change-page item(s) in no criterion's or "
+                         "deferral's `covers`: " + "; ".join(
+                             f"{i} {self._label(i)!r}" for i in self.missing[:20]))
+        if self.unknown:
+            parts.append("`covers` id(s) not in the approved change-page set: " +
+                         ", ".join(self.unknown[:20]))
+        return " — ".join(parts)
+
+    def lines(self) -> List[str]:
+        out = [f"  change-page items: {len(self.items)} approved"]
+        out += [f"  uncovered: {i} {self._label(i)!r}" for i in self.missing]
+        out += [f"  unknown cover: {i}" for i in self.unknown]
+        return out
+
+
+def page_items(spec: Spec, handoff: Any) -> List[Dict[str, Any]]:
+    """THE approved item set: the hand-off's page ∪ the spec's own `page_items` (written by
+    `spec_commit`). A committed spec read in CI carries its own set and is judged by it alone."""
+    own = [i for i in (getattr(spec, "page_items", None) or []) if isinstance(i, dict)]
+    if getattr(spec, "committed", False):
+        return own
+    page = getattr(handoff, "page", None) if handoff is not None else None
+    held = [i for i in ((page or {}).get("items") or []) if isinstance(i, dict)]
+    seen: Dict[str, Dict[str, Any]] = {}
+    for i in held + own:
+        seen.setdefault(str(i.get("id")), i)
+    return list(seen.values())
+
+
+def check_page(spec: Spec, handoff: Any) -> Optional[PageCheck]:
+    items = page_items(spec, handoff)
+    covered: List[str] = [c for ac in spec.criteria for c in getattr(ac, "covers", [])]
+    for d in (spec.scope.deferred if spec.scope is not None else ()):
+        covered += list(getattr(d, "covers", ()))
+    if not items and not covered:
+        return None
+    ids = {str(i.get("id")) for i in items}
+    have = set(covered)
+    return PageCheck(items=items, missing=[str(i.get("id")) for i in items
+                                           if str(i.get("id")) not in have],
+                     unknown=sorted(have - ids))
 
 
 def standalone_note(result: GateResult) -> str:

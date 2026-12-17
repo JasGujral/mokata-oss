@@ -22,6 +22,7 @@ import unittest
 from unittest import mock
 
 from mokata.knowledge import freshness as fr
+from mokata.knowledge import freshness_git as fr_run
 from mokata.knowledge import index as index_mod
 from mokata.knowledge.index import KnowledgeIndex
 from mokata.knowledge.query import QueryResult, Reference
@@ -35,7 +36,7 @@ class _Layer:
     fallback = None
 
 
-@unittest.skipUnless(fr.CTIME_CLAUSE_CATCHES_A_RESTORED_WRITE,
+@unittest.skipUnless(fr_run.CTIME_CLAUSE_CATCHES_A_RESTORED_WRITE,
                      "the stat short-cut is POSIX-only (ctime is creation time on Windows)")
 class TestRecheckCost(unittest.TestCase):
     def setUp(self):
@@ -94,9 +95,9 @@ class TestRecheckCost(unittest.TestCase):
         os.remove(os.path.join(self.root, "c.py"))
         base = self.ctl._load_index()
         for rel in FILES:
-            quick = (not fr.stat_unchanged(base, self.root, rel)
-                     and fr.stale_against(base, self.root, rel))
-            self.assertEqual(quick, fr.stale_against(base, self.root, rel), rel)
+            quick = (not fr_run.stat_unchanged(base, self.root, rel)
+                     and fr_run.stale_against(base, self.root, rel))
+            self.assertEqual(quick, fr_run.stale_against(base, self.root, rel), rel)
 
 
 if __name__ == "__main__":

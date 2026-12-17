@@ -42,6 +42,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 import os
 import re
@@ -147,6 +148,7 @@ def on_session_start(root: str, session_id: Optional[str], source: Optional[str]
             return carried
         return None
     except Exception as exc:  # noqa: BLE001 — SessionStart is async/observability: it SAYS so
+        swallowed()
         from .run_intent import _say_degraded
         _say_degraded("a resumed session was NOT joined to its run, so its edits are not "
                       "attributed to it (and with several runs here the gate falls open)", exc)

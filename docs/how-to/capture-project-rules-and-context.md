@@ -82,4 +82,4 @@ The onboard protocol does not add a rule on its own.
 
 Grounding (Stage 33) consults the brain too: decide from the captured rules + the code, never
 assume. See [memory concepts](../concepts/memory.md) and
-[use & heal memory](use-memory.md).
+[using and healing memory](../concepts/memory.md#using-and-healing-memory).

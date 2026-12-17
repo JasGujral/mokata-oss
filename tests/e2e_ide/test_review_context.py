@@ -177,7 +177,9 @@ class TheReviewContextWorks(H.IdeFlow):
         p = self.page
         self.open_file("docs/arch.md")
         p.wait_for_selector("#rv-preview:not([hidden])")
-        p.click("#rv-preview")
+        # 0.0.31 S4 (M1): a .md opens rendered — the toggle is already pressed
+        self.until("document.getElementById('rv-preview').getAttribute('aria-pressed') === 'true'",
+                   "the file to open rendered")
         p.wait_for_selector("#rv-md-preview h1")
         self.assertEqual("Architecture", p.text_content("#rv-md-preview h1"))
         self.until("!!document.querySelector('#rv-md-preview img.mk-m-img')", "the preview's diagram")

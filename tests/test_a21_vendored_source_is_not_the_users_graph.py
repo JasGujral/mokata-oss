@@ -198,28 +198,23 @@ class OneDeclarationReachesEveryWalker(unittest.TestCase):
     """The reason this went in `prune_source_dirs` rather than in the TS corpus it was found for."""
 
     def _call_sites(self):
-        # CORPUS: THE WORKING TREE. The question is "how many walkers in this source tree will
-        # actually run this prune", and a walker on disk runs whether or not git tracks it —
+        # The question is "how many walkers in this source tree will actually run this prune", and
         # `sync-public.sh` mirrors with rsync, so an untracked module under `src/` ships and walks
-        # exactly like a tracked one. The index would answer a different question (what is
-        # committed), and answering it here would let an untracked walker sit outside the count
-        # while still walking a user's `node_modules`.
+        # exactly like a tracked one: what SHIPS, not what is committed.
         sites = []
-        for dirpath, dirnames, filenames in os.walk(SRC):
-            dirnames[:] = [d for d in dirnames if not d.startswith((".", "__"))]
-            for fn in filenames:
-                if not fn.endswith(".py"):
+        for rel, path in _support.iter_files(SRC, _support.SHIPS):
+            parts = rel.split("/")
+            if any(d.startswith((".", "__")) for d in parts[:-1]) or not rel.endswith(".py"):
+                continue
+            with open(path, "r", encoding="utf-8") as fh:
+                try:
+                    tree = ast.parse(fh.read())
+                except SyntaxError:                     # pragma: no cover - not our subject
                     continue
-                path = os.path.join(dirpath, fn)
-                with open(path, "r", encoding="utf-8") as fh:
-                    try:
-                        tree = ast.parse(fh.read())
-                    except SyntaxError:                     # pragma: no cover - not our subject
-                        continue
-                for node in ast.walk(tree):
-                    if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
-                            and node.func.id == "prune_source_dirs"):
-                        sites.append(name_of(path, SRC))
+            for node in ast.walk(tree):
+                if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                        and node.func.id == "prune_source_dirs"):
+                    sites.append(name_of(path, SRC))
         return sorted(set(sites))
 
     def test_the_fix_reaches_MORE_THAN_THE_ONE_WALKER_IT_WAS_FOUND_FOR(self):

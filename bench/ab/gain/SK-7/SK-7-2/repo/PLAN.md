@@ -1,0 +1,2 @@
+- [ ] T1 (AC-1, AC-2): length and character checks in users.py
+- [ ] T2 (AC-3): upper length limit in users.py

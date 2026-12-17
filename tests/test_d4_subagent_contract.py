@@ -94,7 +94,8 @@ class H3TheHandbackIsAReportNotATranscript(unittest.TestCase):
         self.assertIn("4 passed", report.tests)
 
     def test_a_fenced_report_and_listed_files_are_read(self):
-        text = "```\nHANDBACK\n- status: partial\n- summary: half done\n- files: a.py, b.py\n```"
+        text = ("```\nHANDBACK\n- status: needs-context\n- summary: half done\n- files: a.py, b.py\n"
+                "- open: which schema\n```")
         report, _ = SC.parse_handback(text)
         self.assertEqual(("a.py", "b.py"), report.files)
 

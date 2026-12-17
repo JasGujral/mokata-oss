@@ -1,6 +1,8 @@
 """mcp — discover external MCP servers (H4) + manage the bundled mokata server (start / status / install)."""
 from __future__ import annotations
 
+from ._common import add_command
+
 import argparse
 import os
 import sys
@@ -78,11 +80,12 @@ def _cmd_mcp_install(args: argparse.Namespace) -> int:
     # AND grant Claude Code permission for mokata's MCP tools + enable the server (the
     # "stuck-loop" fix) — unless `--no-grant`. Both writes are merge-safe and reversible.
     from .. import harness_setup
+    from .. import harness_merge
     home = getattr(args, "home", None)
     scope = getattr(args, "scope", None) or "project"
     grant = not getattr(args, "no_grant", False)
     try:
-        path = harness_setup.mcp_install(scope, args.path, home=home, grant=grant)
+        path = harness_merge.mcp_install(scope, args.path, home=home, grant=grant)
     except SetupError as exc:
         print(f"mcp install: {exc}", file=sys.stderr)
         return 1
@@ -106,15 +109,14 @@ def _cmd_mcp_install(args: argparse.Namespace) -> int:
 
 
 def register(sub, common):
-    p_mcp = sub.add_parser(
-        "mcp", parents=[common],
+    p_mcp = add_command(sub, "mcp", group="setup", engage='Engage when you want to start the mokata MCP server, check its status, install its registration, or discover other MCP servers and the roles they fill', not_='when the server is broken and needs repair (that is mcp-repair)', parents=[common],
         help="manage the mokata MCP server (start | status | install) or discover external "
              "servers (default)",
     )
     p_mcp.add_argument(
         "action", nargs="?", default="discover",
         choices=("discover", "start", "status", "install", "docs"),
-        help="discover (default): map external MCP servers to roles (H4) · start: run the "
+        help="discover (default): map external MCP servers to roles · start: run the "
              "mokata server foreground on stdio (debug) · status: `initialize` handshake "
              "against the registered server (CONNECTED ✓ or a specific failure + fix) · "
              "install: write/repair the Claude Code registration (absolute-path, idempotent) · "

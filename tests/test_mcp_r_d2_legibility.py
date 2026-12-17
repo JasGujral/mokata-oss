@@ -451,7 +451,7 @@ class TestDoctorGrantLegibility(unittest.TestCase):
         `_merge_grant` and assert `grant_status` reads both keys back as healthy."""
         import json
         from pathlib import Path
-        from mokata.harness_setup import _merge_grant
+        from mokata.harness_merge import _merge_grant
         home = tempfile.mkdtemp()
         with tempfile.TemporaryDirectory() as root:
             p = Path(mcp_admin.claude_settings_path("user", root, home))

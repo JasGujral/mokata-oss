@@ -65,8 +65,8 @@ mutant "J01 ★★★ EVERY EXCLUSION IS IGNORED — the corpus swallows the bui
 
 mutant "J02 ★★★ THE ROW ITSELF, RESTORED — the corpus shrinks back to the published doc tree, so
        everything outside docs/ is unswept again" "$DR" \
-  '    for dirpath, dirnames, filenames in os.walk(root):' \
-  '    for dirpath, dirnames, filenames in os.walk(os.path.join(root, "docs")):' "$T"
+  '        for rel, path in _support.iter_files(root, corpus_name):' \
+  '        for rel, path in _support.iter_files(os.path.join(root, "docs"), corpus_name):' "$T"
 
 mutant "J03 ★★★ docs/talks LEAVES THE CORPUS — the exact directory whose deck carried a false
        removal release to an audience for three releases" "$DR" \
@@ -78,13 +78,13 @@ mutant "J03 ★★★ docs/talks LEAVES THE CORPUS — the exact directory whose
 
 mutant "J04 ★★★ THE SURFACE SCAN LOSES ITS SURFACE — a docstring is graded as if a user read it,
        so the scan reds on correct history and nobody keeps it" "$DR" \
-  '                if id(node) in skip:' \
-  '                if False:' "$T"
+  '            if id(node) in skip:' \
+  '            if False:' "$T"
 
 mutant "J05 ★★ the surface deny-list is ignored — the one path declared not-a-surface is scanned
        anyway, which is the same false-red pressure from the other side" "$DR" \
-  '            if rel in DENIED_FROM_USER_SURFACES:' \
-  '            if False:' "$T"
+  '        if rel in DENIED_FROM_USER_SURFACES:' \
+  '        if False:' "$T"
 
 # ==== C. the fourth answer of the deny-list existence test (0.0.28 lane A) =====================
 

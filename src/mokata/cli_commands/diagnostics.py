@@ -1,6 +1,8 @@
 """doctor / baseline / config — diagnose the config, report the baseline test suite, and get/set backend config (set is human-gated)."""
 from __future__ import annotations
 
+from ._common import add_command
+
 import argparse
 import sys
 
@@ -396,7 +398,7 @@ def _shown(path: str, read):
     """`(read(path), digest)` — the digest is taken BEFORE what the plan shows is read from the file, so
     any byte that arrives after it (during the read, or before the apply) makes the apply's check fail
     (round 2, M3: consent is to the bytes that were shown, never to bytes that arrived after)."""
-    from ..harness_setup import file_digest
+    from ..harness_bridge import file_digest
     before = file_digest(path)
     return read(path), before
 
@@ -424,7 +426,7 @@ def fix_plan(root: str) -> "list":
     """What `mokata doctor --fix` WOULD do, as `FixStep`s. READ-ONLY: raw reads that never raise, one
     ping of a weak server record's port; nothing is written, signalled or removed."""
     import hashlib
-    from .. import harness_setup as HS
+    from .. import harness_bridge
     from ..ide import bus, server, trust
     from pathlib import Path
     steps = []
@@ -452,7 +454,7 @@ def fix_plan(root: str) -> "list":
             files = [p for p, _st, _v in settings]
             foreign, digests = {}, {}
             for p in files:
-                foreign[p], digests[p] = _shown(p, lambda q: HS.foreign_hooks(Path(q)))
+                foreign[p], digests[p] = _shown(p, lambda q: harness_bridge.foreign_hooks(Path(q)))
             # A second yes for a file someone else could have WRITTEN that holds foreign hooks: weak
             # with a write route, or on a volume that holds no access control at all (Low 6).
             second = [p for p, st, v in settings if foreign.get(p) and (
@@ -468,12 +470,12 @@ def fix_plan(root: str) -> "list":
                                  second_yes=second, port=keep_port, digests=digests))
         elif rec:
             stale = [p for p, _st, _v in settings
-                     if HS.baked_tokens(Path(p)) != [str(rec.get("token"))]]
+                     if harness_bridge.baked_tokens(Path(p)) != [str(rec.get("token"))]]
             if stale:
                 foreign, digests = {}, {}
                 for p in stale:
-                    foreign[p], digests[p] = _shown(p, lambda q: HS.foreign_hooks(Path(q)))
-                digests[bridge_p] = HS.file_digest(bridge_p) if HS.file_digest(bridge_p) == \
+                    foreign[p], digests[p] = _shown(p, lambda q: harness_bridge.foreign_hooks(Path(q)))
+                digests[bridge_p] = harness_bridge.file_digest(bridge_p) if harness_bridge.file_digest(bridge_p) == \
                     hashlib.sha256(b_raw).hexdigest() else UNSTABLE
                 steps.append(FixStep("rebake", bridge_p, "a settings file carries another token "
                                      "than the bridge record", files=stale,
@@ -506,7 +508,7 @@ def fix_plan(root: str) -> "list":
     from ..govern.doctor import state_door_dirs, state_fix_steps
     for row in state_fix_steps(state_door_dirs(root)):
         steps.append(FixStep("state-aside", row["path"], row["code"],
-                             digests={row["path"]: HS.file_digest(row["path"])}))
+                             digests={row["path"]: harness_bridge.file_digest(row["path"])}))
     return steps
 
 
@@ -572,7 +574,7 @@ def plan_lines(steps: "list", staged: bool = False) -> "list":
 
 
 def _fix_ledger(root: str, paths, *, stopped, rotated, trust_reset, failed) -> None:
-    from ..harness_setup import _record_setup_ledger
+    from ..harness_merge import _record_setup_ledger
     _record_setup_ledger(root, "doctor-fix", paths, stopped=stopped or None, rotated=rotated,
                          trust_reset=trust_reset, failed=sorted(failed) or None)
 
@@ -586,10 +588,11 @@ def apply_fix(root: str, steps: "list", *, second_yes=None, out=print) -> int:
     import os
     from pathlib import Path
     from .. import harness_setup as HS
+    from .. import harness_bridge
     from ..ide import bus, launch, trust
     touched, failed = [], []
     stopped, rotated, trust_reset = 0, False, False
-    moved = sorted({p for s in steps for p, d in s.digests.items() if HS.file_digest(p) != d})
+    moved = sorted({p for s in steps for p, d in s.digests.items() if harness_bridge.file_digest(p) != d})
     if moved:
         # Round 2, M3: the yes was to the plan that was SHOWN. A file that differs now (a hook planted
         # after the plan, say) is never acted on silently: nothing at all is changed.
@@ -652,7 +655,7 @@ def apply_fix(root: str, steps: "list", *, second_yes=None, out=print) -> int:
                 baked_ok = False
                 continue
             try:
-                HS.rebake_token(Path(p), rec, root, expect=s.digests.get(p))
+                harness_bridge.rebake_token(Path(p), rec, root, expect=s.digests.get(p))
                 touched.append(p)
                 out(f"{p}: re-baked")
             except (HS.SetupError, OSError, ValueError) as exc:
@@ -748,8 +751,7 @@ def cmd_fix(args: argparse.Namespace) -> int:
 
 
 def register(sub, common):
-    p_doc = sub.add_parser(
-        "doctor", parents=[common],
+    p_doc = add_command(sub, "doctor", group="status", parents=[common],
         help="diagnose the manifest/config (missing deps, conflicts, bad trust)",
     )
     p_doc.add_argument("--wiring", action="store_true",
@@ -774,17 +776,15 @@ def register(sub, common):
                             "terminal (there is no --yes); a file someone else owns is never touched")
     p_doc.set_defaults(func=cmd_doctor)
 
-    p_base = sub.add_parser(
-        "baseline", parents=[common],
+    p_base = add_command(sub, "baseline", group="status", engage='Engage when you need to know whether the test suite is green or red before you start, the baseline pass/fail count of the existing tests', not_='to write new tests or to fix a failing one', parents=[common],
         help="report the test suite green/red at baseline (degrades clean if no command)",
     )
     p_base.add_argument("--cmd", default=None,
                         help="test command to run (else settings.baseline.test_command)")
     p_base.set_defaults(func=cmd_baseline)
 
-    p_config = sub.add_parser(
-        "config", parents=[common],
-        help="get/set config, or run the settings wizard (set and wizard ask first)",
+    p_config = add_command(sub, "config", group="setup", engage='Engage when you want to read or change one setting or config key, or walk through the settings wizard', not_='to switch between local and team mode (that is mode)', neighbour="mode", parents=[common],
+        help='get/set one config key, or run the settings wizard; set and wizard ask first (not `mode`, which switches local/team as a whole)',
     )
     p_config.add_argument("action", choices=("get", "set", "wizard"),
                           help="read a key, set one (preview + confirm), or walk the settings wizard")

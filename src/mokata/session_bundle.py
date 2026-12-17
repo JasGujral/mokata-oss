@@ -26,6 +26,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 import hashlib
 import json
@@ -837,6 +838,7 @@ def _key_exists(store: Any, key: str) -> bool:
     try:
         return bool(store.exists(key))
     except Exception:  # noqa: BLE001 — see the register entry; a probe never breaks a resume
+        swallowed()
         return False
 
 
@@ -883,6 +885,7 @@ def clear_session_state(store: Any) -> List[str]:
             if clear_one(key):
                 removed.append(key)
         except Exception:  # noqa: BLE001 — see the register entry
+            swallowed()
             continue
     return removed
 

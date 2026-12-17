@@ -113,7 +113,7 @@ def tree_snapshot(root: str) -> dict:
     identical content is not a write in the sense this pins."""
     snap = {}
     stores = []
-    for base, _dirs, files in os.walk(root):
+    for base, _dirs, files in os.walk(_support.fixture_root(root)):
         for name in sorted(files):
             path = os.path.join(base, name)
             if is_sidecar(name):

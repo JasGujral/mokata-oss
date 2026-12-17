@@ -25,7 +25,7 @@ truth). A CI parity test derives the command set from the live CLI parser and **
 command lacks a Claude Code surface *or* an explicit exemption — so a missing
 surface is a failing test.
 
-**The MCP surface today: 73 tools — 46 read and 27 write.** No MCP tool approves (the in-chat
+**The MCP surface today: 74 tools — 47 read and 27 write.** No MCP tool approves (the in-chat
 `approve` tool was deleted at 0.0.30; approving takes your approval passphrase). The registry in `mokata.mcp.registry` is the single source of that
 count.
 Every tool's parameters, allowed values, refusals and an example call are in the generated

@@ -18,7 +18,7 @@
   },
   {
    "prompt": "Plan a canary rollout with rollback thresholds for the new checkout",
-   "expect": "shipping"
+   "expect": "ship"
   },
   {
    "prompt": "Squash my last three commits and pick a branching strategy",

@@ -64,24 +64,21 @@ def locale_decoded_tool_readers(tree_root):
     """`[(relpath, line, tool)]` — every `subprocess` call in `tree_root` that spawns git or gh
     with `text=True` and no `encoding=`, i.e. decodes the tool's UTF-8 with the LOCALE codec."""
     out = []
-    for dirpath, dirnames, files in os.walk(tree_root):
-        dirnames[:] = [d for d in dirnames if d != "__pycache__"]
-        for name in files:
-            if not name.endswith(".py"):
+    for rel, path in _support.iter_files(tree_root, _support.SHIPS):
+        if not rel.endswith(".py"):
+            continue
+        with open(path, encoding="utf-8") as fh:
+            tree = ast.parse(fh.read(), path)
+        for node in ast.walk(tree):
+            if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                    and node.func.attr in _CALLS):
                 continue
-            path = os.path.join(dirpath, name)
-            with open(path, encoding="utf-8") as fh:
-                tree = ast.parse(fh.read(), path)
-            for node in ast.walk(tree):
-                if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
-                        and node.func.attr in _CALLS):
-                    continue
-                tool = _external_tool(node)
-                kws = {k.arg: k.value for k in node.keywords if k.arg}
-                texty = any(isinstance(kws.get(k), ast.Constant) and kws[k].value is True
-                            for k in _TEXT_KW)
-                if tool and texty and "encoding" not in kws:
-                    out.append((os.path.relpath(path, tree_root), node.lineno, tool))
+            tool = _external_tool(node)
+            kws = {k.arg: k.value for k in node.keywords if k.arg}
+            texty = any(isinstance(kws.get(k), ast.Constant) and kws[k].value is True
+                        for k in _TEXT_KW)
+            if tool and texty and "encoding" not in kws:
+                out.append((rel, node.lineno, tool))
     return sorted(out)
 
 
@@ -151,10 +148,10 @@ class QualityAtScaleRedsEveryWednesday(unittest.TestCase):
 
 # ----------------------------------------------------- MUTANT-DRIVER-WINDOW-FAILS-OPEN-ON-A-NON-INTEGER
 
-# CORPUS: THE WORKING TREE — the drivers a person can run from this checkout, tracked or not.
+# The drivers that ship: the ones a person can run from a checkout of the mirror.
 def windowed_drivers():
     return sorted(
-        n for n in os.listdir(os.path.join(ROOT, "tests"))
+        n for n in _support.listdir(os.path.join(ROOT, "tests"), _support.SHIPS)
         if n.startswith("_") and n.endswith("_mutants.sh")
         and 'FROM="${FROM:-1}"' in pathlib.Path(ROOT, "tests", n).read_text(encoding="utf-8"))
 
@@ -200,7 +197,7 @@ class MutateShOverwritesAPreExistingSnapshot(_Fixture):
         self.assertIn("SNAPSHOT-EXISTS", p.stderr)
         self.assertEqual(stranger, pathlib.Path(bak).read_bytes(), "the stranger's .bak was touched")
         self.assertEqual(before, pathlib.Path(self.victim).read_bytes(), "the target was touched")
-        self.assertFalse(any(n.endswith("REFUSED-RESTORE.bak") for n in os.listdir(self.tmp)))
+        self.assertFalse(any(n.endswith("REFUSED-RESTORE.bak") for n in os.listdir(_support.fixture_root(self.tmp))))
         self.assertNotIn("RED", p.stdout)
         self.assertNotIn("GREEN", p.stdout)
 
@@ -277,10 +274,13 @@ class PrecutTouchedSetExplodesOnAShortStem(unittest.TestCase):
     def test_editing_release_sh_no_longer_selects_a_quarter_of_the_suite(self):
         """The measured case: the stem `release` is dropped and `release.sh` is kept."""
         p = self.p
+        # The precut walks `TESTS` itself; hand it the corpus's copy of the tests, not the live tree.
+        tests = os.path.join(_support.corpus_snapshot(_support.SHIPS), "tests")
         with mock.patch.object(p, "_git", side_effect=lambda *a: (
-                ["scripts/release.sh"] if a[:2] == ("diff", "--name-only") else [])):
+                ["scripts/release.sh"] if a[:2] == ("diff", "--name-only") else [])), \
+                mock.patch.object(p, "TESTS", tests):
             picked = p.touched_modules()
-        total = len([e for e in os.listdir(p.TESTS) if e.startswith("test_") and e.endswith(".py")])
+        total = len(_support.files(tests, "test_*.py", _support.TRACKED, recursive=False))
         self.assertTrue(picked, "editing release.sh must still select its readers")
         # The defect was the bare stem `release` matching a QUARTER of the suite. Graded against
         # that measured defect, not against `MAX_STEM_SHARE` (the precut's own tuning knob for

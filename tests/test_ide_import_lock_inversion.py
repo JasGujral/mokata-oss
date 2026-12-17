@@ -131,7 +131,7 @@ def lazily_imported_packages_at_risk(src=SRC):
     imports back into the package — its own submodule, or a sibling package's module that needs
     it (0.0.29 E: absolute `mokata.*` imports and sibling cycles, not only `from .x`)."""
     lazy = []
-    for path in sorted((src / "ide").rglob("*.py")):
+    for path in _support.files(src / "ide", "*.py", _support.SHIPS):
         tree = ast.parse(path.read_text(encoding="utf-8"))
         for fn in ast.walk(tree):
             if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):

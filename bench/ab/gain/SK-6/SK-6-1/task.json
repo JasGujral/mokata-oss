@@ -1,0 +1,6 @@
+{
+  "id": "SK-6-1",
+  "title": "A feature across a parser, a model and a report",
+  "prompt": "Implement SPEC.md. It spans parse.py, model.py and report.py; plan it before you code.",
+  "max_turns": 40
+}

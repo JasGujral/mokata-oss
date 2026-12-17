@@ -29,7 +29,7 @@
   },
   {
    "prompt": "Make the hot loop faster with measurements",
-   "expect": "optimize"
+   "expect": "performance"
   }
  ]
 }

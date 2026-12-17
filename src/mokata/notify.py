@@ -49,6 +49,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 from .repo_identity import temp_local_dir as _shared_temp_local  # P31: one shared state
 import os
@@ -240,6 +241,7 @@ def load_settings(root: str = ".") -> NotifySettings:
             level=coerce_level(ux.get("notify_level", DEFAULT_LEVEL)),
         )
     except Exception:            # ← SWALLOW SEAM 1 of 2 (see `notify`) — a settings read may not
+        swallowed()
         return NotifySettings()  # break a prompt, and losing the default-on behaviour is a bug
 
 
@@ -544,6 +546,7 @@ def notify(kind: str, *, root: str = ".",
                        is_tty=is_tty, env=env, platform=platform, runner=runner, out=out,
                        tool=tool, proposal_id=proposal_id, debounce=debounce, now=now)
     except Exception:        # ← SWALLOW SEAM 2 of 2. THE one place a notification stops being able
+        swallowed()
         return False         # to become the thing it announces. Nothing below here may reach a caller.
 
 

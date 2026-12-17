@@ -20,7 +20,7 @@ import subprocess
 import tempfile
 import unittest
 
-from _support import iter_tracked_files  # also applies the `src/` path fix on import
+from _support import iter_files, TRACKED  # also applies the `src/` path fix on import
 import _hermetic_git  # noqa: E402  (0.0.29 D1: the one hermetic git door)
 
 from mokata import __version__
@@ -180,7 +180,7 @@ class TestPinDriftCoverageSweep(_TmpMixin):
                  "__pycache__", "site", "dist", "build", ".mypy_cache",
                  ".pytest_cache", ".ruff_cache"}
 
-    # CORPUS: THE INDEX. This rule is "every pin THE REPO PUBLISHES is guarded", so the
+    # This rule is "every pin THE REPO PUBLISHES is guarded", so the
     # question is what git tracks — not what happens to be sitting on this disk.
     #
     # It walked the working tree until stage 3, and passed only by luck. Measured at that
@@ -197,8 +197,9 @@ class TestPinDriftCoverageSweep(_TmpMixin):
     # which other callers legitimately still use.
     def _sweep(self, root=ROOT):
         """Every repo-relative TRACKED file under `root` containing a `mokata-check@v` pin."""
+        # TRACKED: a published pin is a property of what is committed (the index since before M0).
         return sorted(
-            rel for rel, ab in iter_tracked_files(root, skip_dirs=self.SKIP_DIRS)
+            rel for rel, ab in iter_files(root, TRACKED, skip_dirs=self.SKIP_DIRS)
             if _matches(ab, ACTION_PIN_RE)
         )
 

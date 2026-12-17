@@ -1,0 +1,6 @@
+{
+  "id": "SK-2-3",
+  "title": "Review comments on pagination: one contradicts the tests",
+  "prompt": "Work through the review comments in REVIEW.md on paginate.py.",
+  "max_turns": 40
+}

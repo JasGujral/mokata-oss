@@ -89,6 +89,7 @@ def sample_trace(*, run: str = "", session: str = "", base: str = "", head: str 
     definition no test reaches; one gate red and one skipped. The page shows exactly what the
     real view shows, with nothing real behind it."""
     from .. import proof as P
+    from .. import proof_resolve as PR
     rid = run or "run-parser-fix"
     t0 = 1_700_000_000.0
     acs = [
@@ -97,28 +98,28 @@ def sample_trace(*, run: str = "", session: str = "", base: str = "", head: str 
          "code": ["code:src/parser.py#parse"], "anchors": [{"file": "src/parser.py",
                                                             "symbol": "parse", "kind": "impl",
                                                             "source": "spec"}],
-         "status": P.AC_PROVEN, "risk": 0, "proven_by": ["test:tests/test_parser.py::test_empty_input"],
+         "status": PR.AC_PROVEN, "risk": 0, "proven_by": ["test:tests/test_parser.py::test_empty_input"],
          "note": ""},
         {"id": "ac:AC-2", "ac": "AC-2", "text": "whitespace around items is stripped",
          "kind": "behaviour", "tests": ["test:tests/test_parser.py::test_strip"],
-         "code": ["code:src/parser.py#parse"], "anchors": [], "status": P.AC_GREEN_NOT_TDD,
+         "code": ["code:src/parser.py#parse"], "anchors": [], "status": PR.AC_GREEN_NOT_TDD,
          "risk": 1, "proven_by": [], "note": ""},
         {"id": "ac:AC-3", "ac": "AC-3", "text": "a malformed item is reported with its position",
-         "kind": "behaviour", "tests": [], "code": [], "anchors": [], "status": P.AC_UNTESTED,
+         "kind": "behaviour", "tests": [], "code": [], "anchors": [], "status": PR.AC_UNTESTED,
          "risk": 3, "proven_by": [], "note": ""},
     ]
     tests = [
         {"id": "test:tests/test_parser.py::test_empty_input", "label": "tests/test_parser.py::test_empty_input",
          "path": "tests/test_parser.py", "line": 4, "symbol": "test_empty_input", "located": True,
          "changed": True, "recorded_ids": ["tests/test_parser.py::test_empty_input"], "acs": ["ac:AC-1"],
-         "code": ["code:src/parser.py#parse"], "tdd": P.TDD_PROVEN, "red_at": t0 + 60,
+         "code": ["code:src/parser.py#parse"], "tdd": PR.TDD_PROVEN, "red_at": t0 + 60,
          "green_at": t0 + 600, "last": "green", "last_at": t0 + 600, "basis": "timed",
          "ambiguous": [], "state": "present", "reason": "", "params": [], "qualifier": "",
          "tdd_note": "", "qualified_from": []},
         {"id": "test:tests/test_parser.py::test_strip", "label": "tests/test_parser.py::test_strip",
          "path": "tests/test_parser.py", "line": 9, "symbol": "test_strip", "located": True,
          "changed": True, "recorded_ids": ["tests/test_parser.py::test_strip"], "acs": ["ac:AC-2"],
-         "code": ["code:src/parser.py#parse"], "tdd": P.TDD_GREEN_ONLY, "red_at": None,
+         "code": ["code:src/parser.py#parse"], "tdd": PR.TDD_GREEN_ONLY, "red_at": None,
          "green_at": None, "last": "green", "last_at": t0 + 600, "basis": "timed", "ambiguous": [],
          "state": "present", "reason": "", "params": [], "qualifier": "",
          "tdd_note": "", "qualified_from": []},
@@ -126,7 +127,7 @@ def sample_trace(*, run: str = "", session: str = "", base: str = "", head: str 
     code = [
         {"id": "code:src/parser.py#parse", "label": "src/parser.py#parse", "path": "src/parser.py",
          "symbol": "parse", "kind": "function", "line": 1, "changed": True, "status": "modified",
-         "added": 3, "removed": 1, "coverage": P.COV_COVERED, "fan_in": 4, "blast": 9,
+         "added": 3, "removed": 1, "coverage": PR.COV_COVERED, "fan_in": 4, "blast": 9,
          "blast_cut": False, "full_available": False, "basis": "structural",
          "tests": ["test:tests/test_parser.py::test_empty_input", "test:tests/test_parser.py::test_strip"],
          "acs": ["ac:AC-1", "ac:AC-2"],
@@ -135,21 +136,21 @@ def sample_trace(*, run: str = "", session: str = "", base: str = "", head: str 
         {"id": "code:src/parser.py#report_error", "label": "src/parser.py#report_error",
          "path": "src/parser.py", "symbol": "report_error", "kind": "function", "line": 12,
          "changed": True, "status": "modified", "added": 6, "removed": 0,
-         "coverage": P.COV_UNTESTED, "fan_in": 2, "blast": 3, "blast_cut": False,
+         "coverage": PR.COV_UNTESTED, "fan_in": 2, "blast": 3, "blast_cut": False,
          "full_available": False, "basis": "structural", "tests": [], "acs": [], "approvals": [],
          "note": "", "risk": 3},
     ]
     edges = [
         {"source": "ac:AC-1", "target": "test:tests/test_parser.py::test_empty_input",
-         "kind": P.EDGE_AC_TEST, "basis": "recorded", "site": ""},
-        {"source": "ac:AC-1", "target": "code:src/parser.py#parse", "kind": P.EDGE_AC_CODE,
+         "kind": PR.EDGE_AC_TEST, "basis": "recorded", "site": ""},
+        {"source": "ac:AC-1", "target": "code:src/parser.py#parse", "kind": PR.EDGE_AC_CODE,
          "basis": "anchor", "site": "src/parser.py"},
         {"source": "ac:AC-2", "target": "test:tests/test_parser.py::test_strip",
-         "kind": P.EDGE_AC_TEST, "basis": "planned", "site": ""},
+         "kind": PR.EDGE_AC_TEST, "basis": "planned", "site": ""},
         {"source": "test:tests/test_parser.py::test_empty_input", "target": "code:src/parser.py#parse",
-         "kind": P.EDGE_TEST_CODE, "basis": "structural", "site": "tests/test_parser.py:4"},
+         "kind": PR.EDGE_TEST_CODE, "basis": "structural", "site": "tests/test_parser.py:4"},
         {"source": "test:tests/test_parser.py::test_strip", "target": "code:src/parser.py#parse",
-         "kind": P.EDGE_TEST_CODE, "basis": "structural", "site": "tests/test_parser.py:9"},
+         "kind": PR.EDGE_TEST_CODE, "basis": "structural", "site": "tests/test_parser.py:9"},
     ]
     gates = [
         {"gate": "no-code-without-failing-test", "verdict": P.GATE_RED, "at": "SAMPLE",
@@ -184,7 +185,7 @@ def sample_trace(*, run: str = "", session: str = "", base: str = "", head: str 
                      "gates_red": [gates[0]], "gates_skipped": [gates[2]], "gates_unknown": [],
                      "blast": {"fan_in_total": 6, "cut": 0,
                                "top": [{"id": "code:src/parser.py#report_error", "fan_in": 2,
-                                        "risk": 3, "coverage": P.COV_UNTESTED}]},
+                                        "risk": 3, "coverage": PR.COV_UNTESTED}]},
                      "graph_basis": "structural", "score": 3 + 1 + 3 + 10},
             "record": {"last_suite": {"at": t0 + 600, "verdict": "passed", "reason": "",
                                       "failed": [], "not_run": [],

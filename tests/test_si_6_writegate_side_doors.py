@@ -379,7 +379,7 @@ class _MigrateHarness:
 
     def run(self, to_backend="postgres", **kw):
         with mock.patch("mokata.memory.migrate.build_named_backend", self._build), \
-             mock.patch("mokata.team_journal.flush", self._flush):
+             mock.patch("mokata.team_journal_flush.flush", self._flush):
             return migrate_memory(self.surface, to_backend=to_backend, from_backend="sqlite",
                                   assume_yes=True, out=lambda *_a: None, **kw)
 
@@ -510,7 +510,7 @@ class TestBatchDerivation(unittest.TestCase):
 
             # the confirm callback runs AT the gate — i.e. after the batch was hashed
             with mock.patch("mokata.memory.migrate.build_named_backend", h._build), \
-                 mock.patch("mokata.team_journal.flush", h._flush), \
+                 mock.patch("mokata.team_journal_flush.flush", h._flush), \
                  mock.patch.object(h.src, "all", return_value=[planted]):
                 res = migrate_memory(h.surface, to_backend="postgres", from_backend="sqlite",
                                      confirm=_mutate_at_the_gate, out=lambda *_a: None)
@@ -532,7 +532,7 @@ class TestBatchDerivation(unittest.TestCase):
                 return True
 
             with mock.patch("mokata.memory.migrate.build_named_backend", h._build), \
-                 mock.patch("mokata.team_journal.flush", h._flush), \
+                 mock.patch("mokata.team_journal_flush.flush", h._flush), \
                  mock.patch.object(h.src, "all", return_value=[planted]):
                 migrate_memory(h.surface, to_backend="postgres", from_backend="sqlite",
                                confirm=_mutate, ledger=led, out=lambda *_a: None)
@@ -668,23 +668,23 @@ GATED = {
     # `_gated_commit` (memory/store.py:511), which is the one gate; what differs is the content.
     ("memory/store.py", "MemoryStore.remember._commit"): "WriteGate @memory/store.py:511 "
         "(_gated_commit) — `remember` puts the ONE new item (store.py:805). The plain create path.",
-    ("memory/store.py", "MemoryStore.promote._commit"): "WriteGate @memory/store.py:511 — "
+    ("memory/store_review.py", "_ReviewMixin.promote._commit"): "WriteGate @memory/store.py:511 — "
         "`promote` updates the item's type/status in place (store.py:899). No new content: the "
         "value the human approved is the value that was already there.",
-    ("memory/store.py", "MemoryStore.promote_scope._commit"): "WriteGate @memory/store.py:511 — "
+    ("memory/store_review.py", "_ReviewMixin.promote_scope._commit"): "WriteGate @memory/store.py:511 — "
         "`promote_scope` updates the item's SCOPE level/id (store.py:993, TM.S6). Moves a fact "
         "between scopes; the fact itself is unchanged.",
-    ("memory/store.py", "MemoryStore.propose._commit"): "WriteGate @memory/store.py:511 — "
+    ("memory/store_review.py", "_ReviewMixin.propose._commit"): "WriteGate @memory/store.py:511 — "
         "`propose` puts a PROPOSED item (store.py:1083). It enters the store in a non-active "
         "state, and the transition that activates it is `_transition`'s own gated closure below.",
-    ("memory/store.py", "MemoryStore._transition._commit"): "WriteGate @memory/store.py:511 — the "
+    ("memory/store_review.py", "_ReviewMixin._transition._commit"): "WriteGate @memory/store.py:511 — the "
         "lifecycle transition: it updates the item's state and, where the transition supersedes a "
         "predecessor, that predecessor too (store.py:1184 + :1190 — TWO updates in one closure, "
         "which is the point of a closure: they land together or not at all).",
-    ("memory/store.py", "MemoryStore.rollback._commit"): "WriteGate @memory/store.py:511 — "
+    ("memory/store_review.py", "_ReviewMixin.rollback._commit"): "WriteGate @memory/store.py:511 — "
         "`rollback` re-activates a prior version and demotes the current one (store.py:1271 + "
         ":1273). Both updates are content a reviewer already approved once.",
-    ("memory/store.py", "MemoryStore.apply_proposal._commit"): "WriteGate @memory/store.py:511 — "
+    ("memory/store_healing.py", "_HealingMixin.apply_proposal._commit"): "WriteGate @memory/store.py:511 — "
         "the self-healing applier's commit closure. ⚠ THIS KEY COVERS THREE DEFINITIONS: "
         "`apply_proposal` defines `_commit` three times (store.py:1753, :1772, :1785), one per "
         "proposal branch, and they write at :1763/:1766, :1777/:1779 and :1788. A qualified key "
@@ -696,11 +696,11 @@ GATED = {
         "`_gated_commit` — R5 (0.0.26) write-time overlap: a remember that overlaps an existing "
         "entry on 4–5/5 dimensions lands ON that entry (one `update`) instead of adding a "
         "near-duplicate. Same gate, scan and ledger as `remember`; the prompt says it is an update.",
-    ("memory/store.py", "MemoryStore.refresh._commit"): "WriteGate @memory/store.py `_gated_commit` "
+    ("memory/store_healing.py", "_HealingMixin.refresh._commit"): "WriteGate @memory/store.py `_gated_commit` "
         "— R5 (0.0.26) refresh verbs for a fired `retire_when` (keep/update/consolidate/replace/"
         "delete). The closure runs only inside the gate; a declined gate writes nothing (pinned by "
         "test_r5_memory_grounding.test_R5_refresh_verbs_need_approval).",
-    ("memory/store.py", "MemoryStore.apply_consolidation._commit"): "WriteGate @memory/store.py:511 "
+    ("memory/store_healing.py", "_HealingMixin.apply_consolidation._commit"): "WriteGate @memory/store.py:511 "
         "— **bug 74 C1, the door this stage's parent closed.** MERGE/PRUNE/SUMMARIZE all land here "
         "(store.py:2105–2157: put, three updates, a delete, a final update). Before SI.6 this ran "
         "its own bare confirm and wrote straight to the backend — no secret-scan, no ledger record, "
@@ -712,7 +712,7 @@ GATED = {
         "same way they are: from store._commit.",
     ("memory/backends.py", "SQLiteBackend.delete"): "MemoryBackend contract impl — `DELETE FROM "
         "memory WHERE id=?` on the LOCAL store (backends.py:1094). From store._commit.",
-    ("memory/backends.py", "PostgresBackend.delete"): "MemoryBackend contract impl — the SHARED "
+    ("memory/backends_postgres.py", "PostgresBackend.delete"): "MemoryBackend contract impl — the SHARED "
         "table's revision-guarded delete (backends.py:1470). From store._commit; on a shared "
         "destination the journal+CAS funnel (C5) is what reaches it.",
     ("memory/overlay.py", "JournalOverlay.put"): "MemoryBackend contract impl — delegates to the "
@@ -784,7 +784,7 @@ GATED = {
         "reached only from store._commit. Registered separately from the method because the sweep "
         "now sees the statement as well, and both deserve an answer. (Split from its Postgres twin "
         "at the 0.0.17 review: one key cannot describe two engines' statements.)",
-    ("memory/backends.py", "PostgresBackend._put_on"): "SI.6-DB — the SHARED table's `INSERT … ON "
+    ("memory/backends_postgres.py", "PostgresBackend._put_on"): "SI.6-DB — the SHARED table's `INSERT … ON "
         "CONFLICT DO UPDATE` (backends.py:1321), the Postgres twin of the sqlite one above. Same "
         "inheritance — the private tail of `PostgresBackend.put`/`.update`, reached only from "
         "store._commit — and on a shared destination it is the journal+CAS funnel (C5) that gets "
@@ -869,8 +869,9 @@ GATED = {
 
 # ---- register 2: UNGATED BY DESIGN. Not a governed durable write. Each carries its reason.
 UNGATED_BY_DESIGN = {
+    ("catalog.py", "write.put"): "0.0.31 H3 — `python -m mokata.catalog --write`, a MAINTAINER build step run by hand in a checkout: it regenerates DERIVED files (the generated command templates and curated SKILL.md, `catalog.json`, and the marked blocks of README.md / docs/reference/cli.md) from their sources, byte-identically. No hook, MCP tool or user command reaches it; its output is reviewed and committed through git, which is its gate, and `--check` (T1) reds any hand edit.",
     ("tour.py", "_recall"): "0.0.30 D (FR-2) — NOT a write: the tour's recall, one SELECT of the newest `decision` row on the repo's memory.db through `connect_sqlite_readonly` (`mode=ro`/immutable URI, no pragmas), which cannot create or modify the file. The detector matches `.execute`.",
-    ("explain/safedir.py", "SafeDir.write"): "0.0.27 P46 CHANGE-EXPLAINER — the explainer STORE under gitignored temp_local/reviews/ (pages, their sidecars, the fact-bundle cache, hand-off requests, MCP job status files), written through a directory opened component-by-component with no link followed (O_NOFOLLOW, fstat-matched). The PAGE is model-authored content: Claude Code writes the narrative, mokata grounds every claim, drops the uncited, renders it with zero scripts and validates it against a positive allowlist before this write. Ungated by design (ruled D3, the review_record precedent): an OBSERVATION of a review, never read back as an instruction, touching no committed file; gating it would put an approval on every explanation. Committing a page INTO the repo is the separate, gated `explain_commit` (_gated_write). Bounded by count (KEEP_PAGES/KEEP_BUNDLES/KEEP_REQUESTS/KEEP_JOBS); losing it loses a page, not code. ⚠ The primitive has a SECOND user whose write is NOT by-design-ungated: 0.0.27 G3-EVIDENCE round 3 routes the committed run record `.mokata/runs/<run>/` through it from `run_record.commit_run_record._commit`, a closure handed to WriteGate.submit (pinned in CALLER_PINS) — that write is GATED by its caller, and this entry's by-design reason covers only the explainer store's calls.",
+    ("explain/safedir.py", "SafeDir.write"): "0.0.27 P46 CHANGE-EXPLAINER — the explainer STORE under gitignored temp_local/reviews/ (pages, their sidecars, the fact-bundle cache, hand-off requests, MCP job status files), written through a directory opened component-by-component with no link followed (O_NOFOLLOW, fstat-matched). The PAGE is model-authored content: Claude Code writes the narrative, mokata grounds every claim, drops the uncited, renders it with zero scripts and validates it against a positive allowlist before this write. Ungated by design (ruled D3, the review_record precedent): an OBSERVATION of a review, never read back as an instruction, touching no committed file — with TWO NARROWING READS, each a read of DATA, never of an instruction: (1) 0.0.31 S2, at approval `brainstorm.persist_approach` copies the run's latest PROPOSAL page's sidecar `items` (ids + labels: the derived half mokata computed from HEAD, the proposed half grounded and capped at save) into `Handoff.page` — the human's approval of that page is the gate on what it carries, the gate itself reads run state (the hand-off), never the sidecar, and the copied set can only grow (a different approach replaces it, ledgered `change_page_replaced`); (2) 0.0.31 S3, `review_record` reads a review page's sidecar grades into the review record it already writes; gating it would put an approval on every explanation. Committing a page INTO the repo is the separate, gated `explain_commit` (_gated_write). Bounded by count (KEEP_PAGES/KEEP_BUNDLES/KEEP_REQUESTS/KEEP_JOBS); losing it loses a page, not code. ⚠ The primitive has a SECOND user whose write is NOT by-design-ungated: 0.0.27 G3-EVIDENCE round 3 routes the committed run record `.mokata/runs/<run>/` through it from `run_record.commit_run_record._commit`, a closure handed to WriteGate.submit (pinned in CALLER_PINS) — that write is GATED by its caller, and this entry's by-design reason covers only the explainer store's calls.",
     ("explain/safedir.py", "SafeDir.unlink"): "0.0.27 P46 CHANGE-EXPLAINER — the explainer store's VISIBLE count-based prune under gitignored temp_local/reviews/: removes one exact generated file name (never a directory, never through a link) through the verified directory descriptor, and every answer that prunes says how many it removed. Committed pages are never touched (they are outside temp_local). Ungated by design for the reason SafeDir.write is: store maintenance of derived, gitignored runtime state.",
     ('git_safe.py', 'Git.close'): "0.0.27 P21 — removes the private, empty `core.hooksPath` directory this `Git` made for one job (`tempfile.mkdtemp`, 0700, under the OS temp dir). mokata's own scratch; never the repo, nothing approved lives in it.",
     ('merge_lock.py', 'IndexLock.release'): "0.0.27 P21 — gives back `.git/index.lock` that THIS process created moments earlier (O_EXCL, our owner record inside) when the merge stops BEFORE its commit point (dirty, base moved, cancelled): the unlink returns git's lock exactly as it was. No index, ref or file the human approved is touched.",
@@ -1247,6 +1248,12 @@ UNGATED_BY_DESIGN = {
         "refusal (cache MISS) at the next degraded cut, which is the safe direction.",
     ("branch_protection.py", "ProtectionCache.forget"): "0.0.22 A1 — drops that same cache entry "
         "when a successful read says the branch has NO protection; same file, same reasoning.",
+    ("swallow.py", "_flush"): "0.0.31 X2a (ERRORS-RECORDED, ruling J16) — the swallowed-error door's "
+        "count file: one new O_EXCL 0600 file under `<user cache>/mokata/swallowed/` (never a repo, "
+        "never through a link), at most 64 KiB, the folder pruned to 64 files. Each row is a module "
+        "name, a line, a function name, an exception type name and a count — never a path or a "
+        "message. Diagnostics the user reads, not governed content and nothing a human approves; "
+        "losing it loses a count.",
     ("pycache.py", "prune"): "0.0.29 F (HOOK-PYCACHE-COLD-AND-STALE) — deletes CPython bytecode for "
         "sources that no longer exist, only inside a resolved `<user cache>/mokata/pycache` root "
         "(never a repo, never through a link; a no-op on Windows). A derived cache the interpreter "
@@ -1342,45 +1349,45 @@ UNGATED_BY_DESIGN = {
         "from a doc a human already approved — and the refs whose target item is absent are SKIPPED "
         "and COUNTED (`edge_backfill_skipped`) rather than invented. Same class as `_ensure_fts`: "
         "a derived index, rebuildable from the rows it reads.",
-    ("memory/backends.py", "PostgresBackend._read_edges_present"): "SI.6-DB — `SELECT to_regclass(%s)`, i.e. 'does "
+    ("memory/backends_postgres.py", "PostgresBackend._read_edges_present"): "SI.6-DB — `SELECT to_regclass(%s)`, i.e. 'does "
         "the shared edges table exist on this DB'. A capability probe that reads the catalogue.",
-    ("memory/backends.py", "PostgresBackend._read_scope_backfilled"): "SI.6-DB — reads one flag column off the "
+    ("memory/backends_postgres.py", "PostgresBackend._read_scope_backfilled"): "SI.6-DB — reads one flag column off the "
         "shared `schema_version` row to learn whether the scope backfill has run. Read-only.",
     ("memory/backends.py", "SQLiteBackend.get"): "SI.6-DB — `SELECT doc FROM memory WHERE id=?` "
         "(backends.py:1011). One item out by id; no write path.",
-    ("memory/backends.py", "PostgresBackend.get"): "SI.6-DB — `SELECT doc, revision …` "
+    ("memory/backends_postgres.py", "PostgresBackend.get"): "SI.6-DB — `SELECT doc, revision …` "
         "(backends.py:1406). One item out by id, plus the shared row's revision, which is what "
         "makes a later CAS possible. Read-only.",
     ("memory/backends.py", "SQLiteBackend.all"): "SI.6-DB — `SELECT doc FROM memory … ORDER BY "
         "seq` (backends.py:1045): the whole (scoped, filtered) item list out. No write path.",
-    ("memory/backends.py", "PostgresBackend.all"): "SI.6-DB — the shared table's twin of the "
+    ("memory/backends_postgres.py", "PostgresBackend.all"): "SI.6-DB — the shared table's twin of the "
         "sqlite listing above (backends.py:1463). No write path.",
     ("memory/backends.py", "SQLiteBackend.hydrate"): "SI.6-DB — bulk `SELECT` of docs for the "
         "recall path's candidate set (backends.py:1085). Read-only by construction.",
-    ("memory/backends.py", "PostgresBackend.hydrate"): "SI.6-DB — the shared table's bulk `SELECT` "
+    ("memory/backends_postgres.py", "PostgresBackend.hydrate"): "SI.6-DB — the shared table's bulk `SELECT` "
         "of the same candidate set (backends.py:1542). Read-only by construction.",
     ("memory/backends.py", "SQLiteBackend.open_edges"): "DB.S7a — `SELECT` of an item's currently-"
         "open edges (`open_edges_sql`, backends.py:838). The read half of the edge substrate whose "
         "write half is `memory/edges.py:project_edges`, GATED above.",
-    ("memory/backends.py", "PostgresBackend.open_edges"): "DB.S7a — the shared edges table's twin "
+    ("memory/backends_postgres.py", "PostgresBackend.open_edges"): "DB.S7a — the shared edges table's twin "
         "of the read above (backends.py:1386). Read-only.",
     ("memory/backends.py", "SQLiteBackend.expand_from"): "DB.S7b — the bounded recursive-CTE "
         "traversal (`expansion_sql`, backends.py:854). A `WITH RECURSIVE … SELECT`: it walks edges "
         "and returns rows, and the bound exists to cap its COST, not its authority. No write.",
-    ("memory/backends.py", "PostgresBackend.expand_from"): "DB.S7b — the shared table's twin of "
+    ("memory/backends_postgres.py", "PostgresBackend.expand_from"): "DB.S7b — the shared table's twin of "
         "the recursive traversal above (backends.py:1400). No write.",
     ("memory/backends.py", "SQLiteBackend.lexical_search"): "SI.6-DB — the BM25 (`bm25(…) MATCH`) "
         "ranking SELECT (backends.py:618). A ranking read; the FTS index it reads is maintained by "
         "`SQLiteBackend._ensure_fts` above.",
-    ("memory/backends.py", "PostgresBackend.lexical_search"): "SI.6-DB — the `ts_rank(… @@ …)` "
+    ("memory/backends_postgres.py", "PostgresBackend.lexical_search"): "SI.6-DB — the `ts_rank(… @@ …)` "
         "ranking SELECT on the shared table (backends.py:1586). A ranking read.",
-    ("memory/backends.py", "PostgresBackend.index_epoch"): "DB.S7c2 — `SELECT count(*), sum(revision), max(seq)`, "
+    ("memory/backends_postgres.py", "PostgresBackend.index_epoch"): "DB.S7c2 — `SELECT count(*), sum(revision), max(seq)`, "
         "the whole-index change counter a citation is stamped with. It COMPUTES the epoch from the "
         "table; it never stores one.",
     ("memory/backends.py", "SQLiteBackend.usage_stats"): "DB.S5 — `SELECT id, hit_count, "
         "last_recalled_at` for a batch of ids (backends.py:927). The READ twin of "
         "`SQLiteBackend.record_usage` below; ranking input only.",
-    ("memory/backends.py", "PostgresBackend.usage_stats"): "DB.S5 — the shared table's twin of the "
+    ("memory/backends_postgres.py", "PostgresBackend.usage_stats"): "DB.S5 — the shared table's twin of the "
         "telemetry read above (backends.py:1630). Ranking input only.",
     ("memory/backends.py", "SQLiteBackend.record_usage"): "DB.S5 — the `UPDATE memory SET "
         "hit_count = … + 1, last_recalled_at = …` itself, on the LOCAL store (backends.py:900). "
@@ -1391,13 +1398,13 @@ UNGATED_BY_DESIGN = {
         "solely to rank, so there is nothing an approval could review and nothing carrying user "
         "content to secret-scan. The sweep sees the statement now as well as the method; both get "
         "the same honest answer.",
-    ("memory/backends.py", "PostgresBackend.record_usage"): "DB.S5 — the SHARED table's telemetry "
+    ("memory/backends_postgres.py", "PostgresBackend.record_usage"): "DB.S5 — the SHARED table's telemetry "
         "`UPDATE` (backends.py:1613), the Postgres twin of the local one above and the same "
         "answer: two counter columns, no approved content, nothing to secret-scan. It is "
         "deliberately NOT journalled — a monotonic counter has no CAS conflict to resolve, and "
         "un-approved rows do not belong in an approval ledger (the D5 policy, as stated on "
         "`MemoryStore.record_usage`).",
-    ("memory/backends.py", "PostgresBackend.list_projects"): "SI.6-DB — `SELECT DISTINCT project`, for "
+    ("memory/backends_postgres.py", "PostgresBackend.list_projects"): "SI.6-DB — `SELECT DISTINCT project`, for "
         "`--list-projects`. Read-only.",
 
     # ---- memory/vector.py — the opt-in pgvector index. Its put/delete are GATED above.
@@ -1472,7 +1479,7 @@ UNGATED_BY_DESIGN = {
         "overwrite. Read-only, and it is what makes the conflict honest.",
     ("team_journal.py", "_edges_present"): "DB.S7a — `SELECT to_regclass(%s)` for the shared edges "
         "table: 'has this DB been provisioned for v5 edges'. Capability probe, read-only.",
-    ("team_journal.py", "live_recover"): "SI.6-DB — `SELECT id FROM <memory table>` to learn which "
+    ("team_journal_flush.py", "live_recover"): "SI.6-DB — `SELECT id FROM <memory table>` to learn which "
         "floor rows are already remote before enqueueing the stranded ones. Read-only here; the "
         "enqueue it feeds is a journal append, and the journal's own posture is `_append_all` "
         "above. An unreadable remote id-set degrades to empty, which re-enqueues and lands as "
@@ -1513,10 +1520,10 @@ UNGATED_BY_DESIGN = {
 # record at the flow that drives them, and `_remove` via a user-scoped TOMBSTONE that survives the
 # deletion of the repo ledger (the unsetup answer). Consent is UNCHANGED everywhere.
 LEDGERED = {
-    ('merge_gate.py', '_checkout'): "0.0.27 P21 (ID-MERGE-GATED) — the GATED MERGE's writes into the main checkout's git dir: the temp index copied beside `.git/index` and `read-tree -m -u` through it (s6), removed after; the result is committed onto the index only through `IndexLock.commit_index`. LEDGERED, not GATED: its consent is not a WriteGate `commit=` closure but a human-minted approval of exactly this merge, redeemed (burned) in `merge_gate._execute` just before the compare-and-swap, refused when it was relayed in chat; the landing is recorded on the audit ledger (`gated_merge`, decision `merged` / `recovered` / `unlocked`). There is no content to secret-scan: git's own objects, already committed on the branch that was tested and reviewed.",
-    ('merge_gate.py', '_finish'): "0.0.27 P21 (ID-MERGE-GATED) — the GATED MERGE's writes into the main checkout's git dir: Recover's finish of a merge whose branch already moved: the files of the change that still hold the BASE's content are brought to the merge's (a file that is neither is KEPT as an unstaged change), then the index — under a fresh index lock. LEDGERED, not GATED: its consent is not a WriteGate `commit=` closure but a human-minted approval of exactly this merge, redeemed (burned) in `merge_gate._execute` just before the compare-and-swap, refused when it was relayed in chat; the landing is recorded on the audit ledger (`gated_merge`, decision `merged` / `recovered` / `unlocked`). There is no content to secret-scan: git's own objects, already committed on the branch that was tested and reviewed.",
-    ('merge_lock.py', 'IndexLock.commit_index'): "0.0.27 P21 (ID-MERGE-GATED) — the GATED MERGE's writes into the main checkout's git dir: the new index bytes written into OUR `.git/index.lock` and renamed onto `.git/index` — only after `_assert_index_bytes` proves they are a git index and not our owner record. LEDGERED, not GATED: its consent is not a WriteGate `commit=` closure but a human-minted approval of exactly this merge, redeemed (burned) in `merge_gate._execute` just before the compare-and-swap, refused when it was relayed in chat; the landing is recorded on the audit ledger (`gated_merge`, decision `merged` / `recovered` / `unlocked`). There is no content to secret-scan: git's own objects, already committed on the branch that was tested and reviewed.",
-    ('merge_lock.py', 'remove_stale'): "0.0.27 P21 (ID-MERGE-GATED) — the GATED MERGE's writes into the main checkout's git dir: the removal of mokata's OWN stale `.git/index.lock`, under its own approval (`worktree_merge_unlock`, bound to the lock's content hash) and re-verified at removal (host, boot id, pid + start time, never on a network filesystem). LEDGERED, not GATED: its consent is not a WriteGate `commit=` closure but a human-minted approval of exactly this merge, redeemed (burned) in `merge_gate._execute` just before the compare-and-swap, refused when it was relayed in chat; the landing is recorded on the audit ledger (`gated_merge`, decision `merged` / `recovered` / `unlocked`). There is no content to secret-scan: git's own objects, already committed on the branch that was tested and reviewed.",
+    ('merge_run.py', '_checkout'): "0.0.27 P21 (ID-MERGE-GATED) — the GATED MERGE's writes into the main checkout's git dir: the temp index copied beside `.git/index` and `read-tree -m -u` through it (s6), removed after; the result is committed onto the index only through `IndexLock.commit_index`. LEDGERED, not GATED: its consent is not a WriteGate `commit=` closure but a human-minted approval of exactly this merge, redeemed (burned) in `merge_run._execute` just before the compare-and-swap, refused when it was relayed in chat; the landing is recorded on the audit ledger (`gated_merge`, decision `merged` / `recovered` / `unlocked`). There is no content to secret-scan: git's own objects, already committed on the branch that was tested and reviewed.",
+    ('merge_run.py', '_finish'): "0.0.27 P21 (ID-MERGE-GATED) — the GATED MERGE's writes into the main checkout's git dir: Recover's finish of a merge whose branch already moved: the files of the change that still hold the BASE's content are brought to the merge's (a file that is neither is KEPT as an unstaged change), then the index — under a fresh index lock. LEDGERED, not GATED: its consent is not a WriteGate `commit=` closure but a human-minted approval of exactly this merge, redeemed (burned) in `merge_run._execute` just before the compare-and-swap, refused when it was relayed in chat; the landing is recorded on the audit ledger (`gated_merge`, decision `merged` / `recovered` / `unlocked`). There is no content to secret-scan: git's own objects, already committed on the branch that was tested and reviewed.",
+    ('merge_lock.py', 'IndexLock.commit_index'): "0.0.27 P21 (ID-MERGE-GATED) — the GATED MERGE's writes into the main checkout's git dir: the new index bytes written into OUR `.git/index.lock` and renamed onto `.git/index` — only after `_assert_index_bytes` proves they are a git index and not our owner record. LEDGERED, not GATED: its consent is not a WriteGate `commit=` closure but a human-minted approval of exactly this merge, redeemed (burned) in `merge_run._execute` just before the compare-and-swap, refused when it was relayed in chat; the landing is recorded on the audit ledger (`gated_merge`, decision `merged` / `recovered` / `unlocked`). There is no content to secret-scan: git's own objects, already committed on the branch that was tested and reviewed.",
+    ('merge_lock.py', 'remove_stale'): "0.0.27 P21 (ID-MERGE-GATED) — the GATED MERGE's writes into the main checkout's git dir: the removal of mokata's OWN stale `.git/index.lock`, under its own approval (`worktree_merge_unlock`, bound to the lock's content hash) and re-verified at removal (host, boot id, pid + start time, never on a network filesystem). LEDGERED, not GATED: its consent is not a WriteGate `commit=` closure but a human-minted approval of exactly this merge, redeemed (burned) in `merge_run._execute` just before the compare-and-swap, refused when it was relayed in chat; the landing is recorded on the audit ledger (`gated_merge`, decision `merged` / `recovered` / `unlocked`). There is no content to secret-scan: git's own objects, already committed on the branch that was tested and reviewed.",
     ("memory/migrate.py", "_drop_source"): "0.0.17 STAGE 16 (MIGRATE-DROP-SOURCE-UNLEDGERED, doc "
         "84) — the `--drop-source` DELETE, and the entry exists at all because the drop was split "
         "out of `migrate_memory` to earn it. It DESTROYS every migrated item from the source store "
@@ -1583,11 +1590,11 @@ LEDGERED = {
         "(`_strip_worktree`, run by `_unwire`), after "
         "`render_unsetup_plan` LISTED these removals and the human confirmed; each destination "
         "passes `_gate_config_destination` first; the `unsetup` ledger entry names the files.",
-    ("harness_setup.py", "_Unwiring.remove_emptied_dirs"): "0.0.29 C1 — `os.rmdir` of `.claude/commands/` and "
+    ("harness_apply.py", "_Unwiring.remove_emptied_dirs"): "0.0.29 C1 — `os.rmdir` of `.claude/commands/` and "
         "`.claude/` ONLY when empty after unsetup's own removals (never rmtree: a user file keeps "
         "the directory). Listed in the unsetup plan the human confirmed; recorded in the "
         "`unsetup` ledger entry.",
-    ("harness_setup.py", "_write_command_file"): "KB.S1 — materializes a command template; "
+    ("harness_merge.py", "_write_command_file"): "KB.S1 — materializes a command template; "
         "apply_setup records the batched `setup` entry naming the commands. Byte-identical write.",
     ("agent_skills.py", "copy_skill_references"): "0.0.30 B round 5 label (shutil.copyfile) — "
         "KB.S1: copies the package skills' references/ into setup's target skills dir; "
@@ -1595,6 +1602,9 @@ LEDGERED = {
     ("agent_skills.py", "install_domain_skills"): "0.0.30 B round 5 label (shutil.copyfile) — "
         "KB.S1: installs the domain skills into setup's target skills dir; apply_setup records the "
         "batched `setup` entry.",
+    ("agent_skills.py", "install_shared_layers"): "0.0.31 SX-5 (shutil.copyfile) — copies "
+        "skills/_shared/ into setup's target skills dir; apply_setup records the batched `setup` "
+        "entry.",
     ("agent_skills.py", "write_skill_files"): "KB.S1 — writes SKILL.md; apply_setup records the "
         "batched `setup` entry naming the skills. (The `python -m mokata.agent_skills` regen of the "
         "SHIPPED plugin tree is a build tool, not a governed project write — no repo ledger there.)",
@@ -1676,12 +1686,14 @@ DECLARED_CALLERS = {
     # new lines, not adjusted until green).
     # 0.0.29 G round 2 — all three RE-DERIVED (read at the new lines): `plan_session_push
     # --save-first` now refuses a save that did not land (five lines), so 701/1010/1011 -> 706/1015/1016.
+    # 0.0.31 X2a d2 (the mechanical door edit) — RE-DERIVED from `gate_enclosure.call_names` at the
+    # new lines: the door import (+1) and two door calls above (+2): 707/1026/1027 -> 708/1029/1030.
     ("session_transport.py", "_FileTransport.write_bundle"): (
-        ("session_bundle.py", 707), ("session_bundle.py", 1026)),
+        ("session_bundle.py", 708), ("session_bundle.py", 1029)),
     ("session_transport.py", "PostgresTransport.write_bundle"): (
-        ("session_bundle.py", 707), ("session_bundle.py", 1026)),
-    ("session_transport.py", "_FileTransport.delete_bundle"): (("session_bundle.py", 1027),),
-    ("session_transport.py", "PostgresTransport.delete_bundle"): (("session_bundle.py", 1027),),
+        ("session_bundle.py", 708), ("session_bundle.py", 1029)),
+    ("session_transport.py", "_FileTransport.delete_bundle"): (("session_bundle.py", 1030),),
+    ("session_transport.py", "PostgresTransport.delete_bundle"): (("session_bundle.py", 1030),),
     # ⚠ BOTH NUMBERS RE-DERIVED AT 0.0.18 LANE D SLICE 4, NOT ADJUSTED UNTIL THEY PASSED. This
     # slice edited the prose above both call sites (`tools_share.py`'s docstring had spent three
     # releases calling itself the deletion set; `collab.py` gained a removed-bundle announcer), so
@@ -1698,7 +1710,9 @@ DECLARED_CALLERS = {
     # `commit_push` call in that file (the `lambda: commit_push(...)` inside `_gated_write`).
     # ⚠ 146 -> 151 at 0.0.30 B round 5: `vault pull` above it catches a refusal AT the write (D22),
     # five lines. RE-DERIVED by reading the line (`entry=V.commit_push(...)`), not by nudging.
-    ("vault.py", "commit_push"): (("cli_commands/collab.py", 151), ("mcp/tools_share.py", 101)),
+    # ⚠ 151 -> 153 at 0.0.31 H3: `collab.py` imports `add_command` and its `vault` registration
+    # gained `group=`/`engage=` lines. RE-DERIVED by reading the line (`entry=V.commit_push(...)`).
+    ("vault.py", "commit_push"): (("cli_commands/collab.py", 154), ("mcp/tools_share.py", 101)),  # X2a d2: +1 door import
     ("memory/vector.py", "PgVectorBackend.put"): (("memory/reembed.py", 124),),
 }
 
@@ -1771,6 +1785,8 @@ GATED_CALLER_EXCEPTIONS = {
 CALLER_PINS = {
     # 0.0.30 A — `python -m mokata.claims --apply`: its one caller is the module's own `main`.
     ("claims.py", "apply"): (("claims.py", "main"),),
+    # 0.0.31 H3 — `python -m mokata.catalog --write`: `put` is the closure `write` defines and calls.
+    ("catalog.py", "write.put"): (("catalog.py", "write"),),
     # 0.0.30 A r4 — the derived-cli_direct probe: `once` is the closure drive_cli defines and calls.
     ("claims.py", "drive_cli.once"): (("claims.py", "drive_cli"),),
     ("claims.py", "fresh_copy"): (("claims.py", "drive_cli.once"),),
@@ -1782,6 +1798,10 @@ CALLER_PINS = {
     # 0.0.29 F — the bytecode prune's one resolvable caller is the SessionStart detached refresher's
     # wrapper. The entry's reason is about WHERE it deletes (inside a resolved mokata/pycache root),
     # not who calls it. Derived by `_writegraph.derive_callers`.
+    # 0.0.31 X2a — the swallowed-error door's count file: its one resolvable caller is the door
+    # itself (`atexit` reaches it too, which the graph does not resolve). Derived by
+    # `_writegraph.derive_callers`.
+    ("swallow.py", "_flush"): (("swallow.py", "swallowed"),),
     ("pycache.py", "prune"): (("briefing_cache.py", "prune_bytecode"),),
     # 0.0.27 G3-EVIDENCE round 3 — the one RESOLVABLE caller of `SafeDir.write` is the run record's
     # GATED commit closure (the explainer store's own calls go through an `open_chain` return,
@@ -1792,11 +1812,11 @@ CALLER_PINS = {
     # under which consent, not who calls it. (`IndexLock.commit_index` has no resolvable caller:
     # `_checkout` / `_finish` reach it through the `lock` they are handed — counted unpinnable.)
     ("git_safe.py", "Git.close"): (("git_safe.py", "Git.__enter__"), ("git_safe.py", "Git.__exit__")),
-    ("merge_gate.py", "_checkout"): (("merge_gate.py", "_execute"),),
-    ("merge_gate.py", "_finish"): (("merge_gate.py", "_recover"),),
-    ("merge_lock.py", "IndexLock.release"): (("merge_gate.py", "_execute"),
-                                             ("merge_lock.py", "IndexLock.acquire")),
-    ("merge_lock.py", "remove_stale"): (("merge_gate.py", "_recover"),),
+    ("merge_run.py", "_checkout"): (("merge_run.py", "_execute"),),
+    ("merge_run.py", "_finish"): (("merge_run.py", "_recover"),),
+    ("merge_lock.py", "IndexLock.release"): (("merge_lock.py", "IndexLock.acquire"),
+                                             ("merge_run.py", "_execute")),
+    ("merge_lock.py", "remove_stale"): (("merge_run.py", "_recover"),),
     # 0.0.26 L7b — the committed spec has ONE caller, the spec committer, which only ever runs inside
     # a spec-emit/amend WriteGate commit closure (derived by `_writegraph.derive_callers`).
     # 0.0.30 G5 — and the committed-spec amend's `commit` closure, handed to `WriteGate.submit` as
@@ -1915,12 +1935,12 @@ CALLER_PINS = {
     ),
     ("agent_skills.py", "prune_orphan_skills"): (
         ("agent_skills.py", "_regenerate_plugin_skills"),
-        ("harness_setup.py", "_strip_skills"),
-        ("harness_setup.py", "_write_skills"),
+        ("harness_apply.py", "_strip_skills"),
+        ("harness_apply.py", "_write_skills"),
     ),
     ("agent_skills.py", "write_skill_files"): (
         ("agent_skills.py", "_regenerate_plugin_skills"),
-        ("harness_setup.py", "_write_skills"),
+        ("harness_apply.py", "_write_skills"),
     ),
     # H-2 — one caller, and the entry's justification rests on WHAT it writes (a two-field
     # bookmark, re-derivable, under temp_local/), not on who calls it. The pin is what makes
@@ -2015,20 +2035,20 @@ CALLER_PINS = {
     ("govern/lifecycle.py", "_remove"): (
         ("govern/lifecycle.py", "reset_state"),
     ),
-    ("harness_setup.py", "_write_command_file"): (
-        ("harness_setup.py", "_write_commands"),
+    ("harness_merge.py", "_write_command_file"): (
+        ("harness_apply.py", "_write_commands"),
     ),
     ("harness_setup.py", "_write_json"): (
-        ("harness_setup.py", "_merge_grant"),
-        ("harness_setup.py", "_merge_hooks"),
-        ("harness_setup.py", "_merge_ide_bridge"),
-        ("harness_setup.py", "_merge_mcp"),
-        ("harness_setup.py", "_merge_statusline"),
-        ("harness_setup.py", "_write_or_remove_json"),
+        ("harness_bridge.py", "_merge_ide_bridge"),
         # 0.0.29 H-a round 2 (M3): `rebake_token` reads the file once and writes once itself (it used
         # to go through `_merge_ide_bridge`/`_set_http_gates`); its only caller is `doctor --fix`'s
         # `apply_fix`, after the plan was shown and approved — the same consent as before.
-        ("harness_setup.py", "rebake_token"),
+        ("harness_bridge.py", "rebake_token"),
+        ("harness_merge.py", "_merge_grant"),
+        ("harness_merge.py", "_merge_hooks"),
+        ("harness_merge.py", "_merge_mcp"),
+        ("harness_merge.py", "_merge_statusline"),
+        ("harness_merge.py", "_write_or_remove_json"),
         ("worktree_setup.py", "apply_rows"),
     ),
     ("worktree_setup.py", "_append_lines"): (
@@ -2036,12 +2056,12 @@ CALLER_PINS = {
     ),
     # 0.0.29 C1 — unwire's two removal sites, each reached from ONE consented flow.
     ("worktree_setup.py", "strip_rows"): (
-        ("harness_setup.py", "_strip_worktree"),
-        ("harness_setup.py", "plan_unsetup"),
+        ("harness_apply.py", "_strip_worktree"),
+        ("harness_apply.py", "plan_unsetup"),
     ),
     # 0.0.30 D (FR-5) — run once by `_unwire`, after the WIRING rows' strips and the JSON flush.
-    ("harness_setup.py", "_Unwiring.remove_emptied_dirs"): (
-        ("harness_setup.py", "_unwire"),
+    ("harness_apply.py", "_Unwiring.remove_emptied_dirs"): (
+        ("harness_apply.py", "_unwire"),
     ),
     ("govern/cache.py", "_record_observation"): (
         ("govern/cache.py", "observe_prefix"),
@@ -2120,14 +2140,14 @@ CALLER_PINS = {
     ("memory/_sqlite.py", "_switch_to_wal"): (
         ("memory/_sqlite.py", "_apply_pragmas"),
     ),
-    ("memory/backends.py", "PostgresBackend._put_on"): (
-        ("memory/backends.py", "PostgresBackend.put"),
+    ("memory/backends_postgres.py", "PostgresBackend._put_on"): (
+        ("memory/backends_postgres.py", "PostgresBackend.put"),
     ),
-    ("memory/backends.py", "PostgresBackend._read_edges_present"): (
-        ("memory/backends.py", "PostgresBackend.supports_edges"),
+    ("memory/backends_postgres.py", "PostgresBackend._read_edges_present"): (
+        ("memory/backends_postgres.py", "PostgresBackend.supports_edges"),
     ),
-    ("memory/backends.py", "PostgresBackend._read_scope_backfilled"): (
-        ("memory/backends.py", "PostgresBackend.supports_scope_pushdown"),
+    ("memory/backends_postgres.py", "PostgresBackend._read_scope_backfilled"): (
+        ("memory/backends_postgres.py", "PostgresBackend.supports_scope_pushdown"),
     ),
     ("memory/backends.py", "SQLiteBackend._backfill_edges"): (
         ("memory/backends.py", "SQLiteBackend.__init__"),
@@ -2154,11 +2174,11 @@ CALLER_PINS = {
         ("memory/backends.py", "SQLiteBackend.put"),
     ),
     ("memory/backends.py", "SQLiteBackend.all"): (
-        ("team_journal.py", "_floor_rows"),
+        ("team_journal_flush.py", "_floor_rows"),
     ),
     ("memory/edges.py", "project_edges"): (
-        ("memory/backends.py", "PostgresBackend._put_on"),
         ("memory/backends.py", "SQLiteBackend._put_on"),
+        ("memory/backends_postgres.py", "PostgresBackend._put_on"),
         ("team_journal.py", "_project_edges_for"),
     ),
     ("memory/migrate.py", "_drop_source"): (
@@ -2267,13 +2287,13 @@ CALLER_PINS = {
         ("team_journal.py", "_project_edges_for"),
     ),
     ("team_journal.py", "_read_remote"): (
-        ("team_journal.py", "_mark_group_conflicted"),
         ("team_journal.py", "apply_memory_write"),
+        ("team_journal_flush.py", "_mark_group_conflicted"),
     ),
     ("team_journal.py", "apply_memory_write"): (
-        ("team_journal.py", "_apply_approval_group._apply"),
+        ("team_journal_flush.py", "_apply_approval_group._apply"),
     ),
-    ("team_journal.py", "live_recover"): (
+    ("team_journal_flush.py", "live_recover"): (
         ("cli_commands/sync.py", "cmd_sync"),
     ),
     ("teamdb.py", "_read_schema_version"): (
@@ -2314,8 +2334,9 @@ CALLER_PINS = {
         ("vault.py", "vault_pull"),
     ),
     # 0.0.30 B round 5 — sites the wider labels surfaced (D22 M2). Derived.
-    ("agent_skills.py", "copy_skill_references"): (("harness_setup.py", "_write_skills"),),
-    ("agent_skills.py", "install_domain_skills"): (("harness_setup.py", "_write_skills"),),
+    ("agent_skills.py", "copy_skill_references"): (("harness_apply.py", "_write_skills"),),
+    ("agent_skills.py", "install_domain_skills"): (("harness_apply.py", "_write_skills"),),
+    ("agent_skills.py", "install_shared_layers"): (("harness_apply.py", "_write_skills"),),
     ("ide/tableview.py", "spool_revision"): (("ide/tableview.py", "diff_files"),),
     ("plans.py", "export_plan"): (("cli_commands/plan.py", "_cmd_plan_export"),),
     # 0.0.30 B round 5 — raw `os.open` writers lane C's finding surfaced. Derived.
@@ -2347,8 +2368,8 @@ CALLER_PINS = {
         ('knowledge/layer.py', 'select_backends'),
     ),
     ('merge_lock.py', 'IndexLock.acquire'): (
-        ('merge_gate.py', '_execute'),
-        ('merge_gate.py', '_recover'),
+        ('merge_run.py', '_execute'),
+        ('merge_run.py', '_recover'),
     ),
     ('notify.py', 'claim_first_notice'): (
         ('notify.py', '_notify'),
@@ -2508,15 +2529,12 @@ def _durable_write_sites(root=None):
                 sites.setdefault(key, []).append(f"{label}@{node.lineno}")
             self.generic_visit(node)
 
-    for base_dir, _dirs, files in os.walk(root):
-        if "__pycache__" in base_dir:
+    for rel, p in _support.iter_files(root, _support.SHIPS):
+        if not rel.endswith(".py"):
             continue
-        for name in sorted(f for f in files if f.endswith(".py")):
-            p = os.path.join(base_dir, name)
-            rel = _support.posix_rel(p, root).replace(os.sep, "/")
-            with open(p, encoding="utf-8") as fh:
-                tree = ast.parse(fh.read(), filename=p)
-            V(rel, _flag_vars(tree)).visit(tree)
+        with open(p, encoding="utf-8") as fh:
+            tree = ast.parse(fh.read(), filename=p)
+        V(rel, _flag_vars(tree)).visit(tree)
     return sites
 
 
@@ -3149,7 +3167,26 @@ class TestZeroBypass(unittest.TestCase):
         # 244 -> 246 AT 0.0.30 A round 2 (the claim probes seed a scratch repo's run state): +2, both in
         # claims.py, `_seed_spec` and `_claim_red` -> StateStore.write, scratch-repo writes under the OS
         # temp dir by a developer/test probe; nothing the user's repo or the gate writes.
-        self.assertEqual(graph.receiver_calls, 246,
+        # 246 -> 206 AT 0.0.31 S2 (the PAGE_KINDS table), re-derived from `build_call_graph`'s
+        # receiver-edge list diffed against a479f5b (not summed): −47 / +7, all `_Page.w` /
+        # `_Page.diagram` in explain/render.py. The section parts moved from `render`'s nested
+        # closures (`files_part` … `walk_part`, `section`) into `_Parts` / `_ProposalParts` methods
+        # that reach the page through `self.p`, which rule (e) does not type; `render` itself now
+        # makes 7 calls on its local `_Page` (it made 18). An in-memory list of HTML parts: no
+        # target writes, `productive` is unchanged.
+        # 206 -> 211 AT the 0.0.31 X1 merge onto e023755 (S2 in), re-derived from `build_call_graph`'s
+        # receiver-edge list on the merged tree diffed against e023755's (not summed, and not the
+        # X1 branch's 250 minus 246 added to S2's 206): +5, every one X1's.
+        # +1 `small_route.streak -> StateStore.read` (the sealed specs; the reset records are read
+        # through `_reset_at(store, key)`, whose untyped `store` rule (e) does not resolve),
+        # +2 `small_route.note_standard -> StateStore.write` (the D36 b reset, by branch name and,
+        # fix round 1 M1, by base; a registered writer, so `productive` gains note_standard),
+        # +1 `progress_finish.read_finish_index -> StateStore.read` (the per-run finish files,
+        # moved out of progress_events in fix round 1 M4) and +1 `progress.idle_runs ->
+        # StateStore.read` (a binding's run id).
+        # 211 AT the 0.0.31 X1 final merge onto c92862e (S0S1, S4 b, S1b in), re-derived the same way
+        # against c92862e's export: the tip is still 206 and the diff is the same five X1 edges.
+        self.assertEqual(graph.receiver_calls, 211,
                          "rule (e)'s resolution count moved; re-derive its yield before trusting "
                          "any number in the audit report that depends on it")
         productive = sorted({caller for caller, _ln, target in graph.receiver_edges
@@ -3163,22 +3200,25 @@ class TestZeroBypass(unittest.TestCase):
              ("explain/runner.py", "start"),       # 0.0.28 C: SpillWriter.__init__ -> winacl.make_private_dir
              ("explain/spill.py", "write"),        # P46 r5: P4's SpillWriter -> P4's _unlink
              ("govern/calibration.py", "observe"),
-             ("harness_setup.py", "_unwire"),   # 0.0.30 D: -> _Unwiring.flush / .remove_emptied_dirs
+             ("harness_apply.py", "_unwire"),   # 0.0.30 D: -> _Unwiring.flush / .remove_emptied_dirs
              ("harvest.py", "decide"),
              ("harvest.py", "harvest"), ("hook_cli.py", "user_prompt_submit_main"),
              ("ide/features/usages.py", "routes.store.close"),
              ("ide/features/usages.py", "routes.usages.make.work"),
              ("ide/usages.py", "copy_context"),
              ("mcp/tools_read.py", "session_save"),
-             ("merge_gate.py", "_execute"), ("merge_gate.py", "_recover"),
+             ("merge_run.py", "_execute"), ("merge_run.py", "_recover"),
              # 0.0.30 C: `bind_registered` left — it reaches the door through `_store(root)`'s
              # return, which rule (e) does not type
              ("run_intent.py", "carry_claim"),
              ("run_intent.py", "mark_resumed"),
              ("run_record.py", "commit_run_record._commit"),   # G3-EVIDENCE r3: -> SafeDir.write
              ("session_save.py", "save_session"),  # 0.0.30 C: -> PipelineCheckpoint (as above)
+             # 0.0.31 X1 fix 1 (M1): the D36 b streak reset, by branch and by base, now through a
+             # typed local `store = StateStore(...)` (a writer-ledger row B; it was untyped before)
+             ("small_route.py", "note_standard"),
              ("stop_gate.py", "_reset"),
-             ("team_journal.py", "_floor_rows"), ("test_runs.py", "record_test_run")],
+             ("team_journal_flush.py", "_floor_rows"), ("test_runs.py", "record_test_run")],
             "of rule (e)'s 80 resolutions, exactly these reach a durable write — every other one "
             "binds a receiver whose class writes nothing (or, since CM.S5, IS the WriteGate), "
             "which is why 80 resolutions buy 8 sites rather than 79. If this list moved, the "
@@ -3335,7 +3375,24 @@ class TestTheStoreCannotWriteOutsideACommitClosure(unittest.TestCase):
     and `apply_consolidation` (which did not, and thereby skipped the gate)."""
 
     def test_every_durable_write_call_in_the_store_is_nested_in_a_commit_closure(self):
-        path = os.path.join(SRC, "memory", "store.py")
+        # 0.0.31 X2b split `MemoryStore` into mixins in their own modules; a guard keyed to one path
+        # would keep passing while the code it guards moved away. The files are DERIVED from the
+        # class's MRO, so a future move cannot narrow the scope silently.
+        import inspect
+        from mokata.memory.store import MemoryStore
+        paths = sorted({inspect.getsourcefile(c) for c in MemoryStore.__mro__ if c is not object})
+        self.assertGreaterEqual(len(paths), 3, paths)
+        offenders = []
+        for path in paths:
+            offenders += [f"{os.path.basename(path)}:{ln}" for ln in self._offenders(path)]
+        self.assertEqual(
+            offenders, [],
+            "these `_durable_write` calls sit directly in a store method body, NOT inside a commit "
+            f"closure the WriteGate runs ({offenders}) — so they would commit "
+            "without the secret-scan, the human gate and the ledger record. This is bug 74 C1.")
+
+    @staticmethod
+    def _offenders(path):
         with open(path, encoding="utf-8") as fh:
             tree = ast.parse(fh.read(), filename=path)
 
@@ -3358,11 +3415,7 @@ class TestTheStoreCannotWriteOutsideACommitClosure(unittest.TestCase):
                 self.generic_visit(node)
 
         V().visit(tree)
-        self.assertEqual(
-            offenders, [],
-            "these `_durable_write` calls sit directly in a store method body, NOT inside a commit "
-            f"closure the WriteGate runs (memory/store.py:{offenders}) — so they would commit "
-            "without the secret-scan, the human gate and the ledger record. This is bug 74 C1.")
+        return offenders
 
 
 if __name__ == "__main__":

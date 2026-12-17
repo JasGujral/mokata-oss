@@ -46,12 +46,18 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _REPO = os.path.dirname(_HERE)
 _SKILLS_DIR = os.path.join(_REPO, "src", "mokata", "skills")
 
-DK_S4_SKILLS = ("deprecation", "docs-adr", "shipping")
+DK_S4_SKILLS = ("deprecation", "docs-adr")
+#: 0.0.31 S0-5: the `shipping` domain's rules are a reference of the `ship` skill, not a skill.
+SHIPPING_RULES = ("ship", "references/shipping-launch.md")
 
 
-def _skill_text(name):
-    with open(os.path.join(_SKILLS_DIR, name, "SKILL.md"), encoding="utf-8") as fh:
+def _skill_text(name, rel="SKILL.md"):
+    with open(os.path.join(_SKILLS_DIR, name, rel), encoding="utf-8") as fh:
         return fh.read()
+
+
+def _shipping():
+    return _skill_text(*SHIPPING_RULES)
 
 
 # ============================================================ the skills ship + carry the anatomy
@@ -61,15 +67,19 @@ class TestShipGovernDomainSkillsShip(unittest.TestCase):
 
     def test_domain_skills_set_completed_to_ten(self):
         for name in DK_S4_SKILLS:
-            self.assertIn(name, dk.DOMAIN_SKILLS)
+            self.assertIn(name, dk.shipped_domain_skills())
         # the 10-domain attachment map ships in full. 0.0.25 Lane D appends a framework batch AFTER
         # it (test_d1_2_framework_rule_packs pins that batch), so the attachment map is asserted as
         # the LEADING ten, in registry order — derived, not a hand-kept total.
-        self.assertEqual(len(dk.DOMAIN_SKILLS), len(dk.shipped_domain_skills()))
         # attachment-map (registry) order: the S1/S2/S3 batches, then the DK.S4 ship/govern batch
-        self.assertEqual(dk.shipped_domain_skills()[:10],
+        # (`shipping` routes to the `ship` skill since 0.0.31 S0-5, so it ships no skill of its own)
+        self.assertEqual(dk.shipped_domain_skills()[:9],
                          ("api", "security", "performance", "frontend-a11y", "browser-testing",
-                          "ci-cd", "git", "deprecation", "docs-adr", "shipping"))
+                          "ci-cd", "git", "deprecation", "docs-adr"))
+        self.assertEqual(("ship", "shipping-launch.md"),
+                         (dk.DOMAIN_REGISTRY["shipping"].skill,
+                          dk.DOMAIN_REGISTRY["shipping"].reference))
+        self.assertNotIn("shipping", dk.shipped_domain_skills())
 
     def test_each_domain_skill_has_a_shipped_file_with_the_marker(self):
         for name in DK_S4_SKILLS:
@@ -81,7 +91,7 @@ class TestShipGovernDomainSkillsShip(unittest.TestCase):
         for name in DK_S4_SKILLS:
             refs = os.path.join(_SKILLS_DIR, name, "references")
             self.assertTrue(os.path.isdir(refs), f"{name} must ship a references/ tree (SK.S2)")
-            self.assertTrue(any(f.endswith(".md") for f in os.listdir(refs)))
+            self.assertTrue(any(f.endswith(".md") for f in _support.listdir(refs, _support.SHIPS)))
 
     def test_full_anatomy_is_present_indistinguishable_from_native(self):
         # run the SK.S1/S2/S4 lints DIRECTLY on the three domain texts: Contract + ⛭ activation +
@@ -258,7 +268,7 @@ class TestShippingFeedsTheExistingShipReadinessGate(unittest.TestCase):
         # demotion held rather than silently re-greening if someone flips it back.
         self.assertFalse(GATES["ship-readiness"].backed)
         self.assertEqual(GATES["ship-readiness"].enforcement_point, "")
-        low = _skill_text("shipping").lower()
+        low = _shipping().lower()
         self.assertIn("ship-readiness", low)                    # names the EXISTING gate it feeds
         self.assertIn("no new gate", low)                       # forks none
         self.assertIn("rollback threshold", low)                # rollback thresholds feed it
@@ -278,7 +288,7 @@ class TestShippingFeedsTheExistingShipReadinessGate(unittest.TestCase):
             self.assertEqual(dom.get("domain"), "shipping")
 
     def test_the_shipping_skill_encodes_staged_rollout_and_cites_it(self):
-        low = _skill_text("shipping").lower()
+        low = _shipping().lower()
         self.assertIn("canary", low)                            # staged rollout — canary
         self.assertIn("blue-green", low)                        # + blue-green
         self.assertIn("feature", low)                           # + feature flags (deploy≠release)
@@ -292,13 +302,15 @@ class TestCleanRoomCitationLintPassesOnAllThree(unittest.TestCase):
     external claims and carries the UNVERIFIED discipline — own words, no repo text."""
 
     def test_citation_lint_is_clean_on_all_three_domain_skills(self):
-        for name in DK_S4_SKILLS:
-            self.assertEqual(sl.domain_citation_findings(name, _skill_text(name)), [],
+        texts = {n: _skill_text(n) for n in DK_S4_SKILLS}
+        texts["shipping"] = _shipping()
+        for name, text in texts.items():
+            self.assertEqual(sl.domain_citation_findings(name, text), [],
                              f"{name} must pass the clean-room citation lint")
 
     def test_each_carries_the_unverified_discipline(self):
-        for name in DK_S4_SKILLS:
-            self.assertIn("unverified", _skill_text(name).lower(),
+        for name, text in [(n, _skill_text(n)) for n in DK_S4_SKILLS] + [("shipping", _shipping())]:
+            self.assertIn("unverified", text.lower(),
                           f"{name} must flag unverified claims (clean-room standard)")
 
     def test_own_words_mokata_framing_not_a_lifted_advisory(self):
@@ -310,7 +322,7 @@ class TestCleanRoomCitationLintPassesOnAllThree(unittest.TestCase):
         adr = _skill_text("docs-adr").lower()
         self.assertIn("ledger", adr)
         self.assertIn("write-gate", adr)
-        ship = _skill_text("shipping").lower()
+        ship = _shipping().lower()
         self.assertIn("ship-readiness", ship)
         self.assertIn("ledger", ship)
 
@@ -338,6 +350,8 @@ class TestDomainSkillsShipAndSurvivePrune(unittest.TestCase):
                     os.path.join(d, "skills", name, "SKILL.md")), f"{name} not installed")
                 refs = os.path.join(d, "skills", name, "references")
                 self.assertTrue(os.path.isdir(refs), f"{name} references/ not installed")
+            self.assertFalse(os.path.exists(os.path.join(d, "skills", "shipping")),
+                             "an absorbed domain installs no skill directory")
 
     def test_prune_keeps_domain_skills_but_drops_a_real_orphan(self):
         from pathlib import Path

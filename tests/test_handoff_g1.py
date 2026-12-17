@@ -92,8 +92,11 @@ def _spec(title="Ship the widget", *, criteria=(("AC1", "the widget ships"),),
 
 def _phase_docs():
     """Every shipped phase doc an agent is actually handed: the `/` command templates and the
-    rendered SKILL.md bodies. Enumerated from disk, so a doc added later is covered for free."""
-    return sorted(_TEMPLATES.glob("*.md")) + sorted(_SKILLS.glob("*/SKILL.md"))
+    rendered SKILL.md bodies. Enumerated from the SHIPS corpus, so a doc added later (committed or
+    not) is covered for free."""
+    skills = sorted(Path(ab) for rel, ab in _support.iter_files(_SKILLS, _support.SHIPS)
+                    if rel.count("/") == 1 and rel.endswith("/SKILL.md"))
+    return sorted(_support.files(_TEMPLATES, "*.md", _support.SHIPS, recursive=False)) + skills
 
 
 # ======================================================================================
@@ -495,11 +498,11 @@ class TestPhaseDocsPointAtSpecShow(unittest.TestCase):
 
         l2 = SM.grade_link2(CURATED_SKILLS, _TEMPLATES, _SKILLS, CURATED_SKILLS)
         self.assertEqual(set(l2), set(CURATED_SKILLS))       # the loop RAN over the whole domain
-        self.assertEqual(len(l2), 16, "link 2's domain moved — re-derive it, don't retype it")
+        self.assertEqual(len(l2), 14, "link 2's domain moved — re-derive it, don't retype it")
         self.assertEqual(SM.offenders(l2, SM.L2_HEALTHY), {},
                          "a shipped SKILL.md is missing or stale — regenerate, never hand-edit")
         # No name may reach here as "nothing to check": every curated name got a real verdict.
-        self.assertEqual(sorted(l2.values()), [SM.L2_MATCH] * 16)
+        self.assertEqual(sorted(l2.values()), [SM.L2_MATCH] * 14)
 
     def test_the_two_domains_differ_and_every_name_outside_one_is_accounted_for(self):
         """WHY the sets differ, asserted rather than assumed — three wrong denominators came from
@@ -511,8 +514,9 @@ class TestPhaseDocsPointAtSpecShow(unittest.TestCase):
         curated, registry = set(CURATED_SKILLS), set(SKILL_NAMES)
         self.assertEqual(curated - registry,
                          {"docsync", "govern", "mcp-repair", "playbook", "session"})
-        self.assertEqual(registry - curated, {"version"})
-        self.assertEqual(len(curated & registry), 11)
+        # 0.0.31 S0: `bug` / `optimize` are entries of debug / performance — a command, no skill
+        self.assertEqual(registry - curated, {"version", "bug", "optimize"})
+        self.assertEqual(len(curated & registry), 9)
 
         # (a) curated-but-not-registered: link 1 does not EXIST for them — `get_skill` raises. The
         #     exclusion is derived from that, never from a `continue`.
@@ -671,11 +675,11 @@ class TestNegativesUnchanged(unittest.TestCase):
             run = "c1" * 16
             _persist_run(d, run)
             _write_spec(d, run, _spec())
-            before = sorted(os.listdir(state_dir(d)))
+            before = sorted(os.listdir(_support.fixture_root(state_dir(d))))
             stamps = {n: os.stat(os.path.join(state_dir(d), n)).st_mtime for n in before}
             spec_show(path=d)
             spec_show(path=d, response_format="detailed")
-            self.assertEqual(sorted(os.listdir(state_dir(d))), before)
+            self.assertEqual(sorted(os.listdir(_support.fixture_root(state_dir(d)))), before)
             for n in before:
                 self.assertEqual(os.stat(os.path.join(state_dir(d), n)).st_mtime, stamps[n])
 

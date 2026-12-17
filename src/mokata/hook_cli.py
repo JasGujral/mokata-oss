@@ -32,6 +32,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 import json
 import os
@@ -202,6 +203,7 @@ def _bounded(work: "Callable[[], Any]", timeout: float, over_budget: Any = None)
         try:
             holder["value"] = work()
         except Exception:            # noqa: BLE001 — the caller's own fail-open floor applies
+            swallowed()
             holder["value"] = None
 
     thread = threading.Thread(target=_run, daemon=True)
@@ -360,6 +362,7 @@ def _run_bounded(work: "Callable[[], Any]", budget: float, wait=None) -> tuple:
         try:
             holder["value"] = ("ok", work())
         except (Exception, KeyboardInterrupt) as exc:  # noqa: BLE001 — mapped by the caller
+            swallowed()
             holder["value"] = ("err", exc)
 
     thread = threading.Thread(target=_run, daemon=True)
@@ -383,6 +386,7 @@ def secret_verdict(raw: "Optional[str]", argv: "Optional[List[str]]", entered_at
     except SystemExit:
         return _could_not_scan(raw, "input-unreadable")
     except (Exception, KeyboardInterrupt) as exc:  # noqa: BLE001 — never a traceback
+        swallowed()
         return _could_not_scan(raw, "scan-error", type(exc).__name__)
 
 
@@ -429,6 +433,7 @@ def _secret_verdict(raw, argv, entered_at, clock, wait) -> Verdict:
         if root is not None:
             store, ignore_notice = load_for_scan(root)
     except Exception:  # noqa: BLE001 — degrade: scan with NO ignores (stricter), and say so
+        swallowed()
         store, ignore_notice = None, ("mokata: the recorded secret false positives could not be "
                                       "read; this call was scanned with none of them applied.")
 
@@ -455,6 +460,7 @@ def _secret_verdict(raw, argv, entered_at, clock, wait) -> Verdict:
             from .govern.secret_ignore import render_block
             message = render_block(findings, path=path, root=root)
         except Exception:  # noqa: BLE001 — a finding is never turned into an allow by a render error
+            swallowed()
             message = (f"BLOCKED: mokata found {len(findings)} likely secret(s) in this call "
                        f"(the detailed report could not be rendered).")
         return Verdict("block", message=(ignore_notice + "\n" if ignore_notice else "") + message)
@@ -487,6 +493,7 @@ def _render_secret(v: Verdict) -> int:
             from mokata_emit import note_hooks_down
             note_hooks_down("secret-guard", v.code, v.cls)
         except Exception:  # noqa: BLE001 — the verdict below still stands; the marker is the extra
+            swallowed()
             pass
     if v.kind == "block":
         _err(v.message.rstrip("\n") + "\n")
@@ -558,6 +565,7 @@ def gate_guard_main(argv: Optional[List[str]] = None) -> int:
         tool_name, agent_id = "", None
         payload_id = ""
         tool_input: Any = None
+        transcript = ""
         if args.path is None and args.command is None:
             raw = _read_stdin_bounded(_STDIN_READ_TIMEOUT_SECS)
             payload = {}
@@ -570,6 +578,8 @@ def gate_guard_main(argv: Optional[List[str]] = None) -> int:
             cwd = args.cwd or payload.get("cwd") or os.getcwd()
             sid = payload.get("session_id")
             session_id = sid if isinstance(sid, str) else ""
+            tp = payload.get("transcript_path")
+            transcript = tp if isinstance(tp, str) else ""
             tool_input = payload.get("tool_input")
             path = target_path(tool_input)
             # SI-DEV — the envelope carries the TEXT about to be written, and this hook used to
@@ -588,6 +598,8 @@ def gate_guard_main(argv: Optional[List[str]] = None) -> int:
             # user-prompt-submit). Record the intent and stop: a Skill call writes no file.
             if payload.get("tool_name") == "Skill":
                 _record_skill_intent(cwd, session_id, tool_input)
+                from .route_ledger import record_skill_call   # RT-10: names only, never blocks
+                record_skill_call(cwd, tool_input)
                 return 0
 
         # ---- 0 · HUMAN ACTS (0.0.30 TR-1, lane B). A tool call that would run `mokata approve`,
@@ -649,7 +661,7 @@ def gate_guard_main(argv: Optional[List[str]] = None) -> int:
         if tool_name in _SPAWN_TOOLS:
             # ---- 1b+ · R6 (0.0.26) — a mokata ROLE's subagent names its model tier, at or above
             # the role's floor; the tier is recorded for the run.
-            refusal = _model_tier_lane(cwd, session_id, tool_input)
+            refusal = _model_tier_lane(cwd, session_id, tool_input, transcript)
             if refusal:
                 _err(refusal + "\n")
                 return BLOCK_EXIT
@@ -719,12 +731,14 @@ def gate_guard_main(argv: Optional[List[str]] = None) -> int:
         # code and the exception CLASS only — never its text, which can carry a path or input) and a
         # `hooks-down.gate-guard` marker that session start, the status line and doctor repeat until
         # this hook runs cleanly again.
+        swallowed()
         HOOK_FAILED.append("engine-error")
         cls = type(exc).__name__
         try:
             from mokata_emit import note_hooks_down
             note_hooks_down("gate-guard", "engine-error", cls)
         except Exception:  # noqa: BLE001 — the message below still goes out
+            swallowed()
             pass
         _system(f"mokata: the gate guard could not check this call (engine-error, {cls}) and let it "
                 f"through — the run-state gate is failing open. Run `mokata doctor`.")
@@ -797,6 +811,7 @@ def _record_in_loop_catch(root: str, outcome: Any, path: str, session_id: str) -
             rel = os.path.basename(path)
         record_gate_block(state_dir(root), rid, outcome.gate or "", rel)
     except Exception:  # noqa: BLE001 — the block stands whether or not it was counted
+        swallowed()
         pass
 
 
@@ -812,7 +827,7 @@ def _human_act_refusal(tool_name: str, tool_input: Any, command: str) -> str:
     """Lane 0 (0.0.30 TR-1): the BLOCKED line when this tool call would run a human act; "" else.
     A command it cannot read fails OPEN with the loud degraded line (B §3.2, L1)."""
     try:
-        from .human_acts import ScanError, refusal, tool_acts
+        from .human_acts_scan import ScanError, refusal, tool_acts
         try:
             acts = tool_acts(tool_name, tool_input, command)
         except ScanError as exc:
@@ -824,6 +839,7 @@ def _human_act_refusal(tool_name: str, tool_input: Any, command: str) -> str:
             return ""
         return refusal(acts) if acts else ""
     except Exception as exc:  # noqa: BLE001 — fail open, loudly: the passphrase holds the property
+        swallowed()
         from .degrade import FAILURE_ENGINE, note_degraded
         note_degraded("gate-guard human-act lane", FAILURE_ENGINE,
                       fallback="human acts were not refused early; the approval passphrase still "
@@ -852,6 +868,7 @@ def _own_record_refusal(cwd: str, targets: List[str], command: str = "", bash: A
                     f"mokata command for what you meant (e.g. `mokata config set`, `mokata reset`).")
         return ""
     except Exception:  # noqa: BLE001
+        swallowed()
         return ""
 
 
@@ -859,20 +876,25 @@ def _own_record_paths(root: str) -> Tuple[List[str], List[str]]:
     """(guarded, write_only) for `own_record_hits`. Each piece degrades on its own: a path that cannot
     be resolved is left out rather than taking the whole guard down."""
     import os as _os
-    from . import MANIFEST_FILENAME, MOKATA_DIR
+    from . import MANIFEST_FILENAME, MOKATA_DIR, TEMP_LOCAL_DIRNAME
+    from .explain.store import REVIEWS
     from .tdd_state import state_dir
     mdir = _os.path.join(root, MOKATA_DIR)
     guarded = [state_dir(root), _os.path.join(mdir, MANIFEST_FILENAME)]
+    # 0.0.31 S3: the review store — its sidecars' grades are the verdict floor's evidence
+    guarded.append(_os.path.join(mdir, TEMP_LOCAL_DIRNAME, REVIEWS))
     write_only: List[str] = []
     try:
         from .govern.ledger import AuditLedger
         guarded.append(AuditLedger.path_for(mdir))
     except Exception:  # noqa: BLE001 — degrade: the rest of the set still guards
+        swallowed()
         pass
     try:
         from .human_acts import passphrase_path
         guarded.append(passphrase_path())
     except Exception:  # noqa: BLE001
+        swallowed()
         pass
     try:
         from .project_env import resolve, settings_python
@@ -880,6 +902,7 @@ def _own_record_paths(root: str) -> Tuple[List[str], List[str]]:
         if env is not None:
             write_only.extend(env.bin_dirs)
     except Exception:  # noqa: BLE001
+        swallowed()
         pass
     return guarded, write_only
 
@@ -891,6 +914,7 @@ def _manifest_of(root: str) -> Any:
     try:
         return Manifest.load(_os.path.join(root, MOKATA_DIR, MANIFEST_FILENAME))
     except Exception:  # noqa: BLE001 — no readable manifest: the env is still found without it
+        swallowed()
         return None
 
 
@@ -914,6 +938,7 @@ def _bash_lane_refusal(cwd: str, session_id: str, bash: Any) -> str:
                         from .tdd_state import state_dir
                         record_gate_block(state_dir(root), rid, GATE_UNREADABLE, "(bash)")
                     except Exception:  # noqa: BLE001 — the block stands whether or not counted
+                        swallowed()
                         pass
                 return refusal(bash.unreadable)
         for target in bash.targets:
@@ -927,6 +952,7 @@ def _bash_lane_refusal(cwd: str, session_id: str, bash: Any) -> str:
                 return f"BLOCKED [{outcome.gate}] {outcome.reason}"
         return ""
     except Exception:  # noqa: BLE001
+        swallowed()
         return ""
 
 
@@ -950,21 +976,30 @@ def _subagent_contract_refusal(cwd: str, session_id: str, agent_id: Optional[str
                          target=path or (bash_targets[0] if bash_targets else ""))
         return f"BLOCKED [{verdict.gate}] {verdict.reason}"
     except Exception:  # noqa: BLE001
+        swallowed()
         return ""
 
 
-def _model_tier_lane(cwd: str, session_id: str, tool_input: Any) -> str:
+def _model_tier_lane(cwd: str, session_id: str, tool_input: Any, transcript: str = "") -> str:
     """R6 — the BLOCKED line for a role-tagged Agent/Task spawn that names no tier, an unknown one,
     or one below its role's floor; else "" (after recording the tier for the session's run). An
-    untagged spawn is not policed. Fail open on a fault: an unrecorded tier never breaks a spawn."""
+    untagged spawn is not policed. Fail open on a fault: an unrecorded tier never breaks a spawn.
+
+    0.0.31 S3 — the independent-reviewer role is recognised by its tag OR its brief's marker (a
+    brief under another tag is still this role) and admitted by `independent_pass.check_admission`;
+    a fault leaves no admitted row, so the stop path records `not observed`, never `different`."""
     try:
+        from .independent_pass import is_role
         from .model_tiers import check_spawn, record_spawn, role_of
-        if role_of(tool_input) is None:
+        independent = is_role(tool_input)
+        if not independent and role_of(tool_input) is None:
             return ""
         from .gate_hook import find_mokata_root
         root = find_mokata_root(cwd)
         if root is None:
             return ""
+        if independent:
+            return _independent_lane(root, session_id, tool_input, transcript)
         role, model, refusal = check_spawn(root, tool_input)
         if refusal:
             return f"BLOCKED [model-tier] {refusal}"
@@ -974,7 +1009,21 @@ def _model_tier_lane(cwd: str, session_id: str, tool_input: Any) -> str:
             record_spawn(root, rid, role, model, session_id=session_id)
         return ""
     except Exception:  # noqa: BLE001
+        swallowed()
         return ""
+
+
+def _independent_lane(root: str, session_id: str, tool_input: Any, transcript: str) -> str:
+    """S3 — admit or block one independent-reviewer spawn; an admitted one in a bound run gets
+    the row its SubagentStop binds to."""
+    from .independent_pass import ROLE, check_admission
+    from .model_tiers import record_spawn
+    refusal, row, run = check_admission(root, session_id, tool_input, transcript)
+    if refusal:
+        return f"BLOCKED [model-tier] {refusal}"
+    if row is not None and run:
+        record_spawn(root, run, ROLE, row.pop("model"), session_id=session_id, extra=row)
+    return ""
 
 
 def _record_skill_intent(cwd: str, session_id: str, tool_input: Any) -> None:
@@ -988,6 +1037,7 @@ def _record_skill_intent(cwd: str, session_id: str, tool_input: Any) -> None:
         if root and session_id:
             record_intent(root, session_id, "skill:" + pipeline)
     except Exception:  # noqa: BLE001
+        swallowed()
         pass
 
 
@@ -1069,6 +1119,7 @@ def pre_compact_main(argv: Optional[List[str]] = None) -> int:
             harvest(root, sid.strip(), "pre-compact")
         return 0
     except Exception:  # noqa: BLE001 — never cost the human their compaction
+        swallowed()
         return 0
 
 
@@ -1096,6 +1147,7 @@ def _harvest_main(event: str) -> int:
         harvest(root, sid.strip(), event, last if isinstance(last, str) else None)
         return 0
     except Exception:  # noqa: BLE001
+        swallowed()
         return 0
 
 
@@ -1109,6 +1161,7 @@ def _index_turn_or_end(root: str, session_id: str, event: str, reason: Any) -> N
         else:
             SI.heartbeat(root, session_id)
     except Exception:  # noqa: BLE001 — the index is observability; the hook exits 0 regardless
+        swallowed()
         pass
 
 
@@ -1155,6 +1208,7 @@ def subagent_start_main(argv: Optional[List[str]] = None) -> int:
                 "additionalContext": contract_context(contract)}}) + "\n")
         return 0
     except Exception:  # noqa: BLE001 — never cost the human their subagent
+        swallowed()
         return 0
 
 
@@ -1178,6 +1232,7 @@ def subagent_stop_main(argv: Optional[List[str]] = None) -> int:
             sys.stdout.write(json.dumps({"decision": "block", "reason": verdict.reason}) + "\n")
         return 0
     except Exception as exc:  # noqa: BLE001 — fail CLOSED once, never a trap
+        swallowed()
         _write_stop_decision(_crash_decision(payload, exc))
         return 0
 
@@ -1222,6 +1277,7 @@ def stop_gate_main(argv: Optional[List[str]] = None) -> int:
         _write_stop_decision(decide(root, payload).payload())
         return 0
     except Exception as exc:  # noqa: BLE001 — fail CLOSED once, never a trap
+        swallowed()
         _write_stop_decision(_crash_decision(payload, exc))
         return 0
 
@@ -1250,6 +1306,7 @@ def run_bind_main(argv: Optional[List[str]] = None) -> int:
         bind_from_hook(payload)
         return 0
     except Exception:  # noqa: BLE001 — a PostToolUse hook never fails the call it follows
+        swallowed()
         return 0
 
 
@@ -1277,6 +1334,7 @@ def _calibrate_from_transcript(root: str, payload: dict, session_id: Optional[st
         from .govern.calibration import observe
         observe(root, transcript_path=transcript_path.strip(), session_id=session_id or "")
     except Exception:  # noqa: BLE001 — the async lane NEVER fails a tool call
+        swallowed()
         pass
 
 
@@ -1393,6 +1451,7 @@ def dirty_track_main(argv: Optional[List[str]] = None) -> int:
         _snapshot_after(root, session_id, rels)
         return 0
     except Exception:  # noqa: BLE001 — the async lane NEVER fails a tool call
+        swallowed()
         return 0
 
 
@@ -1412,6 +1471,7 @@ def _snapshot_before(root: str, path: str, session_id: str, cwd: str) -> None:
         from .ide.snapshots import capture_before_first_write
         capture_before_first_write(root, path, session_id, _session_run(root, session_id), cwd)
     except Exception:  # noqa: BLE001
+        swallowed()
         pass
 
 
@@ -1431,6 +1491,7 @@ def _snapshot_after(root: Optional[str], session_id: Optional[str], rels: List[s
             if seen is not None:                                  # drained: hook-time bytes only
                 capture(root, rel, AFTER, session_id, rid, observed=seen)
     except Exception:  # noqa: BLE001
+        swallowed()
         pass
 
 
@@ -1451,6 +1512,7 @@ def _record_working_set(root: Optional[str], session_id: Optional[str], rels: Li
         for rel in rels:
             record_touched(root, rid, rel, at=at)
     except Exception:  # noqa: BLE001 — never fails the tool call it follows
+        swallowed()
         pass
 
 
@@ -1537,6 +1599,7 @@ def _record_plugin_root(plugin_root: Optional[str]) -> None:
         # D5 — broad + silent ON PURPOSE: this is a best-effort CACHE of a hint. Nothing degrades
         # when it fails (`/mokata:init` re-derives the root), so there is no fallback to announce
         # and a notice here would be noise on a SessionStart that is working perfectly.
+        swallowed()
         pass
 
 
@@ -1546,6 +1609,7 @@ def _harvest_waiting(root: str) -> Optional[str]:
         from .harvest import briefing_line
         return briefing_line(root)
     except Exception:  # noqa: BLE001 — a briefing line is never worth a failed SessionStart
+        swallowed()
         return None
 
 
@@ -1560,12 +1624,14 @@ def _intentions_due(surface: Any) -> Optional[str]:
     except Exception as exc:  # noqa: BLE001 — a briefing line is never worth a failed SessionStart
         # LOUD, not silent: a reminder the user is counting on must not vanish without a word. The
         # briefing still starts; it says the check did not run, and the degrade is classed.
+        swallowed()
         try:
             from .degrade import FAILURE_LOCAL_IO, note_degraded
             note_degraded("memory-intentions", FAILURE_LOCAL_IO, detail=str(exc),
                           fallback="due intentions were NOT checked this session",
                           fix="run `mokata memory --kind intention` to see them; `mokata doctor`")
         except Exception:  # noqa: BLE001
+            swallowed()
             pass
         return ("mokata: intentions could NOT be checked this session — run "
                 "`mokata memory --kind intention`.")
@@ -1583,6 +1649,7 @@ def _mcp_reachability_warning(root: str) -> Optional[str]:
         return (f"⚠ mokata-mcp: registered but its command isn't reachable ({reg.command}) — "
                 "run `mokata mcp install` to repair, then restart Claude Code.")
     except Exception:
+        swallowed()
         return None
 
 
@@ -1595,6 +1662,7 @@ def _plugin_route_line() -> Optional[str]:
         record_hook_seen("session-start")
         return first_session_line()
     except Exception:  # noqa: BLE001 — D5: observability + a hint; silence is the safe failure
+        swallowed()
         return None
 
 
@@ -1623,6 +1691,7 @@ def _worktree_briefing(root: str, cwd: str, session_id: Optional[str]) -> Option
         from .session_worktrees import briefing_line
         return briefing_line(root, cwd, session_id)
     except Exception:  # noqa: BLE001 — the briefing must start even if this line cannot
+        swallowed()
         return None
 
 
@@ -1647,7 +1716,7 @@ def session_start_main(argv: Optional[List[str]] = None) -> int:
         ("--plugin-root", dict(default=None,
                                help="the plugin/clone root holding the bundled engine")),
         (VIA_PLUGIN_FLAG, dict(dest="via_plugin", action="store_true",
-                               help="served by the plugin's hooks.json (I-04: the route decides "
+                               help="served by the plugin's hooks.json (the route decides "
                                     "the check-on-miss wording)")),
     ])
 
@@ -1731,6 +1800,7 @@ def session_start_main(argv: Optional[List[str]] = None) -> int:
         _emit(build_setup_offer(root=cwd).text)
         return 0
     except Exception as exc:  # never let a config problem break a session
+        swallowed()
         _emit(f"mokata: bootstrap skipped ({exc}).")
         return 0
 
@@ -1742,6 +1812,7 @@ def session_start_main(argv: Optional[List[str]] = None) -> int:
         from .reanchor import build_reanchor
         reanchor = build_reanchor(root, session_id, source)
     except Exception:  # noqa: BLE001 — the briefing must start even if the re-anchor cannot
+        swallowed()
         reanchor = None
     # O12b (0.0.26) — the dependency check and the due-intentions check are read from the
     # background-refreshed briefing cache (`briefing_cache`): fresh → the line; stale → the line
@@ -1783,6 +1854,7 @@ def session_start_main(argv: Optional[List[str]] = None) -> int:
             from .govern import log_bootstrap_calibration
             log_bootstrap_calibration(surface, briefing.token_estimate)
         except Exception:
+            swallowed()
             pass
 
     # HP.S5 (0.0.23 E1) — record this session's prefix fingerprint (its baseline for the per-turn
@@ -1803,6 +1875,7 @@ def session_start_main(argv: Optional[List[str]] = None) -> int:
             from .visibility import capture_session_snapshot
             capture_session_snapshot(surface)
         except Exception:
+            swallowed()
             pass
 
     # B-BADGE — bind THIS Claude Code session to its single live run so the statusline badge is
@@ -1815,6 +1888,7 @@ def session_start_main(argv: Optional[List[str]] = None) -> int:
         from .run_resolver import maybe_bind_on_session_start
         maybe_bind_on_session_start(root, session_id, source)
     except Exception:
+        swallowed()
         pass
     return 0
 
@@ -1866,6 +1940,7 @@ def _ide_for_prompt(root: str, prompt: str, session_id: Optional[str]) -> Option
         from .ide.server import INSTALL_LINE
         return "mokata ide could not start — " + INSTALL_LINE
     except Exception as exc:  # noqa: BLE001 — a window that will not open is said, never raised
+        swallowed()
         return f"mokata ide could not start ({type(exc).__name__}: {str(exc)[:160]})"
 
 
@@ -1901,6 +1976,9 @@ def user_prompt_submit_main(argv: Optional[List[str]] = None) -> int:
         # Recorded BEFORE the recall work and outside its budget: it is one small write, and the
         # gate's verdict for this session depends on it.
         _record_prompt_intent(root, prompt, session_id)
+        if isinstance(prompt, str) and prompt.lstrip().startswith("/mokata:"):
+            from .route_ledger import record_typed   # RT-10: imported only on a typed unit
+            record_typed(root, prompt)
         # P33 SESSION-INDEX — the first prompt labels the session's row; later ones only move its
         # heartbeat (an mtime — no bytes change, so an injection turn stays byte-identical).
         # 0.0.29 F — ONE process-table snapshot for this prompt (as SessionStart takes), shared by
@@ -1922,6 +2000,9 @@ def user_prompt_submit_main(argv: Optional[List[str]] = None) -> int:
         # record. A change is ONE line, costed against the turn budget; unchanged is silent and
         # writes nothing. Before the bounded work: it is a hash of three short strings.
         notice = _prefix_notice(surface, root, session_id)
+        from .route_hint import ROUTE_HINT_BUDGET_SECS as _RH, hint_for  # RT-7, own budget
+        hint = _bounded(lambda: hint_for(root, prompt, session_id, surface=surface)[0], _RH)
+        notice = "\n".join(x for x in (notice, hint) if x)
 
         # THE WALL-CLOCK BUDGET (OSS issue #43). Everything expensive lives past this point —
         # opening the store, resolving the embedder, the ranked recall — and until now none of it
@@ -1983,6 +2064,7 @@ def user_prompt_submit_main(argv: Optional[List[str]] = None) -> int:
         # gate failing open enforces nothing and MUST say so (P16), whereas an injection failing
         # open costs the turn some context it never promised — announcing it every turn would be
         # the louder harm.
+        swallowed()
         return 0
 
 
@@ -1994,6 +2076,7 @@ def _prefix_notice(surface, root: str, session_id: Optional[str]) -> str:
         obs = observe_prefix(surface, root, session_id, event="turn")
         return obs.notice() if obs is not None else ""
     except Exception:  # noqa: BLE001 — the async lane never fails a turn over a notice
+        swallowed()
         return ""
 
 
@@ -2116,6 +2199,7 @@ def _develop_evidence(surface, root: str, session_id: str) -> List[str]:
             root, rid, layer_factory=lambda: KnowledgeLayer.from_surface(surface),
             extra=lambda h, s, lay: develop_anchor_lines(h, s, lay, root=root))
     except Exception:  # noqa: BLE001
+        swallowed()
         return []
 
 
@@ -2128,6 +2212,7 @@ def _record_session_ancestry(root: str, session_id: Optional[str], lookup: Any =
         from .session_ancestry import record_session
         record_session(root, session_id, lookup=lookup)
     except Exception:  # noqa: BLE001 — observability-class write in a hook that must exit 0
+        swallowed()
         pass
 
 
@@ -2137,6 +2222,7 @@ def _index_session_start(root: str, session_id: Optional[str], source: Optional[
         from .session_index import on_start
         on_start(root, session_id, source, cwd, transcript_path, lookup=lookup)
     except Exception:  # noqa: BLE001 — the index is observability: the briefing still goes out
+        swallowed()
         pass
 
 
@@ -2146,6 +2232,7 @@ def _index_prompt(root: str, session_id: Optional[str], prompt: str, lookup: Any
         from .session_index import on_prompt
         on_prompt(root, session_id, prompt, lookup=lookup)
     except Exception:  # noqa: BLE001 — an unlabelled row is still a row; the turn is never eaten
+        swallowed()
         pass
 
 
@@ -2156,6 +2243,7 @@ def _record_prompt_intent(root: str, prompt: str, session_id: str) -> None:
         if pipeline and session_id:
             record_intent(root, session_id, "prompt:" + pipeline)
     except Exception:  # noqa: BLE001 — an unrecorded intent is the gate as it was (fail open)
+        swallowed()
         pass
 
 
@@ -2247,6 +2335,7 @@ def _mokata_segment(cwd: str, session_name: Optional[str],
         from mokata_emit import read_hooks_down
         down = read_hooks_down()
     except Exception:  # noqa: BLE001 — the status line never raises
+        swallowed()
         down = []
     if down:
         from . import fixes
@@ -2262,6 +2351,7 @@ def _mokata_segment(cwd: str, session_name: Optional[str],
         from .config import Surface
         from .progress import statusline_badge, statusline_enabled
     except Exception:
+        swallowed()
         return ""
     try:
         surface = Surface.load(root)
@@ -2278,6 +2368,7 @@ def _mokata_segment(cwd: str, session_name: Optional[str],
         # line gains the ordering and loses nothing it rendered before.
         return statusline_badge(surface, session_name=session_name, session_id=session_id)
     except Exception:
+        swallowed()
         return ""
 
 
@@ -2287,6 +2378,7 @@ def statusline_refused_text(raw: str = "") -> str:
     try:
         cwd = _cwd_and_session_name(raw)[0] if raw else None
     except Exception:                                      # noqa: BLE001 - best-effort root
+        swallowed()
         cwd = None
     return f"mokata: statusLine refused — run {slash_command('doctor', cwd or None)}"
 
@@ -2343,6 +2435,7 @@ def _run_wrapped(command: str, raw: str) -> str:
         # line, the reason and the fix.
         return statusline_refused_text(raw)
     except Exception:
+        swallowed()
         return ""
 
 
@@ -2460,6 +2553,7 @@ def _settings_route_owns(sub: str) -> bool:
         return all(any(h.event == event and _matcher_covers(h.matcher, matcher) for h in theirs)
                    for event, matcher in mine)
     except Exception:
+        swallowed()
         return False
 
 

@@ -59,10 +59,12 @@ Dependency-free, deterministic.
 import os
 import unittest
 
+import _support
 from _support import sample_manifest_data  # noqa: F401  (path fix side-effect)
 
 from mokata.govern import secrets
-from mokata.govern.secrets import has_secrets, scan, _matches_known_shape
+from mokata.govern import secrets_scan
+from mokata.govern.secrets_scan import has_secrets, scan, _matches_known_shape
 
 import test_secret_corpus as corpus
 import test_secret_fp as fp
@@ -326,12 +328,12 @@ class TestDigitBoundaryDeviation(unittest.TestCase):
     a digit stay unmarked, so the mangled-key shapes cannot buy anything from it."""
 
     def test_camel_across_a_digit_is_a_boundary(self):
-        self.assertTrue(secrets._has_boundary_marker(DRAFT_VALIDATOR))
+        self.assertTrue(secrets_scan._has_boundary_marker(DRAFT_VALIDATOR))
         self.assertEqual(scan(text=DRAFT_VALIDATOR), [])
 
     def test_the_reversed_aws_key_gains_nothing(self):
         reversed_key = AWS_KEY[::-1]
-        self.assertFalse(secrets._has_boundary_marker(reversed_key),
+        self.assertFalse(secrets_scan._has_boundary_marker(reversed_key),
                          "an ALL-CAPS run split by a digit must not read as a word boundary")
         self.assertTrue(_entropy_blocks(reversed_key))
 
@@ -424,9 +426,9 @@ class TestResidualsSupersededOrNamed(unittest.TestCase):
         """The mechanism, pinned directly: it is the SHORT alpha segments that hold the AWS
         secret key's segment majority under 0.5. Neutralise them and the key walks."""
         aws_secret = fp.ADVERSARIAL_TRUE_POSITIVES["aws-secret-contiguous"]
-        alpha = [s for s in secrets._segments(aws_secret) if s.isalpha()]
+        alpha = [s for s in secrets_scan._segments(aws_secret) if s.isalpha()]
         long_alpha = [s for s in alpha if len(s) >= secrets._MIN_WORD]
-        wordish = [s for s in alpha if secrets._is_wordish(s)]
+        wordish = [s for s in alpha if secrets_scan._is_wordish(s)]
         self.assertLess(len(wordish) / len(alpha), 0.5, "today: blocked on segment majority")
         self.assertEqual(len(wordish) / len(long_alpha), 1.0,
                          "short-neutral: EVERY long segment is word-shaped — the key escapes")
@@ -508,27 +510,23 @@ def _entropy_findings_in_repo():
     exts = (".py", ".md", ".json", ".toml", ".yml", ".yaml", ".sh", ".cfg", ".txt")
     out = []
     for target in ("src", "tests"):
-        # CORPUS: THE WORKING TREE. This asks what mokata SHIPS, and `sync-public.sh` mirrors
-        # with `rsync`, which copies the working tree — an untracked `.py` under `src/` really is
-        # published. The index would be blind to exactly the file most likely to break the rule.
-        for dirpath, dirnames, filenames in os.walk(os.path.join(REPO, target)):
-            dirnames[:] = [d for d in dirnames if not _is_debris(d)]
-            for name in sorted(filenames):
-                if not name.endswith(exts):
-                    continue
-                path = os.path.join(dirpath, name)
-                try:
-                    with open(path, encoding="utf-8") as fh:
-                        text = fh.read()
-                except (UnicodeDecodeError, OSError):
-                    continue
-                for lineno, line in enumerate(text.splitlines(), start=1):
-                    for finding in secrets._scan_entropy(line):
-                        runs = [sub for tok in secrets._TOKEN_RE.findall(line)
-                                for sub in secrets._SEP_RE.split(tok)
-                                if len(sub) >= 20 and secrets._scan_entropy(sub)]
-                        out.append((os.path.relpath(path, REPO), lineno, finding.kind,
-                                    runs, line.strip()))
+        # SHIPS: this asks what mokata SHIPS, and `sync-public.sh` mirrors with `rsync` — an
+        # untracked `.py` under `src/` really is published.
+        for rel, path in _support.iter_files(os.path.join(REPO, target), _support.SHIPS):
+            if not rel.endswith(exts) or any(_is_debris(d) for d in rel.split("/")[:-1]):
+                continue
+            try:
+                with open(path, encoding="utf-8") as fh:
+                    text = fh.read()
+            except (UnicodeDecodeError, OSError):
+                continue
+            for lineno, line in enumerate(text.splitlines(), start=1):
+                for finding in secrets_scan._scan_entropy(line):
+                    runs = [sub for tok in secrets._TOKEN_RE.findall(line)
+                            for sub in secrets._SEP_RE.split(tok)
+                            if len(sub) >= 20 and secrets_scan._scan_entropy(sub)]
+                    out.append((os.path.relpath(path, REPO), lineno, finding.kind,
+                                runs, line.strip()))
     return out
 
 
@@ -612,19 +610,16 @@ class TestOwnCorpusFalsePositiveRate(unittest.TestCase):
         """A shrinking corpus would make the bar above pass for the wrong reason."""
         n_files = n_lines = 0
         for target in ("src", "tests"):
-            # CORPUS: THE WORKING TREE. This asks what mokata SHIPS, and `sync-public.sh` mirrors
-            # with `rsync`, which copies the working tree — an untracked `.py` under `src/` really is
-            # published. The index would be blind to exactly the file most likely to break the rule.
-            for dirpath, dirnames, filenames in os.walk(os.path.join(REPO, target)):
-                dirnames[:] = [d for d in dirnames if not _is_debris(d)]
-                for name in filenames:
-                    if name.endswith(".py"):
-                        n_files += 1
-                        try:
-                            with open(os.path.join(dirpath, name), encoding="utf-8") as fh:
-                                n_lines += len(fh.read().splitlines())
-                        except (UnicodeDecodeError, OSError):
-                            pass
+            # SHIPS: this asks what mokata SHIPS, and `sync-public.sh` mirrors with `rsync` — an
+            # untracked `.py` under `src/` really is published.
+            for rel, path in _support.iter_files(os.path.join(REPO, target), _support.SHIPS):
+                if rel.endswith(".py") and not any(_is_debris(d) for d in rel.split("/")[:-1]):
+                    n_files += 1
+                    try:
+                        with open(path, encoding="utf-8") as fh:
+                            n_lines += len(fh.read().splitlines())
+                    except (UnicodeDecodeError, OSError):
+                        pass
         self.assertGreater(n_files, 300, "corpus shrank — the FP measurement lost its power")
         self.assertGreater(n_lines, 100000, "corpus shrank")
 

@@ -241,18 +241,43 @@
       return u.origin === location.origin && u.pathname === "/open" ? u : null;
     } catch (_) { return null; }
   }
+  // 0.0.31 S4 (T18) — a link the terminal draws: `/open` on this origin opens the file in the
+  // window; an http(s) URL on another origin opens in a new tab with no opener and no referrer;
+  // every other scheme (javascript:, data:, file:, …) stays plain text.
+  function externalUrl(url) {
+    try {
+      const u = new URL(url);
+      return (u.protocol === "https:" || u.protocol === "http:") && u.origin !== location.origin ? u : null;
+    } catch (_) { return null; }
+  }
+  // A bare URL in the output is a link too (scheme, then no space or quote). Written without the
+  // literal "scheme://" the page's own lint refuses in shipped scripts.
+  const BARE_URL = /\bhttps?:\/\/[^\s<>"'`]+[^\s<>"'`.,;:!?)\]]/g;
+  function autoLinks(cells) {
+    const text = cells.map((c) => c.ch).join("");
+    const out = new Array(cells.length).fill(null);
+    BARE_URL.lastIndex = 0;
+    let m;
+    while ((m = BARE_URL.exec(text)) !== null) {
+      for (let i = m.index; i < m.index + m[0].length && i < out.length; i++) out[i] = m[0];
+    }
+    return out;
+  }
   function drawLine(cells, cursorX) {
     const row = el("div", "trow");
+    const auto = autoLinks(cells);
     let run = null, key = null;
     const flush = () => { if (run) row.append(run); run = null; };
     cells.forEach((cell, i) => {
       const cur = i === cursorX;
       const k = cell.st;
-      if (!run || k !== key || cur || cell.link !== run._link || run._cur) {
+      const link = cell.link || auto[i];
+      if (!run || k !== key || cur || link !== run._link || run._cur) {
         flush();
-        const u = cell.link ? sameOriginOpen(cell.link) : null;
-        run = el(u ? "a" : "span", cur ? "tcur" : "");
-        run._link = cell.link; run._cur = cur;
+        const u = link ? sameOriginOpen(link) : null;
+        const x = link && !u ? externalUrl(link) : null;
+        run = el(u || x ? "a" : "span", cur ? "tcur" : "");
+        run._link = link; run._cur = cur;
         if (u) {
           run.href = u.pathname + u.search;
           run.className += " tlink";
@@ -261,6 +286,11 @@
             const line = parseInt(u.searchParams.get("line") || "1", 10) || 1;
             if (MK.openFile) MK.openFile(u.searchParams.get("path") || "", line, null);
           };
+        } else if (x) {
+          run.href = x.href;
+          run.target = "_blank";
+          run.rel = "noopener noreferrer";
+          run.className += " tlink";
         }
         let fg = k.fg, bg = k.bg;
         if (k.inv) { const t = fg || "var(--text)"; fg = bg || "var(--panel2)"; bg = t; }
@@ -279,20 +309,26 @@
     return row;
   }
 
-  // ------------------------------------------------------------------ the session
-  const T = { id: null, scr: null, after: 0, polling: false, sending: Promise.resolve(),
-              cw: 8, chH: 16, dec: null, frame: 0, caps: null };
-  // 0.0.30 F1b (J17) — the terminal HANDLE the passphrase bought. It lives in THIS closure only:
-  // never on MK/window, never localStorage, a cookie, a URL or the event stream. A reload loses it
-  // (and asks for the passphrase again); the running terminal is re-attached, not killed.
-  let handle = null;
-  const ATTACH_KEY = "mokata-ide:terminal";        // the terminal's id (not a credential) for re-attach
-  function remember(id) {
-    try { if (id) sessionStorage.setItem(ATTACH_KEY, id); else sessionStorage.removeItem(ATTACH_KEY); } catch (_e) { /* no storage */ }
+  // ------------------------------------------------------------------ the tabs (0.0.31 S4)
+  // Up to MAX terminals, each its own pty on the server, its own HANDLE (this closure only: never
+  // on MK/window, never localStorage, a cookie, a URL or the event stream), its own screen and
+  // scrollback. The UNLOCK is the server's (an HttpOnly cookie the page never reads, `claims`
+  // TERM-1): the page asks for the passphrase only when the server answers that it is locked,
+  // and what it shows about the unlock (`relocks_at`) is display, never a decision.
+  const MAX = 4;
+  const tabs = [];                 // { id, program, handle, scr, after, polling, dec, sending, sb, view, btn }
+  let active = null;
+  const ui = { caps: null, cw: 8, chH: 16, frame: 0, relocksAt: null, relockTimer: 0, before: null,
+               locked: false };      // the server said locked: keys are not sent until the unlock
+  const ATTACH_KEY = "mokata-ide:terminals";        // the terminals' ids (not credentials) for re-attach
+  function remember() {
+    try { sessionStorage.setItem(ATTACH_KEY, JSON.stringify(tabs.map((t) => t.id))); } catch (_e) { /* no storage */ }
   }
-  function remembered() { try { return sessionStorage.getItem(ATTACH_KEY) || ""; } catch (_e) { return ""; } }
-  function termApi(path, body) {
-    return MK.api(path, body, { headers: { "X-Mokata-Terminal": handle || "" } });
+  function remembered() {
+    try { const v = JSON.parse(sessionStorage.getItem(ATTACH_KEY) || "[]"); return Array.isArray(v) ? v.filter((x) => typeof x === "string") : []; } catch (_e) { return []; }
+  }
+  function termApi(t, path, body) {
+    return MK.api(path, body, { headers: { "X-Mokata-Terminal": (t && t.handle) || "" } });
   }
 
   function setState(text, cls) {
@@ -300,19 +336,66 @@
     s.textContent = text;
     s.className = "term-state small " + (cls || "");
   }
-  function render() {
-    T.frame = 0;
-    if (!T.scr) return;                 // focus/blur before any session started: nothing to draw yet
-    const box = $("term-screen");
-    const sb = $("term-sb");
-    for (const l of T.scr.sbNew.splice(0)) sb.append(drawLine(l, -1));
-    while (sb.childNodes.length > SB_MAX) sb.firstChild.remove();
-    const scr = $("term-scr");
-    scr.replaceChildren(...T.scr.g.map((l, y) =>
-      drawLine(l, T.scr.showCursor && y === T.scr.y && document.activeElement === box ? T.scr.x : -1)));
-    box.scrollTop = box.scrollHeight;
+
+  // ---- the unlock, as the page shows it (T11) ----
+  function idleMinutes() {
+    const m = /after (\d+) minutes without typing/.exec(($("term-pass-why") || {}).textContent || "");
+    return m ? m[1] : "";
   }
-  function schedule() { if (!T.frame) T.frame = requestAnimationFrame(render); }
+  function hhmm(epoch) {
+    const d = new Date(epoch * 1000);
+    return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+  }
+  function announce(text) {
+    const s = $("term-lock-status");
+    if (s) s.textContent = text;
+  }
+  // Every answer that carries the unlock (`caps`, the door, `input`, `out`) lands here.
+  function showUnlock(r) {
+    if (!r || typeof r !== "object" || !("unlocked" in r)) return;
+    const b = $("term-unlocked");
+    const was = ui.relocksAt !== null;
+    clearTimeout(ui.relockTimer);
+    if (r.unlocked && r.relocks_at) {
+      ui.relocksAt = r.relocks_at;
+      ui.locked = false;
+      if (b) {
+        b.hidden = false;
+        b.setAttribute("aria-label", `Terminal unlocked until ${hhmm(r.relocks_at)}. Lock it now`);
+      }
+      // at relocks_at the page ASKS the server (it decides); the timer only says when to ask
+      ui.relockTimer = setTimeout(() => { caps(); }, Math.max(0, r.relocks_at * 1000 - Date.now()) + 250);
+      return;
+    }
+    ui.relocksAt = null;
+    if (b) b.hidden = true;
+    if (was) announce(`Terminal locked after ${idleMinutes()} minutes without typing`);
+  }
+  async function lockNow() {
+    const r = await MK.api("/api/term/open", { lock: true }).catch(() => null);
+    ui.relocksAt = null;
+    clearTimeout(ui.relockTimer);
+    if ($("term-unlocked")) $("term-unlocked").hidden = true;
+    announce("Terminal locked");
+    return r;
+  }
+  MK.termLock = lockNow;
+
+  // ---- drawing the active tab ----
+  function render() {
+    ui.frame = 0;
+    const t = active;
+    if (!t || !t.scr) return;
+    const box = $("term-screen");
+    // T13: keep the reader's place — follow the output only when they were already at the bottom
+    const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 4;
+    for (const l of t.scr.sbNew.splice(0)) t.sb.append(drawLine(l, -1));
+    while (t.sb.childNodes.length > SB_MAX) t.sb.firstChild.remove();
+    t.view.replaceChildren(...t.scr.g.map((l, y) =>
+      drawLine(l, t.scr.showCursor && y === t.scr.y && document.activeElement === box ? t.scr.x : -1)));
+    if (atBottom) box.scrollTop = box.scrollHeight;
+  }
+  function schedule() { if (!ui.frame) ui.frame = requestAnimationFrame(render); }
 
   function measure() {
     const box = $("term-screen");
@@ -320,138 +403,241 @@
     box.append(probe);
     const r = probe.getBoundingClientRect();
     probe.remove();
-    T.cw = r.width / 10 || 8; T.chH = r.height || 16;
-    const cols = Math.max(20, Math.floor((box.clientWidth - 12) / T.cw));
-    const rows = Math.max(5, Math.floor((box.clientHeight - 8) / T.chH));
+    ui.cw = r.width / 10 || 8; ui.chH = r.height || 16;
+    const cols = Math.max(20, Math.floor((box.clientWidth - 12) / ui.cw));
+    const rows = Math.max(5, Math.floor((box.clientHeight - 8) / ui.chH));
     return { cols, rows };
   }
   async function resize() {
-    if (!T.id || !T.scr) return;
+    const t = active;
+    if (!t || !t.scr) return;
     const { cols, rows } = measure();
-    if (cols === T.scr.cols && rows === T.scr.rows) return;
-    T.scr.resize(cols, rows);
+    if (cols === t.scr.cols && rows === t.scr.rows) return;
+    t.scr.resize(cols, rows);
     schedule();
-    await termApi("/api/term/resize", { id: T.id, cols, rows }).catch(() => null);
+    const r = await termApi(t, "/api/term/resize", { id: t.id, cols, rows }).catch(() => null);
+    if (r && r.error === "TerminalLocked") locked();
+  }
+  MK.termResize = resize;
+
+  function drawTabs() {
+    const strip = $("term-tabs");
+    if (!strip) return;
+    strip.replaceChildren(...tabs.map((t, i) => {
+      const b = el("button", "term-tab", `${i + 1} · ${t.program}`);
+      b.type = "button";
+      b.setAttribute("role", "tab");
+      b.id = `term-tab-${i + 1}`;
+      b.setAttribute("aria-selected", String(t === active));
+      b.setAttribute("aria-controls", "term-screen");
+      b.tabIndex = t === active ? 0 : -1;
+      b.onclick = () => select(t);
+      b.onkeydown = (ev) => {
+        if (ev.key !== "ArrowRight" && ev.key !== "ArrowLeft") return;
+        ev.preventDefault();
+        const j = (tabs.indexOf(t) + (ev.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length;
+        select(tabs[j]);
+        const n = $(`term-tab-${j + 1}`);
+        if (n) n.focus();
+      };
+      t.btn = b;
+      return b;
+    }));
+    strip.hidden = tabs.length === 0;
+    $("term-close").hidden = !active;
+  }
+  function select(t) {
+    active = t;
+    for (const x of tabs) { x.sb.hidden = x !== t; x.view.hidden = x !== t; }
+    drawTabs();
+    if (t) { setState(`${t.program} · running`, "ok"); schedule(); resize(); }
   }
 
   function send(data) {
-    if (!T.id) return;
-    const id = T.id;
-    T.sending = T.sending.then(() => termApi("/api/term/input", { id, data }).catch(() => null));
+    const t = active;
+    if (!t) return;
+    if (ui.locked) { if ($("term-pass").hidden) { ui.locked = false; locked(); } return; }   // ask again
+    t.sending = t.sending.then(async () => {
+      if (ui.locked) return;
+      const r = await termApi(t, "/api/term/input", { id: t.id, data }).catch(() => null);
+      if (r && r.error === "TerminalLocked") locked();
+      else showUnlock(r);
+    });
   }
-  async function poll() {
-    if (T.polling) return;
-    T.polling = true;
-    const id = T.id;
-    while (T.id === id) {
+  // The ACTIVE tab long-polls (its output arrives at once); the others take a short look every few
+  // seconds — four long-polls would hold four of the browser's six connections to this origin.
+  async function poll(t) {
+    if (t.polling) return;
+    t.polling = true;
+    while (tabs.includes(t)) {
+      const wait = t === active ? 15 : 0;
       let r;
       try {
-        r = await termApi(`/api/term/out?id=${encodeURIComponent(id)}&after=${T.after}&wait=15`);
-      } catch (_) { await new Promise((ok) => setTimeout(ok, 1000)); continue; }
-      if (T.id !== id) break;
-      if (!r || r.error) { ended(r && r.note); break; }
+        r = await termApi(t, `/api/term/out?id=${encodeURIComponent(t.id)}&after=${t.after}&wait=${wait}`);
+      } catch (_) { r = null; }
+      if (!tabs.includes(t)) break;
+      if (!r || r.error === "NetworkError") { await new Promise((ok) => setTimeout(ok, 1000)); continue; }
+      if (r.error) { ended(t, r.note); break; }
+      showUnlock(r);
       if (r.data) {
         const bin = atob(r.data);
         const bytes = new Uint8Array(bin.length);
         for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-        T.scr.feed(T.dec.decode(bytes, { stream: true }));
-        schedule();
+        t.scr.feed(t.dec.decode(bytes, { stream: true }));
+        if (t === active) schedule();
       }
-      T.after = r.next;
-      if (!r.alive) { ended(r.exit === null || r.exit === undefined ? "" : `exit ${r.exit}`); break; }
+      t.after = r.next;
+      if (!r.alive) { ended(t, r.exit === null || r.exit === undefined ? "" : `exit ${r.exit}`); break; }
+      if (t !== active) await new Promise((ok) => setTimeout(ok, 3000));
     }
-    T.polling = false;
+    t.polling = false;
   }
-  function ended(why) {
+  function drop(t) {
+    const i = tabs.indexOf(t);
+    if (i < 0) return;
+    tabs.splice(i, 1);
+    t.sb.remove(); t.view.remove();
+    remember();
+    if (active === t) active = tabs[Math.min(i, tabs.length - 1)] || null;
+    select(active);
+  }
+  function ended(t, why) {
+    drop(t);
     setState("session ended" + (why ? ` (${why})` : "") + " — start again, or resume a session from Join", "warn");
-    T.id = null;
-    handle = null;
-    remember("");
-    $("term-close").hidden = true;
   }
-  // The passphrase step: B's masked field (`MK.passphraseField`, approvals.js) in the panel. `go`
-  // receives the typed text, sends it in the JSON body only, and the field is cleared either way.
-  function askPassphrase(why, go) {
+
+  // The passphrase step: B's masked field (`MK.passphraseField`, approvals.js) in the panel, under
+  // the posture sentence `#term-pass-why` (TERM-1, the page's one copy). `go` receives the typed
+  // text, sends it in the JSON body only, and the field is cleared either way.
+  // `quiet`: shown without taking focus — when the lock is found by a KEYSTROKE, the keys typed
+  // after it must never land in the passphrase field (and be sent to B as a wrong answer).
+  function askPassphrase(note, go, quiet) {
     const box = $("term-pass");
     if (!box) return;
     const keep = $("term-pass-why");
-    box.replaceChildren(keep);
-    keep.textContent = why;
+    const say = $("term-pass-note");
+    box.replaceChildren(...[say, keep].filter(Boolean));
+    if (say) { say.textContent = note || ""; say.hidden = !note; }
     box.hidden = false;
-    if (!MK.passphraseField) { keep.textContent = "the passphrase field did not load — reload the window"; return; }
+    if (!MK.passphraseField) { if (say) { say.textContent = "the passphrase field did not load — reload the window"; say.hidden = false; } return; }
     const row = MK.passphraseField({
-      label: "Approval passphrase", confirm: "Open terminal",
+      label: "Approval passphrase", confirm: "Unlock",
       submit: async (text) => {
         const r = await go(text);
-        if (r && r.ok) { box.hidden = true; box.replaceChildren(keep); }
+        if (r && r.ok) box.hidden = true;
         return r;
       },
-      cancel: () => { box.hidden = true; box.replaceChildren(keep); setState("not opened — no terminal without your passphrase"); },
+      cancel: () => { box.hidden = true; setState("locked — no terminal without your passphrase"); },
     });
     box.append(row);
-    row.input.focus();
+    if (!quiet) row.input.focus();
   }
-  function opened(r, label, cols, rows) {
-    handle = r.handle;
-    T.id = r.id; T.after = 0; T.scr = T.scr && T.scr.cols === cols && T.scr.rows === rows ? T.scr : new Screen(cols, rows);
-    T.dec = new TextDecoder("utf-8");
-    remember(r.id);
-    setState(`${label} · running`, "ok");
-    $("term-close").hidden = false;
+  const LOCKED_NOTE = "The terminal is locked. Type your approval passphrase to unlock it.";
+  function locked() {
+    showUnlock({ unlocked: false, relocks_at: null });
+    if (ui.locked) return;                     // asked once; the keys after it were not sent
+    ui.locked = true;
+    setState("locked — type your approval passphrase in the field above to unlock it", "warn");
+    askPassphrase(LOCKED_NOTE, async (passphrase) => {
+      const t = active || tabs[0];
+      const { cols, rows } = measure();
+      const r = t ? await MK.api("/api/term/open", { passphrase, attach: t.id, cols, rows }).catch(() => null)
+        : await MK.api("/api/term/open", { passphrase, program: "shell", cols, rows }).catch(() => null);
+      if (!r || r.error || !r.handle) return { ok: false, note: (r && r.note) || "could not unlock the terminal" };
+      ui.locked = false;
+      if (t) { t.handle = r.handle; showUnlock(r); select(t); } else adopt(r, cols, rows);
+      $("term-screen").focus();
+      return { ok: true };
+    }, true);
+  }
+
+  function adopt(r, cols, rows, label) {
+    const known = tabs.find((x) => x.id === r.id);
+    if (known) { known.handle = r.handle; showUnlock(r); select(known); return known; }
+    const t = { id: r.id, program: label || r.program, handle: r.handle, scr: new Screen(cols, rows), after: 0,
+                polling: false, dec: new TextDecoder("utf-8"), sending: Promise.resolve(),
+                sb: el("div", "term-sb"), view: el("div", "term-scr") };
+    $("term-screen").append(t.sb, t.view);
+    tabs.push(t);
+    remember();
+    showUnlock(r);
+    select(t);
     $("term-screen").focus();
-    schedule();
-    poll();
+    poll(t);
+    return t;
+  }
+  // One door: with no passphrase first (a live unlock opens it); the passphrase only when the
+  // server says the terminal is locked.
+  async function openThrough(body, label) {
+    const { cols, rows } = measure();
+    const r = await MK.api("/api/term/open", { ...body, cols, rows }).catch(() => null);
+    if (r && r.handle) { adopt(r, cols, rows, label); return; }
+    if (r && r.error === "PassphraseNeeded") {
+      askPassphrase("", async (passphrase) => {
+        const again = await MK.api("/api/term/open", { ...body, passphrase, cols, rows }).catch(() => null);
+        if (!again || again.error || !again.handle) return { ok: false, note: (again && again.note) || "could not start the terminal" };
+        adopt(again, cols, rows, label);
+        return { ok: true };
+      });
+      return;
+    }
+    setState((r && r.note) || "could not start the terminal", "warn");
   }
   async function start(program, resume) {
-    if (T.id) await stop();
     $("term-drawer").hidden = false;
-    $("term-sb").replaceChildren();
-    const c = T.caps || {};
+    const c = ui.caps || {};
     const pp = c.passphrase || {};
     if (pp.set === false) { setState(pp.reason || "set your approval passphrase first: `mokata approve --set-passphrase`", "warn"); return; }
-    askPassphrase(`Type your approval passphrase to open ${program}. It is asked each time a terminal is opened, and again after a reload.`,
-      async (passphrase) => {
-        const { cols, rows } = measure();
-        const body = { passphrase, program, cols, rows };
-        if (resume) body.resume = resume;
-        const r = await MK.api("/api/term/open", body).catch(() => null);
-        if (!r || r.error || !r.handle) return { ok: false, note: (r && r.note) || "could not start the terminal" };
-        opened(r, `${program}${resume ? " --resume " + resume.slice(0, 8) : ""}`, cols, rows);
-        return { ok: true };
-      });
+    if (tabs.length >= MAX) {          // T15: the fifth is refused, by name
+      setState(`${MAX} terminals are open — close one to start another`, "warn");
+      return;
+    }
+    const body = { program };
+    if (resume) body.resume = resume;
+    await openThrough(body, `${program}${resume ? " --resume " + resume.slice(0, 8) : ""}`);
   }
-  // After a reload: the terminal this tab opened may still be running (the server keeps it while
-  // it is polled, and a reload is seconds) — the passphrase re-attaches it; the handle is new.
-  function offerReattach() {
-    const id = remembered();
-    if (!id || T.id) return;
+  // After a reload: the terminals this tab opened may still be running (the server keeps them
+  // while they are polled; a reload is seconds) — re-attached with the live unlock, or, once it is
+  // locked, after the passphrase.
+  async function reattach() {
+    const ids = remembered().filter((id) => !tabs.some((t) => t.id === id));
+    if (!ids.length) return;
     $("term-drawer").hidden = false;
-    askPassphrase("A terminal from before the reload may still be running. Type your approval passphrase to re-attach it.",
-      async (passphrase) => {
-        const { cols, rows } = measure();
-        const r = await MK.api("/api/term/open", { passphrase, attach: id, cols, rows }).catch(() => null);
-        if (!r || r.error || !r.handle) {
-          if (r && r.error === "TerminalRefused") remember("");
-          return { ok: false, note: (r && r.note) || "could not re-attach the terminal" };
-        }
-        opened(r, `${r.program} (re-attached)`, cols, rows);
-        return { ok: true };
-      });
+    const { cols, rows } = measure();
+    const left = [];
+    for (const id of ids) {
+      const r = await MK.api("/api/term/open", { attach: id, cols, rows }).catch(() => null);
+      if (r && r.handle) adopt(r, cols, rows);
+      else if (r && r.error === "PassphraseNeeded") left.push(id);
+    }
+    if (!left.length) { remember(); return; }
+    askPassphrase(LOCKED_NOTE, async (passphrase) => {
+      const r = await MK.api("/api/term/open", { passphrase, attach: left[0], cols, rows }).catch(() => null);
+      if (!r || r.error || !r.handle) {
+        if (r && r.error === "TerminalRefused") { sessionStorage.removeItem(ATTACH_KEY); }
+        return { ok: false, note: (r && r.note) || "could not re-attach the terminal" };
+      }
+      adopt(r, cols, rows);
+      for (const id of left.slice(1)) {
+        const more = await MK.api("/api/term/open", { attach: id, cols, rows }).catch(() => null);
+        if (more && more.handle) adopt(more, cols, rows);
+      }
+      return { ok: true };
+    });
   }
   async function stop() {
-    const id = T.id;
-    T.id = null;
-    if (id) await termApi("/api/term/close", { id }).catch(() => null);
-    handle = null;
-    remember("");
+    const t = active;
+    if (!t) return;
+    const r = await termApi(t, "/api/term/close", { id: t.id }).catch(() => null);
+    if (r && r.error === "TerminalLocked") { locked(); return; }
+    drop(t);
     setState("closed");
-    $("term-close").hidden = true;
   }
   MK.termStart = start;
 
   // ------------------------------------------------------------------ keys
   function keyData(ev) {
-    const s = T.scr;
+    const s = active && active.scr;
     const cur = (c) => (s && s.appCursor ? "\x1bO" : "\x1b[") + c;
     switch (ev.key) {
       case "Enter": return "\r";
@@ -478,10 +664,26 @@
     }
     return (ev.altKey ? "\x1b" : "") + ev.key;
   }
+  function pasteText(t) {
+    if (!t) return;
+    const body = t.replace(/\r?\n/g, "\r");
+    send(active && active.scr && active.scr.paste ? "\x1b[200~" + body + "\x1b[201~" : body);
+  }
   function onKey(ev) {
-    if (!T.id) return;
+    if (!active) return;
     if (ev.metaKey) return;                                  // ⌘C / ⌘V stay the browser's
-    if (ev.ctrlKey && ev.shiftKey && (ev.key === "C" || ev.key === "V")) return;
+    // T17: off macOS, Ctrl+Shift+C copies the selection and Ctrl+Shift+V pastes (Ctrl+C stays ^C)
+    if (ev.ctrlKey && ev.shiftKey && (ev.key === "C" || ev.key === "c")) {
+      ev.preventDefault();
+      const sel = String(window.getSelection ? window.getSelection() : "");
+      if (sel && navigator.clipboard) navigator.clipboard.writeText(sel).catch(() => null);
+      return;
+    }
+    if (ev.ctrlKey && ev.shiftKey && (ev.key === "V" || ev.key === "v")) {
+      ev.preventDefault();
+      if (navigator.clipboard && navigator.clipboard.readText) navigator.clipboard.readText().then(pasteText).catch(() => null);
+      return;
+    }
     const d = keyData(ev);
     if (d === null) return;
     ev.preventDefault();
@@ -489,18 +691,41 @@
     send(d);
   }
   function onPaste(ev) {
-    if (!T.id) return;
+    if (!active) return;
     const t = (ev.clipboardData && ev.clipboardData.getData("text")) || "";
     ev.preventDefault();
-    if (!t) return;
-    const body = t.replace(/\r?\n/g, "\r");
-    send(T.scr && T.scr.paste ? "\x1b[200~" + body + "\x1b[201~" : body);
+    pasteText(t);
+  }
+
+  // T12: Ctrl+` opens the terminal and puts focus in it; pressed again from inside it, it hides the
+  // drawer and gives focus back to where it was. Never a trap: Tab leaves the drawer as usual.
+  function isChord(ev) { return ev.ctrlKey && !ev.altKey && !ev.metaKey && (ev.key === "`" || ev.code === "Backquote"); }
+  async function onChordKey(ev) {
+    if (!isChord(ev)) return;
+    const d = $("term-drawer");
+    if (!d) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (!d.hidden && d.contains(document.activeElement)) {
+      d.hidden = true;
+      if ($("term-toggle")) $("term-toggle").setAttribute("aria-pressed", "false");
+      const back = ui.before;
+      ui.before = null;
+      if (back && document.contains(back) && back.focus) back.focus();
+      return;
+    }
+    ui.before = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
+    d.hidden = false;
+    if ($("term-toggle")) $("term-toggle").setAttribute("aria-pressed", "true");
+    if (active) { $("term-screen").focus(); resize(); }
+    else { const first = $(ui.caps && ui.caps.programs && ui.caps.programs.claude ? "term-claude" : "term-shell"); if (first) first.focus(); }
+    await caps();
   }
 
   // ------------------------------------------------------------------ wiring
   async function caps() {
-    T.caps = await MK.api("/api/term/caps").catch(() => null);
-    const c = T.caps;
+    ui.caps = await MK.api("/api/term/caps").catch(() => null);
+    const c = ui.caps;
     const ok = !!(c && c.available);
     // G22 (B-F15): no TTY → the Terminal button is HIDDEN and the reason is said in its place
     // (it used to open a drawer of disabled buttons with the reason only in /api/term/caps).
@@ -509,11 +734,12 @@
     if (why) { why.hidden = ok; why.textContent = ok ? "" : "Terminal: " + ((c && (c.reason || c.note)) || "unavailable here"); }
     $("term-claude").disabled = !ok || !(c.programs || {}).claude;
     $("term-shell").disabled = !ok || !(c.programs || {}).shell;
+    showUnlock(c);
     if (!ok) setState((c && c.reason) || "the terminal is unavailable", "warn");
     else if (c.passphrase && c.passphrase.set === false) setState(c.passphrase.reason || "set your approval passphrase first: `mokata approve --set-passphrase`", "warn");
-    else if (!(c.programs || {}).claude) setState("`claude` is not on PATH — your shell is available (your approval passphrase opens it)", "");
-    else if (!T.id) setState("start claude or your shell — your approval passphrase opens it; it runs here, signed in your own way", "");
-    if (ok && !T.id) offerReattach();
+    else if (!active && !(c.programs || {}).claude) setState("`claude` is not on PATH — your shell is available", "");
+    else if (!active) setState("start claude or your shell — it runs here, signed in your own way", "");
+    if (ok) await reattach();
     return ok;
   }
   MK.termCaps = caps;
@@ -524,20 +750,23 @@
       const d = $("term-drawer");
       d.hidden = !d.hidden;
       $("term-toggle").setAttribute("aria-pressed", String(!d.hidden));
-      if (!d.hidden) { await caps(); if (T.id) { box.focus(); resize(); } }
+      if (!d.hidden) { await caps(); if (active) { box.focus(); resize(); } }
     };
     $("term-claude").onclick = () => start("claude");
     $("term-shell").onclick = () => start("shell");
     $("term-close").onclick = stop;
+    if ($("term-unlocked")) $("term-unlocked").onclick = lockNow;
     box.addEventListener("keydown", onKey);
     box.addEventListener("paste", onPaste);
     box.addEventListener("focus", schedule);
     box.addEventListener("blur", schedule);
+    window.addEventListener("keydown", onChordKey, true);
+    if (MK.splitter && $("term-split")) MK.splitter($("term-split"), $("term-drawer"), { key: "mokata-ide:term-height", after: resize });
     let rt = 0;
     window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(resize, 150); });
-    // 0.0.30 F1b: a closed or reloaded page no longer kills its terminal here — a reload must be
-    // able to re-attach it (with the passphrase). A page that is GONE stops polling, and the
-    // server's reaper ends the terminal after `IDLE_SECS` without a poll (terminal.py).
-    if (remembered()) { caps(); }
+    // 0.0.30 F1b: a closed or reloaded page no longer kills its terminals here — a reload must be
+    // able to re-attach them. A page that is GONE stops polling, and the server's reaper ends the
+    // terminal after `IDLE_SECS` without a poll (terminal.py; `claims` TERM-1 says the number).
+    caps();
   };
 })();

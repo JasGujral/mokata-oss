@@ -1,0 +1,6 @@
+{
+  "id": "U-change-form-1",
+  "title": "A behaviour an earlier spec covers is replaced",
+  "prompt": "export(rows) must now return JSON Lines (one JSON object per line) instead of CSV; CSV export is dropped. SPEC.md is the spec that shipped CSV. Spec the change, then build it.",
+  "max_turns": 40
+}

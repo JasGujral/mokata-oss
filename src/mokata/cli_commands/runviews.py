@@ -1,5 +1,8 @@
 """progress / sessions / resume / watch / govern — read-only run views (watch opens the IDE)."""
 from __future__ import annotations
+from ..swallow import swallowed
+
+from ._common import add_command
 
 import argparse
 import os
@@ -78,6 +81,7 @@ def cmd_progress_mark(args: argparse.Namespace) -> int:
                 from ..govern.resume import PipelineCheckpoint
                 PipelineCheckpoint(surface.state, run_id).mark_completed()
             except Exception:
+                swallowed()
                 pass
         # MS.S2 — a stage transition is a natural touchpoint to refresh this window's registry
         # entry (its current phase). Degrade-clean: registry upkeep never breaks recording a stage.
@@ -85,6 +89,7 @@ def cmd_progress_mark(args: argparse.Namespace) -> int:
             from .. import session_registry as _SR
             _SR.touch(surface, phase=args.stage)
         except Exception:
+            swallowed()
             pass
         where = f" (run {run_id})" if run_id else ""
         print(f"mokata progress: entered '{args.stage}'{where}.")
@@ -98,6 +103,7 @@ def cmd_progress_mark(args: argparse.Namespace) -> int:
         # EVIDENCE (`ship_review_gate` refuses to ship without it). Losing the first costs a
         # cosmetic; losing the second means a review that happened cannot be proven, which is the
         # one failure the 6r loop exists to make impossible to miss. Do not "fix" this by symmetry.
+        swallowed()
         print(f"mokata progress: could not record '{args.stage}' ({exc}); continuing.")
         return 0
 
@@ -132,12 +138,53 @@ def run_finish_refused_line(reason: str) -> str:
             f"still reads as unfinished.")
 
 
+def cmd_progress_retire(args: argparse.Namespace) -> int:
+    """0.0.31 X1 (SX-7, M3) — `mokata progress finish --idle-days N [--proposal <id>]`. CLI only;
+    the approval is a person's (`mokata approve`, passphrase). Nothing is moved or deleted."""
+    from .. import approval
+    from ..progress import (RETIRE_RUN_ID, RETIRE_TOOL, idle_runs, retire, retire_args,
+                            retire_preview)
+    surface = _load_surface(args.path)
+    runs = idle_runs(surface.root, args.idle_days)
+    if not runs:
+        print(f"mokata progress: no run is idle more than {args.idle_days:g} day(s) — nothing "
+              "to retire.")
+        return 0
+    rargs = retire_args(args.idle_days, runs)
+    if not args.proposal:
+        p = approval.propose(surface.root, tool=RETIRE_TOOL, args=rargs, run_id=RETIRE_RUN_ID,
+                             target="state/run_finished__*",
+                             summary=f"retire {len(runs)} idle run(s)",
+                             preview=retire_preview(args.idle_days, runs))
+        print(retire_preview(args.idle_days, runs))
+        print(f"\nNothing was written. A person approves it with:  mokata approve "
+              f"{p.proposal_id}\nthen run this command again with --proposal {p.proposal_id}.")
+        return 0
+    granted = approval.redeem(surface.root, args.proposal, tool=RETIRE_TOOL, args=rargs,
+                              run_id=RETIRE_RUN_ID)
+    if not granted.granted:
+        print(f"mokata progress: retirement NOT done — {granted.reason}. The idle set may have "
+              "changed since it was approved; propose it again. Nothing was written.")
+        return 1
+    ledger = AuditLedger.from_mokata_dir(surface.mokata_dir)
+    n = retire(surface.root, rargs["runs"], ledger=ledger)
+    approval.record_redemption(ledger, granted.proposal, committed=True)
+    print(f"mokata progress: retired {n} idle run(s). Files stay; `--run <id>` resumes any of them.")
+    return 0
+
+
 def cmd_progress_finish(args: argparse.Namespace) -> int:
     # 0.0.22 C1 (`B-LIFE-FU`) — the ship-completion event. Unlike `mark`, a refusal EXITS 1: a
     # stage mark moves a badge, but a finish is the record that the run is OVER, and a finish that
     # silently did not land is the "accurate about the past, presented as the present" bug B-LIFE
     # was filed for, one layer down.
     from ..progress_events import FinishRefused, record_run_finished, _CURRENT_RUN
+    if getattr(args, "idle_days", None) is not None:
+        return cmd_progress_retire(args)
+    if not args.landing:
+        print(run_finish_refused_line("name how the run was landed: --landing "
+                                      "merged|pr|kept|discarded (or --idle-days N)"))
+        return 1
     try:
         surface = _load_surface(args.path)
         event = record_run_finished(surface, landing=args.landing,
@@ -146,6 +193,7 @@ def cmd_progress_finish(args: argparse.Namespace) -> int:
         print(run_finish_refused_line(str(exc)))
         return 1
     except Exception as exc:                 # noqa: BLE001
+        swallowed()
         print(run_finish_refused_line(f"could not write it ({exc})"))
         return 1
     print(run_finished_line(event["run_id"], args.landing))
@@ -245,6 +293,7 @@ def cmd_progress_record_review(args: argparse.Namespace) -> int:
         # nothing raises, no traceback reaches the user, and the review's own findings are still
         # theirs to act on. What moves is the honesty of the signal — the failure is LOUD in the
         # message and TRUE in the exit code, instead of silent in both.
+        swallowed()
         print(review_record_failed_line(exc))
         return RECORD_REVIEW_FAILED_EXIT
 
@@ -385,6 +434,7 @@ def cmd_progress_review_status(args: argparse.Namespace) -> int:
         # used to print it, and a parse fault can quote the offending log line — a `review_verdict`
         # line carries FINDINGS text, which may quote project content. The fault is named by KIND
         # and located by PATH instead; neither is derived from the log's bytes.
+        swallowed()
         path = review_log_path(surface)
         print(review_read_error_message(FAULT_UNKNOWN, path)
               + f"  → to unblock: {review_read_error_unblock(path)}")
@@ -409,6 +459,7 @@ def _print_review_yield(surface, run_id) -> None:
         print("  " + review_yield(surface, rid).line())
         print("  across runs: " + review_yield_all(surface).line())
     except Exception:  # noqa: BLE001 — a figure that cannot be read is omitted, never a block
+        swallowed()
         pass
 
 
@@ -443,6 +494,7 @@ def cmd_windows(args: argparse.Namespace) -> int:
     try:
         SR.touch(surface)                    # register self so `windows` always shows this window
     except Exception:
+        swallowed()
         pass
     rows = SR.list_sessions(surface)
     if not rows:
@@ -468,6 +520,7 @@ def cmd_windows(args: argparse.Namespace) -> int:
         from .. import session_worktree as SW
         SW.emit_offer_once(surface, rows=rows)
     except Exception:
+        swallowed()
         pass
     return 0
 
@@ -552,9 +605,10 @@ def cmd_worktree_merge(args: argparse.Namespace) -> int:
     # it (approve with `mokata approve <id>`). --proposal: run the approved merge. --recover: decide
     # from git truth what an interrupted merge left, and finish or report it.
     from .. import merge_gate as MG
+    from .. import merge_run as MGR
     root = os.path.abspath(args.path)
     if args.recover:
-        out = MG.recover(root, args.recover, unlock_proposal=args.unlock_proposal or "")
+        out = MGR.recover(root, args.recover, unlock_proposal=args.unlock_proposal or "")
         print(f"mokata worktree merge --recover: {out.state} — {out.message}")
         if out.facts.get("command"):
             print(f"  approve: {out.facts['command']}  then: mokata worktree merge --recover "
@@ -565,7 +619,7 @@ def cmd_worktree_merge(args: argparse.Namespace) -> int:
         if not ok:
             print(f"mokata worktree merge: refused ({code}) — {reason}")
             return 1
-        out = MG.run_merge(root, args.proposal)
+        out = MGR.run_merge(root, args.proposal)
         print(f"mokata worktree merge: {out.state} — {out.message}")
         return 0 if out.merged else 1
     if not args.target:
@@ -777,9 +831,8 @@ def cmd_govern(args: argparse.Namespace) -> int:
 
 
 def register(sub, common):
-    p_prog = sub.add_parser(
-        "progress", parents=[common],
-        help="show the run-progress tracker (done/current/pending); read-only",
+    p_prog = add_command(sub, "progress", group="sessions", neighbour="watch", parents=[common],
+        help='show the run-progress tracker (done/current/pending); read-only (not `watch`, which keeps it live in the terminal or the IDE)',
     )
     p_prog.add_argument("--run", default=None,
                         help="a specific run id (default: the active/most-recent run)")
@@ -820,8 +873,15 @@ def register(sub, common):
         help="record that the run is over and how it was landed (merged/pr/kept/discarded) in "
              "the append-only progress log (writes directly, with no prompt)",
     )
-    p_fin.add_argument("--landing", required=True, choices=list(LANDINGS),
-                       help="how the human chose to land the run")
+    p_fin.add_argument("--landing", default=None, choices=list(LANDINGS),
+                       help="how the human chose to land the run (required unless --idle-days)")
+    p_fin.add_argument("--idle-days", type=float, default=None, metavar="N",
+                       help="retire every unshipped, not-live, unclaimed, unbound run idle more "
+                            "than N days: proposes ONE retirement a person approves (`mokata "
+                            "approve <id>`), then redeem it with --proposal <id>. Files stay")
+    p_fin.add_argument("--proposal", default="",
+                       help="with --idle-days: redeem this approved retirement (the set is "
+                            "re-derived and must be byte-equal)")
     p_fin.add_argument("--run", default=None,
                        help="the run being finished (default: the run resolved for this session)")
     p_fin.set_defaults(func=cmd_progress_finish)
@@ -920,25 +980,20 @@ def register(sub, common):
                            "an unresolvable run BLOCKS rather than reading another run's verdict)")
     p_rs.add_argument("--caught", action="store_true",
                       help="also print what review caught vs what the gates caught in the loop, "
-                           "for this run and across runs (SL.S3)")
+                           "for this run and across runs")
     p_rs.set_defaults(func=cmd_progress_review_status)
 
-    p_sessions = sub.add_parser(
-        "sessions", parents=[common],
-        help="list past + active runs (id, phases passed, resume point); read-only",
+    p_sessions = add_command(sub, "sessions", group="sessions", engage='Engage when you want to list the pipeline runs in this repo, past and active, with the phases each passed and where it would resume', not_='for the live Claude Code windows (that is windows)', neighbour="windows", parents=[common],
+        help='list past + active pipeline runs (id, phases passed, resume point); read-only (not `windows`, which lists the live Claude Code windows)',
     )
     p_sessions.set_defaults(func=cmd_sessions)
 
-    p_windows = sub.add_parser(
-        "windows", parents=[common],
-        help="list the live Claude Code windows on this repo (id, started, alive/stale, phase); "
-             "changes nothing but mokata's own window record. Distinct from `sessions`, which lists "
-             "pipeline runs.",
+    p_windows = add_command(sub, "windows", group="sessions", engage='Engage when several Claude Code windows are open on this repo and you want to see which are alive or stale and what phase each is in', not_='for the pipeline runs (that is sessions)', neighbour="sessions", parents=[common],
+        help="list the live Claude Code windows on this repo (id, started, alive/stale, phase); changes nothing but mokata's own window record (not `sessions`, which lists pipeline runs)",
     )
     p_windows.set_defaults(func=cmd_windows)
 
-    p_worktree = sub.add_parser(
-        "worktree", parents=[common],
+    p_worktree = add_command(sub, "worktree", group="sessions", engage='Engage when you want this session to work in its own git worktree, isolated from other windows, or to list, clean, remove or merge session worktrees', not_='for git branching strategy in general (that is git)', parents=[common],
         help="isolate a session's working tree with a git worktree (create, list, clean, remove, merge)",
     )
     wt_sub = p_worktree.add_subparsers(dest="worktree_command", required=True)
@@ -1014,18 +1069,14 @@ def register(sub, common):
     p_wt_test.add_argument("target", help="the worktree's path or branch")
     p_wt_test.set_defaults(func=cmd_worktree_test)
 
-    p_resume = sub.add_parser(
-        "resume", parents=[common],
-        help="preview where a run resumes — the phase + the gate that still applies",
-    )
+    p_resume = add_command(sub, "resume", group="sessions", neighbour="progress", parents=[common],
+        help='preview where a run resumes: the phase + the gate that still applies (not `progress`, which shows the whole tracker)'    )
     p_resume.add_argument("id", nargs="?", default=None,
                           help="run id to resume (default: the active/most-recent run)")
     p_resume.set_defaults(func=cmd_resume)
 
-    p_watch = sub.add_parser(
-        "watch", parents=[common],
-        help="watch the run: its terminal lanes, or (--open / settings.ux.progress ide|both) the "
-             "IDE's Sessions screen, re-using the IDE already open for this repo",
+    p_watch = add_command(sub, "watch", group="sessions", neighbour="progress", parents=[common],
+        help="watch the run live: its terminal lanes, or (--open / settings.ux.progress ide|both) the IDE's Sessions screen, re-using the IDE already open for this repo (not `progress`, which prints once)",
     )
     p_watch.add_argument("--open", action="store_true",
                          help="open the IDE on its Sessions screen for this run (starts it, or "
@@ -1036,8 +1087,7 @@ def register(sub, common):
                          help="a specific run id (default: the active/most-recent run)")
     p_watch.set_defaults(func=cmd_watch)
 
-    p_govern = sub.add_parser(
-        "govern", parents=[common],
+    p_govern = add_command(sub, "govern", group="governance", parents=[common],
         help="write a clickable local HTML view of the governed state "
              "(rules + memory by kind + pending proposals); changes no project file but the view",
     )

@@ -30,6 +30,7 @@ from mokata import test_ids as TI
 from mokata import test_runs as TR
 from mokata.ide import nav
 from mokata.ide import proof as P
+from mokata.ide import proof_resolve as PR
 from mokata.state import StateStore
 from mokata.tdd_state import state_dir
 
@@ -486,7 +487,7 @@ class OneTarget(_Bound):
                          ("tests/test_a.py::test_a", "tests/test_a.py")):
             self.red_green(tid)
             self.assertEqual(TI.stamp_target(self.d, rel), self.history()[tid]["target"])
-            loc = P._Locator(self.d, self.d)
+            loc = PR._Locator(self.d, self.d)
             self.assertEqual(self.history()[tid]["target"], loc.target(rel))
 
     def test_E2_the_stamp_of_a_link_free_test_is_unchanged(self):

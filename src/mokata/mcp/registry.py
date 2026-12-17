@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
-from typing import Any, Callable, List
+from typing import Any, Callable, List, Optional
 
 from .. import MOKATA_DIR
 from ..config import Surface
@@ -27,14 +27,18 @@ class ToolSpec:
     name: str
     kind: str          # "read" | "write" (0.0.30 J5: the in-chat "approve" kind is deleted)
     fn: Callable[..., Any]
+    #: H3 (0.0.31) — the SX-1 group, declared ONLY by a tool with no CLI/skill twin of the same
+    #: name (`spec_check` twins `spec-check`); a twin takes its twin's group (`mokata.catalog`).
+    group: Optional[str] = None
 
 
 TOOLS: List[ToolSpec] = []
 
 
-def _tool(name: str, kind: str) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+def _tool(name: str, kind: str, *,
+          group: Optional[str] = None) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
     def register(fn: Callable[..., Any]) -> Callable[..., Any]:
-        TOOLS.append(ToolSpec(name=name, kind=kind, fn=fn))
+        TOOLS.append(ToolSpec(name=name, kind=kind, fn=fn, group=group))
         return fn
     return register
 

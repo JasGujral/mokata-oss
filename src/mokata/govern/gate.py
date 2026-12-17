@@ -7,6 +7,7 @@ never committed silently.
 """
 
 from __future__ import annotations
+from ..swallow import swallowed
 
 from ..prompt import ASKED, decline_notice, read_yes_no
 
@@ -14,7 +15,8 @@ from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, field
 from typing import Any, Callable, Iterator, List, Optional, Sequence
 
-from .secrets import Finding, scan
+from .secrets import Finding
+from .secrets_scan import scan
 from .trust import TrustPolicy
 
 WRITE_KINDS = ("code", "memory", "config", "send")
@@ -70,6 +72,7 @@ def _user_config_allowed(req: "WriteRequest") -> bool:
         from ..harness_paths import is_user_harness_config
         return is_user_harness_config(req.target)
     except Exception:  # noqa: BLE001 — unsure means NOT allowed (containment holds)
+        swallowed()
         return False
 
 
@@ -178,6 +181,7 @@ class WriteGate:
                 emit_event(root, SecretScanHit(kind=kind, where=str(req.kind or ""), count=n),
                            actor=str(req.actor or ""))
         except Exception:  # noqa: BLE001 — the observability lane never changes a gate verdict
+            swallowed()
             return
 
     def _carried_forward_seq(self, req: WriteRequest, chash: str) -> Optional[int]:
@@ -205,6 +209,7 @@ class WriteGate:
         try:
             entries = self.ledger.entries()
         except Exception:
+            swallowed()
             return None                      # an unreadable ledger means ASK, never assume
         for entry in reversed(entries):
             if (entry.get("kind") == "write_gate" and entry.get("decision") == "approved"

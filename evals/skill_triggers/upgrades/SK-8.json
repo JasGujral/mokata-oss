@@ -1,0 +1,48 @@
+{
+ "upgrade": "SK-8",
+ "host": "review",
+ "positive": [
+  "Develop says it's finished \u2014 review the whole feature against every acceptance criterion in the spec",
+  "Check the finished feature against the spec, ignoring the ticked boxes",
+  "Tests are green; review my diff: is every spec requirement actually implemented?",
+  "Review my diff against the whole spec before merging and list what is missing",
+  "Review the diff for behaviour the spec never asked for",
+  "The tasks are all ticked; review the diff against the spec to confirm nothing is missing",
+  "Review the implementation against the spec: anything contradicting a criterion?",
+  "Check this change meets the spec end to end before the final review verdict",
+  "Review the finished diff: which spec requirements are only partly met?",
+  "Does the diff meet the spec? Review every criterion, not just the last commit"
+ ],
+ "near_miss": [
+  {
+   "prompt": "Write the spec and acceptance criteria for a CSV export"
+  },
+  {
+   "prompt": "Implement the next task in the plan"
+  },
+  {
+   "prompt": "Split the approved spec into independent subtasks"
+  },
+  {
+   "prompt": "Amend the spec to add a new requirement"
+  },
+  {
+   "prompt": "Write failing tests for each acceptance criterion"
+  },
+  {
+   "prompt": "Where is this run in the pipeline right now?"
+  },
+  {
+   "prompt": "Brainstorm features for the next release"
+  },
+  {
+   "prompt": "Read me the product specification sheet of this laptop"
+  },
+  {
+   "prompt": "Reproduce the bug the spec mentions"
+  },
+  {
+   "prompt": "Land the change and choose how to merge it"
+  }
+ ]
+}

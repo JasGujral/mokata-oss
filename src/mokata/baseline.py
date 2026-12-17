@@ -12,6 +12,7 @@ no network call.
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 import math
 import os
@@ -73,6 +74,7 @@ def silence_seconds(manifest: Any = None) -> float:
             s = manifest.setting(BASELINE_SETTINGS_KEY, {}) or {}
             value = s.get("silence_seconds") if isinstance(s, dict) else None
     except Exception:  # noqa: BLE001 — a settings read must never take the baseline down
+        swallowed()
         value = None
     if value is None or isinstance(value, bool):
         return float(BASELINE_SILENCE_SECONDS)

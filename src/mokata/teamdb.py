@@ -32,6 +32,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 import datetime as _dt
 import threading
@@ -197,6 +198,7 @@ def _server_major(conn: Any) -> Optional[int]:
         # mokata cannot import without a hard dependency on the optional extra. It is also not a
         # silent degrade — the None it returns is a DECLARED outcome (`FLOOR_UNKNOWN`) that every
         # consumer renders as "not judged", never as "too old".
+        swallowed()
         return None
     return raw // 10000 if raw > 0 else None
 
@@ -506,7 +508,7 @@ MEMORY_LAST_RECALLED_AT_COLUMN = _lifecycle.LAST_RECALLED_AT_COLUMN
 # The mokata-OWNED shared tables `team init` provisions (doc 48 §3). Each name mirrors the
 # table the corresponding runtime backend already uses, so a runtime connect finds it present
 # and its own IF-NOT-EXISTS is a no-op:
-#   memory items    -> memory/backends.py PostgresBackend
+#   memory items    -> memory/backends_postgres.py PostgresBackend
 #   session bundles -> session_transport.PostgresTransport
 #   audit ledger    -> team_audit.SharedAuditLog (append-only)
 #   events          -> provisioned only; local-first population until a later UI (doc 48)
@@ -589,6 +591,7 @@ def _read_schema_version(conn: Any) -> "tuple[bool, Optional[int], Optional[int]
         row = conn.execute(_VERSION_SQL).fetchone()
         ranged = True
     except Exception as exc:
+        swallowed()
         state = getattr(exc, "sqlstate", None)
         if state == _UNDEFINED_TABLE:
             return False, None, None
@@ -597,6 +600,7 @@ def _read_schema_version(conn: Any) -> "tuple[bool, Optional[int], Optional[int]
         try:                                   # the legacy artifact — version only.
             row = conn.execute(_VERSION_SQL_LEGACY).fetchone()
         except Exception as exc2:
+            swallowed()
             if getattr(exc2, "sqlstate", None) == _UNDEFINED_TABLE:
                 return False, None, None
             raise
@@ -650,6 +654,7 @@ def probe(dsn: str, *, budget_ms: int = PROBE_BUDGET_MS) -> ProbeResult:
                                detail="psycopg driver not installed (optional extra 'postgres')",
                                error="driver-absent", conn_reason=CONN_DRIVER_ABSENT)
     except Exception:  # pragma: no cover - find_spec is robust
+        swallowed()
         pass
 
     box: dict = {}
@@ -681,6 +686,7 @@ def probe(dsn: str, *, budget_ms: int = PROBE_BUDGET_MS) -> ProbeResult:
             box["schema_version"] = version
             box["schema_min_supported"] = min_supported
         except Exception as exc:                          # connect / query failure
+            swallowed()
             box["error"] = str(exc)
             box["conn_reason"] = _conn_reason_from_exc(exc)
         finally:

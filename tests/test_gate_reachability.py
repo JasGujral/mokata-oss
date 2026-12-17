@@ -103,7 +103,7 @@ DISPATCH_TABLES = (("hook_cli.py", "_SUBCOMMANDS"),)
 GATE_ENFORCERS = {
     # doc 85 §4 names these two outright
     "write-gate": ("govern/gate.py", "WriteGate.submit"),
-    "secret-guard": ("govern/secrets.py", "scan"),
+    "secret-guard": ("govern/secrets_scan.py", "scan"),
     # §4 names the module; the one callable that returns a refusable verdict
     "spec-persisted": ("engine/spec_gate.py", "check_spec_persisted"),
     "completeness": ("engine/completeness.py", "run_completeness_gate"),
@@ -127,6 +127,10 @@ GATE_ENFORCERS = {
     # 0.0.30 F4 (J12) — `git_control.refusal` is the callable that returns the BLOCKED line (or ""
     # for a write a person approved); `hits` only decides whether the call is in scope.
     "git-control": ("git_control.py", "refusal"),
+    # 0.0.31 X1 (SX-6) — `at_emit` returns the BLOCKED dict for a small-route spec_emit (`at_amend`
+    # is its amend twin, `progress_events._route_ship_block` the ship re-measure; all three call the
+    # same `measure`). One row: the emit refusal is the gate's entry.
+    "small-route": ("small_route.py", "at_emit"),
     # 0.0.25 Lane D2 — the six frontend/backend DOMAIN gates. One module enforces all six; each
     # gate's refusing callable is its own `check_*` (the function whose FAIL state the Sentinel
     # turns into exit 1), reached from `mokata gate check` -> `run_domain_gate`, which calls each by
@@ -397,18 +401,16 @@ class TestTheEntryPointDerivationIsGrounded(unittest.TestCase):
         """No silent drops: a `set_defaults(func=…)` the derivation cannot resolve would shrink
         the closure without saying so."""
         declared = 0
-        # CORPUS: THE WORKING TREE. This asks what mokata SHIPS, and `sync-public.sh` mirrors
-        # with `rsync`, which copies the working tree — an untracked `.py` under `src/` really is
-        # published. The index would be blind to exactly the file most likely to break the rule.
-        for base, _dirs, files in os.walk(os.path.join(SRC, "cli_commands")):
-            for name in files:
-                if not name.endswith(".py"):
-                    continue
-                tree = ast.parse(_read(os.path.join(base, name)))
-                for node in ast.walk(tree):
-                    if (isinstance(node, ast.Call)
-                            and getattr(node.func, "attr", None) == "set_defaults"):
-                        declared += sum(1 for kw in node.keywords if kw.arg == "func")
+        # This asks what mokata SHIPS, and `sync-public.sh` mirrors with `rsync`, so an untracked
+        # `.py` under `src/` really is published: the corpus is what ships, not what is committed.
+        for rel, path in _support.iter_files(os.path.join(SRC, "cli_commands"), _support.SHIPS):
+            if not rel.endswith(".py"):
+                continue
+            tree = ast.parse(_read(path))
+            for node in ast.walk(tree):
+                if (isinstance(node, ast.Call)
+                        and getattr(node.func, "attr", None) == "set_defaults"):
+                    declared += sum(1 for kw in node.keywords if kw.arg == "func")
         handlers = sum(1 for r in _live_entries().values() if r == "cli-subcommand")
         self.assertEqual(handlers, declared,
                          "every set_defaults(func=…) must resolve to a real def")

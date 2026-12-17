@@ -32,6 +32,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from ..swallow import swallowed
 
 import json
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
@@ -80,6 +81,7 @@ class JournalOverlay(MemoryBackend):
             try:
                 item = MemoryItem.from_dict(json.loads(e.payload["doc"]))
             except Exception:  # pragma: no cover - skip an unreadable entry
+                swallowed()
                 continue
             if e.op == OP_DELETE:
                 deletes.add(e.key)

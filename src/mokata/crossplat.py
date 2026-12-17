@@ -15,6 +15,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 import getpass
 
@@ -49,4 +50,5 @@ def current_user() -> str:
         # would encode a version+platform matrix that goes stale. Nothing degrades: "" is the
         # documented "unresolvable user", every caller already handles it, and the callers that
         # NEED an identity (team writes) fail-closed on the empty string with a named fix.
+        swallowed()
         return ""

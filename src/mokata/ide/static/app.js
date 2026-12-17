@@ -173,7 +173,10 @@ function typing(ev) {
   const t = ev.target;
   if (!t || t === document.body) return false;
   const tag = (t.tagName || "").toLowerCase();
-  return tag === "input" || tag === "textarea" || tag === "select" || t.isContentEditable;
+  // 0.0.31 S4: a focused surface that takes text itself (the terminal screen, `data-keys="text"`) is
+  // typing too — a single-key shortcut or the `g` chord must never eat a letter meant for the shell
+  return tag === "input" || tag === "textarea" || tag === "select" || t.isContentEditable
+    || (t.dataset && t.dataset.keys === "text");
 }
 MK.typing = typing;
 
@@ -1207,6 +1210,7 @@ const CORE_KEYS = [
   ["] / [", "next / previous changed file"], ["j / k", "next / previous hunk or change"], ["u", "next unseen file"],
   ["e", "open the Review file in Code"], ["Alt+← / Alt+→", "back / forward"], ["> / < / !", "next / previous session · most urgent"],
   ["Esc", "close the overlay · back from the graph"], ["?", "this list"],
+  ["Ctrl+`", "open the terminal · again from inside it: close it and go back"],
 ];
 function keysHelp(open) {
   const box = $("keys-help");
@@ -1224,6 +1228,54 @@ function keysHelp(open) {
   $("keys-close").focus();
 }
 MK.keysHelp = keysHelp;
+
+// 0.0.31 S4 (T16) — a keyboard splitter: `handle` resizes `target`'s height. A separator with its
+// value, ↑/↓ by a step, Home/End to the bounds, or a pointer drag; the height is the page's own
+// state (localStorage `key`). `after` runs once the size settles (the terminal re-measures).
+function splitter(handle, target, o) {
+  const opt = o || {};
+  const step = 24;
+  const min = () => opt.min || 120;
+  const max = () => Math.max(min(), Math.round(window.innerHeight * (opt.maxFrac || 0.8)));
+  handle.setAttribute("role", "separator");
+  handle.setAttribute("aria-orientation", "horizontal");
+  handle.setAttribute("aria-label", opt.label || "Resize the terminal");
+  handle.tabIndex = 0;
+  const set = (px, keep) => {
+    const h = Math.max(min(), Math.min(max(), Math.round(px)));
+    target.style.height = h + "px";
+    handle.setAttribute("aria-valuemin", String(min()));
+    handle.setAttribute("aria-valuemax", String(max()));
+    handle.setAttribute("aria-valuenow", String(h));
+    if (keep && opt.key) { try { localStorage.setItem(opt.key, String(h)); } catch (_e) { /* no storage */ } }
+    if (opt.after) opt.after();
+    return h;
+  };
+  let saved = 0;
+  try { saved = parseInt(localStorage.getItem(opt.key) || "0", 10) || 0; } catch (_e) { saved = 0; }
+  if (saved) set(saved, false);
+  else {
+    handle.setAttribute("aria-valuemin", String(min()));
+    handle.setAttribute("aria-valuemax", String(max()));
+  }
+  const now = () => target.getBoundingClientRect().height || min();
+  handle.addEventListener("keydown", (ev) => {
+    const to = { ArrowUp: now() + step, ArrowDown: now() - step, Home: min(), End: max() }[ev.key];
+    if (to === undefined) return;
+    ev.preventDefault();
+    set(to, true);
+  });
+  handle.addEventListener("pointerdown", (ev) => {
+    ev.preventDefault();
+    const y0 = ev.clientY, h0 = now();
+    const move = (e) => set(h0 + (y0 - e.clientY), false);
+    const up = (e) => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); set(h0 + (y0 - e.clientY), true); };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  });
+  return { set };
+}
+MK.splitter = splitter;
 
 function onKey(ev) {
   const mod = ev.metaKey || ev.ctrlKey;

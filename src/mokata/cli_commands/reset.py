@@ -1,6 +1,8 @@
 """reset — remove mokata state (uninstall / reset; --keep-config keeps the manifest)."""
 from __future__ import annotations
 
+from ._common import add_command
+
 import argparse
 import sys
 
@@ -31,8 +33,7 @@ def cmd_reset(args: argparse.Namespace) -> int:
 
 
 def register(sub, common):
-    p_reset = sub.add_parser(
-        "reset", parents=[common],
+    p_reset = add_command(sub, "reset", group="setup", engage='Engage when you want to uninstall mokata from this repo or wipe its state and start over, removing the .mokata directory', not_='to undo mokata setup wiring in Claude Code (that is unsetup)', parents=[common],
         help="remove mokata state (.mokata/); --keep-config keeps the manifest",
     )
     p_reset.add_argument("--keep-config", action="store_true",

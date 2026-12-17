@@ -27,13 +27,15 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from ..swallow import swallowed
 
 import os
 from typing import Any, Dict, List, Optional, Tuple
 
 from .. import MOKATA_DIR, TEMP_LOCAL_DIRNAME
 from ..manifest import ManifestError
-from .backends import MemoryBackend, SQLiteBackend, build_postgres_backend
+from .backends import MemoryBackend, SQLiteBackend
+from .backends_postgres import build_postgres_backend
 
 MEMORY_DIRNAME = "memory"
 
@@ -447,6 +449,7 @@ def _identity_and_access_for(surface: Any) -> Tuple[Any, Any]:
         # contract is never-raise (it resolves the run identity and falls back to a placeholder),
         # so there is no honest class to enumerate here. An unresolvable identity is not a degrade
         # of a capability — the write path stamps a placeholder author and carries on.
+        swallowed()
         identity = None
     try:
         from .. import run_mode as _rm

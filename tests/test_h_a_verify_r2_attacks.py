@@ -204,11 +204,11 @@ class PlanApplyDigest(_Weak):
         self.assertTrue(any("changed since the plan" in l for l in out), out)
 
     def test_rebake_step_refuses_a_bridge_record_swapped_after_the_plan(self):
-        from mokata import harness_setup as HS
+        from mokata import harness_bridge
         from mokata.ide import bus as B_x
         self._setup()
         rec = B_x.read_bridge(self.root)
-        HS.rebake_token(Path(self.local), {"port": rec["port"], "token": "S" * 40}, self.root)
+        harness_bridge.rebake_token(Path(self.local), {"port": rec["port"], "token": "S" * 40}, self.root)
         steps = self._plan()
         self.assertEqual(["rebake"], [s.kind for s in steps if s.kind != "refuse"], steps)
         B_x.write_bridge(self.root, B_x.new_bridge_record(self.root, rec["port"]))   # swap after plan

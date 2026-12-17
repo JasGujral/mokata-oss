@@ -25,9 +25,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import re
 import secrets as _secrets
+import stat
 import time
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -390,7 +392,20 @@ def save(root: str, doc: Any, *, claude_version: str = "", now: Optional[float] 
     claimed = {int(x) for x in (doc.get("pages_read") or []) if isinstance(x, int)}
     pages_read = (claimed & served) if served else set()
     res = G.Resolver(bundle, rec["blobs"], pages_read, rec["page_of"], _git_text(root))
-    sections, dropped = G.check_doc(doc, res, R.mermaid_problem)
+    t = bundle["target"]
+    kind = "proposal" if t.get("kind") == "proposal" else "change"   # the page that RENDERS
+    try:
+        page_kind = G.page_kind_of(doc)   # `change` or `review` (0.0.31 S3)
+    except ValueError as exc:
+        raise SaveRefused(str(exc)) from exc
+    if kind == "proposal":
+        if page_kind == "review":
+            raise SaveRefused("a proposal target takes a proposal page, not a review page")
+        page_kind = "proposal"
+    approach = _page_approach(bundle, doc) if kind == "proposal" else None
+    sections, dropped = G.check_doc(
+        doc, res, R.mermaid_problem, R.section_ids(kind), page_kind,
+        list(approach["targets"]) if approach is not None else None)
     for s in sections:
         for b in s["blocks"]:
             b["text"] = G.redact(b.get("text") or "")[0]
@@ -398,12 +413,16 @@ def save(root: str, doc: Any, *, claude_version: str = "", now: Optional[float] 
                 b["mermaid"] = G.redact(b["mermaid"])[0]
     model = doc.get("model") if isinstance(doc.get("model"), str) else ""
     model = re.sub(r"[^\w.\-:/ ]", "", model)[:80]
-    t = bundle["target"]
     sid = check_sid(B.sid_of(B.parse_target(t["spec"])))
     kept = sum(len(s["blocks"]) for s in sections)
     meta = {"claude_version": claude_version[:40], "model": model, "generated_at": _iso(now),
             "dropped": len(dropped)}
-    page, cites, diagrams = R.render(bundle, sections, meta)
+    items: List[Dict[str, Any]] = []
+    capped: Dict[str, int] = {}
+    if approach is not None:
+        items, capped = _page_items(root, bundle, approach, sections)
+        meta.update(approach=approach["name"], items=items)
+    page, cites, diagrams = R.render(bundle, sections, meta, kind=kind)
     problems = R.validate(page)
     if problems:
         raise SaveRefused("the rendered page failed validation: " + "; ".join(problems[:5]))
@@ -426,12 +445,24 @@ def save(root: str, doc: Any, *, claude_version: str = "", now: Optional[float] 
                    "omitted": [{"path": f["path"], "why": f["shown"]} for f in bundle["files"]
                                if f.get("shown") != "full"],
                    "cites": cites, "diagrams": diagrams,
-                   "page_sha256": hashlib.sha256(page_bytes).hexdigest(), "pruned": 0}
+                   "page_sha256": hashlib.sha256(page_bytes).hexdigest(), "pruned": 0,
+                   "page_kind": page_kind}
+        if approach is not None:
+            sidecar.update(approach=approach["name"], items=items, truncated=dict(
+                (bundle.get("proposal") or {}).get("truncated") or {}, **capped))
+        if page_kind == "review":
+            # 0.0.31 S3 — the whole-code pass's grades: `record_review_verdict` reads them as the
+            # floor of the run's Blocking count (a narrowing read of this store, never an order).
+            sidecar["grades"] = G.grade_counts(sections)
         d.write(ts + ".html", page_bytes)
         pruned = _prune_pages(d, keep=KEEP_PAGES)
         sidecar["pruned"] = pruned
         d.write(ts + ".json", _dump(sidecar))
     _ledger(root, sidecar)
+    if approach is not None:
+        _after_approval(root, t.get("run_id") or "", {
+            "review_id": review_id, "content_hash": bundle["content_hash"],
+            "approach": approach["name"], "items": items})
     return {"status": "saved", "review_id": review_id,
             "path": "/".join((MOKATA_DIR, TEMP_LOCAL_DIRNAME, REVIEWS, sid, ts + ".html")),
             "kept": kept, "dropped": len(dropped),
@@ -457,7 +488,101 @@ def _ledger(root: str, s: Dict[str, Any]) -> None:
         target_kind=s["target"]["kind"], base_sha=s["target"].get("base_sha") or "",
         head_sha=s["target"].get("head_sha") or "", content_hash=s["content_hash"],
         page_sha256=s["page_sha256"], kept=s["kept"], dropped_count=s["dropped_count"],
-        pruned_count=s["pruned"])
+        pruned_count=s["pruned"], page_kind=s["page_kind"])
+
+
+# ============================================================================ proposal pages
+
+def _page_approach(bundle: Dict[str, Any], doc: Dict[str, Any]) -> Dict[str, Any]:
+    """The `a:` fact a proposal page is about (`doc.approach`, else the chosen, else the only one)."""
+    from . import proposal as P
+    a = P.approach_of(bundle, doc.get("approach"))
+    if a is None:
+        names = [f["name"] for f in bundle["facts"] if f["kind"] == "approach"]
+        raise SaveRefused(f"name the approach this page is about (`approach`): one of {names}")
+    return a
+
+
+def _run_store(root: str, run_id: str) -> Any:
+    from ..session_state import scoped_store
+    from ..state import StateStore
+    from ..tdd_state import state_dir
+    return scoped_store(StateStore(state_dir(root)), run_id)
+
+
+def _page_items(root: str, bundle: Dict[str, Any], approach: Dict[str, Any],
+                sections: List[Dict[str, Any]]) -> Tuple[List[Dict[str, Any]], Dict[str, int]]:
+    """`(items, caps hit)`: the derived half (mokata's `u:`/`x:` of the approach's targets) plus
+    one proposed item per kept user_path / edge_case row (its id set on the block). Refused when
+    the set is empty, or when an id the approved set holds would map to a different label."""
+    from . import proposal as P
+    items = P.derived_items(bundle, list(approach["targets"]))
+    have = {i["id"] for i in items}
+    capped: Dict[str, int] = {}
+    proposed = 0
+    for s in sections:
+        for b in s["blocks"]:
+            if b["kind"] not in P.PROPOSED_KINDS or "target" not in b:
+                continue
+            it = P.proposed_item(b)
+            b["item_id"] = it["id"]
+            if it["id"] in have:
+                continue
+            if proposed >= P.MAX_PROPOSED:
+                capped["proposed"] = capped.get("proposed", 0) + 1
+                continue
+            have.add(it["id"])
+            items.append(it)
+            proposed += 1
+    if not items:
+        raise SaveRefused("a proposal page with no item names nothing to approve — the approach's "
+                          "targets have no derived path or edge point, and no user_path / "
+                          "edge_case row was kept")
+    run_id = bundle["target"].get("run_id") or ""
+    held = (_run_store(root, run_id).read("approved_approach") or {}) if run_id else {}
+    approved = {i.get("id"): i.get("label") for i in ((held.get("page") or {}).get("items")
+                                                      or [])}
+    for i in items:
+        if i["id"] in approved and approved[i["id"]] != i["label"]:
+            raise SaveRefused(f"item {i['id']} is approved as {approved[i['id']]!r} but this page "
+                              f"labels it {i['label']!r} — an id never changes its meaning")
+    return items, capped
+
+
+def _after_approval(root: str, run_id: str, page: Dict[str, Any]) -> None:
+    """A proposal page saved for the APPROVED approach grows the approved set (never shrinks it)."""
+    if not run_id:
+        return
+    from ..brainstorm import append_page_items
+    append_page_items(_run_store(root, run_id), page["approach"], page)
+
+
+def latest_proposal_page(root: str, run_id: str, approach: str) -> Optional[Dict[str, Any]]:
+    """The run's newest proposal page for `approach` (by `generated_ts`, then name) as
+    `{review_id, content_hash, approach, items}` — what approval copies into the hand-off."""
+    if not B.ID_RE.match(run_id or ""):
+        return None
+    d = _reviews(root, "run-" + run_id, create=False)
+    if d is None:
+        return None
+    best: Optional[Tuple[float, str, Dict[str, Any]]] = None
+    with d:
+        for n in d.names():
+            m = PAGE_RE.match(n)
+            if not m or m.group(2) != "json":
+                continue
+            sc = _load(d, n)
+            if not isinstance(sc, dict) or sc.get("schema") != SIDECAR or \
+                    sc.get("page_kind") != "proposal" or sc.get("approach") != approach:
+                continue
+            key = (float(sc.get("generated_ts") or 0), m.group(1))
+            if best is None or key > best[:2]:
+                best = (key[0], key[1], sc)
+    if best is None:
+        return None
+    sc = best[2]
+    return {"review_id": sc["id"], "content_hash": sc["content_hash"], "approach": approach,
+            "items": [dict(i) for i in sc.get("items") or []]}
 
 
 # ===================================================================================== reading
@@ -517,23 +642,74 @@ def list_reviews(root: str, sid: Optional[str] = None, *, stale: bool = True
                         continue
                     sc = _load(d, n)
                     rid = f"{s}/{m.group(1)}"
-                    if not sc or sc.get("schema") != SIDECAR:
+                    if not isinstance(sc, dict) or sc.get("schema") != SIDECAR:
                         out.append({"id": rid, "sid": s, "state": "unreadable",
                                     "why": "unreadable — regenerate (the sidecar is not "
                                            f"{SIDECAR}); reveal it in its folder to remove it",
                                     "generated_ts": d.mtime(n)})
                         continue
-                    row = {"id": rid, "sid": s, "session_id": sc.get("session_id"),
-                           "run_id": sc.get("run_id"), "target": sc.get("target"),
-                           "generated_at": sc.get("generated_at"),
-                           "generated_ts": sc.get("generated_ts") or 0, "kept": sc.get("kept"),
-                           "dropped": sc.get("dropped_count"), "pruned": sc.get("pruned", 0),
-                           "content_hash": sc.get("content_hash")}
-                    if stale:
-                        row.update(staleness(root, sc, cache))
+                    row = dict(row_of(sc), id=rid, sid=s)
+                    if row["page_kind"] is None:
+                        # 0.0.31 S4 (b): a kind `save` never writes is not read as a change page;
+                        # the readable keys stay, so it is listed where they say, never opened
+                        row.update(state="unreadable",
+                                   why="unreadable — regenerate (the sidecar's page_kind is "
+                                       "missing or unknown)")
+                    elif stale:
+                        row.update(staleness(root, row, cache))
                     out.append(row)
     out.sort(key=lambda r: (-(r.get("generated_ts") or 0), r["id"]))
     return {"reviews": out, "count": len(out), "bytes": total_bytes, "keep": KEEP_PAGES}
+
+
+def _str(v: Any) -> Optional[str]:
+    return v if isinstance(v, str) else None
+
+
+def _int(v: Any) -> int:
+    return v if isinstance(v, int) and not isinstance(v, bool) else 0
+
+
+def row_of(sc: Dict[str, Any]) -> Dict[str, Any]:
+    """A listing row from a sidecar, every field NORMALISED here, once (0.0.31 S4 (b) fix round 1):
+    a sidecar is store content, so any field may hold any JSON value, and no reader of a row (this
+    listing, S3's review floor, the IDE index, the timeline) may raise on one bad page. A key or text
+    that is not a string is None; a count that is not an int is 0; a time that is not a finite
+    number is 0; a `page_kind` that is not one of the kinds — by type and by value — is None (the
+    caller lists it unreadable); `target` keeps only its string fields (and string `refs`)."""
+    kind = sc.get("page_kind")
+    ts = sc.get("generated_ts")
+    t = sc.get("target") if isinstance(sc.get("target"), dict) else {}
+    target: Dict[str, Any] = {k: v for k, v in t.items()
+                              if isinstance(k, str) and isinstance(v, (str, bool))}
+    refs = t.get("refs")
+    if isinstance(refs, dict):
+        target["refs"] = {k: v for k, v in refs.items() if isinstance(k, str) and isinstance(v, str)}
+    return {"session_id": _str(sc.get("session_id")), "run_id": _str(sc.get("run_id")),
+            "target": target, "generated_at": _str(sc.get("generated_at")),
+            "generated_ts": ts if isinstance(ts, (int, float)) and not isinstance(ts, bool)
+            and math.isfinite(ts) else 0,
+            "kept": _int(sc.get("kept")), "dropped": _int(sc.get("dropped_count")),
+            "pruned": _int(sc.get("pruned")), "content_hash": _str(sc.get("content_hash")),
+            "page_kind": kind if isinstance(kind, str) and kind in G.BLOCK_KINDS_BY_PAGE else None}
+
+
+def store_dirs(root: str) -> Dict[str, Tuple[int, int, int]]:
+    """`{page directory: (st_dev, st_ino, st_mtime_ns)}` — ONE listing of the store's top directory
+    and one no-follow stat per entry, no sidecar read (0.0.31 S4 (b): the IDE's page index re-reads
+    only a directory whose triple moved; every page write is a rename inside its directory)."""
+    top = _reviews(root, create=False)
+    if top is None:
+        return {}
+    out: Dict[str, Tuple[int, int, int]] = {}
+    with top:
+        for n in top.names():
+            if not B.ID_RE.match(n) or n.lower() in _RESERVED:
+                continue
+            st = top._lstat(n)
+            if st is not None and stat.S_ISDIR(st.st_mode):
+                out[n] = (int(st.st_dev), int(st.st_ino), int(st.st_mtime_ns))
+    return out
 
 
 def staleness(root: str, sc: Dict[str, Any], cache: Optional[Dict[str, Any]] = None
@@ -706,4 +882,4 @@ __all__ = ["save", "SaveRefused", "list_reviews", "read_page", "read_sidecar", "
            "cache_bundle", "load_bundle", "find_cached", "page_view", "mark_served",
            "new_request", "update_request", "requests", "request_state", "write_job",
            "cancel_requested", "request_cancel", "list_jobs", "check_sid", "check_review_id",
-           "store_size", "KEEP_PAGES", "KEEP_BUNDLES", "CACHE_MAX_BYTES", "record_size", "view", "NeedsRebuild"]
+           "store_size", "store_dirs", "row_of", "KEEP_PAGES", "KEEP_BUNDLES", "CACHE_MAX_BYTES", "record_size", "view", "NeedsRebuild"]

@@ -277,25 +277,129 @@ class Stdin(unittest.TestCase):
         self.assertNotIn("stream.buffer.read()", emit)
 
     def test_64_mib_with_the_secret_on_the_last_line_blocks(self):
+        """`SECRET-GUARD-64MIB-WINDOWS-AT-BUDGET` (0.0.31 M0): graded by `grade_64mib`, so the run passes
+        on a block, or on a cannot-scan ask that arrived only after the guard really spent its scan
+        budget. A fail-open, an early ask, a late ask or a guard that never saw the content is red on
+        every platform. `MOKATA_HOOK_SPENT_S` is removed so `spent = 0` holds."""
         d = tempfile.mkdtemp(prefix="mk-c-64-")
         self.addCleanup(shutil.rmtree, d, True)
         body = ("x = 1\n" * ((64 << 20) // 6)) + f"k = '{SECRET}'\n"
         raw = _payload("default", content=body).encode()
         env = dict(os.environ, PYTHONPATH=SRC, CLAUDE_PLUGIN_DATA=d,
                    MOKATA_HOOK_SPOOL=os.path.join(d, "sp"))
-        t0 = time.monotonic()
+        env.pop(E.SPENT_ENV, None)
+        t0 = time.perf_counter()
         p = subprocess.run([sys.executable, "-m", "mokata_emit", "secret-guard"], input=raw,
                            env=env, capture_output=True, timeout=600)
-        took = time.monotonic() - t0
-        self.assertEqual(2, p.returncode, p.stderr[-400:])
-        self.assertNotIn(b"could not scan", p.stderr)
-        sys.stderr.write(f"\n[C-ROW22] 64 MiB secret-guard on {sys.platform}: {took:.2f} s\n")
-        # The scan finishing inside its OWN 90 s budget is proven by the line above: past it the
-        # guard says "could not scan". `took` is the outer wall clock — interpreter start plus piping
-        # 64 MiB — so the contract it can grade is the hook's 120 s timeout, the point at which
-        # Claude Code would stop waiting (it measured 90.36 s on a Windows runner, mirror run
-        # 45969727868, with a complete scan and a correct block).
-        self.assertLess(took, perf.HOOK_TIMEOUT_S["secret-guard"])
+        took = time.perf_counter() - t0
+        sys.stderr.write(f"\n[C-ROW22] 64 MiB secret-guard on {sys.platform}: rc {p.returncode}, "
+                         f"{took:.2f} s\n")
+        problem = grade_64mib(p.returncode, p.stdout, p.stderr, took)
+        self.assertIsNone(problem, problem)
+
+
+def _ask_window():
+    """(lo, hi) for a cannot-scan ask, from the guard's own constants, never typed. `lo` is the scan
+    budget at `spent = 0` (the earliest the guard may give up having really tried); `hi` adds the exit
+    margin the guard keeps back for rendering and exit."""
+    lo = min(H.SECRET_SCAN_BUDGET_S, H.SECRET_TIMEOUT_S - H._SECRET_EXIT_MARGIN_S)
+    hi = lo + H._SECRET_EXIT_MARGIN_S
+    assert hi <= perf.HOOK_TIMEOUT_S["secret-guard"], (lo, hi)
+    return lo, hi
+
+
+def grade_64mib(rc, stdout, stderr, took):
+    """None when the 64 MiB run is acceptable, else the reason it is red. PURE: every input is passed.
+
+    Block arm: rc 2, the guard's own `BLOCKED` line, no "could not scan", inside the
+    harness timeout. Ask arm: rc 0, a PreToolUse
+    `ask` whose reason is `(scan-budget`, and `lo <= took < hi`. Anything else is red."""
+    lo, hi = _ask_window()
+    out = stdout.decode("utf-8", "replace") if isinstance(stdout, bytes) else (stdout or "")
+    err = stderr.decode("utf-8", "replace") if isinstance(stderr, bytes) else (stderr or "")
+    if rc == 2:
+        if "could not scan" in err:
+            return "rc 2 but the guard could not scan: %s" % err[-300:]
+        if "BLOCKED" not in err:
+            return "rc 2 but not the secret-guard's block: %s" % err[-300:]
+        if took >= perf.HOOK_TIMEOUT_S["secret-guard"]:
+            return "blocked after %.2f s, past the harness timeout" % took
+        return None
+    if rc != 0:
+        return "rc %d is neither a block nor an ask: %s" % (rc, err[-300:])
+    try:
+        decision = json.loads(out)["hookSpecificOutput"]
+        kind, reason = decision["permissionDecision"], decision["permissionDecisionReason"]
+    except (ValueError, KeyError, TypeError):
+        return "rc 0 without an ask payload: FAIL-OPEN (stdout %r)" % out[:200]
+    if kind != "ask":
+        return "rc 0 with decision %r: FAIL-OPEN" % kind
+    if "(scan-budget" not in reason:
+        return "an ask that is not a scan-budget ask (the guard did not run out of budget): %r" % reason
+    if took < lo:
+        return "an EARLY scan-budget ask at %.2f s (< %.1f s): the guard never spent its budget" % (took, lo)
+    if took >= hi:
+        return "a LATE scan-budget ask at %.2f s (>= %.1f s, measured at exit)" % (took, hi)
+    return None
+
+
+class Grade64MiB(unittest.TestCase):
+    """The grader's cells, each a planted run result (no 64 MiB child)."""
+
+    def _ask(self, code="scan-budget"):
+        return E.ask_payload(E.cannot_scan_message("Write", code, "", "default")).encode()
+
+    def test_constants_are_the_guards_own(self):
+        lo, hi = _ask_window()
+        self.assertEqual(lo, min(H.SECRET_SCAN_BUDGET_S, H.SECRET_TIMEOUT_S - H._SECRET_EXIT_MARGIN_S))
+        self.assertEqual(hi - lo, H._SECRET_EXIT_MARGIN_S)
+
+    def test_a_block_passes(self):
+        self.assertIsNone(grade_64mib(2, b"", b"BLOCKED: 1 likely secret", 40.0))
+
+    def test_a_block_past_the_harness_timeout_is_red(self):
+        self.assertIn("past the harness timeout",
+                      grade_64mib(2, b"", b"BLOCKED: 1 likely secret", perf.HOOK_TIMEOUT_S["secret-guard"]))
+
+    def test_an_rc_2_that_is_not_the_secret_block_is_red(self):
+        """L3 (M0 verify): an argparse usage error also exits 2; only the guard's own block passes."""
+        problem = grade_64mib(2, b"", b"usage: mokata hook [-h]\nerror: unrecognized arguments", 1.0)
+        self.assertIsNotNone(problem, "an argparse rc 2 was graded as the guard's block")
+        self.assertIn("not the secret-guard's block", problem)
+
+    def test_a_block_that_could_not_scan_is_red(self):
+        self.assertIsNotNone(grade_64mib(2, b"", b"mokata could not scan this Write", 5.0))
+
+    def test_an_ask_at_lo_passes(self):
+        lo, _hi = _ask_window()
+        self.assertIsNone(grade_64mib(0, self._ask(), b"", lo))
+
+    def test_an_ask_just_under_hi_passes(self):
+        _lo, hi = _ask_window()
+        self.assertIsNone(grade_64mib(0, self._ask(), b"", hi - 1))
+
+    def test_an_early_ask_is_red(self):
+        self.assertIn("EARLY", grade_64mib(0, self._ask(), b"", 2.0))
+
+    def test_an_ask_at_hi_is_red(self):
+        _lo, hi = _ask_window()
+        self.assertIn("LATE", grade_64mib(0, self._ask(), b"", hi))
+
+    def test_fail_open_is_red(self):
+        lo, _hi = _ask_window()
+        self.assertIn("FAIL-OPEN", grade_64mib(0, b"", b"", lo + 1))
+        allow = json.dumps({"hookSpecificOutput": {"permissionDecision": "allow",
+                                                   "permissionDecisionReason": "(scan-budget"}})
+        self.assertIn("FAIL-OPEN", grade_64mib(0, allow.encode(), b"", lo + 1))
+
+    def test_an_ask_for_another_reason_is_red(self):
+        lo, _hi = _ask_window()
+        for code in ("scan-error", "input-unreadable", "engine-import"):
+            with self.subTest(code=code):
+                self.assertIsNotNone(grade_64mib(0, self._ask(code), b"", lo + 1))
+
+    def test_rc_1_is_red(self):
+        self.assertIsNotNone(grade_64mib(1, b"", b"Traceback", 3.0))
 
 
 class Budget(_Data):

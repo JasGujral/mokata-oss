@@ -111,7 +111,7 @@ class UnwireRemovesOnlyDirectoriesWireOwns(unittest.TestCase):
     commands parent is a directory the user owns (copilot's is `.github`): never removed."""
 
     def test_an_empty_github_dir_survives_a_copilot_unwire(self):
-        from mokata.harness_setup import setup_harness, unsetup_harness
+        from mokata.harness_apply import setup_harness, unsetup_harness
         with tempfile.TemporaryDirectory() as d:
             os.makedirs(os.path.join(d, ".github"))
             quiet = lambda _: None  # noqa: E731
@@ -127,7 +127,7 @@ class SettingsJsonKeepsItsLineEndings(unittest.TestCase):
     was written through the platform's newline translation. The file's own line ending is kept."""
 
     def _round_trip(self, original: bytes) -> bytes:
-        from mokata.harness_setup import setup_harness, unsetup_harness
+        from mokata.harness_apply import setup_harness, unsetup_harness
         with tempfile.TemporaryDirectory() as d:
             p = os.path.join(d, ".claude", "settings.json")
             os.makedirs(os.path.dirname(p))

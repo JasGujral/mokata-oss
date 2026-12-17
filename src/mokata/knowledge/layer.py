@@ -11,11 +11,13 @@ so analysis enriches a durable layer instead of being recomputed each run.
 """
 
 from __future__ import annotations
+from ..swallow import swallowed
 
 from collections import deque
 from dataclasses import dataclass, field
 from typing import Any, Callable, Deque, Dict, List, Optional
 
+import os
 import re
 
 from ..manifest import ManifestError
@@ -74,6 +76,7 @@ def _supports_kind(backend: Any, kind: str) -> bool:
     try:
         return bool(fn(kind))
     except Exception:
+        swallowed()
         return True
 
 
@@ -177,10 +180,11 @@ def _graph_failure_summary(tool: str, failed: BaseException) -> str:
     binary = find_command(tool) or f"{tool} (not resolved)"
     why = " ".join(str(failed).split())[:240] or type(failed).__name__
     try:
-        from ..govern.secrets import scan
+        from ..govern.secrets_scan import scan
         if scan(text=why):
             why = f"{type(failed).__name__} (detail withheld: secret-shaped content)"
     except Exception:                         # noqa: BLE001 — fail CLOSED
+        swallowed()
         why = f"{type(failed).__name__} (detail withheld: could not be checked for secrets)"
     return f"{binary}: {why}"
 
@@ -359,6 +363,7 @@ class KnowledgeLayer:
                 return None
             return graph_pinned_tool(_load_manifest_data(root))
         except Exception:  # noqa: BLE001 — a manifest fault is "not adopted", never a raise into a lens
+            swallowed()
             return None
 
     # --- typed queries ------------------------------------------------------
@@ -384,6 +389,7 @@ class KnowledgeLayer:
             try:
                 fresh = self.freshness.ensure_fresh(self)
             except Exception:
+                swallowed()
                 fresh = None
         if fresh is not None and fresh.answer_from_floor and self.fallback is not None:
             floor = ask(self.fallback)
@@ -505,6 +511,7 @@ class KnowledgeLayer:
                 if self.freshness.recheck_after_answer(self, result):
                     result = ask(self.primary)
             except Exception:
+                swallowed()
                 pass
         # GR.S4 — a freshness cap / tier note rides on the answer, honestly (never a block).
         if fresh is not None and fresh.note and not fresh.answer_from_floor:
@@ -562,6 +569,7 @@ class KnowledgeLayer:
             try:
                 fresh = self.freshness.ensure_fresh(self)
             except Exception:
+                swallowed()
                 fresh = None
         if not self.supports_semantic:
             return QueryResult(kind="semantic", target=query, references=[],
@@ -596,12 +604,19 @@ def graph_structure_line(surface: Any, top_n: int = 5) -> Optional[str]:
                 break
         if ast is None:
             return None                       # grep-only / non-Python graph → absent (byte-identical)
-        count, tops = ast.structure(top_n=top_n)
+        from ..test_roots import TestRootsInvalid, test_roots
+        try:
+            roots = test_roots(surface.root, lambda d: os.path.isdir(os.path.join(surface.root, d)))
+        except TestRootsInvalid:
+            roots = ()                        # the setting is refused where it gates; here, no filter
+        count, outside, tops = ast.structure(top_n=top_n, test_roots=roots)
         if not count or not tops:
             return None
         tag = layer.backend_name if layer.uses_graph else "ast"
-        return f"Code structure ({tag}): {count} Python module(s); top: {', '.join(tops)}."
+        return (f"Code structure ({tag}): {count} Python module(s), {outside} outside the test "
+                f"roots; top: {', '.join(tops)}.")
     except Exception:
+        swallowed()
         return None
 
 
@@ -703,6 +718,7 @@ def graph_index_line(layer: Any) -> Optional[str]:
     try:
         status = probe()
     except Exception:  # noqa: BLE001 — a status line that cannot be read says nothing extra
+        swallowed()
         return None
     if status is None:
         return None
@@ -832,6 +848,7 @@ def make_graph_scorer(layer: Any, query: str):
         try:
             fresh = layer.freshness.ensure_fresh(layer)
         except Exception:  # noqa: BLE001 — freshness never breaks a recall (`_run`'s rule)
+            swallowed()
             fresh = None
         if fresh is not None and fresh.answer_from_floor:
             return None

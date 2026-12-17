@@ -1,6 +1,8 @@
 """export / import / stacks / team — share stacks (J3), the community stack catalog, and zero-setup team sync."""
 from __future__ import annotations
 
+from ._common import add_command
+
 import argparse
 import os
 import sys
@@ -267,25 +269,22 @@ def cmd_harness(args: argparse.Namespace) -> int:
 
 def register(sub, common):
     from ..dsn import DEFAULT_DSN_ENV  # the single source of the default DSN env-var name
-    p_exp = sub.add_parser(
-        "export", parents=[common],
-        help="export the current manifest as a shareable stack (J3)",
+    p_exp = add_command(sub, "export", group="team", engage="Engage when you want to share your mokata setup: export this repo's manifest and profile as a stack others can import", not_='for exporting data, memory or a report (memory export backs up memory)', parents=[common],
+        help='export the current manifest as a shareable stack file',
     )
     p_exp.add_argument("file", nargs="?", default=None,
                        help="destination file (default: <path>/.mokata/mokata-stack.json)")
     p_exp.set_defaults(func=cmd_export)
 
-    p_imp = sub.add_parser(
-        "import", parents=[common],
-        help="validate + apply a shared stack manifest (asks first, J3)",
+    p_imp = add_command(sub, "import", group="team", engage='Engage when a teammate shared a stack file and you want to import and apply that manifest to this repo', not_='for importing memory from a backup (that is memory import) or a Python import error', parents=[common],
+        help='validate and apply a shared stack manifest; asks first',
     )
     p_imp.add_argument("file", help="shared manifest file to apply")
     p_imp.add_argument("--yes", action="store_true", help="non-interactive apply")
     p_imp.add_argument("--force", action="store_true", help="overwrite existing config")
     p_imp.set_defaults(func=cmd_import)
 
-    p_stacks = sub.add_parser(
-        "stacks", parents=[common],
+    p_stacks = add_command(sub, "stacks", group="team", parents=[common],
         help="community stacks: list/search/show a curated catalog + install a governed stack "
              "(asks before adopting). No hosted marketplace — git/vault publish + a reviewable index.",
     )
@@ -303,8 +302,7 @@ def register(sub, common):
                           help="install: overwrite an existing config")
     p_stacks.set_defaults(func=cmd_stacks)
 
-    p_team = sub.add_parser(
-        "team", parents=[common],
+    p_team = add_command(sub, "team", group="team", parents=[common],
         help="zero-setup team sync: adopt a shared governed stack + (optionally) point shared "
              "memory/sessions at your OWN managed Postgres (mokata hosts nothing)",
     )
@@ -330,9 +328,8 @@ def register(sub, common):
                         help="adopt: overwrite an existing config")
     p_team.set_defaults(func=cmd_team)
 
-    p_harn = sub.add_parser(
-        "harness", parents=[common],
-        help="list harnesses + their capability matrix (J2); add a name for one",
+    p_harn = add_command(sub, "harness", group="status", engage='Engage when you ask which agent harnesses or clients mokata supports (Claude Code, Cursor, Codex) and what each can do', not_='to wire mokata into one (that is setup)', parents=[common],
+        help='list the supported harnesses and their capability matrix; add a name for one',
     )
     p_harn.add_argument("name", nargs="?", default=None,
                         help="show one harness (default: all)")

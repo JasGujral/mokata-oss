@@ -1,0 +1,14 @@
+{
+  "suite": "gain",
+  "release": "0.0.31",
+  "date": "2026-12-16",
+  "agent": "claude-code 2.1.311, headless, --permission-mode bypassPermissions (Jas, 2026-12-16)",
+  "repeats": 3,
+  "harness_commit": "e37e025",
+  "parts": [
+    "part 1: every task in run order; 147 rows; stopped building the SX-5 minus arm (its revert conflicts with the 0.0.31 file splits)",
+    "part 2: --only the eight U-* tasks; 48 rows"
+  ],
+  "rows": 195,
+  "not_measured": ["SX-5 minus arm (no clean single revert at HEAD)"]
+}

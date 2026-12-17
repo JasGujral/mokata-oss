@@ -1,0 +1,35 @@
+{
+ "command": "skills",
+ "triggers": [
+  "catalog of mokata skills and commands",
+  "search the skills"
+ ],
+ "positive": [
+  "Show the catalog of mokata skills and commands",
+  "Detail of the review skill",
+  "Search the skills for testing",
+  "List all skills",
+  "List mokata's skills catalog"
+ ],
+ "near_miss": [
+  {
+   "prompt": "Show the palette of every command with gate markers",
+   "expect": "menu"
+  },
+  {
+   "prompt": "Which command fits a flaky test",
+   "expect": "suggest"
+  },
+  {
+   "prompt": "Author a new skill from the shell",
+   "expect": "skill"
+  },
+  {
+   "prompt": "List my resume skills"
+  },
+  {
+   "prompt": "Run the ship skill on its own",
+   "expect": "run"
+  }
+ ]
+}

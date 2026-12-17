@@ -20,7 +20,7 @@ from _support import sample_manifest_data, write_sample_repo  # noqa: F401  (pat
 
 from mokata import perf
 from mokata.config import Surface
-from mokata.govern.secrets import scan
+from mokata.govern.secrets_scan import scan
 from mokata.knowledge.grep_backend import GrepBackend
 from mokata.memory import CONTEXT, MemoryItem, MemoryStore
 
@@ -55,7 +55,7 @@ class TestHotPathsWithinBudget(unittest.TestCase):
             measured = {r.name for r in results}
             # the every-turn paths the budget is really about must all be present
             for must in ("statusline", "briefing", "secret_scan", "grep_query", "recall",
-                         "status"):
+                         "status", "route"):
                 self.assertIn(must, measured, f"hot op not benchmarked: {must}")
             for r in results:
                 self.assertTrue(r.within_budget,

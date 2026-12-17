@@ -62,7 +62,8 @@ It is a config write (re-import a prior stack to undo). For what asks and what d
 Export your governed config, then share it however your team already shares files:
 
 ```bash
-mokata export ./mokata-stack.json          # your config as a shareable governed stack
+mokata export                              # writes <path>/.mokata/mokata-stack.json
+mokata export ./mokata-stack.json          # your config as a shareable governed stack (custom destination)
 git add mokata-stack.json && git commit -m "share our governed stack"
 # …or push it to the design vault:
 mokata vault push our-stack ./mokata-stack.json
@@ -73,6 +74,25 @@ Teammates adopt it directly with [`mokata team adopt <repo-or-file>`](team-setup
 stack manifests using the same format as the bundled one (see
 `src/mokata/stacks/index.json` in the repo): each entry names the stack, its framework, a summary,
 tags, and the `manifest` filename. Point people at your repo/vault dir — nothing to host.
+
+### Import a stack file (the receiving end)
+
+A teammate can also apply an exported stack file directly:
+
+```bash
+mokata import team-stack.json --yes          # validate + apply
+mokata import team-stack.json --yes --force  # overwrite an existing config
+```
+
+`mokata import` validates the file before it writes: an invalid manifest is rejected, and a
+file that carries a secret is refused whole, with nothing written. Without `--yes` it asks you
+to confirm at a terminal; `--yes` skips that question, and an agent with a shell can pass it too.
+`--force` is required to overwrite an existing `.mokata/manifest.json`. A stack that changes a
+setting mokata's gates or test runner trust needs your approval passphrase. For the full list of
+what asks and what doesn't, see [what mokata enforces](../security.md#what-mokata-enforces-and-what-it-doesnt).
+
+Programmatically: `export_manifest(surface, dest=...)`, `validate_shared(data)`,
+`apply_manifest(root, data, assume_yes=..., force=...)`.
 
 ## A discoverable skill catalog, too
 

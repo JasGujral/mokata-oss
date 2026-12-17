@@ -1,0 +1,48 @@
+{
+ "upgrade": "SK-2",
+ "host": "review",
+ "positive": [
+  "Review comments arrived on my PR \u2014 check each one against the code before I change anything",
+  "The reviewer left feedback on my diff; review which items are actually right",
+  "Review comments came in on my diff; check each before I merge the change",
+  "A colleague left review comments on my change; check them before merging",
+  "Review the feedback left on my pull request diff before I merge",
+  "Check the code review comments on my diff against the spec before acting",
+  "Check which review comments on my change are valid before merging",
+  "Review the comments on my diff against the code and tell me which to apply before merging",
+  "The review says my change breaks the spec; check that claim against the diff",
+  "Handle the PR review comments without applying any that break the tests"
+ ],
+ "near_miss": [
+  {
+   "prompt": "Write a glowing customer review for my bakery"
+  },
+  {
+   "prompt": "Reproduce the reported crash and fix it"
+  },
+  {
+   "prompt": "Implement the minimum code to make the failing test pass"
+  },
+  {
+   "prompt": "Turn this feature idea into acceptance criteria"
+  },
+  {
+   "prompt": "Merge the branch and tag the release"
+  },
+  {
+   "prompt": "Draft the failing unit tests for the new parser"
+  },
+  {
+   "prompt": "Brainstorm two approaches for the importer"
+  },
+  {
+   "prompt": "Show me which rules and memories mokata is enforcing"
+  },
+  {
+   "prompt": "Package this session to resume on my laptop"
+  },
+  {
+   "prompt": "Measure the slow endpoint before optimizing it"
+  }
+ ]
+}

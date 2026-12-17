@@ -65,13 +65,16 @@ def _plans():
     dev tree has. ⚠ It is NOT read by anything that ships — `TestNothingShippedReadsThePlans` holds
     that line, and this class is existence-guarded so the mirror skips it by design rather than by
     accident (stage 05's `_internal_subject` model)."""
-    import glob
     corpus = {}
-    # CORPUS: THE WORKING TREE — the planning documents are read as they stand on disk, which is
-    # what the maintainers actually plan from and what the resolving gate reads at a cut. The index
-    # would be blind to a plan document written but not yet committed, i.e. to exactly the release
-    # a claim is most likely to name.
-    for path in sorted(glob.glob(os.path.join(DOCS_BUILD, "*.md"))):
+    # TRACKED: SHIPS drops `docs/build/`, which is exactly what is read here. The planning
+    # documents are read as the maintainers plan from them; a plan document written but not yet
+    # committed is outside the index until it is `git add`ed (the door's definition of the tree).
+    # 0.0.31 (C0-internal): the plans of released versions moved to `archive/` and stay the OWNERS of
+    # their promises, so the corpus is the living tree plus the archived plans.
+    for path in (list(_support.files(DOCS_BUILD, "*.md", _support.TRACKED, recursive=False)) +
+                 list(_support.files(os.path.join(DOCS_BUILD, "archive"), "*.md", _support.TRACKED,
+                                     recursive=False))):
+        path = str(path)
         rel = _support.posix_rel(path, _REPO)
         with open(path, encoding="utf-8") as fh:
             corpus[rel] = fh.read()

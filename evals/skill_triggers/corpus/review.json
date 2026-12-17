@@ -9,7 +9,9 @@
   "Review my diff before I merge it",
   "Check this change: does it meet the spec?",
   "Implementation is finished, run the closing review",
-  "Do a two-pass review of the PR"
+  "Do a two-pass review of the PR",
+  "Run an independent whole-code review of this change",
+  "Get a second opinion review of my diff: inconsistencies elsewhere in the code"
  ],
  "near_miss": [
   {
@@ -30,6 +32,10 @@
   {
    "prompt": "Implementation is half done; keep coding the approved plan",
    "expect": "develop"
+  },
+  {
+   "prompt": "Improve this code: what should we clean up and refactor in the existing module?",
+   "expect": "refine"
   }
  ]
 }

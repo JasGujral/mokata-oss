@@ -19,6 +19,7 @@ import unittest
 import _support  # noqa: F401  (puts src/ on the path)
 
 from mokata import MANIFEST_FILENAME, MOKATA_DIR, team_health, team_journal, teamdb
+from mokata import team_journal_flush
 from mokata.config import Surface
 from mokata.govern.ledger import AuditLedger
 from mokata.init import init_repo
@@ -51,7 +52,7 @@ class TestSyncFlush(unittest.TestCase):
                 payload=_payload("m1", "v1"), ledger_id=99, project="p1", actor="a")
             pg = _FakeMemPg()
             ledger = AuditLedger.from_mokata_dir(surface.mokata_dir)
-            res = team_journal.sync(surface, health=_HEALTHY, connect=lambda *a, **k: pg,
+            res = team_journal_flush.sync(surface, health=_HEALTHY, connect=lambda *a, **k: pg,
                                     ledger=ledger, assume_yes=True)
             self.assertEqual(res.flushed, 1)
             self.assertEqual(res.pending, 0)
@@ -67,7 +68,7 @@ class TestSyncOffline(unittest.TestCase):
             team_journal.record_team_write(
                 surface, op="memory_put", table=teamdb.MEMORY_TABLE, key="m1",
                 payload=_payload("m1", "v1"), ledger_id=1, project="p1", actor="a")
-            res = team_journal.sync(surface, health=_OFFLINE, connect=lambda *a, **k: None)
+            res = team_journal_flush.sync(surface, health=_OFFLINE, connect=lambda *a, **k: None)
             self.assertTrue(res.skipped)
             self.assertEqual(res.pending, 1)
             j = team_journal.TeamJournal.for_surface(surface)
@@ -89,7 +90,7 @@ class TestSyncConflictGate(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             surface, pg = self._planted_conflict(d)
             ledger = AuditLedger.from_mokata_dir(surface.mokata_dir)
-            res = team_journal.sync(surface, health=_HEALTHY, connect=lambda *a, **k: pg,
+            res = team_journal_flush.sync(surface, health=_HEALTHY, connect=lambda *a, **k: pg,
                                     ledger=ledger, confirm=lambda _p: True)   # keep LOCAL
             self.assertEqual(res.conflicts_found, 1)
             self.assertEqual(res.resolved_local, 1)
@@ -103,7 +104,7 @@ class TestSyncConflictGate(unittest.TestCase):
     def test_keep_remote_drops_the_local_write(self):
         with tempfile.TemporaryDirectory() as d:
             surface, pg = self._planted_conflict(d)
-            res = team_journal.sync(surface, health=_HEALTHY, connect=lambda *a, **k: pg,
+            res = team_journal_flush.sync(surface, health=_HEALTHY, connect=lambda *a, **k: pg,
                                     confirm=lambda _p: False)                 # keep REMOTE
             self.assertEqual(res.resolved_remote, 1)
             self.assertEqual(res.flushed, 0)
@@ -116,7 +117,7 @@ class TestSyncConflictGate(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             surface, pg = self._planted_conflict(d)
             # assume_yes with NO confirm callable → the conflict is DEFERRED (not overwritten).
-            res = team_journal.sync(surface, health=_HEALTHY, connect=lambda *a, **k: pg,
+            res = team_journal_flush.sync(surface, health=_HEALTHY, connect=lambda *a, **k: pg,
                                     assume_yes=True)
             self.assertEqual(res.deferred, 1)
             self.assertEqual(res.resolved_local, 0)
@@ -132,7 +133,7 @@ class TestSyncRecovery(unittest.TestCase):
             surface = _repo(d)
             pg = _FakeMemPg()
             calls = []
-            res = team_journal.sync(surface, health=_HEALTHY, connect=lambda *a, **k: pg,
+            res = team_journal_flush.sync(surface, health=_HEALTHY, connect=lambda *a, **k: pg,
                                     recover=lambda: (calls.append(1) or 3))
             self.assertEqual(res.recovered, 3)
             self.assertEqual(calls, [1])

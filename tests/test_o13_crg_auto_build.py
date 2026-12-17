@@ -236,7 +236,7 @@ class TheProbeWritesNothing(unittest.TestCase):
         self.assertEqual(B.INDEX_BUILT, B.probe_index(root))
         after = (os.stat(B.db_path(root)).st_mtime_ns, open(B.db_path(root), "rb").read())
         self.assertEqual(before, after)
-        self.assertFalse([f for f in os.listdir(B.index_dir(root)) if f != "graph.db"],
+        self.assertFalse([f for f in os.listdir(_support.fixture_root(B.index_dir(root))) if f != "graph.db"],
                          "the probe left a journal/WAL behind")
 
 

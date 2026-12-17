@@ -26,6 +26,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from ..swallow import swallowed
 
 from typing import Any
 
@@ -57,6 +58,7 @@ def read_index_epoch(backend: Any) -> str:
     try:
         return str(reader() or INDEX_EPOCH_OFF)
     except Exception as exc:
+        swallowed()
         from ..degrade import FAILURE_SCHEMA, note_degraded
         note_degraded("stale-ref", FAILURE_SCHEMA, detail=str(exc),
                       fallback="citations go out un-stamped — STALE-REF cannot fire",

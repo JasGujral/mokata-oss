@@ -84,4 +84,4 @@ artifact and, given a `dest`, proposes writing it there (a `dest` inside `.mokat
 refused), and `vault_push` returns a `proposal_id` and writes nothing until you approve it with
 `mokata approve <id>`; bare `mokata approve` lists what is waiting.
 
-See also [use & heal memory](use-memory.md) and [share a stack](share-a-stack.md).
+See also [using and healing memory](../concepts/memory.md#using-and-healing-memory) and [community stacks](community-stacks.md).

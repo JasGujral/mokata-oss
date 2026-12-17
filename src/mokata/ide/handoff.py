@@ -27,6 +27,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from ..swallow import swallowed
 
 import json
 import os
@@ -280,6 +281,7 @@ def run_worker(record: str) -> int:
         rec.update(state="done" if ok else "failed", note=msg if ok else "",
                    error="" if ok else msg)
     except Exception as exc:  # noqa: BLE001 — the record IS the report: always written
+        swallowed()
         rec.update(state="failed", error=f"{type(exc).__name__}: {exc}"[:500])
     rec["finished"] = time.time()
     _write(record, rec)

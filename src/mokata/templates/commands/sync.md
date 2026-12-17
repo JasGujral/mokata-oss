@@ -3,6 +3,7 @@ name: sync
 description: mokata · Flush the crash-safe team write journal to the shared DB and reconcile any compare-and-set conflicts by asking you. Team mode only; each flush carries the ledger id of its original approval.
 argument-hint: "[--yes]"
 allowed-tools: Bash, Read
+group: team
 ---
 
 # mokata · sync (flush + reconcile the team journal)

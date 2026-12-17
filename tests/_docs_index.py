@@ -34,7 +34,7 @@ so an archived `104` still claims `104`. Deriving over the live tree alone would
 that is already taken, which is the exact defect one directory deeper.
 
 ⚠ `PAIRED` collisions are recognised, not excused. `89-audit-brief-gr-s6.md` and
-`89-mokata-0.0.14-gr-s6-audit.md` share a number ON PURPOSE — a brief and the audit that answers it
+`89-mokata-0.0.14-gr-s6-audit.md` (both now in `archive/`) share a number ON PURPOSE — a brief and the audit that answers it
 are one document in two files. The recogniser keys on the `audit-brief-` prefix and NOTHING ELSE, so
 a genuine collision cannot dress itself as a pair by being named suggestively, and `unpaired()` is
 what a caller grades.
@@ -44,6 +44,8 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 
 import os
 import re
+
+import _support
 
 
 # ---- the three states of the declared field (§7g) ------------------------------------------------
@@ -129,9 +131,9 @@ def numbered_docs(build_dir):
         d = os.path.join(build_dir, sub) if sub else build_dir
         if not os.path.isdir(d):
             continue
-        for name in sorted(os.listdir(d)):
-            if not name.endswith(".md"):
-                continue
+        # TRACKED: docs/build is internal (SHIPS drops it).
+        for name in sorted(f.name for f in _support.files(d, "*.md", _support.TRACKED,
+                                                           recursive=False)):
             m = _NUMBERED.match(name)
             if m is None:
                 continue

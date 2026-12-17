@@ -285,12 +285,12 @@ class TestDecomposeMCPTool(unittest.TestCase):
             surface = self._repo(d)
             self._emit_spec(surface, ("AC1", "add `parse_config`"),
                             ("AC2", "add `render_view`"))
-            before = sorted(os.listdir(surface.state.root))
+            before = sorted(os.listdir(_support.fixture_root(surface.state.root)))
             res = M.decompose(path=d, response_format="detailed")   # MCP-R.D1b: block is opt-in
             self.assertTrue(res["available"])
             self.assertEqual(len(res["subtasks"]), 2)
             self.assertIn("block", res)
-            self.assertEqual(before, sorted(os.listdir(surface.state.root)))  # read-only
+            self.assertEqual(before, sorted(os.listdir(_support.fixture_root(surface.state.root))))  # read-only
 
     def test_no_spec_degrades_clean(self):
         with tempfile.TemporaryDirectory() as d:

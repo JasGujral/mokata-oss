@@ -1,0 +1,35 @@
+{
+ "command": "export",
+ "triggers": [
+  "share your mokata setup",
+  "shareable stack"
+ ],
+ "positive": [
+  "I want to share my mokata setup with the team",
+  "Export this repo's manifest as a shareable stack",
+  "Export the profile and manifest so others can import it",
+  "Make a stack file from my current configuration",
+  "Package my mokata manifest for another repo"
+ ],
+ "near_miss": [
+  {
+   "prompt": "Export the data table to CSV"
+  },
+  {
+   "prompt": "Apply the stack file my teammate sent",
+   "expect": "import"
+  },
+  {
+   "prompt": "Back up memory to a file",
+   "expect": "memory"
+  },
+  {
+   "prompt": "Export a committable copy of the plan",
+   "expect": "plan"
+  },
+  {
+   "prompt": "Find a community stack for Django",
+   "expect": "stacks"
+  }
+ ]
+}

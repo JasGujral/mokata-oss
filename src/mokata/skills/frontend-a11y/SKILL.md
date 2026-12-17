@@ -2,6 +2,7 @@
 name: frontend-a11y
 description: mokata · Frontend UI + accessibility — WCAG-AA checked in review, design-system conventions remembered.
 when_to_use: Engage when an approach touches a UI component, a view, a template, or a stylesheet, when the spec's `domains` constraint names `frontend-a11y`, or when a change adds/alters user-facing markup, an interactive control, an image, a form field, or a colour/contrast choice. Do NOT engage for a pure backend/data change with no user-facing surface, or for internal tooling output that no assistive technology consumes.
+group: knowledge
 ---
 
 > **mokata Agent Skill.** This is mokata's `frontend-a11y` domain knowledge, attached to the

@@ -366,7 +366,9 @@ class ControlTierIsClosed(_Stubbed):
         hdr = {"X-Mokata-Token": CONTROL}
         seen = 0
         for r in table:
-            if r["path"] in ("/pair", "/pair.js"):
+            # 0.0.31 S4: the opaque Mermaid frame's scripts (derived from its document) are code
+            # served with no credential at all, like `/pair.js`
+            if r["path"] in ("/pair", "/pair.js") + S.FRAME_SCRIPTS:
                 continue                                       # no credential at all: the nonce is
             path = _concrete(r["path"])
             with self.subTest(route=f"{r['method']} {r['path']}"):

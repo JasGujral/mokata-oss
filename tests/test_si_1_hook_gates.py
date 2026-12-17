@@ -663,7 +663,7 @@ class TestRegistration(unittest.TestCase):
             return json.load(fh)
 
     def _mokata_pretool(self, settings):
-        from mokata.harness_setup import _is_mokata_hook
+        from mokata.harness_merge import _is_mokata_hook
         return [e for e in settings["hooks"]["PreToolUse"] if _is_mokata_hook(e)]
 
     def _commands(self, entries):
@@ -674,7 +674,7 @@ class TestRegistration(unittest.TestCase):
                       for e in entries for h in e["hooks"])
 
     def test_setup_wires_both_pretooluse_hooks(self):
-        from mokata.harness_setup import setup_harness
+        from mokata.harness_apply import setup_harness
         with tempfile.TemporaryDirectory() as d:
             _repo(d)
             setup_harness("claude", root=d, scope="project", home=d, assume_yes=True)
@@ -695,7 +695,7 @@ class TestRegistration(unittest.TestCase):
             self.assertIn("Bash", gate_entry["matcher"])
 
     def test_re_setup_refreshes_and_never_duplicates(self):
-        from mokata.harness_setup import setup_harness
+        from mokata.harness_apply import setup_harness
         with tempfile.TemporaryDirectory() as d:
             _repo(d)
             setup_harness("claude", root=d, scope="project", home=d, assume_yes=True)
@@ -707,7 +707,7 @@ class TestRegistration(unittest.TestCase):
 
     def test_re_setup_refreshes_a_stale_mokata_entry(self):
         """The skills-sync pattern: a stale mokata-wired command is REPLACED, not kept alongside."""
-        from mokata.harness_setup import setup_harness
+        from mokata.harness_apply import setup_harness
         with tempfile.TemporaryDirectory() as d:
             _repo(d)
             os.makedirs(os.path.join(d, ".claude"), exist_ok=True)
@@ -726,7 +726,7 @@ class TestRegistration(unittest.TestCase):
             self.assertEqual(len(self._mokata_pretool(settings)), 2)
 
     def test_unsetup_removes_both_and_leaves_user_entries(self):
-        from mokata.harness_setup import setup_harness, unsetup_harness
+        from mokata.harness_apply import setup_harness, unsetup_harness
         with tempfile.TemporaryDirectory() as d:
             _repo(d)
             os.makedirs(os.path.join(d, ".claude"), exist_ok=True)

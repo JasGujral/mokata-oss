@@ -57,63 +57,40 @@ class TestSqliteDiskProbe(unittest.TestCase):
 
 
 class TestProbeTargetsBackendLocation(unittest.TestCase):
-    """B4-FU: the probe must exercise the SAME on-disk location `SQLiteBackend` writes to — the
-    repo `.mokata/temp_local/memory` dir — NOT a system /tmp dir. Locks the fix so it can't
-    regress to probing /tmp (where a split-disk sandbox reports a false "disk ok")."""
+    """B4-FU, moved at 0.0.31 X1 (L5): the probe exercises the disk the guarded tests' SQLiteBackend
+    writes to. Those tests now run under a system-temp root (`test_govern_wiring._scratch_cwd`), never
+    the checkout's `.mokata/` (the store door refuses that), so the probe lives in the tests' own
+    scratch (`_support.TEST_CACHE_HOME`, a system-temp `mkdtemp`) — the same disk."""
 
-    def _backend_memory_dir(self):
-        """The directory the guarded playbook tests' SQLiteBackend actually writes into, derived
-        the SAME way `store.select_memory_backend` derives it for `root="."` (make_surface's root).
-        Realpath so the comparison is mount-exact, not string-exact."""
-        from mokata import MOKATA_DIR, TEMP_LOCAL_DIRNAME
-        from mokata.memory.store import MEMORY_DIRNAME
-        mokata_dir = os.path.join(os.getcwd(), MOKATA_DIR)   # Surface(root=".").mokata_dir
-        return os.path.realpath(os.path.join(mokata_dir, TEMP_LOCAL_DIRNAME, MEMORY_DIRNAME))
+    def _scratch(self):
+        return os.path.realpath(_support.TEST_CACHE_HOME)
 
-    def test_probe_dir_is_the_backend_memory_dir(self):
+    def test_probe_dir_is_under_the_tests_scratch(self):
         from _support import _sqlite_probe_dir
-        self.assertEqual(os.path.realpath(_sqlite_probe_dir()), self._backend_memory_dir())
+        self.assertTrue(os.path.realpath(_sqlite_probe_dir()).startswith(self._scratch() + os.sep))
 
-    def test_probe_dir_is_under_the_repo_not_an_independent_tempdir(self):
-        # The original bug: probing a cwd-INDEPENDENT system temp dir (tempfile.gettempdir()), which
-        # can be on a different disk than the backend. The invariant is that the probe lives under
-        # the repo's OWN cwd (its `.mokata`), so it tracks the backend's disk. This must hold even
-        # when the repo itself is checked out under the system temp dir — as it is on CI and in the
-        # public-subset preflight's throwaway mirror checkout (a "not under /tmp" check wrongly fails
-        # there). Realpath both sides so the comparison is mount-exact.
-        from _support import _sqlite_probe_dir
-        probe = os.path.realpath(_sqlite_probe_dir())
-        cwd = os.path.realpath(os.getcwd())
-        self.assertTrue(probe.startswith(cwd + os.sep),
-                        f"probe dir {probe} is not under the repo cwd {cwd} — it must track the "
-                        f"backend's .mokata dir, never a cwd-independent system temp location")
+    def test_the_probe_and_the_guarded_tests_share_a_disk(self):
+        import tempfile
+        self.assertEqual(os.stat(self._scratch()).st_dev,
+                         os.stat(os.path.realpath(tempfile.gettempdir())).st_dev)
 
-    def test_probe_connects_under_backend_dir_not_tmp(self):
-        # Capture the exact path the probe hands to sqlite3.connect and prove it lives under the
-        # backend's .mokata memory dir, never the system temp dir. makedirs is stubbed so this
-        # stays hermetic (creates no real .mokata).
+    def test_probe_connects_under_the_scratch(self):
         from _support import _probe_sqlite_disk
         seen = []
         with mock.patch("os.makedirs"), \
              mock.patch("sqlite3.connect", side_effect=lambda p, *a, **k: seen.append(p)):
             _probe_sqlite_disk()
         self.assertTrue(seen, "probe never opened a DB")
-        connected = os.path.realpath(seen[0])
-        self.assertTrue(connected.startswith(self._backend_memory_dir() + os.sep),
-                        f"probe connected at {connected}, not under the backend .mokata dir")
+        self.assertTrue(os.path.realpath(seen[0]).startswith(self._scratch() + os.sep), seen[0])
 
-    def test_broken_repo_disk_only_still_reports_not_ok(self):
-        # The EXACT audit scenario: a split disk where /tmp SQLite works but the repo `.mokata`
-        # location raises `disk I/O error`. connect raises ONLY for paths under the backend dir —
-        # so a probe that (wrongly) targeted /tmp would see "ok" and RUN; the correct probe targets
-        # the repo dir, sees the broken-disk marker, and reports NOT ok → the 2 tests skip cleanly.
+    def test_broken_scratch_disk_still_reports_not_ok(self):
         from _support import _probe_sqlite_disk
-        backend_dir = self._backend_memory_dir()
+        scratch = self._scratch()
 
         def split_disk(path, *a, **k):
-            if os.path.realpath(path).startswith(backend_dir + os.sep):
+            if os.path.realpath(path).startswith(scratch + os.sep):
                 raise sqlite3.OperationalError("disk I/O error")
-            return sqlite3.connect(":memory:")  # /tmp etc. would work fine
+            return sqlite3.connect(":memory:")
 
         with mock.patch("os.makedirs"), \
              mock.patch("sqlite3.connect", side_effect=split_disk):

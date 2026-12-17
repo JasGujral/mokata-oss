@@ -32,7 +32,8 @@ from mokata.memory.access import (
 from mokata.memory.backends import SQLiteBackend
 from mokata.memory.item import MemoryItem
 from mokata.memory.scope import CATEGORY, GLOBAL, PERSONAL, PROJECT, TEAM
-from mokata.memory.store import MemoryStore, ScopePromoteResult
+from mokata.memory.store import MemoryStore
+from mokata.memory.store_types import ScopePromoteResult
 
 
 def _store(tmp, *, identity=None, access=None):

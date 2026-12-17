@@ -35,6 +35,7 @@ import _support  # noqa: F401  (path fix: puts src/ on sys.path)
 
 from mokata import __version__
 from mokata import harness_setup as HS
+from mokata import harness_apply
 from mokata import mcp_admin
 from mokata import mcp_server as M
 from mokata.init import init_repo
@@ -215,12 +216,14 @@ class TestSetupSurfacesParity(unittest.TestCase):
     def _setup(self, d, resolved):
         original = HS.resolved_mcp_command
         HS.resolved_mcp_command = lambda: resolved
+        harness_apply.resolved_mcp_command = HS.resolved_mcp_command
         lines = []
         try:
-            res = HS.setup_harness("claude", root=d, scope="project", home=d,
+            res = harness_apply.setup_harness("claude", root=d, scope="project", home=d,
                                    assume_yes=True, out=lines.append)
         finally:
             HS.resolved_mcp_command = original
+            harness_apply.resolved_mcp_command = original
         return res, lines
 
     def test_setup_mismatch_prints_loud_finding(self):
@@ -253,12 +256,14 @@ class TestBVerRegression(unittest.TestCase):
             stub = _exec_stub(d, _EXEC_OK.format(v="0.0.1"))    # a stale, older version
             original = HS.resolved_mcp_command
             HS.resolved_mcp_command = lambda: stub
+            harness_apply.resolved_mcp_command = HS.resolved_mcp_command
             lines = []
             try:
-                HS.setup_harness("claude", root=d, scope="project", home=d,
+                harness_apply.setup_harness("claude", root=d, scope="project", home=d,
                                  assume_yes=True, out=lines.append)
             finally:
                 HS.resolved_mcp_command = original
+                harness_apply.resolved_mcp_command = original
             blob = "\n".join(lines)
             # The guilty environment is NAMED — both versions and both command paths.
             self.assertIn("0.0.1", blob)
@@ -272,12 +277,14 @@ class TestBVerRegression(unittest.TestCase):
             stub = _exec_stub(d, _EXEC_OLD)     # predates --version
             original = HS.resolved_mcp_command
             HS.resolved_mcp_command = lambda: stub
+            harness_apply.resolved_mcp_command = HS.resolved_mcp_command
             lines = []
             try:
-                HS.setup_harness("claude", root=d, scope="project", home=d,
+                harness_apply.setup_harness("claude", root=d, scope="project", home=d,
                                  assume_yes=True, out=lines.append)
             finally:
                 HS.resolved_mcp_command = original
+                harness_apply.resolved_mcp_command = original
             blob = "\n".join(lines).lower()
             self.assertIn("probe", blob)
             self.assertIn("stale", blob)
@@ -353,7 +360,7 @@ class TestRestartHintOnEveryWritePath(unittest.TestCase):
     def test_setup_prints_restart_hint(self):
         with tempfile.TemporaryDirectory() as d:
             lines = []
-            HS.setup_harness("claude", root=d, scope="project", home=d,
+            harness_apply.setup_harness("claude", root=d, scope="project", home=d,
                              assume_yes=True, out=lines.append)
             self.assertTrue(any("restart claude code" in ln.lower() for ln in lines),
                             "setup writes a registration — it must print a restart hint")
@@ -426,7 +433,7 @@ class TestNoBehaviourChange(unittest.TestCase):
     def test_registration_file_is_byte_identical(self):
         # The registration `_merge_mcp` writes is unchanged by this stage.
         with tempfile.TemporaryDirectory() as d:
-            HS.setup_harness("claude", root=d, scope="project", home=d,
+            harness_apply.setup_harness("claude", root=d, scope="project", home=d,
                              assume_yes=True, out=lambda *_: None)
             data = json.loads((Path(d) / ".mcp.json").read_text(encoding="utf-8"))
             self.assertEqual(data["mcpServers"][HS.MCP_SERVER_NAME],
@@ -480,8 +487,9 @@ class TestNoBehaviourChange(unittest.TestCase):
             % (HS.MCP_COMMAND, scripts))
         with tempfile.TemporaryDirectory() as d:
             lines = []
-            with mock.patch.object(HS, "resolved_mcp_command", return_value=str(sibling)):
-                HS.setup_harness("claude", root=d, scope="project", home=d,
+            with mock.patch.object(HS, "resolved_mcp_command", return_value=str(sibling)), \
+                    mock.patch.object(harness_apply, "resolved_mcp_command", return_value=str(sibling)):
+                harness_apply.setup_harness("claude", root=d, scope="project", home=d,
                                  assume_yes=True, out=lines.append)
             blob = "\n".join(lines)
             self.assertNotIn("MISMATCH", blob.upper(),
@@ -506,8 +514,9 @@ class TestNoBehaviourChange(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             fake = _exec_stub(d, _EXEC_OK.format(v="9.9.9"), name="fake-mcp")
             lines = []
-            with mock.patch.object(HS, "resolved_mcp_command", return_value=str(fake)):
-                HS.setup_harness("claude", root=d, scope="project", home=d,
+            with mock.patch.object(HS, "resolved_mcp_command", return_value=str(fake)), \
+                    mock.patch.object(harness_apply, "resolved_mcp_command", return_value=str(fake)):
+                harness_apply.setup_harness("claude", root=d, scope="project", home=d,
                                  assume_yes=True, out=lines.append)
             blob = "\n".join(lines)
             self.assertIn("MISMATCH", blob.upper(),

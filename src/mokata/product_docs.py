@@ -38,16 +38,14 @@ class Topic:
 TOPICS: Tuple[Topic, ...] = (
     Topic("index", "mokata — documentation home"),
     Topic("getting-started", "Getting started"),
-    Topic("quickstart", "Quickstart"),
-    Topic("tutorials/mokata-complete-guide", "Tutorials — The Complete Guide"),
+    Topic("tutorials/catches-a-bad-change", "Tutorials — mokata catches a bad change (60 seconds)"),
     Topic("how-to/first-run", "How-to — Your first run"),
     Topic("concepts/execution-model", "Concepts — How mokata uses an LLM"),
     Topic("how-it-works/index", "How it works — architecture overview"),
     Topic("reference/cli", "Reference — the CLI"),
-    Topic("profiles", "Profiles & toggles"),
     Topic("developer-guide", "Developer guide"),
     Topic("security", "Security"),
-    Topic("changelog", "Changelog"),
+    Topic("releases", "Releases"),
 )
 
 

@@ -204,7 +204,7 @@ class NoOtherDoorExists(unittest.TestCase):
 
     def test_every_group_or_pid_signal_in_src_uses_the_door(self):
         bad = []
-        for path in sorted(SRC.rglob("*.py")):
+        for path in _support.files(SRC, "*.py", _support.SHIPS):
             if path.name == "quiet_spawn.py":
                 continue
             if path.name == "_lifeline.py":
@@ -338,7 +338,7 @@ class ProbeNeedsNtGuard(unittest.TestCase):
 
     def test_every_real_probe_is_guarded(self):
         sources = {str(p.relative_to(SRC)).replace(os.sep, "/"): p.read_text(encoding="utf-8")
-                   for p in sorted(SRC.rglob("*.py"))}
+                   for p in _support.files(SRC, "*.py", _support.SHIPS)}
         self.assertEqual([], self.offences(sources),
                          "a literal-0 os.kill reachable on Windows TERMINATES the process")
         probes = [k for k, v in sources.items() if "kill(" in v and ", 0)" in v]

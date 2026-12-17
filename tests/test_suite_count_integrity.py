@@ -49,11 +49,11 @@ Pure/offline; deterministic.
 """
 
 import ast
-import glob
 import io
 import os
 import unittest
 
+import _support
 from _support import sample_manifest_data  # noqa: F401  (path-fix side-effect)
 
 TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -76,10 +76,10 @@ def _skiptest_raising_fixtures():
     method (as the demonstrations above do) is never discovered by unittest, so it cannot make
     anything vanish from anyone's count and is not this rule's business."""
     hits = []
-    # CORPUS: THE WORKING TREE. `sync-public.sh` rsyncs `tests/` to the public mirror, so an
-    # untracked test file ships and must be held to this rule. Converting to the index here is
-    # what would reintroduce `SHIPPED-TEST-READS-INTERNAL-FILE` from the blind side.
-    for path in sorted(glob.glob(os.path.join(TESTS_DIR, "**", "*.py"), recursive=True)):
+    # `sync-public.sh` rsyncs `tests/` to the public mirror, so an untracked test file ships and
+    # must be held to this rule: the corpus is what SHIPS. Converting to the index here is what
+    # would reintroduce `SHIPPED-TEST-READS-INTERNAL-FILE` from the blind side.
+    for path in sorted(str(p) for p in _support.files(TESTS_DIR, "*.py", _support.SHIPS)):
         rel = os.path.relpath(path, TESTS_DIR)
         with open(path, encoding="utf-8") as fh:
             tree = ast.parse(fh.read(), filename=path)
@@ -109,10 +109,10 @@ def _called_names(fn):
 
 
 def _parsed_test_trees():
-    # CORPUS: THE WORKING TREE. `sync-public.sh` rsyncs `tests/` to the public mirror, so an
-    # untracked test file ships and must be held to this rule. Converting to the index here is
-    # what would reintroduce `SHIPPED-TEST-READS-INTERNAL-FILE` from the blind side.
-    for path in sorted(glob.glob(os.path.join(TESTS_DIR, "**", "*.py"), recursive=True)):
+    # `sync-public.sh` rsyncs `tests/` to the public mirror, so an untracked test file ships and
+    # must be held to this rule: the corpus is what SHIPS. Converting to the index here is what
+    # would reintroduce `SHIPPED-TEST-READS-INTERNAL-FILE` from the blind side.
+    for path in sorted(str(p) for p in _support.files(TESTS_DIR, "*.py", _support.SHIPS)):
         with open(path, encoding="utf-8") as fh:
             yield os.path.relpath(path, TESTS_DIR), ast.parse(fh.read(), filename=path)
 

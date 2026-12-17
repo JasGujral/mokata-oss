@@ -39,6 +39,7 @@ from contextlib import redirect_stderr
 
 import _support  # noqa: F401  (puts src/ on the path)
 import _c_write_sites as W
+from _support import fixture_root
 
 from mokata.state import REFUSE, policy_for
 
@@ -59,6 +60,7 @@ LEDGER = {
     ("_lifeline.py", "main"): N,                                   # os.write to a pipe
     ("_lifeline.py", "main.reap"): N,
     ("_updater.py", "write_result"): B,                            # the updater's result record
+    ("swallow.py", "_flush"): N,                                   # X2a: a new count log, never read back
     ("agent_skills.py", "write_skill_files"): N,                   # skill files on disk
     ("approval.py", "approve"): FILED("B: approval.approve reads the proposal, writes it back"),
     ("approval.py", "propose"): B,
@@ -67,11 +69,14 @@ LEDGER = {
     ("approval.py", "reject"): FILED("B: approval.reject reads the proposal, writes it back"),
     ("atomicfile.py", "_replace"): P,
     ("brainstorm.py", "persist_approach"): B,
+    ("brainstorm.py", "_persist_with_page"): D,                    # 0.0.31 S2: union RMW, `store.update`
+    ("brainstorm.py", "append_page_items"): D,                     # 0.0.31 S2: grow-only RMW, `store.update`
     ("brainstorm.py", "save_brainstorm_progress"): B,
     ("branch_protection.py", "ProtectionCache.store"): DER("the forge's branch protection"),
     ("briefing_cache.py", "_acquire"): N,                          # a lock-dir pid stamp
     ("briefing_cache.py", "derived"): DER("the briefing inputs"),
     ("briefing_cache.py", "store"): DER("the briefing producers"),
+    ("catalog.py", "write.put"): N,                                # 0.0.31 H3: generated repo files (templates, SKILL.md, catalog.json, README/cli.md blocks), maintainer --write
     ("briefing_cache.py", "store_resume"): DER("the resume hint's inputs"),
     ("ci_check.py", "_poke"): N,                                   # os.write to a signal pipe
     ("claims.py", "_claim_red"): N,                                # 0.0.30 A: a scratch repo's run state under the OS temp dir
@@ -116,9 +121,9 @@ LEDGER = {
     ("govern/revert.py", "gated_reversible_write.commit"): D,      # calls ReversibleStateStore.write
     ("govern/secret_ignore.py", "_gated_write._commit"): N,        # refuses unparseable (§1)
     ("governance_view.py", "write_governance_dashboard"): N,
-    ("harness_setup.py", "_write_command_file"): N,
+    ("harness_merge.py", "_write_command_file"): N,
     ("harness_setup.py", "_write_json"): N,                        # settings: refuses unparseable
-    ("harness_setup.py", "apply_setup"): N,                        # 0.0.30 D: `row.write(plan, a)` dispatches each
+    ("harness_apply.py", "apply_setup"): N,                        # 0.0.30 D: `row.write(plan, a)` dispatches each
     #   WIRING row; the bytes land through `_write_json` / `_write_command_file` / worktree_setup above
     ("harvest.py", "decide"): D,
     ("harvest.py", "harvest"): D,
@@ -176,7 +181,9 @@ LEDGER = {
     ("memory/graph_anchors.py", "_take_wanted"): N,                # rename-then-read queue
     ("memory/graph_anchors.py", "_write_cache"): DER("the code graph"),
     ("memory/store.py", "MemoryStore._persist_stats"): D,
-    ("merge_gate.py", "_checkout"): N,
+    ("independent_pass.py", "_bind_row"): D,                     # 0.0.31 S3: the admitted row, via update
+    ("independent_pass.py", "bind_at_stop"): B,                  # the run's independent_pass record, recomputed whole
+    ("merge_run.py", "_checkout"): N,
     ("merge_gate.py", "_journal"): D,
     ("merge_gate.py", "_save_message"): B,
     ("merge_gate.py", "file_override"): B,
@@ -190,6 +197,8 @@ LEDGER = {
     ("plugin_cache.py", "record_plugin_root"): N,
     ("plugin_runtime.py", "_write"): B,
     ("progress_events.py", "ProgressLog.append_event"): N,         # append-only
+    ("progress_finish.py", "write_finish_index"): B,               # 0.0.31 X1: one file per run (moved, fix 1 M4)
+    ("small_route.py", "note_standard"): B,                        # 0.0.31 X1: the streak reset
     ("reanchor.py", "write_anchor"): B,
     ("refine.py", "persist_refinements"): B,
     ("run_intent.py", "bind_registered"): D,
@@ -294,33 +303,29 @@ _CATCHES = {"StateUnreadable", "MokataError", "Exception", "BaseException"}
 class NarrowExceptsAroundTheDoor(unittest.TestCase):
     def test_every_try_around_a_door_call_catches_a_refusal(self):
         bad = []
-        for dp, dn, fn in os.walk(W.SRC):
-            dn[:] = [d for d in dn if d != "__pycache__"]
-            for f in fn:
-                if not f.endswith(".py"):
+        for rel, p in _support.iter_files(W.SRC, _support.SHIPS):
+            if not rel.endswith(".py"):
+                continue
+            with open(p, encoding="utf-8") as fh:
+                tree = ast.parse(fh.read())
+            for fnode in ast.walk(tree):
+                if not isinstance(fnode, (ast.FunctionDef, ast.AsyncFunctionDef)):
                     continue
-                p = os.path.join(dp, f)
-                rel = _support.posix_rel(p, W.SRC)
-                with open(p, encoding="utf-8") as fh:
-                    tree = ast.parse(fh.read())
-                for fnode in ast.walk(tree):
-                    if not isinstance(fnode, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                for t in ast.walk(fnode):
+                    if not isinstance(t, ast.Try) or not t.handlers:
                         continue
-                    for t in ast.walk(fnode):
-                        if not isinstance(t, ast.Try) or not t.handlers:
-                            continue
-                        if not any(_door_call(c) for s in t.body for c in ast.walk(s)):
-                            continue
-                        names = set()
-                        for h in t.handlers:
-                            if h.type is None:
-                                names.add("BaseException")
-                            for e in (h.type.elts if isinstance(h.type, ast.Tuple) else [h.type]):
-                                if e is not None:
-                                    names.add(e.attr if isinstance(e, ast.Attribute) else
-                                              getattr(e, "id", ""))
-                        if not names & _CATCHES and (rel, fnode.name) not in PROPAGATES:
-                            bad.append((rel, fnode.name, t.lineno, sorted(names)))
+                    if not any(_door_call(c) for s in t.body for c in ast.walk(s)):
+                        continue
+                    names = set()
+                    for h in t.handlers:
+                        if h.type is None:
+                            names.add("BaseException")
+                        for e in (h.type.elts if isinstance(h.type, ast.Tuple) else [h.type]):
+                            if e is not None:
+                                names.add(e.attr if isinstance(e, ast.Attribute) else
+                                          getattr(e, "id", ""))
+                    if not names & _CATCHES and (rel, fnode.name) not in PROPAGATES:
+                        bad.append((rel, fnode.name, t.lineno, sorted(names)))
         # a `try` nested in an outer one that catches broadly is still flagged on purpose: the
         # inner narrow handler is what runs, and it must say the refusal or let it pass by name
         self.assertEqual(bad, [], "a try around a door call that a StateUnreadable would escape")
@@ -341,7 +346,7 @@ def _repo():
 def _state_files(root):
     from mokata.tdd_state import state_dir
     sd = state_dir(root)
-    return sorted(n[:-5] for n in os.listdir(sd) if n.endswith(".json"))
+    return sorted(n[:-5] for n in os.listdir(fixture_root(sd)) if n.endswith(".json"))
 
 
 GARBAGE = b'{"torn'
@@ -522,8 +527,8 @@ class CorruptEverything(unittest.TestCase):
         self.addCleanup(shutil.rmtree, home, True)
         with redirect_stderr(io.StringIO()):
             self._writers(root, home)
-        files = [p for p in glob.glob(os.path.join(root, ".mokata", "**", "*.json"), recursive=True)
-                 if "temp_local" in p] + glob.glob(os.path.join(home, ".mokata", "*.json"))
+        files = [p for p in glob.glob(os.path.join(fixture_root(root), ".mokata", "**", "*.json"), recursive=True)
+                 if "temp_local" in p] + glob.glob(os.path.join(fixture_root(home), ".mokata", "*.json"))
         self.assertGreater(len(files), 4, files)
         for p in files:
             with open(p, "wb") as fh:
@@ -536,7 +541,7 @@ class CorruptEverything(unittest.TestCase):
                 now = fh.read()
             if now == GARBAGE:
                 continue
-            kept = [a for a in glob.glob(glob.escape(p) + ".corrupt-*") if _bytes(a) == GARBAGE]
+            kept = [a for a in glob.glob(os.path.join(fixture_root(os.path.dirname(p)), glob.escape(os.path.basename(p)) + ".corrupt-*")) if _bytes(a) == GARBAGE]
             if not kept:
                 lost.append(p)
         self.assertEqual(lost, [], "garbage overwritten with no aside — bytes lost")

@@ -3,6 +3,7 @@ name: tour
 description: mokata · A 60-second read-only demo — a graph query (a recently changed function and its real callers), a memory recall, and a gate catch, on your own code. Writes nothing.
 argument-hint: ""
 allowed-tools: Bash, Read
+group: discovery
 ---
 
 # mokata · tour (mokata on this repo's own code)

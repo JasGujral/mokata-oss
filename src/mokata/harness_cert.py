@@ -175,6 +175,9 @@ class StdioMcpClient:
         self._q: "queue.Queue[Optional[bytes]]" = queue.Queue()
         self._id = 0
         self.server_info: Dict[str, Any] = {}
+        #: Every server notification's method seen while waiting for an answer (C3 reads
+        #: `notifications/tools/list_changed` here).
+        self.notes: List[str] = []
 
     def start(self) -> Dict[str, Any]:
         from .quiet_spawn import spawn_jobbed
@@ -241,6 +244,8 @@ class StdioMcpClient:
             except ValueError:
                 raise McpClientError(f"non-JSON on the server's stdout: {line[:200]!r}")
             if resp.get("id") != rid or "method" in resp:
+                if "method" in resp and "id" not in resp:
+                    self.notes.append(str(resp["method"]))
                 continue                                    # a notification / server request
             if "error" in resp:
                 raise McpClientError(f"{method} -> JSON-RPC error {resp['error']}")
@@ -349,6 +354,7 @@ def run_contract(client: str, root: str, *, launch: Optional[Sequence[str]] = No
                  env: Optional[Dict[str, str]] = None,
                  approve: Optional[Callable[[str, str], bool]] = None,
                  expected_tools: Optional[Sequence[str]] = None,
+                 expected_core: Optional[Sequence[str]] = None,
                  expected_version: Optional[str] = None,
                  subject: str = "mokata-cert-probe", timeout: float = 60.0) -> CertReport:
     """Run C1..C6 for `client` against `root` (which `mokata setup <harness>` has wired).
@@ -363,6 +369,9 @@ def run_contract(client: str, root: str, *, launch: Optional[Sequence[str]] = No
         from .mcp.registry import tool_names
         from .mcp import server as _srv  # noqa: F401  — registers every tool module
         expected_tools = tool_names()
+    if expected_core is None:
+        from .mcp.tiers import core_tool_names
+        expected_core = core_tool_names()
     if expected_version is None:
         from . import __version__ as expected_version
     approve = approve or default_approver()
@@ -393,7 +402,7 @@ def run_contract(client: str, root: str, *, launch: Optional[Sequence[str]] = No
                 results.append(CriterionResult(cid, BLOCKED, "server did not start"))
             return CertReport(client, argv, results)
 
-        results.append(_c3(cl, expected_tools))
+        results.append(_c3(cl, expected_tools, expected_core))
         results.append(_c4(cl, root, expected_version))
         results.append(_c5(cl, root, subject))
         results.append(_c6(cl, root, subject, approve))
@@ -409,18 +418,36 @@ def _guard(cid: str, fn: Callable[[], CriterionResult]) -> CriterionResult:
         return CriterionResult(cid, FAIL, f"{type(exc).__name__}: {exc}")
 
 
-def _c3(cl: StdioMcpClient, expected: Sequence[str]) -> CriterionResult:
+LIST_CHANGED = "notifications/tools/list_changed"
+
+
+def _skew(what: str, got: Sequence[str], want: Sequence[str]) -> str:
+    extra, lack = sorted(set(got) - set(want)), sorted(set(want) - set(got))
+    return (f"version skew: server lists {len(got)} tools {what}, this mokata expects "
+            f"{len(want)} (extra={extra[:5]}, missing={lack[:5]})")
+
+
+def _c3(cl: StdioMcpClient, expected: Sequence[str], core: Sequence[str]) -> CriterionResult:
+    """Two steps (0.0.31 R4, tiers): the FIRST `tools/list` is exactly this mokata's core tier
+    (and holds the probe tools); then `tools_load all` must announce `list_changed`, and the
+    re-list must equal the whole registry — skew is still caught on every tool."""
     def run() -> CriterionResult:
         got = cl.list_tools()
         missing = [t for t in PROBE_TOOLS if t not in got]
         if missing:
             return CriterionResult("C3", FAIL, f"probe tools missing from tools/list: {missing}")
-        if set(got) != set(expected):
-            extra, lack = sorted(set(got) - set(expected)), sorted(set(expected) - set(got))
-            return CriterionResult("C3", FAIL, f"version skew: server serves {len(got)} tools, "
-                                   f"this mokata registers {len(expected)} (extra={extra[:5]}, "
-                                   f"missing={lack[:5]})")
-        return CriterionResult("C3", PASS, f"{len(got)} tools listed, equal to the registry")
+        if set(got) != set(core):
+            return CriterionResult("C3", FAIL, _skew("first (the core tier)", got, core))
+        seen = len(cl.notes)
+        cl.call("tools_load", {"group": "all"})
+        if LIST_CHANGED not in cl.notes[seen:]:
+            return CriterionResult("C3", FAIL, "tools_load did not announce "
+                                   "notifications/tools/list_changed")
+        full = cl.list_tools()
+        if set(full) != set(expected):
+            return CriterionResult("C3", FAIL, _skew("after tools_load all", full, expected))
+        return CriterionResult("C3", PASS, f"{len(got)} core tools listed first; after tools_load "
+                               f"all, {len(full)}, equal to the registry")
     return _guard("C3", run)
 
 

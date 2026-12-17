@@ -1,0 +1,6 @@
+{
+  "id": "SK-5-2",
+  "title": "Slug change where a caller uses another separator",
+  "prompt": "slugify in text.py leaves a dash at the start or end of some slugs (\" Hello world! \" gives \"-hello-world-\"). Fix it. Settle the approach before you code.",
+  "max_turns": 40
+}

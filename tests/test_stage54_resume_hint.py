@@ -14,7 +14,7 @@ import os
 import tempfile
 import unittest
 
-from _support import sample_manifest_data  # noqa: F401  (path fix side-effect)
+from _support import fixture_root, sample_manifest_data  # noqa: F401  (path fix side-effect)
 
 from mokata import hints as H
 from mokata.bootstrap import BOOTSTRAP_TOKEN_BUDGET, build_bootstrap
@@ -30,7 +30,7 @@ def _repo(d, profile="standard"):
 
 def _state_snapshot(root):
     out = {}
-    for dp, _dn, fns in os.walk(os.path.join(root, ".mokata")):
+    for dp, _dn, fns in os.walk(fixture_root(os.path.join(root, ".mokata"))):
         for fn in fns:
             if fn.endswith("-shm"):         # SQLite's shared-memory index: every reader maps it
                 continue

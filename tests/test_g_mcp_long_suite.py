@@ -705,15 +705,15 @@ class TheOldKnobIsGoneAndSaid(_Suite):
 
     def test_no_old_name_in_src(self):
         """force — the deleted names are gone from the product."""
-        # CORPUS: THE WORKING TREE. "Is a deleted name still in the product?" — the product that
-        # ships and runs is src/ on disk (rsynced to the mirror), so an untracked file counts.
+        # SHIPS: "is a deleted name still in the product?" — the product that ships and runs is
+        # src/ (rsynced to the mirror), so an untracked file counts.
         hits = []
-        for dirpath, _dirs, files in os.walk(os.path.join(SRC, "mokata")):
-            for f in files:
-                if f.endswith(".py"):
-                    with open(os.path.join(dirpath, f), encoding="utf-8") as fh:
-                        text = fh.read()
-                    hits += [f"{f}:{n}" for n in self.OLD if n in text]
+        for rel, path in _support.iter_files(os.path.join(SRC, "mokata"), _support.SHIPS):
+            if rel.endswith(".py"):
+                f = rel.rsplit("/", 1)[-1]
+                with open(path, encoding="utf-8") as fh:
+                    text = fh.read()
+                hits += [f"{f}:{n}" for n in self.OLD if n in text]
         self.assertEqual([], hits)
 
     def test_the_old_key_moves_nothing_and_doctor_names_it(self):

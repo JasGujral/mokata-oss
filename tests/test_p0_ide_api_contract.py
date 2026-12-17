@@ -496,12 +496,11 @@ class TheContractFilesAreOnePerFeature(unittest.TestCase):
 
     def test_every_feature_module_ships_its_contract_file(self):
         here = os.path.dirname(C.__file__)
-        # CORPUS: THE WORKING TREE — the feature modules that SHIP (the package directory as
-        # rsync'd), each of which must ship its contract beside it; an untracked one counts.
-        mods = {n[:-3] for n in os.listdir(os.path.join(here, "features"))
-                if n.endswith(".py") and not n.startswith("_")}
-        files = {n[: -len(".contract.json")] for n in os.listdir(os.path.join(here, "features"))
-                 if n.endswith(".contract.json")}
+        # SHIPS: the feature modules that SHIP (the package directory as rsync'd), each of which
+        # must ship its contract beside it; an untracked one counts.
+        shipped = _support.listdir(os.path.join(here, "features"), _support.SHIPS)
+        mods = {n[:-3] for n in shipped if n.endswith(".py") and not n.startswith("_")}
+        files = {n[: -len(".contract.json")] for n in shipped if n.endswith(".contract.json")}
         self.assertEqual(mods, files)
 
 
@@ -548,7 +547,7 @@ class ThePageLoadsFeatureFiles(_Fixture):
 
     def test_feature_scripts_meet_the_no_markup_no_network_bar(self):
         feats = STATIC / "features"
-        names = sorted(n for n in os.listdir(feats) if n.endswith(".js"))
+        names = [p.name for p in _support.files(feats, "*.js", _support.SHIPS, recursive=False)]
         self.assertTrue(names)
         for name in names + ["../registry.js"]:
             js = (feats / name).read_text(encoding="utf-8")

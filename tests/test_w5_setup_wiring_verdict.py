@@ -135,9 +135,9 @@ class SweepNoGlyphGrades(unittest.TestCase):
     """The class: nothing that GRADES a command's output tests it for a glyph or a banner."""
 
     def test_no_workflow_or_install_check_greps_output_for_a_glyph(self):
-        # CORPUS: THE WORKING TREE - every workflow as it is on disk
+        # SHIPS: every workflow, an uncommitted one included
         files = [os.path.join(ROOT, ".github", "workflows", n)
-                 for n in sorted(os.listdir(os.path.join(ROOT, ".github", "workflows")))]
+                 for n in _support.listdir(os.path.join(ROOT, ".github", "workflows"), _support.SHIPS)]
         files += [os.path.join(ROOT, "scripts", n) for n in ("plugin_route_smoke.py", "first_run_check.py")]
         bad = []
         for f in files:

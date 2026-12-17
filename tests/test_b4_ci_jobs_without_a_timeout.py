@@ -192,11 +192,10 @@ class TheRealTree(unittest.TestCase):
     def test_the_sweep_reads_every_workflow_file_in_the_tree(self):
         """Derived, not declared: the domain is whatever `.github/workflows/` holds. A sweep that
         read nine of ten would report a clean tree it had not finished reading."""
-        # CORPUS: THE WORKING TREE — deliberately, and it is the only honest choice here. The
-        # question is "did the sweep read everything `.github/workflows/` HOLDS", so the answer
-        # has to come from the same disk the sweep read; asking the index instead would let a
-        # workflow file that exists but is untracked go ungraded while this reported a match.
-        on_disk = tuple(sorted(n for n in os.listdir(REAL_CORPUS)
+        # The question is "did the sweep read everything `.github/workflows/` HOLDS", asked of the
+        # same corpus the sweep reads, through the door. SHIPS, not TRACKED: asking the index would
+        # let a workflow file that exists but is untracked go ungraded while this reported a match.
+        on_disk = tuple(sorted(n for n in _support.listdir(REAL_CORPUS, _support.SHIPS)
                                if n.endswith(SWEEP.WORKFLOW_SUFFIXES)))
         self.assertEqual(SWEEP.workflow_files(REAL_CORPUS), on_disk)
         self.assertEqual(

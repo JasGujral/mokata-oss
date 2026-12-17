@@ -1,0 +1,34 @@
+{
+ "command": "mcp",
+ "triggers": [
+  "start the mokata MCP server",
+  "discover other MCP servers"
+ ],
+ "positive": [
+  "Start the mokata MCP server",
+  "What's the status of the MCP server?",
+  "Install the MCP registration for mokata",
+  "Discover other MCP servers and what roles they fill",
+  "List the external MCP servers mokata found"
+ ],
+ "near_miss": [
+  {
+   "prompt": "mokata's MCP tools are missing, repair it",
+   "expect": "mcp-repair"
+  },
+  {
+   "prompt": "Write an MCP server in TypeScript"
+  },
+  {
+   "prompt": "Wire mokata into Claude Code",
+   "expect": "setup"
+  },
+  {
+   "prompt": "Which harnesses support MCP",
+   "expect": "harness"
+  },
+  {
+   "prompt": "Load more mokata tools into the listing"
+  }
+ ]
+}

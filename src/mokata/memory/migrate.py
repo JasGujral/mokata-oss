@@ -23,6 +23,7 @@ weight, not an option (doc 85 §7d / `BACKCOMPAT-SWEEP`).
 """
 
 from __future__ import annotations
+from ..swallow import swallowed
 
 from ..prompt import read_yes_no
 
@@ -35,7 +36,8 @@ from typing import Any, Callable, Dict, List, Optional
 
 from ..govern import WriteGate, WriteRequest
 from ..session import current_run_id
-from .backends import MemoryBackend, build_postgres_backend
+from .backends import MemoryBackend
+from .backends_postgres import build_postgres_backend
 from .item import downgrade_refusal
 from .store import build_backend
 from ..errors import MokataError
@@ -333,6 +335,7 @@ def migrate_memory(surface: Any, to_backend: str, from_backend: Optional[str] = 
             try:
                 base_revisions = {i.id: getattr(i, "_revision", None) for i in dest.all()}
             except Exception as exc:                 # unreachable mid-migration → write NOTHING
+                swallowed()
                 return MigrateResult(from_backend=src_tool, to_backend=to_backend, aborted=True,
                                      error=f"destination '{to_backend}' unreadable: {exc}")
 
@@ -353,6 +356,7 @@ def migrate_memory(surface: Any, to_backend: str, from_backend: Optional[str] = 
         # every per-item write goes through the universal WriteGate — secrets in subject/value are
         # HARD-BLOCKED (not migrated) and each commit is recorded in the audit ledger when provided.
         from .. import team_journal, teamdb
+        from .. import team_journal_flush
         from ..govern.trust import (CLI_SURFACE, policy_surface, policy_tool, policy_trust)
         try:
             from ..session import actor as _actor
@@ -361,6 +365,7 @@ def migrate_memory(surface: Any, to_backend: str, from_backend: Optional[str] = 
             # D5 — deliberately left BROAD, with no narrow class to name: `team_audit.actor`'s own
             # contract is never-raise, so there is no honest class to enumerate. "user" is the same
             # placeholder author the rest of the write path falls back to.
+            swallowed()
             who = "user"
         journal = team_journal.TeamJournal.for_surface(surface) if to_funnel else None
         gate = WriteGate(ledger=ledger, trust=policy_trust(policy))
@@ -428,7 +433,7 @@ def migrate_memory(surface: Any, to_backend: str, from_backend: Optional[str] = 
         # unhealthy/contended flush leaves the entries PENDING (never lost) — `mokata sync` drains them.
         pending = conflicts = 0
         if to_funnel and migrated_items:
-            fres = team_journal.flush(surface, ledger=ledger, out=out)
+            fres = team_journal_flush.flush(surface, ledger=ledger, out=out)
             pending, conflicts = fres.pending, fres.conflicts
             if fres.skipped:
                 emit(f"migrate: {fres.reason} — {len(migrated_items)} write(s) are journaled and will "

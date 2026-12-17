@@ -34,6 +34,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 import dataclasses
 import difflib
@@ -341,7 +342,7 @@ _PAGE_COMMAND_ROUTE: Dict[str, str] = {
     "docs/reference/command-surfaces.md": ROUTE_BOTH,
     "docs/reference/cli.md": ROUTE_BOTH,
     "docs/how-to/use-the-plugin.md": ROUTE_BOTH,
-    "docs/how-to/install-plugin.md": ROUTE_BOTH,
+    "docs/how-to/install-mokata.md": ROUTE_BOTH,
     "docs/how-to/use-mokata-in-cowork.md": ROUTE_BOTH,
     # The two landing pages present BOTH install routes side by side (pip/uv and the plugin), so
     # each names the form its own route renders — SD.S1 (0.0.26) found them red under the default.
@@ -534,6 +535,7 @@ def _check_symbols(lines, sections, code, facts: CodeFacts,
                     try:
                         ok = bool(resolve(sym))
                     except Exception:    # (iii) the resolver is INJECTED — its class is the
+                        swallowed()
                         failures += 1    # caller's (a graph client, an MCP tool), not nameable here
                         continue         # a failing resolver never turns into a false finding
                     if ok:
@@ -955,7 +957,7 @@ def spec_drift(root: Any = ".") -> SpecDrift:
     saved spec is ``skipped`` with the reason; a spec that is present but unreadable is Blocking (a
     spec nobody can read is not a spec that holds)."""
     from .config import ConfigError, Surface
-    from .engine.spec_awareness import load_spec_corpus
+    from .engine import spec_living
 
     root = str(root)
     if not Surface.is_initialized(root):
@@ -966,9 +968,7 @@ def spec_drift(root: Any = ".") -> SpecDrift:
         return SpecDrift(SPEC_MALFORMED, f"mokata state could not be loaded ({exc})", findings=[
             Finding("spec-unreadable", BLOCKING, 0, "(state)", "",
                     "the mokata surface would not load, so the saved specs were NOT checked")])
-    from .committed_specs import load_committed
-    committed = load_committed(root)
-    loaded = load_spec_corpus(store)
+    loaded, committed = spec_living.views(store, root)
     # L7b — the COMMITTED specs first (in CI they are the only ones there), then this checkout's
     # run state. 0.0.29 E: every committed FILE is checked — a same-titled twin is a second spec,
     # not a duplicate; a run-state spec is skipped when a spec of its title is already checked

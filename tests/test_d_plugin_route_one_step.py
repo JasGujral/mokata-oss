@@ -89,21 +89,21 @@ class NoDuplicateWiring(_Home):
 
 class OneApproval(_Home):
     def test_yes_asks_nothing(self):
-        with mock.patch("mokata.harness_setup._default_confirm",
+        with mock.patch("mokata.harness_apply._default_confirm",
                         side_effect=AssertionError("asked under --yes")):
             rc, out, err = self.setup("--yes")
         self.assertEqual(0, rc, out + err)
 
     def test_without_yes_the_human_is_asked_once(self):
         asked = []
-        with mock.patch("mokata.harness_setup._default_confirm",
+        with mock.patch("mokata.harness_apply._default_confirm",
                         side_effect=lambda prompt: asked.append(prompt) or True):
             rc, out, err = self.setup()
         self.assertEqual(0, rc, out + err)
         self.assertEqual(1, len(asked))
 
     def test_a_declined_plan_writes_nothing(self):
-        with mock.patch("mokata.harness_setup._default_confirm", return_value=False):
+        with mock.patch("mokata.harness_apply._default_confirm", return_value=False):
             rc, _out, _err = self.setup()
         self.assertEqual(1, rc)
         self.assertEqual([], os.listdir(self.d))

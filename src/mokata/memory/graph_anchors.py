@@ -27,6 +27,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from ..swallow import swallowed
 
 import os
 import re
@@ -178,6 +179,7 @@ class CachedGraphScorer:
             from mokata_emit import spawn_mokata_emit
             return spawn_mokata_emit([WARM_FLAG, self.root], cwd=d)
         except Exception:  # noqa: BLE001 — a lookup that cannot be queued is retried next turn
+            swallowed()
             return False
 
 
@@ -288,6 +290,7 @@ def warm(root: str, tokens: list, *, layer=None, budget_secs: float = WARM_BUDGE
             try:
                 v = graph_anchor_verdict(layer, tok)
             except Exception:  # noqa: BLE001 — e.g. an unbuilt index: a failed lookup, retried later
+                swallowed()
                 v = None
             if v is None:
                 failed[tok] = time.time()
@@ -329,6 +332,7 @@ def warm_main(argv: list) -> int:
                 layer = KnowledgeLayer.from_router(Surface.load(root).router, root)
             warm(root, toks, layer=layer)
     except Exception:  # noqa: BLE001 — a background warmer has nobody to tell; the hook says it
+        swallowed()
         return 1
     finally:
         _close(layer)

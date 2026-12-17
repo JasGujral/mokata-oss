@@ -97,6 +97,7 @@ Stdlib-only; clean-room. Copyright 2026 MoStack. Licensed under the Apache Licen
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 import os
 from dataclasses import dataclass
@@ -566,6 +567,7 @@ def _pending_emit_proposals(root: str, run_id: str) -> list:
                 if p.run_id == run_id and p.tool == EMIT_TOOL
                 and not getattr(p, "approved", False)]
     except Exception:                    # noqa: BLE001 — a surfacing read never changes a verdict
+        swallowed()
         return []
 
 

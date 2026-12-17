@@ -36,6 +36,7 @@ LATENCY_BUDGETS_MS: Dict[str, float] = {
     "grep_query": 150.0,   # the grep-floor structural query (no graph wired)
     "recall": 100.0,       # JIT memory recall
     "status": 150.0,       # `mokata status` capability resolution
+    "route": 50.0,         # the router: one prompt over the packaged index (0.0.31 R1)
 }
 
 # HOOK-BUDGET (doc 85 §7l, doc 109 §17.2; enforced from 0.0.25 by tests/test_hb_hook_budget.py for the
@@ -233,10 +234,10 @@ HOOK_BUDGET_CEILINGS_MS: Dict[str, Dict[str, float]] = {
 #: The keys whose ceiling may exceed the kind's target — each owned, with its doc 84 row. Nothing
 #: else may: a ceiling above its target with no owner is a typed number wearing a measurement.
 HOOK_BUDGET_OWNED_GAPS: Dict[str, str] = {
-    "session-start@bound-8mib-miss": "SESSIONSTART-DERIVE-AT-LOG-BOUND (doc 84) — the next-step "
+    "session-start@bound-8mib-miss": "SESSIONSTART-DERIVE-AT-LOG-BOUND — the next-step "
                                      "derivation walks the 8 MiB log on a miss; owner: hints",
-    "session-start@repo-8mib-miss": "SESSIONSTART-DERIVE-AT-LOG-BOUND (doc 84) — owner: hints",
-    "session-start@bound-8mib-hit": "SESSIONSTART-REANCHOR-AT-LOG-BOUND (doc 84) — `/compact` "
+    "session-start@repo-8mib-miss": "SESSIONSTART-DERIVE-AT-LOG-BOUND — owner: hints",
+    "session-start@bound-8mib-hit": "SESSIONSTART-REANCHOR-AT-LOG-BOUND — `/compact` "
                                     "re-anchors from the 8 MiB log even when the next step is a "
                                     "stored hit; owner: reanchor",
 }
@@ -416,7 +417,7 @@ def build_hot_ops(surface: Any) -> Dict[str, Callable[[], Any]]:
     existing read path — nothing here writes. Degrade-clean: an op whose inputs can't be built is
     simply omitted (never a crash)."""
     from .bootstrap import build_bootstrap
-    from .govern.secrets import scan
+    from .govern.secrets_scan import scan
     from .knowledge.grep_backend import GrepBackend
     # Lane F — the budgeted op is `statusline_badge`, the line the harness ACTUALLY renders, not
     # `build_stage_badge`, which is one component of it. The distinction became load-bearing when
@@ -424,12 +425,14 @@ def build_hot_ops(surface: Any) -> Dict[str, Callable[[], Any]]:
     # so the 50 ms ceiling now bounds an I/O path it previously did not reach at all. A budget
     # pointed at a component is a budget that does not cover the thing the user waits for.
     from .progress import statusline_badge
+    from .skill_router import route as _route
 
     ops: Dict[str, Callable[[], Any]] = {
         "statusline": lambda: statusline_badge(surface),
         "briefing": lambda: build_bootstrap(surface),
         "secret_scan": lambda: scan(text=_SCAN_SAMPLE),
         "status": lambda: [r.summary() for r in surface.router.resolve_all()],
+        "route": lambda: _route("the login test fails with a traceback, find out why"),
     }
 
     grep = GrepBackend(surface.root)

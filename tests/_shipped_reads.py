@@ -138,6 +138,8 @@ import ast
 import os
 import subprocess
 
+import _support
+
 from _mirror_bookkeeping import exclude_entries  # noqa: F401  (re-exported: ONE exclude parser)
 
 # ---- verdicts --------------------------------------------------------------------------------
@@ -876,12 +878,10 @@ def shipped_test_sources(root, dirs=SHIPPED_TEST_DIRS):
         directory = os.path.join(root, *rel.split("/"))
         if not os.path.isdir(directory):
             continue
-        for name in sorted(os.listdir(directory)):
-            if not name.endswith(".py"):
+        for rel_name, path in sorted(_support.iter_files(directory, _support.SHIPS)):
+            if "/" in rel_name or not rel_name.endswith(".py"):
                 continue
-            path = os.path.join(directory, name)
-            if not os.path.isfile(path):
-                continue
+            name = rel_name
             key = "%s/%s" % (rel, name)
             try:
                 with open(path, encoding="utf-8") as fh:

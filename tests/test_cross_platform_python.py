@@ -24,6 +24,8 @@ from pathlib import Path
 import _support  # noqa: F401  (puts src/ on the path)
 
 from mokata import harness_setup
+from mokata import harness_merge
+from mokata import harness_apply
 
 ROOT = Path(__file__).resolve().parents[1]
 LAUNCH = ROOT / "src" / "mokata" / "hooks" / "launch.sh"
@@ -50,7 +52,7 @@ class TestSetupUsesConsoleEntryPoint(unittest.TestCase):
 
     def test_setup_writes_mokata_hook_into_settings(self):
         with tempfile.TemporaryDirectory() as d:
-            harness_setup.setup_harness(
+            harness_apply.setup_harness(
                 "claude", root=d, assume_yes=True, out=lambda _: None)
             settings = json.loads(
                 (Path(d) / ".claude" / "settings.json").read_text(encoding="utf-8"))
@@ -66,7 +68,7 @@ class TestSetupUsesConsoleEntryPoint(unittest.TestCase):
         # idempotency/unsetup rely on _is_mokata_hook matching our wired command
         cmd = harness_setup._hook_command("secret_guard.py")
         self.assertTrue(
-            harness_setup._is_mokata_hook(
+            harness_merge._is_mokata_hook(
                 {"hooks": [{"type": "command", "command": cmd}]}))
 
 

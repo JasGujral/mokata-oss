@@ -283,8 +283,10 @@ mutant "A03 ★★★ the local mark is never read back — every publish re-sen
 
 mutant "A04 ★★★ \`max_seq\` swallows into 0 — an unreadable store reads as an empty one (§7g)" "$ST" \
   '        except Exception:  # noqa: BLE001 — reported as None, NEVER as "empty"
+            swallowed()
             return None' \
   '        except Exception:  # noqa: BLE001 — reported as None, NEVER as "empty"
+            swallowed()
             return 0' "$T"
 
 mutant "A05 ★★★ the mark moves only when rows LAND — a head already there stalls it for ever" "$TE" \

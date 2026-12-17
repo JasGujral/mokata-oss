@@ -187,14 +187,14 @@ class DoctorAndSetupSurfaceIt(unittest.TestCase):
                                      which=boom), [])
 
     def test_setup_prints_the_warning_before_the_confirm(self):
-        from mokata import harness_setup
+        from mokata import harness_apply
         home = tempfile.mkdtemp()
         self.addCleanup(lambda: __import__("shutil").rmtree(home, ignore_errors=True))
         lines = []
         asked = []
         with mock.patch.object(II, "warnings",
                                return_value=[(II.CODE_IN_PROJECT, "PLANTED-INSTALL-WARNING")]):
-            res = harness_setup.setup_harness(
+            res = harness_apply.setup_harness(
                 "claude", root=self.root, home=home, out=lines.append,
                 confirm=lambda prompt: asked.append(len(lines)) or False)
         self.assertTrue(res.aborted)                 # declined: nothing written
@@ -205,12 +205,12 @@ class DoctorAndSetupSurfaceIt(unittest.TestCase):
         self.assertTrue(any("PLANTED-INSTALL-WARNING" in l for l in lines[:asked[0]]))
 
     def test_setup_silent_when_healthy(self):
-        from mokata import harness_setup
+        from mokata import harness_apply
         home = tempfile.mkdtemp()
         self.addCleanup(lambda: __import__("shutil").rmtree(home, ignore_errors=True))
         lines = []
         with mock.patch.object(II, "warnings", return_value=[]):
-            harness_setup.setup_harness("claude", root=self.root, home=home, out=lines.append,
+            harness_apply.setup_harness("claude", root=self.root, home=home, out=lines.append,
                                         confirm=lambda p: False)
         joined = "\n".join(lines)
         self.assertNotIn(II.CODE_IN_PROJECT, joined)
@@ -223,7 +223,7 @@ if __name__ == "__main__":
 
 # ---------------------------------------------------------------- the docs lead with isolation
 _ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-_INSTALL_DOCS = ("README.md", "docs/getting-started.md", "docs/quickstart.md", "docs/index.md")
+_INSTALL_DOCS = ("README.md", "docs/getting-started.md", "docs/index.md")
 _CAVEAT = "inside a project venv this mixes mokata's deps into yours"
 
 
@@ -291,12 +291,10 @@ class InstallDocsLeadWithTheOneInstruction(unittest.TestCase):
         self.assertLess(idx, 30, "the install block must be within the README's first screen")
 
     def test_no_install_page_still_calls_the_plugin_unavailable(self):
-        for rel in _INSTALL_DOCS + ("docs/how-to/install-plugin.md", "docs/how-to/use-the-plugin.md",
+        for rel in _INSTALL_DOCS + ("docs/how-to/install-mokata.md", "docs/how-to/use-the-plugin.md",
                                     "docs/how-to/use-without-plugin.md",
-                                    "docs/how-to/which-setup-command.md",
                                     "docs/concepts/execution-model.md",
-                                    "docs/how-to/integrate-other-ai-tools.md",
-                                    "docs/tutorials/mokata-complete-guide.md"):
+                                    "docs/how-to/use-with-other-agents.md"):
             # line-scoped to the plugin: "a VS Code extension is planned, not yet available" is true
             low = "\n".join(l for l in _read(rel).lower().splitlines()
                              if "plugin" in l and "vs code" not in l)

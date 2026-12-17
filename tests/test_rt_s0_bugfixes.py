@@ -26,7 +26,7 @@ import unittest
 import _support  # noqa: F401  (puts src/ on the path)
 
 from mokata import hook_cli
-from mokata.harness_setup import setup_harness, unsetup_harness
+from mokata.harness_apply import setup_harness, unsetup_harness
 
 
 # The generous bound the test allows a reader to take before we call it "hung". The

@@ -55,6 +55,7 @@ layer is injectable so every state is exercised offline in tests.
 Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 from __future__ import annotations
+from .swallow import swallowed
 
 import datetime as _dt
 import json
@@ -186,6 +187,7 @@ def _read_json(run: GhRunner, path: str) -> Tuple[bool, Any, str]:
     except FileNotFoundError:
         return False, None, "`gh` CLI not found — cannot read GitHub"
     except Exception as exc:  # any gh invocation error is an unreadable document, never a verdict
+        swallowed()
         return False, None, f"error invoking `gh` for {path}: {exc}"
 
     if code != 0:

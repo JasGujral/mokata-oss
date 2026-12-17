@@ -23,6 +23,7 @@ from unittest import mock
 import _support  # noqa: F401
 
 from mokata.ide import lsp as L
+from mokata.ide import lsp_host as LR
 from mokata.ide import trust as T
 from mokata.init import init_repo
 
@@ -82,7 +83,7 @@ class PyrightRoundTrip(unittest.TestCase):
 
     def test_untrusted_no_process_then_trusted_definition_and_references_round_trip(self):
         events = []
-        self.host = L.Host(self.repo, trusted=lambda: T.status(self.repo)["trusted"],
+        self.host = LR.Host(self.repo, trusted=lambda: T.status(self.repo)["trusted"],
                            on_event=events.append)
         # 1. untrusted: refused, nothing spawned
         with mock.patch("mokata.ide.lsp.subprocess.Popen") as popen:
@@ -109,21 +110,21 @@ class PyrightRoundTrip(unittest.TestCase):
         res = srv.request("textDocument/definition", {"textDocument": {"uri": uri},
                                                        "position": {"line": 7, "character": 15}})
         locs = res if isinstance(res, list) else [res]
-        got = [L.location(self.repo, x, L._Lines()) for x in locs]
+        got = [LR.location(self.repo, x, LR._Lines()) for x in locs]
         self.assertEqual([("src/app/core.py", 1)], [(g["path"], g["line"]) for g in got], got)
         # 5. references of `parse`: its def, its call in total, the import and the call in the test
         res = srv.request("textDocument/references", {"textDocument": {"uri": uri},
                                                        "position": {"line": 0, "character": 4},
                                                        "context": {"includeDeclaration": True}})
-        refs = sorted((r["path"], r["line"]) for r in (L.location(self.repo, x, L._Lines()) for x in res))
+        refs = sorted((r["path"], r["line"]) for r in (LR.location(self.repo, x, LR._Lines()) for x in res))
         self.assertIn(("src/app/core.py", 1), refs)
         self.assertIn(("src/app/core.py", 8), refs)
         self.assertIn(("tests/test_core.py", 5), refs, refs)
         # 6. hover has a type; symbols list both functions; the server reported ready
-        hov = L.hover_text(srv.request("textDocument/hover", {"textDocument": {"uri": uri},
+        hov = LR.hover_text(srv.request("textDocument/hover", {"textDocument": {"uri": uri},
                                                                "position": {"line": 0, "character": 4}}))
         self.assertIn("parse", hov)
-        syms = L.symbols_flat(srv.request("textDocument/documentSymbol", {"textDocument": {"uri": uri}}))
+        syms = LR.symbols_flat(srv.request("textDocument/documentSymbol", {"textDocument": {"uri": uri}}))
         self.assertEqual(["parse", "total"], [s["name"] for s in syms if s["depth"] == 0])
         self.assertTrue(wait_for(srv.is_ready, 30))
         self.assertEqual("ready", srv.status()["state"])

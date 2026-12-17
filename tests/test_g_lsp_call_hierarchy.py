@@ -30,6 +30,7 @@ from test_p0_ide_api_contract import ORIGIN, _write
 from test_p24_ide_lsp_readonly import _Repo, boot, finder_for, lsp_get, wait_for
 
 from mokata.ide import lsp as L
+from mokata.ide import lsp_host as LR
 from mokata.ide import trust as T
 from mokata.ide.features import lsp as F
 from mokata.knowledge import cancel as C
@@ -374,14 +375,14 @@ class HostileServer(_Calls):
             uri = "file:///%s%%3A%s" % (drive.lower(), rest)
         sel = {"start": {"line": 0, "character": 4}, "end": {"line": 0, "character": 9}}
         base = {"name": "parse", "range": sel, "selectionRange": sel}
-        lines = L.CallLines(self.repo)
+        lines = LR.CallLines(self.repo)
         lines.want(abspath, 0)
         lines.load()
-        inside = L.call_row(self.repo, dict(base, uri=uri), lines)
+        inside = LR.call_row(self.repo, dict(base, uri=uri), lines)
         self.assertEqual((CORE, False, "def parse(text):"), (inside["path"], inside["outside"], inside["snippet"]))
         for bad in ("file://evilhost/share/app/core.py", "file:////evilhost/share/app/core.py",
                     "file://evilhost/c$/x.py"):
-            row = L.call_row(self.repo, dict(base, uri=bad), L.CallLines(self.repo))
+            row = LR.call_row(self.repo, dict(base, uri=bad), LR.CallLines(self.repo))
             self.assertTrue(row["outside"], bad)
             self.assertEqual("", row["snippet"])
 
@@ -905,7 +906,7 @@ class CallLinesBound(unittest.TestCase):
         with open(p, "wb") as fh:
             fh.write(b"function caller(){return parse(1)}" + b";x=1" * 2_000_000 + b"\n")
             fh.write(b"function after(){}\n")
-        lines = L.CallLines(d)
+        lines = LR.CallLines(d)
         lines.want(p, 0)
         lines.want(p, 1)
         tracemalloc.start()
@@ -1007,7 +1008,7 @@ class SilentServerFallsBack(_Calls):
     `CALLS_SILENCE_S`), the house rule since D4: a server that is still talking is never cut off."""
 
     def _bounded(self, s=1.0):
-        p = mock.patch.object(L, "CALLS_SILENCE_S", s)
+        p = mock.patch.object(LR, "CALLS_SILENCE_S", s)
         p.start()
         self.addCleanup(p.stop)
 
@@ -1063,8 +1064,8 @@ class HubIsBounded(_Calls):
         rel = self._hub(1000)
         c, state, srv = self.serve("--hub", "50000", "--hub-file", rel)
         wanted = []
-        real_want = L.CallLines.want
-        with mock.patch.object(L.CallLines, "want", lambda s, p, l0: (wanted.append(l0), real_want(s, p, l0))):
+        real_want = LR.CallLines.want
+        with mock.patch.object(LR.CallLines, "want", lambda s, p, l0: (wanted.append(l0), real_want(s, p, l0))):
             a = calls(c, CORE, 1, "in", col=5).json()
         self.assertEqual((L.CALLS_MAX, 50000, True, False),
                          (len(rows_of(a)), a["total"], a["truncated"], a["complete"]))
@@ -1078,12 +1079,12 @@ class HubIsBounded(_Calls):
         rel = self._hub(1_000_000, ext="txt")
         c, state, srv = self.serve("--hub", "3000", "--hub-file", rel)
         kept = []
-        real_load = L.CallLines.load
+        real_load = LR.CallLines.load
 
         def load(s, checkpoint=lambda: None):
             real_load(s, checkpoint)
             kept.append(sum(len(v) for v in s._got.values()))
-        with mock.patch.object(L.CallLines, "load", load):
+        with mock.patch.object(LR.CallLines, "load", load):
             a = calls(c, CORE, 1, "in", col=5).json()
         self.assertEqual((L.CALLS_MAX, 3000), (len(rows_of(a)), a["total"]))
         self.assertLessEqual(kept[0], L.CALLS_MAX + 1)

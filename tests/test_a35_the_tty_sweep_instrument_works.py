@@ -83,9 +83,9 @@ _RUNS_THE_SWEEP = "run_sweep("
 def _prompt_reaching_modules():
     """The module names the sweep must cover, DERIVED from the tree."""
     found = []
-    # CORPUS: THE WORKING TREE — the swept set must cover modules that are not committed yet;
+    # SHIPS: the swept set must cover modules that are not committed yet;
     # a new interactive test is exactly what this instrument exists to catch.
-    for name in sorted(os.listdir(_TESTS)):
+    for name in _support.listdir(_TESTS, _support.SHIPS):
         if not (name.startswith("test_") and name.endswith(".py")):
             continue
         with io.open(os.path.join(_TESTS, name), encoding="utf-8") as probe:
@@ -271,8 +271,8 @@ class NoTestReachesAPromptOnTheAmbientStdin(unittest.TestCase):
         # swept set and the run was killed at 150 s. EVERY module that runs the sweep is excluded,
         # derived from the tree, so the exclusion cannot be short by one.
         runners = []
-        # CORPUS: THE WORKING TREE — same reason as the derivation above.
-        for name in sorted(os.listdir(_TESTS)):
+        # SHIPS — same reason as the derivation above.
+        for name in _support.listdir(_TESTS, _support.SHIPS):
             if not (name.startswith("test_") and name.endswith(".py")):
                 continue
             with io.open(os.path.join(_TESTS, name), encoding="utf-8") as fh:

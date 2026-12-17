@@ -336,13 +336,13 @@ def _completeness_leg(root: str, store: Any) -> CheckLeg:
     that doesn't tag tests with AC ids (zero coverage) → absent (never a false block); a partial
     mapping → BLOCK on the unmapped AC(s). A block in ANY spec blocks; a pass that left a spec
     ungraded is reported as absent, never as a pass."""
-    from .committed_specs import load_committed
+    from .engine import spec_living
     from .engine.spec_gate import load_emitted_spec
 
     saved = load_emitted_spec(store)
     specs = [saved] if saved is not None and saved.criteria else []
     if not specs:
-        specs = [sp for sp in load_committed(root).specs if sp.criteria]
+        specs = [sp for sp in spec_living.committed(root).specs if sp.criteria]
     if not specs:
         return CheckLeg("completeness", ABSENT,
                         "no saved or committed spec in this repo — nothing to verify")
@@ -402,17 +402,18 @@ def _spec_awareness_leg(surface: Any, changed_files: List[str],
                         "no changed files supplied — the change was not compared with the saved "
                         "specs/decisions (pass --files or a resolvable --base)")
 
-    from .engine.spec_awareness import ChangeSet, check_change, load_decisions, load_spec_corpus
+    from .engine import spec_living
+    from .engine.spec_awareness import ChangeSet, check_change, load_decisions
     from .knowledge import KnowledgeLayer
     from .manifest import ManifestError
     from .memory import MemoryStore
-    from .memory.store import MemoryError
+    from .memory.store_types import MemoryError
 
-    specs = list(load_spec_corpus(surface.state))
+    loaded, committed = spec_living.views(surface.state, surface.root)
+    specs = list(loaded)
     # L7b — the COMMITTED specs join the corpus (on a CI checkout they are the whole corpus).
-    from .committed_specs import load_committed
     titles = {sp.title for sp in specs}
-    specs += [sp for sp in load_committed(surface.root).specs if sp.title not in titles]
+    specs += [sp for sp in committed.specs if sp.title not in titles]
     degraded: List[str] = []
     try:
         # the decision corpus is read by key: no model is loaded or fetched (0.0.29 C1 verify M2)
@@ -464,9 +465,9 @@ def _committed_specs_leg(root: str) -> CheckLeg:
     with AC ids, each AC must still have its test (`docsync.audit_spec`, the same audit `mokata
     docsync` runs). No committed specs → a visible SKIP naming the opt-in, never a silent pass; an
     unreadable committed spec → BLOCK (a spec nobody can read is not a spec that holds)."""
-    from .committed_specs import load_committed
     from .docsync import audit_specs, spec_tests_ungraded
-    committed = load_committed(root)
+    from .engine import spec_living
+    committed = spec_living.committed(root)
     if not committed.present:
         return CheckLeg("spec-drift", ABSENT, committed.note)
     detail: List[str] = [f"{name}: present but unreadable — NOT checked"

@@ -11,6 +11,7 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 
 import _support  # noqa: F401  (src/ on the path + provisioning refusal)
+from _support import fixture_root
 
 import _g2_fixture as FX
 
@@ -71,7 +72,7 @@ class TestProofPage(unittest.TestCase):
 
     def test_digest_moves_when_a_verdict_changes(self):
         dst = os.path.join(self.tmp, "digest")
-        shutil.copytree(self.fixture, dst)
+        shutil.copytree(fixture_root(self.fixture), dst)
         before = archive_digest(RunArchive(dst))
         rec = RunArchive(dst).records[0]
         with open(os.path.join(rec.path, "verdict.json"), "a", encoding="utf-8") as fh:
@@ -80,7 +81,7 @@ class TestProofPage(unittest.TestCase):
 
     def test_the_real_branch_renders_without_the_banner(self):
         dst = os.path.join(self.tmp, "shape-real")
-        shutil.copytree(self.fixture, dst)
+        shutil.copytree(fixture_root(self.fixture), dst)
         _forge_real_ids(dst)
         page = render_page(RunArchive(dst))
         self.assertIn('data-kind="real"', page)
@@ -88,7 +89,7 @@ class TestProofPage(unittest.TestCase):
 
     def test_refuses_an_incomplete_real_run(self):
         dst = os.path.join(self.tmp, "incomplete")
-        shutil.copytree(self.fixture, dst)
+        shutil.copytree(fixture_root(self.fixture), dst)
         _forge_real_ids(dst)
         rec = RunArchive(dst).records[3]
         os.remove(os.path.join(rec.path, "stream.jsonl"))

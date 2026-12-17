@@ -633,10 +633,10 @@ class TestNoBehaviourChange(_NoPinnedSession):
             _persist_run(d, "solo", passed=PHASES)
             record_review_verdict(surface, passed=True, independent=True)
             path = ProgressLog.from_surface(surface).path
-            before = (os.path.getsize(path), sorted(os.listdir(state_dir(d))))
+            before = (os.path.getsize(path), sorted(os.listdir(_support.fixture_root(state_dir(d)))))
             for _ in range(3):
                 ship_review_gate(surface, run_id="solo")
-            self.assertEqual((os.path.getsize(path), sorted(os.listdir(state_dir(d)))), before)
+            self.assertEqual((os.path.getsize(path), sorted(os.listdir(_support.fixture_root(state_dir(d))))), before)
             self.assertTrue(os.path.exists(os.path.join(state_dir(d),
                                                         CHECKPOINT_PREFIX + "solo.json")))
             self.assertEqual(list_runs(StateStore(state_dir(d))), ["solo"])

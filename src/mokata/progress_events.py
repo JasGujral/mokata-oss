@@ -32,6 +32,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 import json
 import os
@@ -693,6 +694,7 @@ def record_review_verdict(surface: Any, *, passed: bool, independent: bool,
         run_id = _resolve_verdict_run(surface)
     if run_id:
         _refuse_past_review_cap(surface, run_id)
+        blocking = _page_floored_blocking(surface, run_id, bool(passed), blocking)
     data: Dict[str, Any] = {"passed": bool(passed), "independent": bool(independent)}
     if findings is not None:
         data["findings"] = findings
@@ -716,6 +718,8 @@ def record_review_verdict(surface: Any, *, passed: bool, independent: bool,
     # 0.0.27 P21 — WHICH commit was reviewed: the worktree the reviewer's code lives in, its HEAD,
     # whether it was clean and the base it was judged against, as git says it is NOW. The gated
     # merge refuses a verdict that is not stamped at the head it would land.
+    from .small_route import verdict_stamp
+    tree_root = verdict_stamp(surface, run_id, data) or tree_root
     if tree_root:
         from .merge_gate import tree_stamp
         from .tree_scope import code_root
@@ -724,6 +728,52 @@ def record_review_verdict(surface: Any, *, passed: bool, independent: bool,
             data["tree"] = stamp
     return ProgressLog.from_surface(surface).append_event(
         REVIEW_VERDICT, "review", run_id=run_id, data=data)
+
+
+class ReviewPageFloor(MokataError, ValueError):
+    """0.0.31 S3 — `record_review_verdict` refused a verdict whose Blocking count is below the kept
+    High + Med findings of the run's whole-code review page(s) saved since its last verdict."""
+
+
+def _page_floored_blocking(surface: Any, run_id: str, passed: bool,
+                           blocking: Optional[int]) -> Optional[int]:
+    """THE FLOOR (D20, S3 §3c): the most kept High + Med findings on any `review` page of the run
+    saved after its last `review_verdict` — or, with none, the run's newest review page (a re-run
+    saves a newer page). An omitted `blocking` becomes the floor when the floor is above 0; a
+    smaller one, or `passed`, is refused."""
+    from .independent_pass import page_floor
+    root = getattr(surface, "root", "") or ""
+    last = latest_review_verdict_event(surface, run_id=run_id)
+    since = _event_epoch(last) if last else 0.0
+    floor = page_floor(root, run_id, since or 0.0) if root else None
+    if not floor:
+        return blocking
+    if blocking is None:
+        blocking = floor
+    elif not isinstance(blocking, bool) and isinstance(blocking, int) and blocking < floor:
+        raise ReviewPageFloor(
+            f"the run's whole-code review page keeps {floor} High/Med finding(s); a verdict "
+            f"cannot record fewer Blocking findings than that — fix them and re-run the pass")
+    if passed:
+        raise ReviewPageFloor(
+            f"the run's whole-code review page keeps {floor} High/Med finding(s), so the review "
+            f"cannot pass — record it as failed, or fix them and re-run the pass")
+    return blocking
+
+
+def _event_epoch(event: Dict[str, Any]) -> Optional[float]:
+    ts = event.get("ts") if isinstance(event, dict) else None
+    if not isinstance(ts, str) or not ts:
+        return None
+    from .memory.lifecycle import parse_iso
+    dt = parse_iso(ts)
+    return dt.timestamp() if dt is not None else None
+
+
+def whole_code_line(surface: Any, run_id: Optional[str]) -> str:
+    """The whole-code pass line ship prints beside its review line (S3 §3b.7). Never a block."""
+    from .independent_pass import ship_line, whole_code_mode
+    return ship_line(getattr(surface, "root", "") or "", run_id, whole_code_mode(surface))
 
 
 class ReviewLoopCapped(MokataError):
@@ -785,6 +835,7 @@ def current_stage(state_root: str, run_id: Optional[str], default: str = "develo
         if e is not None:
             return str(e["stage"])
     except Exception:
+        swallowed()
         return default
     return default
 
@@ -850,6 +901,7 @@ def subagents_finished(state_root: str, run_id: Optional[str],
                 continue
             out.append(e)
     except Exception:  # noqa: BLE001 — an unreadable log observes nothing
+        swallowed()
         return []
     out.reverse()
     return out
@@ -959,10 +1011,15 @@ def record_run_finished(surface: Any, *, landing: str,
                             "<run id> (`mokata sessions` lists them)")
     event = ProgressLog.from_surface(surface).append_event(
         RUN_FINISHED, "ship", run_id=run_id, data={"landing": landing})
+    from .state import StateStore
+    from .progress_finish import write_finish_index
+    write_finish_index(StateStore(surface.state.root), run_id, landing,
+                       event.get("ts") or _now_iso())
     try:
         from .govern.resume import PipelineCheckpoint
         PipelineCheckpoint(surface.state, run_id).mark_completed()
     except Exception:  # noqa: BLE001 — the event is the record; the stamp is a display aid
+        swallowed()
         pass
     return event
 
@@ -1211,6 +1268,32 @@ class ReviewGate:
     readable: bool = True
 
 
+def _route_ship_block(surface: Any, run_id: str, verdict: Dict[str, Any],
+                      independent: bool) -> Optional[ReviewGate]:
+    """0.0.31 X1 (SX-6, H2) — a small run is re-measured NOW, whatever the verdict's age: it ships
+    only while the whole diff is still small and is the diff the review saw (same base, same
+    digest). Anything unprovable blocks, worded as unknown. None for a standard run."""
+    from . import small_route
+    root = getattr(surface, "root", "") or ""
+    route = small_route.run_route(root, run_id)
+    if route is None:
+        return None
+    unblock = localize_commands("keep the change inside the small spec (≤ 3 files, ≤ 40 lines) and "
+                                "re-run /mokata:review, or leave the small route: `spec_amend` "
+                                "with route \"standard\"", root)
+    m, _tree = small_route.remeasure(root, run_id, route)
+    stamp = verdict.get("route") if isinstance(verdict.get("route"), dict) else {}
+    if m.held is not True:
+        return ReviewGate(present=True, passed=False, independent=independent, blocks=True,
+                          message=f"ship refused [small-route] — {m.sentence()}", unblock=unblock)
+    if stamp.get("base") != m.base or stamp.get("digest") != m.digest:
+        return ReviewGate(present=True, passed=False, independent=independent, blocks=True,
+                          message="ship refused [small-route] — the change changed after review "
+                                  "(the diff is not the one the passing review measured)",
+                          unblock=unblock)
+    return None
+
+
 def _plan_ship_block(surface: Any, run_id: str, verdict: Dict[str, Any],
                      independent: bool) -> Optional[ReviewGate]:
     """R2 — the ship stage's plan attestation, or None when it holds (or the run has no spec)."""
@@ -1310,7 +1393,8 @@ def ship_review_gate(surface: Any, run_id: Optional[str] = None) -> ReviewGate:
     # R2 (0.0.26) — ship attests the plan: the spec on record must still hash to its approved
     # value, and the passing review must have been OF that plan (its stamped hash). Both BLOCK;
     # the remedies differ (re-approve the plan / re-run review against it).
-    plan_block = _plan_ship_block(surface, run_id, v, independent)
+    plan_block = (_plan_ship_block(surface, run_id, v, independent)
+                  or _route_ship_block(surface, run_id, v, independent))
     if plan_block is not None:
         return plan_block
     if independent:
@@ -1394,4 +1478,5 @@ def _project_event(log_path: str, entry: Dict[str, Any]) -> None:
             return                     # an unknown type is not projected — see the register
         emit(root, payload, run_id=run_id)
     except Exception:  # noqa: BLE001 — observability never fails the write it describes
+        swallowed()
         return

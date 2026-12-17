@@ -41,6 +41,7 @@ cd "$ROOT"
 M="${MUTATE_SH:-scripts/mutate.sh}"
 
 F=src/mokata/knowledge/freshness.py
+F_FRESHNESS_GIT=src/mokata/knowledge/freshness_git.py
 X=src/mokata/knowledge/index.py
 L=src/mokata/knowledge/layer.py
 I=src/mokata/brainstorm_impact.py
@@ -76,15 +77,15 @@ mutant() {
 
 # ==== S · the additive baseline's own comparison ================================================
 
-mutant "S01 ★★★ the MTIME clause is dropped — only size is compared" "$F" \
+mutant "S01 ★★★ the MTIME clause is dropped — only size is compared" "$F_FRESHNESS_GIT" \
   '            if st.st_mtime != float(getattr(entry, "mtime", 0)) \' \
   '            if False \' "$TF"
 
-mutant "S02 ★★★ the SIZE clause is dropped — only mtime is compared" "$F" \
+mutant "S02 ★★★ the SIZE clause is dropped — only mtime is compared" "$F_FRESHNESS_GIT" \
   '                    or st.st_size != int(getattr(entry, "size", -1)) \' \
   '                    or False \' "$TF"
 
-mutant "S03 ★★★ the CTIME clause is dropped — a mtime-preserving write reads as a clean tree" "$F" \
+mutant "S03 ★★★ the CTIME clause is dropped — a mtime-preserving write reads as a clean tree" "$F_FRESHNESS_GIT" \
   '                    or (recorded_ctime and st.st_ctime != recorded_ctime):' \
   '                    or False:' "$TF"
 
@@ -108,7 +109,7 @@ mutant "S10 ★★★ the BASELINE ADVANCE drops the ctime — the signal works 
   '            base.entries[rel] = IndexEntry(rel, h, m, sz, file_ctime(ab))' \
   '            base.entries[rel] = IndexEntry(rel, h, m, sz)' "$TF"
 
-mutant "S11 ★★★ the stat comparison fires on EVERYTHING — S01-S03's polarity control" "$F" \
+mutant "S11 ★★★ the stat comparison fires on EVERYTHING — S01-S03's polarity control" "$F_FRESHNESS_GIT" \
   '            if st.st_mtime != float(getattr(entry, "mtime", 0)) \' \
   '            if True or st.st_mtime != float(getattr(entry, "mtime", 0)) \' "$TF"
 
@@ -116,13 +117,13 @@ mutant "S05 ★★★ the drift re-stamp is dropped — 2b becomes ∝ touched-f
   '                drift_settled = [rel for rel in confirmable if rel not in hits]' \
   '                drift_settled = []' "$TF"
 
-mutant "S06 ★★★ the tombstoned-and-still-gone arm goes — a reconciled deletion drifts forever" "$F" \
+mutant "S06 ★★★ the tombstoned-and-still-gone arm goes — a reconciled deletion drifts forever" "$F_FRESHNESS_GIT" \
   '            if recorded != ABSENT:
                 out.append(rel)                     # indexed, and gone' \
   '            if True:
                 out.append(rel)                     # indexed, and gone' "$TF"
 
-mutant "S07 ★★★ an unhashable path is never re-asked — the sentinel becomes an amnesty" "$F" \
+mutant "S07 ★★★ an unhashable path is never re-asked — the sentinel becomes an amnesty" "$F_FRESHNESS_GIT" \
   '        if recorded == UNFINGERPRINTABLE:
             out.append(rel)                         # parked as unhashable — ask again now it stats
             continue' \
@@ -191,11 +192,11 @@ mutant "F03 ★★★ pinned_graph_tool is derived from is_graph — adoption co
 
 # ==== Q · the quoting classes ==================================================================
 
-mutant "Q01 ★★★ the diff reader drops -z — a name containing a quote goes unseen again" "$F" \
+mutant "Q01 ★★★ the diff reader drops -z — a name containing a quote goes unseen again" "$F_FRESHNESS_GIT" \
   '        rc, out = runner(root, ["diff", "--name-only", "-z", sha])' \
   '        rc, out = runner(root, ["diff", "--name-only", sha])' "$TF"
 
-mutant "Q02 ★★★ the untracked reader drops -z" "$F" \
+mutant "Q02 ★★★ the untracked reader drops -z" "$F_FRESHNESS_GIT" \
   '        rc, out = runner(root, ["ls-files", "--others", "--exclude-standard", "-z"])' \
   '        rc, out = runner(root, ["ls-files", "--others", "--exclude-standard"])' "$TF"
 

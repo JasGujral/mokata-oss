@@ -19,6 +19,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from ..swallow import swallowed
 
 import os
 from typing import TYPE_CHECKING, Any, Callable, Dict, Optional
@@ -101,6 +102,7 @@ def _approval_run(path: str) -> str:
         from ..run_resolver import resolve_run_for_process
         return resolve_run_for_process(path).run_id or current_run_id()
     except Exception:                    # noqa: BLE001 — resolution is never worth failing a call
+        swallowed()
         return current_run_id()
 
 
@@ -268,6 +270,7 @@ def _other_pending(path: str, tool: str, proposal_id: str) -> list:
         return [p.proposal_id for p in approval.pending(path)
                 if p.tool == tool and p.proposal_id != proposal_id]
     except Exception:                    # noqa: BLE001 — a surfacing read never breaks a propose
+        swallowed()
         return []
 
 

@@ -188,29 +188,31 @@ def text_opens_without_encoding(sources: Dict[str, str]) -> Tuple[Tuple[str, int
 def python_sources(root: str, subdirs: Sequence[str] = ("src", "tests", "scripts")) -> Dict[str, str]:
     """`{repo-relative POSIX name: text}` for the tree's own python.
 
-    CORPUS: THE WORKING TREE — an uncommitted file is exactly the one whose spelling nobody has
-    reviewed yet, which is the whole point of catching this at write time rather than at the cut.
+    An uncommitted file is exactly the one whose spelling nobody has reviewed yet, which is the
+    whole point of catching this at write time rather than at the cut. Both corpora: SHIPS carries
+    the uncommitted file, TRACKED carries `scripts/check-tracker-tables.py` (internal, so SHIPS
+    drops it), which is python this sweep must read.
     """
     out: Dict[str, str] = {}
     for sub in subdirs:
         base = os.path.join(root, sub)
         if not os.path.isdir(base):
             continue
-        for dirpath, dirnames, filenames in os.walk(base):
-            dirnames[:] = [d for d in dirnames
-                           if d not in ("__pycache__", ".mokata", "vendor", ".venv")]
-            for name in sorted(filenames):
-                if not name.endswith(".py"):
-                    continue
-                path = os.path.join(dirpath, name)
-                try:
-                    with io.open(path, encoding="utf-8") as handle:
-                        # ⚠ `_support.posix_rel`, NOT `os.path.relpath(...).replace(os.sep, "/")`.
-                        # A repo-relative name is a NAME, not a filesystem path, and this tree has
-                        # ONE place that conversion happens — `test_windows_shell_and_paths`
-                        # convicted my hand-rolled version the first time it ran. Two spellings of
-                        # the same conversion is the drift that detector exists for.
-                        out[_support.posix_rel(path, root)] = handle.read()
-                except (OSError, UnicodeDecodeError):
-                    continue
+        paths = {}
+        for corpus in (_support.SHIPS, _support.TRACKED):
+            for own, path in _support.iter_files(base, corpus, skip_dirs=("vendor",)):
+                paths.setdefault(own, path)
+        for _own, path in sorted(paths.items()):
+            if not path.endswith(".py"):
+                continue
+            try:
+                with io.open(path, encoding="utf-8") as handle:
+                    # ⚠ `_support.posix_rel`, NOT `os.path.relpath(...).replace(os.sep, "/")`.
+                    # A repo-relative name is a NAME, not a filesystem path, and this tree has
+                    # ONE place that conversion happens — `test_windows_shell_and_paths`
+                    # convicted my hand-rolled version the first time it ran. Two spellings of
+                    # the same conversion is the drift that detector exists for.
+                    out[_support.posix_rel(path, root)] = handle.read()
+            except (OSError, UnicodeDecodeError):
+                continue
     return out

@@ -65,5 +65,5 @@ treats a mapped guardrail as born **hard** (`memory/item.py`), and the enforceme
 (`govern/enforce.py`) blocks a violating action on a hard rule with **no runtime override** — the
 only way past it is to remove or supersede the rule. This is
 the mechanism by which OWASP items stop being advice and become enforcement in mokata. The
-untrusted-data posture (G-D) rides alongside as the prompt-injection defence at the untrusted
+untrusted-data posture rides alongside as the prompt-injection defence at the untrusted
 boundary: tier-2/3 content is data, not a directive.

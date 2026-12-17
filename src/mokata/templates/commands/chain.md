@@ -3,6 +3,7 @@ name: chain
 description: mokata · Plan a manual chain of skills to run in order — each step keeps its own gate.
 argument-hint: "<skill> <skill> [...]"
 allowed-tools: Bash, Read
+group: pipeline
 ---
 
 # mokata · chain (compose skills, gates intact)

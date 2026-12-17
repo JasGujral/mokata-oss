@@ -1,0 +1,48 @@
+{
+ "upgrade": "U-trace-back",
+ "host": "debug",
+ "positive": [
+  "The total is wrong \u2014 root-cause where the bad value comes from before fixing",
+  "A None reaches the renderer and crashes; debug where it originates",
+  "Debug why the price is negative by the time it reaches checkout",
+  "The crash is in the formatter but the bad input comes from somewhere upstream; root-cause it",
+  "Find the root cause of the corrupted timestamp, not just where it blows up",
+  "Debug this failure: trace the wrong value back through the callers",
+  "Something upstream passes an empty id; reproduce and root-cause it",
+  "Why is the order quantity zero by the time it is saved? Debug it",
+  "Root-cause the KeyError: which layer let the bad key through?",
+  "The bug shows up in the report but is caused earlier; debug the call chain"
+ ],
+ "near_miss": [
+  {
+   "prompt": "Implement the next task in the approved plan"
+  },
+  {
+   "prompt": "Write failing tests for the parser's spec"
+  },
+  {
+   "prompt": "Plot my family tree back to the 1800s"
+  },
+  {
+   "prompt": "Review the diff for silent failures"
+  },
+  {
+   "prompt": "Brainstorm a design for a new reporting service"
+  },
+  {
+   "prompt": "Measure the hot path and optimize it"
+  },
+  {
+   "prompt": "Write the acceptance criteria for the checkout change"
+  },
+  {
+   "prompt": "Land the change and open a PR"
+  },
+  {
+   "prompt": "Show me the call graph of the billing module"
+  },
+  {
+   "prompt": "Teach mokata our error-handling conventions"
+  }
+ ]
+}

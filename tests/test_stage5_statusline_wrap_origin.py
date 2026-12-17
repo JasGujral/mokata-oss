@@ -54,6 +54,8 @@ from pathlib import Path
 import _support  # noqa: F401  (puts src/ on the path)
 
 from mokata import harness_setup, hook_cli, onboarding
+from mokata import harness_merge
+from mokata import harness_apply
 from mokata.harness_setup import SetupError
 
 
@@ -152,13 +154,26 @@ def _src(module) -> str:
     return Path(module.__file__).read_text(encoding="utf-8")
 
 
+def _package_sources():
+    """(name, text) of every shipped module in the package. X2b2: the callers and the one definition
+    these guards pin are DERIVED from this listing, so code that a split moves to a sibling module
+    stays in view (a guard that read one file by path went blind to it, and stayed green)."""
+    return [(f.name, f.read_text(encoding="utf-8")) for f in _src_package_files()]
+
+
+def _source_defining(func: str) -> str:
+    """The text of the ONE package module that defines `func`."""
+    homes = [text for _n, text in _package_sources()
+             if any(isinstance(n, ast.FunctionDef) and n.name == func for n in ast.parse(text).body)]
+    assert len(homes) == 1, (func, len(homes))
+    return homes[0]
+
+
 def _src_package_files():
-    # CORPUS: THE WORKING TREE. The question is "what code in the shipped package can compose a
-    # `--wrap` argument", and an UNTRACKED `src/mokata/*.py` is both importable at runtime and
-    # copied by `sync-public.sh`'s rsync — so the disk is truth here and the index would be
-    # blind to exactly the module nobody committed.
+    # The question is "what code in the shipped package can compose a `--wrap` argument": the
+    # SHIPS corpus.
     pkg = Path(harness_setup.__file__).resolve().parent
-    return sorted(pkg.rglob("*.py"))
+    return _support.files(pkg, "*.py", _support.SHIPS)
 
 
 # ==========================================================================================
@@ -188,23 +203,26 @@ class TestNosecJustificationIsDerivable(unittest.TestCase):
         """`statusline_wrap_disclosure` composes the SAME line it shows the human, which is
         why the preview cannot drift from the write; `_merge_statusline` is the only one that
         then writes it. A third caller means a composition nobody has accounted for."""
-        callers = sorted(fn for fn, _ in call_sites(_src(harness_setup), "_statusline_command"))
+        callers = sorted(fn for _n, text in _package_sources()
+                         for fn, _ in call_sites(text, "_statusline_command"))
         self.assertEqual(callers, ["_merge_statusline", "statusline_wrap_disclosure"])
-        writers = [fn for fn, _ in call_sites(_src(harness_setup), "_write_json")]
+        writers = [fn for _n, text in _package_sources()
+                   for fn, _ in call_sites(text, "_write_json")]
         self.assertNotIn("statusline_wrap_disclosure", writers)   # the preview is READ-ONLY
 
     def test_merge_statusline_has_exactly_one_caller_and_it_is_apply_setup(self):
         # 0.0.30 D (FR-5): apply_setup runs it as the `statusline` WIRING row's write.
-        callers = [fn for fn, _ in call_sites(_src(harness_setup), "_merge_statusline")]
+        callers = [fn for _n, text in _package_sources()
+                   for fn, _ in call_sites(text, "_merge_statusline")]
         self.assertEqual(callers, ["_write_statusline"])
-        row = next(r for r in harness_setup.WIRING if r.id == "statusline")
-        self.assertIs(row.write, harness_setup._write_statusline)
+        row = next(r for r in harness_apply.WIRING if r.id == "statusline")
+        self.assertIs(row.write, harness_apply._write_statusline)
 
     def test_merge_statusline_reads_and_writes_THE_SAME_FILE(self):
         """The whole justification reduces to this. A `_merge_statusline` that read one
         settings.json and wrote another would carry a command across scopes, and the shell
         would then run something the destination's owner never had."""
-        reads, writes = read_write_targets(_src(harness_setup), "_merge_statusline",
+        reads, writes = read_write_targets(_source_defining("_merge_statusline"), "_merge_statusline",
                                            "_load_json", "_write_json")
         self.assertEqual(reads, ["path"])
         self.assertEqual(writes, ["path"])
@@ -552,7 +570,7 @@ class TestShellSemanticsSurvive(unittest.TestCase):
         import shlex
         with tempfile.TemporaryDirectory() as d:
             sp = _settings_with(Path(d), "echo hello | tr a-z A-Z")
-            harness_setup._merge_statusline(sp)
+            harness_merge._merge_statusline(sp)
             composed = json.loads(sp.read_text(encoding="utf-8"))["statusLine"]["command"]
             argv = shlex.split(composed)
             self.assertIn("--wrap", argv)
@@ -580,7 +598,7 @@ class TestShellSemanticsSurvive(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             nasty = """echo 'it'"'"'s fine'"""
             sp = _settings_with(Path(d), nasty)
-            harness_setup._merge_statusline(sp)
+            harness_merge._merge_statusline(sp)
             composed = json.loads(sp.read_text(encoding="utf-8"))["statusLine"]["command"]
             argv = shlex.split(composed)
             self.assertEqual(argv[argv.index("--wrap") + 1], nasty)
@@ -599,10 +617,10 @@ class TestUnsetupStillRestoresVerbatim(unittest.TestCase):
             sp.parent.mkdir(parents=True)
             sp.write_text(json.dumps({"statusLine": original, "other": {"keep": True}}),
                           encoding="utf-8")
-            harness_setup._merge_statusline(sp)
+            harness_merge._merge_statusline(sp)
             self.assertIn("--wrap", json.loads(
                 sp.read_text(encoding="utf-8"))["statusLine"]["command"])
-            harness_setup.unsetup_harness("claude", root=d, home=d, assume_yes=True,
+            harness_apply.unsetup_harness("claude", root=d, home=d, assume_yes=True,
                                           out=lambda _s: None)
             data = json.loads(sp.read_text(encoding="utf-8"))
             self.assertEqual(data["statusLine"], original)

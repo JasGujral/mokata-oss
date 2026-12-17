@@ -547,17 +547,16 @@ class NoDeadlineAnywhere(unittest.TestCase):
 
     def test_no_ide_route_has_a_deadline(self):
         ide = os.path.join(SRC, "mokata", "ide")
-        # CORPUS: THE WORKING TREE — what the IDE SHIPS (`sync-public.sh` rsyncs the tree); an
-        # untracked module still carrying a deadline would be published, so it must be seen.
-        for dirpath, _d, files in os.walk(ide):
-            for f in files:
-                if f.endswith((".py", ".js")):
-                    with open(os.path.join(dirpath, f), encoding="utf-8") as fh:
-                        text = fh.read()
-                    for gone in ("HEAVY_DEADLINE", "MEANING_DEADLINE", "FULL_IMPACT_DEADLINE",
-                                 "run_heavy", "timed_out", "RG_TIMEOUT"):
-                        self.assertNotIn(gone, text, f"{f}: {gone}")
-
+        # SHIPS: what the IDE ships (`sync-public.sh` rsyncs the tree); an untracked module still
+        # carrying a deadline would be published, so it must be seen.
+        for rel, path in _support.iter_files(ide, _support.SHIPS):
+            f = rel.rsplit("/", 1)[-1]
+            if f.endswith((".py", ".js")):
+                with open(path, encoding="utf-8") as fh:
+                    text = fh.read()
+                for gone in ("HEAVY_DEADLINE", "MEANING_DEADLINE", "FULL_IMPACT_DEADLINE",
+                             "run_heavy", "timed_out", "RG_TIMEOUT"):
+                    self.assertNotIn(gone, text, f"{f}: {gone}")
 
 if __name__ == "__main__":
     unittest.main()

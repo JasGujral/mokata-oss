@@ -173,8 +173,9 @@ class NoConsoleWindowOnWindows(unittest.TestCase):
 
     def test_a_pyenv_style_bat_shim_on_path_is_never_wired(self):
         from mokata import harness_setup as HS
+        from mokata import harness_merge
         real = HS.resolved_console_script("mokata-hook")
-        if HS.is_windows_shim(real) or not os.path.isfile(real):
+        if harness_merge.is_windows_shim(real) or not os.path.isfile(real):
             self.skipTest(f"no real mokata-hook.exe in this install to prefer ({real!r})")
         with tempfile.TemporaryDirectory() as shims:
             with open(os.path.join(shims, "mokata-hook.bat"), "w", encoding="utf-8") as fh:
@@ -187,7 +188,7 @@ class NoConsoleWindowOnWindows(unittest.TestCase):
                 got = HS.resolved_console_script("mokata-hook")
             finally:
                 os.environ["PATH"] = old
-        self.assertFalse(HS.is_windows_shim(got),
+        self.assertFalse(harness_merge.is_windows_shim(got),
                          f"setup would wire the .bat shim {got!r} — WIN-SHIM-WIRED is back")
         self.assertTrue(got.lower().endswith(".exe"), got)
 

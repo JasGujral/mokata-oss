@@ -20,6 +20,7 @@ import unittest
 import _support  # noqa: F401  (puts src/ on the path)
 
 from mokata import MANIFEST_FILENAME, MOKATA_DIR, run_mode, team_health, team_journal, teamdb
+from mokata import team_journal_flush
 from mokata.config import Surface
 from mokata.govern.ledger import AuditLedger
 from mokata.init import init_repo
@@ -126,7 +127,7 @@ class TestOfflineNeverBlocks(unittest.TestCase):
             # pending (not lost). The call returns immediately (no connection touched).
             offline = team_health.HealthVerdict(team_health.OFFLINE, "unreachable")
             touched = []
-            res = team_journal.flush(surface, health=offline,
+            res = team_journal_flush.flush(surface, health=offline,
                                      connect=lambda *a, **k: touched.append(1))
             self.assertTrue(res.skipped)
             self.assertEqual(res.flushed, 0)
@@ -146,7 +147,7 @@ class TestFlushCarriesApproval(unittest.TestCase):
             pg = _FakeMemPg()
             ledger = AuditLedger.from_mokata_dir(surface.mokata_dir)
             healthy = team_health.HealthVerdict(team_health.HEALTHY, "reachable")
-            res = team_journal.flush(surface, health=healthy,
+            res = team_journal_flush.flush(surface, health=healthy,
                                      connect=lambda *a, **k: pg, ledger=ledger)
             self.assertEqual(res.flushed, 1)
             self.assertEqual(res.conflicts, 0)
@@ -166,7 +167,7 @@ class TestFlushCarriesApproval(unittest.TestCase):
                 payload=_payload("m1", "v1"), ledger_id=1, project="p1", actor="a")
             pg = _FakeMemPg()
             healthy = team_health.HealthVerdict(team_health.HEALTHY, "reachable")
-            team_journal.flush(surface, health=healthy, connect=lambda *a, **k: pg)
+            team_journal_flush.flush(surface, health=healthy, connect=lambda *a, **k: pg)
             j = team_journal.TeamJournal.for_surface(surface)
             self.assertEqual(j.pending(), [])
 
@@ -184,7 +185,7 @@ class TestSecretScanPerPublish(unittest.TestCase):
                 payload=payload, ledger_id=1, project="p1", actor="a")
             pg = _FakeMemPg()
             healthy = team_health.HealthVerdict(team_health.HEALTHY, "reachable")
-            res = team_journal.flush(surface, health=healthy, connect=lambda *a, **k: pg)
+            res = team_journal_flush.flush(surface, health=healthy, connect=lambda *a, **k: pg)
             self.assertEqual(res.flushed, 0)
             self.assertNotIn("m1", pg.rows, "a secret payload must NOT be published")
             self.assertGreaterEqual(res.blocked, 1)
@@ -203,7 +204,7 @@ class TestCASConflictSurfaces(unittest.TestCase):
             pg = _FakeMemPg()
             pg.plant("m1", json.dumps({"id": "m1", "value": "theirs"}), revision=2)
             healthy = team_health.HealthVerdict(team_health.HEALTHY, "reachable")
-            res = team_journal.flush(surface, health=healthy, connect=lambda *a, **k: pg)
+            res = team_journal_flush.flush(surface, health=healthy, connect=lambda *a, **k: pg)
             self.assertEqual(res.flushed, 0)
             self.assertEqual(res.conflicts, 1)
             # NOT silently overwritten — remote still holds the other writer's value.
@@ -224,7 +225,7 @@ class TestCASConflictSurfaces(unittest.TestCase):
             pg = _FakeMemPg()
             pg.plant("m1", json.dumps({"id": "m1", "value": "theirs"}), revision=1)
             healthy = team_health.HealthVerdict(team_health.HEALTHY, "reachable")
-            res = team_journal.flush(surface, health=healthy, connect=lambda *a, **k: pg)
+            res = team_journal_flush.flush(surface, health=healthy, connect=lambda *a, **k: pg)
             self.assertEqual(res.conflicts, 1)
             self.assertEqual(res.flushed, 0)
 
@@ -271,7 +272,7 @@ class TestFloorRecovery(unittest.TestCase):
             surface = _repo(d)
             j = team_journal.TeamJournal.for_surface(surface)
             floor = [_payload("m1", "stranded"), _payload("m2", "also-stranded")]
-            n = team_journal.recover_stranded_floor(
+            n = team_journal_flush.recover_stranded_floor(
                 surface, floor_rows=floor, remote_ids={"m2"}, project="p1", actor="a")
             self.assertEqual(n, 1, "only the row absent from remote (m1) is recovered")
             self.assertEqual([p.key for p in j.pending()], ["m1"])
@@ -281,9 +282,9 @@ class TestFloorRecovery(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             surface = _repo(d)
             floor = [_payload("m1", "stranded")]
-            team_journal.recover_stranded_floor(surface, floor_rows=floor, remote_ids=set(),
+            team_journal_flush.recover_stranded_floor(surface, floor_rows=floor, remote_ids=set(),
                                                 project="p1", actor="a")
-            team_journal.recover_stranded_floor(surface, floor_rows=floor, remote_ids=set(),
+            team_journal_flush.recover_stranded_floor(surface, floor_rows=floor, remote_ids=set(),
                                                 project="p1", actor="a")
             j = team_journal.TeamJournal.for_surface(surface)
             self.assertEqual(len(j.pending()), 1, "re-running recovery must not double-enqueue")

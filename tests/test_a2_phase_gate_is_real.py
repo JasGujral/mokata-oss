@@ -68,6 +68,8 @@ from _plan import (call_planned, commit_planned, emit_planned,  # noqa: F401,E40
 
 from mokata import gate_hook as G                                    # noqa: E402
 from mokata import harness_setup, hook_wiring, onboarding            # noqa: E402
+from mokata import harness_merge
+from mokata import harness_apply
 from mokata import tdd_state as T                                    # noqa: E402
 from mokata.cli import main                                          # noqa: E402
 from mokata.cli_commands import setup as SETUP                       # noqa: E402
@@ -464,7 +466,7 @@ def _wire_current(root):
     uses — so this fixture cannot drift from what setup actually lands."""
     path = Path(root) / ".claude" / "settings.json"
     path.parent.mkdir(parents=True, exist_ok=True)
-    harness_setup._merge_hooks(path, harness_setup.plan_setup("claude", root=str(root)).hook_commands)
+    harness_merge._merge_hooks(path, harness_setup.plan_setup("claude", root=str(root)).hook_commands)
     return path
 
 
@@ -532,7 +534,7 @@ class AnInitSaysWhetherTheSeatbeltIsOn(unittest.TestCase):
             def _fake(**kw):
                 calls.append(kw)
                 _wire_current(kw["root"])
-                return harness_setup.SetupResult(touched=[], plan=None)
+                return harness_apply.SetupResult(touched=[], plan=None)
 
             with mock.patch.object(SETUP, "setup_harness", _fake):
                 rc, out = self._init(["init", "--profile", "minimal", "--yes"], d, home)
@@ -618,10 +620,10 @@ class TheWizardsOfferSurvivesAndADeclineIsNoLongerSilent(unittest.TestCase):
 
     def test_a2_an_accepted_offer_is_not_told_the_gate_is_off(self):
         with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as home:
-            with mock.patch.object(harness_setup, "setup_harness") as fake:
+            with mock.patch.object(harness_apply, "setup_harness") as fake:
                 fake.side_effect = lambda **kw: (
                     _wire_current(kw["root"]),
-                    harness_setup.SetupResult(touched=[], plan=None))[1]
+                    harness_apply.SetupResult(touched=[], plan=None))[1]
                 res, out, _asked = self._wizard({}, d, home, wire=True)
             self.assertTrue(res.harness_wired)
             self.assertIsNone(res.gate_notice)
@@ -688,18 +690,14 @@ def d14_modules_naming_no_release(sources):
 
 def _src_corpus():
     """The `src/` modules this guard ranges over, as `{posix-relative name: text}`."""
-    # CORPUS: THE WORKING TREE. The question is "does any module mokata SHIPS promise a wiring
-    # release F2(b) moved?", and what ships is what `sync-public.sh` rsyncs — the files on disk,
-    # not the git index. An untracked module sitting in `src/` would reach the mirror and a
-    # wheel, so it must be swept; a tracked-but-deleted one would not.
+    # The question is "does any module mokata SHIPS promise a wiring release F2(b) moved?", and
+    # what ships is the SHIPS corpus: an untracked module in `src/` would reach the mirror and a
+    # wheel only if it were tracked, and a tracked-but-deleted one would not.
     corpus = {}
-    for dirpath, dirnames, filenames in os.walk(SRC_ROOT):
-        dirnames[:] = [n for n in dirnames if n != "__pycache__"]
-        for name in filenames:
-            if name.endswith(".py"):
-                p = os.path.join(dirpath, name)
-                with open(p, encoding="utf-8") as fh:
-                    corpus[_support.posix_rel(p, SRC_ROOT)] = fh.read()
+    for rel, p in _support.iter_files(SRC_ROOT, _support.SHIPS):
+        if rel.endswith(".py"):
+            with open(p, encoding="utf-8") as fh:
+                corpus[rel] = fh.read()
     return corpus
 
 

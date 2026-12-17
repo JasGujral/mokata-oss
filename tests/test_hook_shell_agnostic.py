@@ -61,6 +61,7 @@ from types import SimpleNamespace
 import _support  # noqa: F401  (puts src/ on the path)
 
 from mokata import harness_setup, hook_wiring
+from mokata import harness_merge
 from mokata.govern.doctor import hook_resolution_findings
 
 
@@ -209,7 +210,7 @@ class TestSetupRouteIsExecForm(unittest.TestCase):
     def test_settings_json_carries_args_through_to_disk(self):
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / ".claude" / "settings.json"
-            harness_setup._merge_hooks(path, {
+            harness_merge._merge_hooks(path, {
                 "PreToolUse": [{"command": "/abs/mokata-hook", "args": ["secret-guard"],
                                 "matcher": "Write"}]})
             data = json.loads(path.read_text(encoding="utf-8"))
@@ -220,7 +221,7 @@ class TestSetupRouteIsExecForm(unittest.TestCase):
 
     def test_a_wired_exec_form_entry_is_still_recognised_as_mokatas(self):
         # idempotent re-setup + unsetup both rely on this; exec form must not blind them.
-        self.assertTrue(harness_setup._is_mokata_hook(
+        self.assertTrue(harness_merge._is_mokata_hook(
             {"hooks": [{"type": "command", "command": "/abs/bin/mokata-hook",
                         "args": ["secret-guard"]}]}))
 
@@ -339,9 +340,11 @@ class TestNoExtensionSearchDependence(unittest.TestCase):
 
         `docs/build/` is deliberately excluded: it is the internal planning tree, it does not ship
         to the public mirror, and its whole job is to record the false premise and how it was
-        falsified. Everything under `docs/` that a user can read is walked."""
-        docs = sorted(p for p in (ROOT / "docs").rglob("*.md")
-                      if "build" not in p.relative_to(ROOT / "docs").parts)
+        falsified. Everything under `docs/` that a user can read is walked: that is SHIPS, which
+        drops `docs/build/` (and the other internal trees) by the mirror's own rules, and carries a
+        page written and not yet committed. (M0 fix round 1: the hand filter on `build` was
+        redundant under SHIPS and its mutant M04c equivalent, so both were deleted.)"""
+        docs = _support.files(ROOT / "docs", "*.md", _support.SHIPS)
         walked, offenders = self._pathext_scan(docs)
         # Not `assertTrue(walked)`: a guard that walks one page is as vacuous as one that walks
         # none, and the floor is what makes an accidental narrowing of the glob visible.
@@ -403,7 +406,7 @@ class TestNoExtensionSearchDependence(unittest.TestCase):
         # Decided, with grounding: a .ps1 is unreachable under `shell: bash`, and under a
         # hand-wired `shell: powershell` it hits the SAME missing-`&` parse failure. Shipping
         # one would look like Windows coverage while providing none.
-        self.assertEqual(list(HOOKS_DIR.glob("*.ps1")), [])
+        self.assertEqual(_support.files(HOOKS_DIR, "*.ps1", _support.SHIPS, recursive=False), [])
 
 
 # =====================================================================================

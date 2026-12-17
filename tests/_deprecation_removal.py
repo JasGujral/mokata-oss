@@ -360,37 +360,43 @@ def _denied(rel: str) -> bool:
 def release_claim_corpus(root):
     """`{rel: text}` — every text-bearing path in the tree except the declared exclusions.
 
-    THE WORKING TREE, not the index, for the reason `_docs_corpus` already gives: both publishing
-    paths copy the working tree, so an untracked page really is served and the index would be blind
-    to exactly the page most likely to carry a hand-typed release."""
+    TRACKED ∪ SHIPS, through the door (0.0.31 M0). SHIPS because both publishing paths copy the
+    working tree, so an untracked page really is served and the index alone would be blind to exactly
+    the page most likely to carry a hand-typed release; TRACKED because the corpus deliberately holds
+    pages SHIPS drops (`docs/talks/`), and the declared deny-list is what takes paths out."""
     corpus = {}
-    for dirpath, dirnames, filenames in os.walk(root):
-        # ⚠ `_support.posix_rel`, not `os.path.relpath(...).replace(os.sep, "/")`. The
-        # hand-spelled form is what `test_repo_paths_invariant` reds on: a relative path
-        # used as an IDENTITY has to go through the one converter, or two spellings of the
-        # same file compare unequal on Windows and the corpus quietly holds both.
-        rel_dir = _support.posix_rel(dirpath, root)
-        rel_dir = "" if rel_dir == "." else rel_dir
+    env_cache = {}
+
+    def _pruned(rel):
         # ⚠ The venv rule is STRUCTURAL, via the product's own `repo_walk.is_python_env`
         # (0.0.23 B1 `VENV-NOT-PRUNED`, one source of truth): a name list holds `.venv` and
         # `.venv-test` and so walked straight into Jas's `.venv312` — 4 drifting "releases" out
         # of site-packages (attrs, click, requests), at any depth, under any spelling (O16).
-        dirnames[:] = [d for d in dirnames
-                       if d != "__pycache__"
-                       and ("%s/%s" % (rel_dir, d) if rel_dir else d) not in _NOT_CONTENT
-                       and not _repo_walk.is_python_env(os.path.join(dirpath, d))]
-        for name in filenames:
-            if not name.endswith(RELEASE_CLAIM_SUFFIXES):
-                continue
-            rel = ("%s/%s" % (rel_dir, name)) if rel_dir else name
-            if _denied(rel):
-                continue
-            try:
-                with open(os.path.join(dirpath, name), encoding="utf-8",
-                          errors="replace") as handle:
-                    corpus[rel] = handle.read()
-            except OSError:
-                continue
+        parts = rel.split("/")
+        for i in range(1, len(parts)):
+            d = "/".join(parts[:i])
+            if parts[i - 1] == "__pycache__" or d in _NOT_CONTENT:
+                return True
+            if d not in env_cache:
+                env_cache[d] = _repo_walk.is_python_env(os.path.join(root, *parts[:i]))
+            if env_cache[d]:
+                return True
+        return False
+
+    paths = {}
+    for corpus_name in (_support.TRACKED, _support.SHIPS):
+        for rel, path in _support.iter_files(root, corpus_name):
+            paths.setdefault(rel, path)
+    for rel, path in sorted(paths.items()):
+        if not rel.endswith(RELEASE_CLAIM_SUFFIXES):
+            continue
+        if _pruned(rel) or _denied(rel):
+            continue
+        try:
+            with open(path, encoding="utf-8", errors="replace") as handle:
+                corpus[rel] = handle.read()
+        except OSError:
+            continue
     return corpus
 
 
@@ -446,30 +452,27 @@ def user_facing_release_claims(root, removal):
     offender; both are excluded by construction rather than by an allow-list of files."""
     found = []
     src = os.path.join(root, "src")
-    for dirpath, dirnames, filenames in os.walk(src):
-        dirnames[:] = [d for d in dirnames if d != "__pycache__"]
-        for name in sorted(filenames):
-            if not name.endswith(".py"):
+    for _own, path in _support.iter_files(src, _support.SHIPS):
+        if not path.endswith(".py"):
+            continue
+        rel = _support.posix_rel(path, root)
+        if rel in DENIED_FROM_USER_SURFACES:
+            continue
+        try:
+            with open(path, encoding="utf-8") as handle:
+                text = handle.read()
+            tree = ast.parse(text)
+        except (OSError, SyntaxError):
+            continue
+        skip = _docstring_nodes(tree)
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Constant) or not isinstance(node.value, str):
                 continue
-            path = os.path.join(dirpath, name)
-            rel = _support.posix_rel(path, root)
-            if rel in DENIED_FROM_USER_SURFACES:
+            if id(node) in skip:
                 continue
-            try:
-                with open(path, encoding="utf-8") as handle:
-                    text = handle.read()
-                tree = ast.parse(text)
-            except (OSError, SyntaxError):
-                continue
-            skip = _docstring_nodes(tree)
-            for node in ast.walk(tree):
-                if not isinstance(node, ast.Constant) or not isinstance(node.value, str):
-                    continue
-                if id(node) in skip:
-                    continue
-                for match in _MENTION.finditer(node.value):
-                    if match.group(1) != removal:
-                        found.append((rel, getattr(node, "lineno", 0), match.group(1)))
+            for match in _MENTION.finditer(node.value):
+                if match.group(1) != removal:
+                    found.append((rel, getattr(node, "lineno", 0), match.group(1)))
     return tuple(found)
 
 

@@ -1,0 +1,34 @@
+{
+ "command": "events",
+ "triggers": [
+  "typed event stream",
+  "publish the events to the shared team store"
+ ],
+ "positive": [
+  "What's the status of the typed event stream?",
+  "Publish the events to the shared team store",
+  "How many events were recorded so far",
+  "Share the event stream with my team",
+  "Show the event store status"
+ ],
+ "near_miss": [
+  {
+   "prompt": "Add a click event handler to the button"
+  },
+  {
+   "prompt": "Show the calendar events for tomorrow"
+  },
+  {
+   "prompt": "Show the audit ledger of approvals",
+   "expect": "audit"
+  },
+  {
+   "prompt": "Package this session to continue on another machine",
+   "expect": "session"
+  },
+  {
+   "prompt": "Show the history of gate decisions",
+   "expect": "audit"
+  }
+ ]
+}

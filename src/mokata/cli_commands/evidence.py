@@ -7,6 +7,8 @@ ledger). The in-harness twin is the `evidence_commit` MCP tool (propose → `mok
 """
 from __future__ import annotations
 
+from ._common import add_command
+
 import argparse
 import sys
 
@@ -46,8 +48,7 @@ def cmd_evidence_commit(args: argparse.Namespace) -> int:
 
 
 def register(sub, common):
-    p = sub.add_parser(
-        "evidence", parents=[common],
+    p = add_command(sub, "evidence", group="sessions", engage="Engage when a pull request check needs the run's evidence: commit the ledger and gate evidence of a run into the repo for CI to verify", not_='to review the change itself', parents=[common],
         help="commit a run's ledger + gate evidence to .mokata/runs/ for the PR check "
              "(asks first)",
     )

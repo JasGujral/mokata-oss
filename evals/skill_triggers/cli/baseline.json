@@ -1,0 +1,35 @@
+{
+ "command": "baseline",
+ "triggers": [
+  "test suite is green or red",
+  "baseline pass/fail count"
+ ],
+ "positive": [
+  "Before I start, is the test suite green or red?",
+  "Give me the baseline pass/fail count of the existing tests",
+  "Run the existing tests once so we know the starting state",
+  "Is the existing suite green before my change?",
+  "Check the baseline of the suite on this branch"
+ ],
+ "near_miss": [
+  {
+   "prompt": "Write failing tests for the new spec",
+   "expect": "test"
+  },
+  {
+   "prompt": "This test fails intermittently, find the root cause",
+   "expect": "debug"
+  },
+  {
+   "prompt": "Implement the minimum to turn the failing test green",
+   "expect": "develop"
+  },
+  {
+   "prompt": "Set up pytest in this repo"
+  },
+  {
+   "prompt": "Measure how long the suite takes and speed it up",
+   "expect": "performance"
+  }
+ ]
+}

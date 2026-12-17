@@ -322,10 +322,10 @@ class TestDocFreshnessLens(unittest.TestCase):
 
 # --------------------------------------------------------------- count bump 15→16 + lints
 class TestCountBumpAndLints(unittest.TestCase):
-    def test_docsync_is_the_16th_curated_skill(self):
+    def test_docsync_is_a_curated_skill(self):
         from mokata.agent_skills import CURATED_SKILLS
         self.assertIn("docsync", CURATED_SKILLS)
-        self.assertEqual(len(CURATED_SKILLS), 16)
+        self.assertEqual(len(CURATED_SKILLS), 14)      # 16 until 0.0.31 S0 (bug, optimize → entries)
 
     def test_lints_expected_set_is_the_registry_not_a_hardcoded_count(self):
         from mokata.agent_skills import CURATED_SKILLS
@@ -394,10 +394,9 @@ class TestWiringGuards(unittest.TestCase):
     def test_no_shipped_skill_leaks_an_internal_doc_path(self):
         # the DK.S5 additions must keep the leak count at 0 (public-safe footer/body).
         skills_dir = os.path.join(_REPO, "src", "mokata", "skills")
-        # CORPUS: THE WORKING TREE. These files are shipped assets — `rsync` copies whatever is on
-        # disk, so a stray untracked one is published and belongs in this check. An extra file makes
-        # the assertion STRICTER, never more likely to pass, so the walk cannot hide a violation.
-        for name in os.listdir(skills_dir):
+        # SHIPS: these files are shipped assets, and the mirror carries an untracked,
+        # not-ignored one too.
+        for name in _support.listdir(skills_dir, _support.SHIPS):
             sk = os.path.join(skills_dir, name, "SKILL.md")
             if not os.path.isfile(sk):
                 continue
@@ -430,10 +429,9 @@ class TestSlashCommandFactSetIsTheShippedSurface(unittest.TestCase):
         from mokata.parity import slash_command_names
         surface = set(slash_command_names())
         tmpl_dir = os.path.join(_REPO, "src", "mokata", "templates", "commands")
-        # CORPUS: THE WORKING TREE. These files are shipped assets — `rsync` copies whatever is on
-        # disk, so a stray untracked one is published and belongs in this check. An extra file makes
-        # the assertion STRICTER, never more likely to pass, so the walk cannot hide a violation.
-        templates = {f[:-3] for f in os.listdir(tmpl_dir) if f.endswith(".md")}
+        # SHIPS: these files are shipped assets, and the mirror carries an untracked,
+        # not-ignored one too.
+        templates = {f[:-3] for f in _support.listdir(tmpl_dir, _support.SHIPS) if f.endswith(".md")}
         self.assertEqual(surface, templates,
                          "parity slash surface must match the shipped command templates")
 

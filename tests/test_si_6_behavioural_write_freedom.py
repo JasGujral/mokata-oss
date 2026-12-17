@@ -435,6 +435,7 @@ _SHARED_DB_SUBSTRATE = "refused (a) — reads a shared Postgres/pgvector DB; its
                        "whatever it did. The SQLite twin of this read IS bound."
 
 REFUSED = {
+    ("catalog.py", "write.put"): "writes — 0.0.31 H3: regenerating the generated templates, SKILL.md files, catalog.json and the README / cli.md blocks is the maintainer build step's whole purpose, so it cannot be bound as write-free",
     ("explain/safedir.py", "SafeDir.write"): "writes — 0.0.27 P46: the explainer store's one writer (pages, sidecars, the fact-bundle cache, requests, job status under temp_local/reviews/) is a writer by purpose, so it cannot be bound as write-free",
     ("explain/safedir.py", "SafeDir.unlink"): "writes — 0.0.27 P46: the explainer store's visible count-based prune removes generated files under temp_local/reviews/ by purpose, so it cannot be bound as write-free",
     ("briefing_cache.py", "store"): "writes — 0.0.26 O12b: the briefing's background-refreshed answers under temp_local/briefing/ are its whole purpose, so it cannot be bound as write-free",
@@ -442,6 +443,7 @@ REFUSED = {
     ("briefing_cache.py", "store_resume"): "writes — 0.0.28 F: storing the per-session next-step answer under temp_local/briefing/ is its purpose, so it cannot be bound as write-free",
     ("briefing_cache.py", "_acquire"): "writes — 0.0.26 O12b: the briefing refresher's lock file is its purpose, so it cannot be bound as write-free",
     ("pycache.py", "prune"): "writes — 0.0.29 F: deleting stale bytecode inside the user's mokata/pycache root is its purpose, so it cannot be bound as write-free",
+    ("swallow.py", "_flush"): "writes — 0.0.31 X2a: writing the swallowed-error count file under the user's mokata/swallowed cache folder is its whole purpose, so it cannot be bound as write-free",
     ("briefing_cache.py", "_release"): "writes — 0.0.26 O12b: removing the briefing refresher's own lock file is its purpose, so it cannot be bound as write-free",
     ("knowledge/structure_cache.py", "store"): "writes — 0.0.26 O12: the briefing's cached structure line under temp_local/briefing/ is its whole purpose, so it cannot be bound as write-free",
     ("knowledge/structure_cache.py", "_acquire"): "writes — 0.0.26 O12: the structure refresher's lock file under temp_local/briefing/ is its purpose, so it cannot be bound as write-free",
@@ -560,20 +562,20 @@ REFUSED = {
         "writes — replaces the transcript read bookmark under temp_local/calibration/ (content: "
         "a session id and a byte offset, nothing an approval could review), so it cannot be "
         "bound as write-free",
-    ("memory/backends.py", "PostgresBackend._read_edges_present"): _SHARED_DB_SUBSTRATE,
-    ("memory/backends.py", "PostgresBackend._read_scope_backfilled"): _SHARED_DB_SUBSTRATE,
-    ("memory/backends.py", "PostgresBackend.all"): _SHARED_DB_SUBSTRATE,
-    ("memory/backends.py", "PostgresBackend.expand_from"): _SHARED_DB_SUBSTRATE,
-    ("memory/backends.py", "PostgresBackend.get"): _SHARED_DB_SUBSTRATE,
-    ("memory/backends.py", "PostgresBackend.hydrate"): _SHARED_DB_SUBSTRATE,
-    ("memory/backends.py", "PostgresBackend.index_epoch"): _SHARED_DB_SUBSTRATE,
-    ("memory/backends.py", "PostgresBackend.lexical_search"): _SHARED_DB_SUBSTRATE,
-    ("memory/backends.py", "PostgresBackend.list_projects"): _SHARED_DB_SUBSTRATE,
-    ("memory/backends.py", "PostgresBackend.open_edges"): _SHARED_DB_SUBSTRATE,
-    ("memory/backends.py", "PostgresBackend.usage_stats"): _SHARED_DB_SUBSTRATE,
+    ("memory/backends_postgres.py", "PostgresBackend._read_edges_present"): _SHARED_DB_SUBSTRATE,
+    ("memory/backends_postgres.py", "PostgresBackend._read_scope_backfilled"): _SHARED_DB_SUBSTRATE,
+    ("memory/backends_postgres.py", "PostgresBackend.all"): _SHARED_DB_SUBSTRATE,
+    ("memory/backends_postgres.py", "PostgresBackend.expand_from"): _SHARED_DB_SUBSTRATE,
+    ("memory/backends_postgres.py", "PostgresBackend.get"): _SHARED_DB_SUBSTRATE,
+    ("memory/backends_postgres.py", "PostgresBackend.hydrate"): _SHARED_DB_SUBSTRATE,
+    ("memory/backends_postgres.py", "PostgresBackend.index_epoch"): _SHARED_DB_SUBSTRATE,
+    ("memory/backends_postgres.py", "PostgresBackend.lexical_search"): _SHARED_DB_SUBSTRATE,
+    ("memory/backends_postgres.py", "PostgresBackend.list_projects"): _SHARED_DB_SUBSTRATE,
+    ("memory/backends_postgres.py", "PostgresBackend.open_edges"): _SHARED_DB_SUBSTRATE,
+    ("memory/backends_postgres.py", "PostgresBackend.usage_stats"): _SHARED_DB_SUBSTRATE,
     # ...and four shared-DB entries that are WRITERS. Refusal (a) is true of them too, but it is
     # not the reason: they never claimed write-freedom in the first place.
-    ("memory/backends.py", "PostgresBackend.record_usage"):
+    ("memory/backends_postgres.py", "PostgresBackend.record_usage"):
         "writes — the shared table's telemetry UPDATE (and its substrate is the shared DB, (a))",
     ("memory/vector.py", "PgVectorBackend.all"): _SHARED_DB_SUBSTRATE,
     ("memory/vector.py", "PgVectorBackend.get"): _SHARED_DB_SUBSTRATE,
@@ -619,7 +621,7 @@ REFUSED = {
         "it REDs on a fresh store, on `m.db`.",
 
     #  (c) THE CLAIM IS SCOPED TO PART OF THE BODY, and the rest of the body writes.
-    ("team_journal.py", "live_recover"):
+    ("team_journal_flush.py", "live_recover"):
         "refused (c) — 'Read-only HERE; the enqueue it feeds is a journal append'. The SQL is a "
         "read and the function ends in `recover_stranded_floor`, which appends to the journal "
         "(team_journal.py:1775). Binding it write-free would assert a falsehood; naming it here "
@@ -984,7 +986,7 @@ class TestTheScopedRefusalsAreMeasuredNotAsserted(unittest.TestCase):
         half has closed shape 2 and this refusal should be re-derived rather than deleted — the
         same re-anchoring rule the static half's own negative control carries."""
         graph, closure = sweep._write_closure()
-        recover = ("team_journal.py", "recover_stranded_floor")
+        recover = ("team_journal_flush.py", "recover_stranded_floor")
         funnel = ("team_journal.py", "TeamJournal._append_all")
 
         self.assertIn(funnel, closure.direct,

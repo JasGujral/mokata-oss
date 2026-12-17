@@ -36,6 +36,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from ..swallow import swallowed
 
 import re
 import time
@@ -177,6 +178,7 @@ def _rules(spec: Spec, corpus: List[Spec], decisions: List[Any], layer: Any) -> 
         report = check_change(ChangeSet(symbols=symbols, files=files, text=text), others,
                               decisions, layer=layer)
     except Exception:  # noqa: BLE001 — a rules member that cannot run is an advisory, said
+        swallowed()
         return [QualityFinding(RULES, "rules-unavailable",
                                "the rules check could not run (spec corpus / decisions "
                                "unreadable) — not verified", blocking=False)]
@@ -240,6 +242,7 @@ def _failure_modes(spec: Spec, handoff: Any,
     try:
         probes = derive_probes(handoff)
     except Exception:  # noqa: BLE001 — a malformed handoff has no probes to enforce
+        swallowed()
         return []
     out: List[QualityFinding] = []
     texts = [(ac.id, ac.text or "") for ac in spec.criteria]
@@ -283,6 +286,7 @@ def cycles_so_far(store: Any, run_id: str) -> int:
     try:
         data = store.read(_quality_key(run_id))
     except Exception:  # noqa: BLE001
+        swallowed()
         return 0
     try:
         return int((data or {}).get("cycles", 0)) if isinstance(data, dict) else 0
@@ -297,6 +301,7 @@ def _record_quality(ledger: Any, **fields: Any) -> None:
     try:
         ledger.record("spec_quality", **fields)
     except Exception as exc:  # noqa: BLE001 — observability; the verdict stands without it
+        swallowed()
         from ..session_flow import note_persist_failure
         note_persist_failure("ledger:spec_quality", error=exc)
 
@@ -308,6 +313,7 @@ def _record_regress(ledger: Any, **fields: Any) -> None:
     try:
         ledger.record("spec_regress", **fields)
     except Exception as exc:  # noqa: BLE001 — the roll-back already landed; say the row did not
+        swallowed()
         from ..session_flow import note_persist_failure
         note_persist_failure("ledger:spec_regress", error=exc)
 
@@ -345,6 +351,7 @@ def quality_gate(spec: Spec, tests: List[TestRef], *, store: Any, run_id: str = 
             from ..brainstorm import load_approved_approach
             handoff = load_approved_approach(store)
         except Exception:  # noqa: BLE001 — no approach on record: the battery runs without one
+            swallowed()
             handoff = None
     findings = run_battery(spec, tests, handoff=handoff, corpus=corpus, decisions=decisions,
                            layer=layer, root=root, enforce_failure_modes=enforce_failure_modes,
@@ -396,6 +403,7 @@ def _bump(store: Any, run_id: str, *, reset: bool, findings: List[QualityFinding
         # swallowing it would reset the loop on every pass and ESCALATE could never be reached.
         raise
     except Exception:  # noqa: BLE001 — an unwritable counter never escalates on its own; the findings still block
+        swallowed()
         return 0 if reset else 1
     return box["cycles"]
 

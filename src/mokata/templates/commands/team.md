@@ -3,6 +3,7 @@ name: team
 description: mokata · Zero-setup team sync — `team join` wires a new teammate (shared stack + shared memory + vault + onboard) in ONE guided command; or use the individual adopt/connect steps. Secret-scanned, asks first; mokata hosts nothing.
 argument-hint: "join <stack-or-repo> [--dsn-env MOKATA_PG_DSN] [--vault <ref>] | status | adopt <src> [--force] | connect --dsn-env <ENV> | disconnect"
 allowed-tools: Bash, Read
+group: team
 ---
 
 # mokata · team (collaborate on the governed brain in minutes)

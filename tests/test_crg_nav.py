@@ -146,29 +146,40 @@ class TestNavigationProseIsSingleSourced(unittest.TestCase):
         self.assertIn(NAVIGATION_GRAPH_FIRST, GROUNDING_DISCIPLINE)
 
     def test_every_nav_skill_carries_the_rule_through_the_block(self):
+        # 0.0.31 SX-5: the rule lives in the ONE shared layer; each skill carries the core block,
+        # which says "graph first" and points at that layer.
+        from mokata.agent_skills import render_shared_layers
+        from mokata.skills import grounding_block
+        self.assertIn(NAVIGATION_GRAPH_FIRST, render_shared_layers()["grounding.md"])
         for name in NAV_SKILLS:
             with self.subTest(skill=name):
                 skill = get_skill(name)
                 self.assertTrue(skill.ground, f"{name} must carry the grounding discipline")
-                self.assertIn(NAVIGATION_GRAPH_FIRST, render_skill(skill))
+                self.assertIn(grounding_block(), render_skill(skill))
 
     def test_no_template_embeds_a_literal_copy_of_the_rule(self):
         """No per-skill drift: a template carries the MARKER, never the wording. If a copy ever
         lands in a template, this fails — which is the whole point of single-sourcing."""
         for name in NAV_SKILLS:
             with self.subTest(skill=name):
+                from mokata.skills import grounding_block
                 text = (_TEMPLATES / f"{name}.md").read_text(encoding="utf-8")
-                self.assertIn(GROUNDING_MARKER, text)
+                self.assertTrue(GROUNDING_MARKER in text or grounding_block() in text)
                 self.assertNotIn("Navigate GRAPH-FIRST: to find a symbol", text,
                                  f"{name}.md must not embed a copy of the navigation rule")
 
     def test_shipped_skill_md_carries_the_expanded_rule(self):
         """What the agent is actually handed (the rendered SKILL.md) carries the rule."""
         for name in NAV_SKILLS:
-            with self.subTest(skill=name):
-                text = (_SKILLS / name / "SKILL.md").read_text(encoding="utf-8")
-                self.assertIn("Navigate GRAPH-FIRST", text)
-                self.assertIn(GREP_FLOOR_NAV_NOTE, text)
+            # an entry (0.0.31 S0: optimize is entry L of performance) ships in its host's SKILL.md
+            host = get_skill(name).entry_of or name
+            with self.subTest(skill=name, host=host):
+                from mokata.skills import GROUNDING_SHARED
+                text = (_SKILLS / host / "SKILL.md").read_text(encoding="utf-8")
+                self.assertIn(GROUNDING_SHARED, text)          # the pointer to the shared layer
+        shared = (_SKILLS / "_shared" / "grounding.md").read_text(encoding="utf-8")
+        self.assertIn("Navigate GRAPH-FIRST", shared)
+        self.assertIn(GREP_FLOOR_NAV_NOTE, shared)
 
     def test_each_nav_skill_prose_points_at_the_rule_in_its_own_voice(self):
         """Each of the four also names graph-first at the point of use — a pointer, not a

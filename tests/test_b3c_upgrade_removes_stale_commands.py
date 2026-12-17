@@ -14,8 +14,11 @@ import unittest
 from pathlib import Path
 
 import _support  # noqa: F401  (puts src/ on the path)
+from _support import fixture_root
 
 from mokata import harness_setup
+from mokata import harness_merge
+from mokata import harness_apply
 
 _MOKATA = b"---\nname: review\ndescription: mokata \xc2\xb7 old review\n---\n# body\n"
 _THEIRS = b"---\ndescription: my team's review checklist\n---\n# mine\n"
@@ -37,28 +40,28 @@ class StaleCommands(unittest.TestCase):
     def test_renamed_mokata_commands_are_found(self):
         (self.cdir / "review.md").write_bytes(_MOKATA)
         (self.cdir / "ide.md").write_bytes(_MOKATA.replace(b"review", b"ide"))
-        names = [p.name for p in harness_setup.stale_command_files(
+        names = [p.name for p in harness_merge.stale_command_files(
             "claude", self.cdir, self.plan.command_files)]
         self.assertEqual(names, ["ide.md", "review.md"])
 
     def test_a_users_own_command_is_never_touched(self):
         (self.cdir / "review.md").write_bytes(_THEIRS)
         (self.cdir / "notes.md").write_bytes(b"no frontmatter at all\n")
-        self.assertEqual(harness_setup.stale_command_files(
+        self.assertEqual(harness_merge.stale_command_files(
             "claude", self.cdir, self.plan.command_files), [])
 
     def test_current_commands_are_never_stale(self):
         for n in self.plan.command_files:
             src = harness_setup._templates_dir() / n
-            (self.cdir / harness_setup._command_target_name("claude", n)).write_bytes(src.read_bytes())
-        self.assertEqual(harness_setup.stale_command_files(
+            (self.cdir / harness_merge._command_target_name("claude", n)).write_bytes(src.read_bytes())
+        self.assertEqual(harness_merge.stale_command_files(
             "claude", self.cdir, self.plan.command_files), [])
 
     def test_apply_setup_removes_them_and_writes_review_window(self):
         (self.cdir / "review.md").write_bytes(_MOKATA)
         (self.cdir / "mine.md").write_bytes(_THEIRS)
-        harness_setup.apply_setup(self.plan, assume_yes=True, out=lambda s: None)
-        names = {p.name for p in self.cdir.iterdir()}
+        harness_apply.apply_setup(self.plan, assume_yes=True, out=lambda s: None)
+        names = {p.name for p in Path(fixture_root(self.cdir)).iterdir()}
         self.assertNotIn("review.md", names)
         self.assertIn("mokata-review.md", names)
         self.assertIn("review-window.md", names)

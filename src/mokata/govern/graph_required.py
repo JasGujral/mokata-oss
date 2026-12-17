@@ -34,6 +34,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from ..swallow import swallowed
 
 import os
 from dataclasses import dataclass
@@ -107,6 +108,7 @@ def graph_required_enabled(surface: Any) -> bool:
         return bool((surface.manifest.setting(GRAPH_SETTINGS_GROUP, {}) or {}).get(
             REQUIRED_LEAF, True))
     except Exception:                                     # noqa: BLE001 — any manifest fault → default on
+        swallowed()
         return True
 
 
@@ -264,6 +266,7 @@ def derive_graph_degraded_detail(surface: Any, targets: Any, *,
                 from ..knowledge import KnowledgeLayer
                 layer = KnowledgeLayer.from_surface(surface)
         except Exception:                             # noqa: BLE001 — no layer IS an answer
+            swallowed()
             layer = None
         if layer is None:
             # ⭐ NO LAYER AT ALL IS `UNDERIVABLE`, NOT `DERIVED_DEGRADED`, EVEN THOUGH BOTH REFUSE.
@@ -275,6 +278,7 @@ def derive_graph_degraded_detail(surface: Any, targets: Any, *,
             return UNDERIVABLE, True, (DEGRADE_NO_LAYER,)
         impact = _lens_default("graph-required-gate", tgts, layer=layer)
     except Exception:                                 # noqa: BLE001 — see the fail-closed note
+        swallowed()
         return UNDERIVABLE, True, (DEGRADE_QUERY_FAULT,)
     degraded = bool(getattr(impact, "graph_degraded", True))
     reasons = tuple(getattr(impact, "graph_degrade_reasons", ()) or ())

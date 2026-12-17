@@ -28,6 +28,16 @@ the spool and is recorded immediately instead). An event stays in the spool only
 mokata process has recorded it into the project's `.mokata/` state, normally well under a second.
 Then it is deleted.
 
+When one of mokata's broad error handlers catches an error in its own code and carries on, it counts it in a small log in your user
+cache directory, `~/.cache/mokata/swallowed/` (under `$XDG_CACHE_HOME` when that is set; on Windows,
+`.cache\mokata\swallowed\` in your user profile). A line holds the error's type, where mokata caught
+it (module, line number and function) and how many times. It holds no error message, argument or file
+path. Each file is readable by you alone (on Windows, it inherits your user profile's permissions),
+and the folder keeps the newest 64 files. The counts are added when the process exits, and a
+long-running process (the review window, the MCP server) also adds them when its table fills, or when
+it catches another error a minute or more after its last file. A process that is killed first, such as a hook stopped at its timeout,
+loses its counts.
+
 <!-- mokata:claim:LOC-2:start -->
 ## When you ask it to
 

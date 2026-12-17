@@ -6,8 +6,9 @@ What must be true for the user:
     a cited primary source — and version branches (React ≥19 / Compiler on|off; NestJS's
     ESM / Vitest / Standard Schema major) that point at the project's own docs instead of embedding
     version facts;
-  * `frontend-perf` runs measure → identify → fix → verify (keep or revert) → guard, and
-    `frontend-security` puts AUTHORIZATION first; both are audit-first and carry a
+  * the `frontend-perf` rules (since 0.0.31 S0-3 a reference of `performance`) run measure →
+    identify → fix → verify (keep or revert) → guard, and the `frontend-security` rules (since S0-4
+    a reference of `security`) put AUTHORIZATION first; both are audit-first and carry a
     Rationalization | Reality table;
   * every one is a full mokata domain skill (Contract, ⛭ line, triggers + a negative, verification,
     citations) that setup delivers — and none claims a gate that is not backed in code (doc 85 §4).
@@ -28,7 +29,10 @@ from mokata.skill_contracts import GATES
 
 _SKILLS = Path(__file__).resolve().parent.parent / "src" / "mokata" / "skills"
 
-BATCH = ("frontend-react", "backend-nestjs", "frontend-perf", "frontend-security")
+BATCH = ("frontend-react", "backend-nestjs")
+#: 0.0.31 S0-3/S0-4: the two domains absorbed by a host skill — their rules live on, as a reference.
+ABSORBED = {"frontend-perf": ("performance", "references/react-web-perf.md"),
+            "frontend-security": ("security", "references/react-web-security.md")}
 RULE_PACKS = ("frontend-react", "backend-nestjs")
 IMPACTS = ("CRITICAL", "HIGH", "MEDIUM", "LOW")
 # The gates another 0.0.25 lane owns. Until one is backed in `skill_contracts.GATES`, no Contract may
@@ -37,8 +41,21 @@ OTHER_LANE_GATES = ("bundle-budget", "render-regression", "bundle-secret-scan",
                     "dep-vulnerability", "dep-cooldown", "route-guarded", "react-lint")
 
 
+def _glob_match(rel, pattern):
+    """`rel` (POSIX, relative to the package) matches a package-data glob: `*` never crosses a `/`,
+    exactly as setuptools expands the explicit-depth globs of pyproject.toml."""
+    import fnmatch
+    parts, pats = rel.split("/"), pattern.split("/")
+    return len(parts) == len(pats) and all(fnmatch.fnmatchcase(a, b) for a, b in zip(parts, pats))
+
+
 def _text(name, rel="SKILL.md"):
     return (_SKILLS / name / rel).read_text(encoding="utf-8")
+
+
+def _rules(domain):
+    """The text that carries `domain`'s rules: its own SKILL.md, or its host's reference."""
+    return _text(*ABSORBED[domain]) if domain in ABSORBED else _text(domain)
 
 
 def _index_rows(name):
@@ -54,7 +71,7 @@ def _index_rows(name):
 class TheBatchShipsAsDomainSkills(unittest.TestCase):
 
     def test_the_framework_batch_follows_the_attachment_map_in_registry_order(self):
-        self.assertEqual(dk.shipped_domain_skills()[10:], BATCH)
+        self.assertEqual(dk.shipped_domain_skills()[-len(BATCH):], BATCH)
         for name in BATCH:
             self.assertIn(name, installed_skill_names(), "setup must keep it, never prune it")
 
@@ -78,15 +95,15 @@ class TheBatchShipsAsDomainSkills(unittest.TestCase):
         # Measured before this stage: a wheel built from v0.0.24 carried 0 `references/` files —
         # `skills/*/*` stops at the directory. The rule packs ARE their references, so the
         # package-data globs must match every one (setuptools expands them relative to the package).
-        import glob
         pyproject = (_SKILLS.parent.parent.parent / "pyproject.toml").read_text(encoding="utf-8")
         block = pyproject.split("[tool.setuptools.package-data]", 1)[1].split("\n[", 1)[0]
         globs = re.findall(r'^\s*"([^"]+)",', block, re.M)
         pkg = _SKILLS.parent
-        shipped = {Path(p).resolve() for g in globs for p in glob.glob(str(pkg / g))
-                   if Path(p).is_file()}
-        for n in BATCH + ("frontend-a11y",):
-            for ref in (_SKILLS / n / "references").iterdir():
+        shipped = {Path(ab).resolve() for rel, ab in _support.iter_files(pkg, _support.SHIPS)
+                   if any(_glob_match(rel, g) for g in globs)}
+        for n in BATCH + ("frontend-a11y", "performance", "security", "ship"):
+            for ref in _support.files(_SKILLS / n / "references", "*", _support.SHIPS,
+                                      recursive=False):
                 self.assertIn(ref.resolve(), shipped, f"{n}/references/{ref.name} not packaged")
 
     def test_setup_delivers_every_reference_file(self):
@@ -94,7 +111,8 @@ class TheBatchShipsAsDomainSkills(unittest.TestCase):
             written = install_domain_skills(_SKILLS, Path(d), names=BATCH)
             got = {p.relative_to(d).as_posix() for p in written}
             for n in BATCH:
-                for ref in (_SKILLS / n / "references").iterdir():
+                for ref in _support.files(_SKILLS / n / "references", "*", _support.SHIPS,
+                                          recursive=False):
                     self.assertIn(f"{n}/references/{ref.name}", got)
 
 
@@ -104,7 +122,7 @@ class TheRulePacksAreIndexedAndImpactOrdered(unittest.TestCase):
         for n in RULE_PACKS:
             with self.subTest(pack=n):
                 indexed = [f for _i, f in _index_rows(n)]
-                on_disk = sorted(p.name for p in (_SKILLS / n / "references").iterdir())
+                on_disk = _support.listdir(_SKILLS / n / "references", _support.SHIPS)
                 self.assertEqual(sorted(indexed), on_disk, "no orphan rule, no dangling index row")
                 self.assertGreaterEqual(len(indexed), 8)
 
@@ -133,8 +151,8 @@ class TheRulePacksAreIndexedAndImpactOrdered(unittest.TestCase):
 
     def test_references_are_one_level_deep(self):
         for n in BATCH:
-            for p in (_SKILLS / n / "references").iterdir():
-                self.assertTrue(p.is_file(), f"{p} — references stay one level deep")
+            for rel, _ab in _support.iter_files(_SKILLS / n / "references", _support.SHIPS):
+                self.assertNotIn("/", rel, f"{n}/references/{rel} — references stay one level deep")
 
     def test_react_branches_on_version_and_compiler_and_reads_the_project(self):
         t = _text("frontend-react")
@@ -153,7 +171,7 @@ class TheRulePacksAreIndexedAndImpactOrdered(unittest.TestCase):
 class PerfAndSecurityAreMeasureFixVerify(unittest.TestCase):
 
     def test_perf_runs_the_loop_in_order_and_keeps_only_a_measured_win(self):
-        t = _text("frontend-perf")
+        t = _rules("frontend-perf")
         steps = ["**Measure**", "**Identify**", "**Fix**", "**Verify — keep or revert**", "**Guard**"]
         positions = [t.index(s) for s in steps]
         self.assertEqual(sorted(positions), positions)
@@ -163,7 +181,7 @@ class PerfAndSecurityAreMeasureFixVerify(unittest.TestCase):
         self.assertIn("INP", t)
 
     def test_security_puts_authorization_first(self):
-        t = _text("frontend-security")
+        t = _rules("frontend-security")
         checklist = t.split("## The checklist", 1)[1]
         first = re.search(r"^1\. \*\*(.+?)\*\*", checklist, re.M).group(1)
         self.assertTrue(first.lower().startswith("authorization"), first)
@@ -173,14 +191,14 @@ class PerfAndSecurityAreMeasureFixVerify(unittest.TestCase):
 
     def test_both_carry_a_rationalization_reality_table(self):
         for n in ("frontend-perf", "frontend-security", *RULE_PACKS):
-            self.assertIn("| Rationalization | Reality |", _text(n))
+            self.assertIn("| Rationalization | Reality |", _rules(n))
 
 
 class NoContractClaimsAnUnbackedGate(unittest.TestCase):
 
     def test_every_cited_gate_is_backed_and_no_other_lane_gate_is_cited(self):
-        for n in BATCH:
-            contract = _text(n).split("## Contract", 1)[1]
+        for n in BATCH + tuple(ABSORBED):
+            contract = _rules(n).split("## Contract", 1)[1]
             cited = re.findall(r"\(gate: ([a-z0-9-]+)\)", contract)
             self.assertTrue(cited, f"{n} cites no gate")
             for g in cited:
@@ -188,11 +206,11 @@ class NoContractClaimsAnUnbackedGate(unittest.TestCase):
                     self.assertIn(g, GATES)
                     self.assertTrue(GATES[g].backed, f"{n} cites unbacked gate {g}")
             for g in OTHER_LANE_GATES:
-                self.assertNotIn(g, _text(n), f"{n} names {g}, which this lane does not back")
+                self.assertNotIn(g, _rules(n), f"{n} names {g}, which this lane does not back")
 
     def test_the_batch_adds_no_gate_and_no_review_axis(self):
         instruments = set(dk.DOMAIN_INSTRUMENT_ONELINE)
-        for n in BATCH:
+        for n in BATCH + tuple(ABSORBED):
             dom = dk.DOMAIN_REGISTRY[n]
             self.assertTrue(dom.gate in GATES or dom.gate in instruments)
             self.assertIsNone(dom.review_axis)

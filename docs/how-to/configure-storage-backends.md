@@ -119,5 +119,5 @@ while you're actually reading local SQLite.
 ## See also
 
 - [Reference: manifest & configuration](../reference/manifest.md) — the `config` block per tool.
-- [Use & heal memory](use-memory.md) — what's stored and how healing surfaces changes.
+- [Using and healing memory](../concepts/memory.md#using-and-healing-memory) — what's stored and how healing surfaces changes.
 - [Configure a profile](configure-a-profile.md) — which backends each profile wires.

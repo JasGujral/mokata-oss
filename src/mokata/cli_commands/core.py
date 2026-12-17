@@ -1,6 +1,8 @@
 """bootstrap / validate / release-check / route / detect / status / version / update — the spine's core read + lifecycle commands."""
 from __future__ import annotations
 
+from ._common import add_command
+
 import argparse
 import sys
 
@@ -250,8 +252,7 @@ def cmd_update(args: argparse.Namespace) -> int:
 
 
 def register(sub, common):
-    p_boot = sub.add_parser(
-        "bootstrap", parents=[common], help="print the SessionStart briefing"
+    p_boot = add_command(sub, "bootstrap", group="maintainer", parents=[common], help="print the SessionStart briefing"
     )
     p_boot.add_argument(
         "--show-tokens",
@@ -260,13 +261,11 @@ def register(sub, common):
     )
     p_boot.set_defaults(func=cmd_bootstrap)
 
-    p_val = sub.add_parser(
-        "validate", parents=[common], help="validate the committed manifest"
+    p_val = add_command(sub, "validate", group="maintainer", parents=[common], help="validate the committed manifest"
     )
     p_val.set_defaults(func=cmd_validate)
 
-    p_relchk = sub.add_parser(
-        "release-check",
+    p_relchk = add_command(sub, "release-check", group="maintainer",
         help="verify all version fields == the intended tag (pure/offline; exit 1 on mismatch)",
     )
     p_relchk.add_argument(
@@ -279,8 +278,7 @@ def register(sub, common):
     )
     p_relchk.set_defaults(func=cmd_release_check)
 
-    p_notes = sub.add_parser(
-        "release-notes-check",
+    p_notes = add_command(sub, "release-notes-check", group="maintainer",
         help="verify RELEASE_NOTES.md announces the tag, discloses the CHANGELOG's known "
              "limitations, that docs/releases.md is well-formed with the tag as its newest "
              "entry, and that every published schedule still resolves (pure/offline; "
@@ -296,8 +294,7 @@ def register(sub, common):
     )
     p_notes.set_defaults(func=cmd_release_notes_check)
 
-    p_bpc = sub.add_parser(
-        "branch-protection-check",
+    p_bpc = add_command(sub, "branch-protection-check", group="maintainer",
         help="verify the public mirror's default branch is protected (fail-closed; exit 0 "
              "protected, 1 not protected, 2 unreadable+uncorroborated, 3 degraded pass on a "
              "fresh last-read document, 4-7 unreadable and the last-read cache cannot "
@@ -313,24 +310,20 @@ def register(sub, common):
     )
     p_bpc.set_defaults(func=cmd_branch_protection_check)
 
-    p_route = sub.add_parser(
-        "route", parents=[common], help="resolve a capability to its tool"
+    p_route = add_command(sub, "route", group="discovery", engage='Engage when you ask which tool provides a capability such as the code graph or memory, and what the fallback is', not_='to ask which mokata command fits a task (that is suggest)', neighbour="suggest", parents=[common], help='resolve a capability (graph, memory, ...) to the tool that provides it (not `suggest`, which picks a mokata command for a task)'
     )
     p_route.add_argument("need", nargs="?", help="capability name (default: all)")
     p_route.set_defaults(func=cmd_route)
 
-    p_det = sub.add_parser(
-        "detect", parents=[common], help="show tool presence for the catalog"
+    p_det = add_command(sub, "detect", group="status", engage='Engage when you ask which tools mokata detected, whether a backend or binary is installed and found on PATH', not_='for detecting bugs or code smells', parents=[common], help='show which known tools (graph, memory, search backends) are present on this machine'
     )
     p_det.set_defaults(func=cmd_detect)
 
-    p_stat = sub.add_parser(
-        "status", parents=[common], help="one-line stack summary"
+    p_stat = add_command(sub, "status", group="status", engage='Engage when you ask whether mokata is set up here, which profile and backends are active, or for a quick status line', not_='to see where a run is in the pipeline (that is progress)', parents=[common], help='one-line summary of the mokata stack in this repo: profile, layers and version'
     )
     p_stat.set_defaults(func=cmd_status)
 
-    p_ver = sub.add_parser(
-        "version", parents=[common],
+    p_ver = add_command(sub, "version", group="maintainer", parents=[common],
         help="show version + profile + install method + Python (offline by default)",
     )
     p_ver.add_argument("--check", action="store_true",
@@ -338,8 +331,7 @@ def register(sub, common):
                             "offline)")
     p_ver.set_defaults(func=cmd_version)
 
-    p_up = sub.add_parser(
-        "update", parents=[common],
+    p_up = add_command(sub, "update", group="setup", parents=[common],
         help="update mokata in one go: shows installer, latest version + release notes and the "
              "exact command, asks once, runs it (keeping your extras), then refreshes the "
              "vendored commands/skills and wiring",

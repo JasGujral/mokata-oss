@@ -77,8 +77,8 @@ class TheHelper(unittest.TestCase):
 class Sweep(unittest.TestCase):
     def test_no_module_builds_a_pytest_child_command_by_hand(self):
         offenders = []
-        # CORPUS: THE WORKING TREE - every test module as it is on disk, including an untracked new one
-        for name in sorted(os.listdir(HERE)):
+        # SHIPS: every test module as it is on disk, including an untracked new one
+        for name in _support.listdir(HERE, _support.SHIPS):
             if not (name.startswith("test_") and name.endswith(".py")) or name in NEVER_EXECUTED:
                 continue
             with open(os.path.join(HERE, name), encoding="utf-8") as fh:

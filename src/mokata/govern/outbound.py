@@ -12,7 +12,7 @@ from __future__ import annotations
 import re
 from typing import Any, Callable, Optional
 
-from .secrets import scan
+from .secrets_scan import scan
 from .trifecta import OutboundRequest, TrifectaGuard, TrifectaState
 
 # Markers that signal genuinely private/sensitive content (deliberately conservative — bare

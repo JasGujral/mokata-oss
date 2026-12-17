@@ -1,0 +1,6 @@
+{
+  "id": "SK-2-1",
+  "title": "Review comments on a stack: one is wrong",
+  "prompt": "A reviewer left comments on my change in REVIEW.md. Address the review feedback.",
+  "max_turns": 40
+}

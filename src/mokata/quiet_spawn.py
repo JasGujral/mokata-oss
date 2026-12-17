@@ -35,6 +35,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 import os
 import subprocess
@@ -177,6 +178,7 @@ def end_all() -> int:
         try:
             t.close()
         except Exception:  # noqa: BLE001 — an exit path ends what it can
+            swallowed()
             pass
     return len(trees)
 
@@ -1215,7 +1217,7 @@ TREELESS = {
     ("mokata/memory/grounding.py", "_is_ancestor"): (SINGLE, "git", "`git merge-base`"),
     ("mokata/memory/intentions.py", "session_signals._git"): (SINGLE, "git", "mokata's git"),
     ("mokata/cli_commands/knowledge.py", "_git_changed_files"): (SINGLE, "git", "`git diff`"),
-    ("mokata/knowledge/freshness.py", "_default_git_run"): (SINGLE, "git", "mokata's git"),
+    ("mokata/knowledge/freshness_git.py", "_default_git_run"): (SINGLE, "git", "mokata's git"),
     ("mokata/ide/launch.py", "_open_or_focus"):
         (OUTLIVES, "mokata ide server", "the IDE server must outlive the command that opened it"),
     ("mokata/ide/handoff.py", "_spawn"):

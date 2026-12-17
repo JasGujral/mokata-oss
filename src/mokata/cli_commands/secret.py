@@ -11,6 +11,8 @@ threat model live in `govern/secret_ignore.py`; this module is argparse + exit c
 """
 from __future__ import annotations
 
+from ._common import add_command
+
 import argparse
 import sys
 
@@ -48,8 +50,7 @@ def cmd_secret(args: argparse.Namespace) -> int:
 
 
 def register(sub, common):
-    p = sub.add_parser(
-        "secret", parents=[common],
+    p = add_command(sub, "secret", group="governance", engage='Engage when the secret scanner flagged a false positive and you want to ignore that finding, or list the secret-scan ignores', not_='to store or rotate a real secret or API key', parents=[common],
         help="manage secret-scan ignores (entropy-layer false positives only; "
              "a recognised credential shape can never be ignored)",
     )

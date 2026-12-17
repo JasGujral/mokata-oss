@@ -397,7 +397,9 @@ class TestReturnsThroughServe(unittest.TestCase):
         def boom(path="."):
             raise RuntimeError("kaboom")
 
-        out = SRV._serve(boom, name="boom")(path=".")
+        d = tempfile.mkdtemp()                    # never "." — the cwd may be a real repo's store
+        self.addCleanup(shutil.rmtree, d, True)
+        out = SRV._serve(boom, name="boom")(path=d)
         self.assertEqual(out["status"], ST.ERROR)
         self.assertTrue(out["isError"])
 

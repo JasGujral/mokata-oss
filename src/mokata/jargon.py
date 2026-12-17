@@ -50,20 +50,38 @@ def _blank_code(text: str) -> str:
     return "".join(out)
 
 
-def internal_identifiers(text: str) -> List[Tuple[str, str, int]]:
+_LANE_WORD = re.compile(r"\bLane [A-Z]\b|\bwave-\d+\b")
+_ISSUE_REF = re.compile(r"\bissue #\d+\b", re.IGNORECASE)
+#: SX-4 (0.0.31): the kinds the user-read corpus lint grades. `lane-code` (`H6`) and `html` stay
+#: Releases-page kinds: the shipped corpus legitimately carries `<name>` placeholders and short codes
+#: such as `P2` in model-facing prose.
+SX4_KINDS = ("section-sign", "doc-ref", "stage-ref", "internal-path", "row-id", "lane-word",
+             "issue-ref")
+#: The kinds strict mode grades INSIDE code spans and fenced blocks too: a backticked `Stage 35`
+#: is still a stage number a user reads, while a backticked command is what a user types.
+_STRICT_IN_CODE = ("section-sign", "doc-ref", "stage-ref", "internal-path")
+
+
+def internal_identifiers(text: str, strict: bool = False) -> List[Tuple[str, str, int]]:
     """Every internal-looking token in `text` as ``(kind, match, col)``, ``col`` being the 0-based
     offset into `text`, ordered by position. Kinds: section-sign, doc-ref, stage-ref, row-id,
-    lane-code, internal-path, html."""
+    lane-code, internal-path, html; `strict` adds lane-word and issue-ref and does NOT blank code
+    for the `_STRICT_IN_CODE` kinds (H3, SX-4). The Releases page keeps `strict=False`."""
     if not text:
         return []
     folded = _blank_code(text).translate(_HYPHEN_LOOKALIKES)
+    raw = text.translate(_HYPHEN_LOOKALIKES) if strict else folded
     hits: List[Tuple[str, str, int]] = []
-    for i, ch in enumerate(folded):
+    for i, ch in enumerate(raw):
         if ch == "§":
             hits.append(("section-sign", ch, i))
-    for kind, rx in (("doc-ref", _DOC_REF), ("stage-ref", _STAGE_REF), ("lane-code", _LANE_CODE),
-                     ("internal-path", _INTERNAL_PATH), ("html", _HTML)):
-        for m in rx.finditer(folded):
+    plan = [("doc-ref", _DOC_REF, raw), ("stage-ref", _STAGE_REF, raw),
+            ("lane-code", _LANE_CODE, folded), ("internal-path", _INTERNAL_PATH, raw),
+            ("html", _HTML, folded)]
+    if strict:
+        plan += [("lane-word", _LANE_WORD, raw), ("issue-ref", _ISSUE_REF, raw)]
+    for kind, rx, src in plan:
+        for m in rx.finditer(src):
             hits.append((kind, text[m.start():m.end()], m.start()))
     for m in _ROW_ID.finditer(folded):
         if m.group(0) not in ALLOWED_ROW_LIKE:

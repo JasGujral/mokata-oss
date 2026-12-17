@@ -168,7 +168,7 @@ def snapshot_tree(root):
     """Every file under `.mokata/` with its bytes' identity — what "writes nothing" is checked on."""
     out = {}
     base = os.path.join(root, ".mokata")
-    for dp, _dn, fns in os.walk(base):
+    for dp, _dn, fns in os.walk(_support.fixture_root(base)):
         for fn in fns:
             p = os.path.join(dp, fn)
             st = os.stat(p)

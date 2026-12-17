@@ -207,23 +207,20 @@ class TheCorpusIsDerivedFromTheTree(unittest.TestCase):
         """⭐ The anti-allow-list assertion. Every text-bearing path under a content directory is
         either in the corpus or covered by a written exclusion — there is no third state, which is
         the state the missing deck lived in."""
-        # CORPUS: THE WORKING TREE — and it has to be, for the same reason `release_claim_corpus`
-        # reads the tree rather than the index: both publishing paths copy the working tree, so an
-        # UNTRACKED page under `docs/` really is served, and it is exactly the page most likely to
-        # carry a hand-typed release. The index would be blind to it, and this assertion exists to
-        # prove nothing is invisible.
+        # Both corpora, as `release_claim_corpus` reads them: TRACKED for the internal trees
+        # (`docs/build`, `docs/talks`) SHIPS drops, SHIPS for a doc written and not yet committed.
         missing = []
-        for dirpath, dirnames, filenames in os.walk(os.path.join(ROOT, "docs")):
-            rel_dir = _support.posix_rel(dirpath, ROOT)
-            dirnames[:] = [d for d in dirnames if d != "__pycache__"]
-            for name in filenames:
-                if not name.endswith(".md"):
-                    continue
-                rel = "%s/%s" % (rel_dir, name)
-                if rel in self.corpus:
-                    continue
-                if not R._denied(rel):
-                    missing.append(rel)
+        rels = set()
+        for corpus in (_support.SHIPS, _support.TRACKED):
+            rels.update(rel for rel, _ab in _support.iter_files(os.path.join(ROOT, "docs"), corpus))
+        for rel in sorted(rels):
+            if not rel.endswith(".md"):
+                continue
+            rel = "docs/%s" % rel
+            if rel in self.corpus:
+                continue
+            if not R._denied(rel):
+                missing.append(rel)
         self.assertEqual([], missing[:20],
                          "%d doc(s) are in neither the corpus nor the deny-list" % len(missing))
 

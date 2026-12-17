@@ -3,6 +3,7 @@ name: watch
 description: mokata · Open the live, clickable dashboard of the run — the IDE's Sessions view of its gate feed and changes (pipeline on Plan), re-using the open IDE; plain `mokata watch` prints the parallel lanes (read-only).
 argument-hint: "[--run <id>]"
 allowed-tools: Bash, Read
+group: sessions
 ---
 
 # mokata · watch (the run, live, in the IDE)

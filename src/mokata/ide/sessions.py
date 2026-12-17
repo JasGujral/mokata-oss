@@ -26,6 +26,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from ..swallow import swallowed
 
 import json
 import os
@@ -412,6 +413,7 @@ def _lookup():
         from ..session_ancestry import system_lookup
         return system_lookup()
     except Exception:  # noqa: BLE001
+        swallowed()
         return None
 
 
@@ -547,6 +549,7 @@ def _stages(root: str, runs: Iterable[str]) -> Dict[str, str]:
             lc = plans.lifecycle(root, rid)
             out[rid] = "finished" if lc.get("finished") else str(lc.get("current") or "")
         except Exception:  # noqa: BLE001 — a run with no readable lifecycle shows no stage
+            swallowed()
             out[rid] = ""
     return out
 

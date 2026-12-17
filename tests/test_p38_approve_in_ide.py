@@ -260,7 +260,7 @@ class TheTokenIsNotConsent(_Window):
             self.assertNotIn(T.PASS, text)
         hits = []
         for top in (self.d, self.home):
-            for base, _dirs, files in os.walk(top):
+            for base, _dirs, files in os.walk(_support.fixture_root(top)):
                 for f in files:
                     try:
                         with open(os.path.join(base, f), "rb") as fh:

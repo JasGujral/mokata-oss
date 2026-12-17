@@ -306,5 +306,139 @@ proposals are surfaced where you'd act on them: `mokata rules`, the `rules` MCP 
 each through the normal capture; the onboard protocol does not add a rule on its own. Quiet and bounded
 when there are none.
 
-See [how-to: use & heal memory](../how-to/use-memory.md) and the
+## Using and healing memory
+
+The procedures for the concepts above. Read-only inspection first:
+
+```bash
+mokata memory     # active items, read/write ratio, pending proposals + the health nudge
+```
+
+### Back up and restore
+
+```bash
+mokata memory export                       # → .mokata/backups/memory-<UTC>.json
+mokata memory export ./team-brain.json     # or name the destination
+mokata memory import ./team-brain.json     # asks first (--yes to skip the prompt)
+```
+
+The default destination is not under `temp_local/`, so the backup is committable. Cross-repo/team
+sharing is the team Postgres store (see [team setup](../how-to/team-setup.md)), not this surface.
+
+### Change the embedder
+
+After changing the embedder, a mismatched index is refused (the semantic tier goes off and recall
+falls to lexical). Migrate it:
+
+```bash
+mokata memory reembed        # previewed (the item count + old→new embedder), then asks first
+```
+
+### See why a hit surfaced
+
+```python
+from mokata.memory import explain_recall
+hits = store.recall_relevant("auth token rotation")   # or jit_recall(store, query)
+for e in explain_recall("auth token rotation", hits):
+    print(e.line())     # - auth.policy: rotate tokens daily  ↳ [context] matched "auth"
+```
+
+### Record facts and decisions
+
+Programmatically, a write asks for confirmation unless you pass `assume_yes`:
+
+```python
+from mokata.config import Surface
+from mokata.memory import MemoryStore, MemoryItem, DECISION
+
+store = MemoryStore.from_surface(Surface.load("."))
+store.remember(MemoryItem.create("db.engine", "postgres"), assume_yes=True)
+store.remember_decision("api.style", "REST", assume_yes=True)
+```
+
+A citation that does not resolve is refused, and the message names it:
+
+```python
+store.remember(MemoryItem.create("billing", "refunds live in src/payments/refund.py:12"),
+               assume_yes=True)
+# refused: ungrounded memory write — 1 citation(s) do not resolve:
+#   'src/payments/refund.py:12' in value (no such file in the repo). Nothing was written. …
+```
+
+### Retire a learning when its code changes
+
+Give a fact one or more `retire_when` predicates:
+
+```python
+store.remember(MemoryItem.create(
+    "billing", "refunds go through refund() in src/billing.py",
+    retire_when=["deleted:src/billing.py", "date:2027-01-01"]), assume_yes=True)
+```
+
+Over MCP, pass `retire_when=["deleted:src/billing.py"]` to `remember`. When one fires, the fact
+shows up in `mokata memory` and in `detect_issues()` as `retire_due`. Choose a refresh verb:
+
+```bash
+mokata memory refresh                                    # list what fired
+mokata memory refresh billing --verb keep                # still true — drop the fired predicate
+mokata memory refresh billing --verb update --value "…"  # rewrite in place
+mokata memory refresh billing --verb consolidate --into <id> --value "…"
+mokata memory refresh billing --verb replace --value "…"
+mokata memory refresh billing --verb delete
+```
+
+Every verb asks for approval (or takes `--yes`). Over MCP, use `apply_proposal` with the verb as
+the `decision`; it is propose-only until you run `mokata approve <id>`.
+
+### Heal contradictions and stale facts
+
+```python
+for p in store.detect_issues():          # read-only: detects, writes nothing
+    print(store.render_proposal(p))      # old → new diff
+    store.apply_proposal(p, "approve", assume_yes=True)   # or "edit" / "reject"
+```
+
+`detect_issues()` finds contradictions and stale facts; nothing changes until you apply, and the
+default is no change.
+
+### Intentions — "remind me when X"
+
+An **intention** is a memory of something you mean to do later. Unlike a fact, it has a
+**due condition**:
+
+- a date, which is due on or after that day;
+- a keyword, which is due when the word appears in the branch name or in a path you've changed;
+- a path, which is due when a matching file changes.
+
+Over MCP you record one with `remember`, using `kind="intention"` and `due_at="2026-11-01"`,
+`when_keyword="auth"` or `when_path="src/auth"`. The proposal shows the due condition, so it is part of what you approve.
+
+There is no background process. mokata checks intentions in two places:
+
+- **When a session starts.** The briefing shows *"N intention(s) due"*.
+- **During `detect_issues()`.** Each due intention becomes an `intention_due` proposal.
+  - **approve** marks it done. The intention is archived, not deleted.
+  - **defer** leaves it, and it shows up again next time.
+
+If an intention's due condition can't be read, the briefing reports it as **UNREADABLE**, and
+mokata leaves it untouched.
+
+### Consolidate and search episodes
+
+```python
+for p in store.propose_consolidations():   # merge dupes / summarize / prune
+    store.apply_consolidation(p, "approve", assume_yes=True)
+```
+
+Nothing is applied until you approve a proposal, and the decisions are logged to the audit ledger.
+
+```python
+from mokata.memory import EpisodicMemory
+epi = EpisodicMemory(store)
+epi.record("session-1", "we chose postgres as the database engine", assume_yes=True)
+epi.search("which database did we choose")   # embeddings optional; lexical fallback
+```
+
+To point the backend at a custom SQLite path or a hosted Postgres database, see
+[configure storage backends & paths](../how-to/configure-storage-backends.md). See also the
 [configuration reference](../reference/manifest.md).

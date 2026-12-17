@@ -3,6 +3,7 @@ name: setup
 description: mokata · Guided first-run setup — detect your tools, show ONE plan of what to wire, ask one approval, then a tour on your own code. Asks once.
 argument-hint: "[mode]   # seatbelt | standard | memory | full (default: full)"
 allowed-tools: Bash, Read
+group: setup
 ---
 
 # mokata · setup (one plan, one approval, a real result on this repo)

@@ -208,7 +208,8 @@
     const t = ev.target;
     if (!t || t === root.document.body) return false;
     const tag = (t.tagName || "").toLowerCase();
-    return tag === "input" || tag === "textarea" || tag === "select" || !!t.isContentEditable;
+    return tag === "input" || tag === "textarea" || tag === "select" || !!t.isContentEditable
+      || !!(t.dataset && t.dataset.keys === "text");          // 0.0.31 S4: the terminal screen
   }
 
   function run(id, ...args) {

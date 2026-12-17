@@ -1,0 +1,35 @@
+{
+ "command": "gate",
+ "triggers": [
+  "see why",
+  "override a run-state gate"
+ ],
+ "positive": [
+  "A gate blocked my edit; I want to see why",
+  "Override the run-state gate for this session, the reason is a hotfix",
+  "Check gate status for the current run",
+  "Which gates are active right now and are any blocking",
+  "Clear the session override I set on the gate"
+ ],
+ "near_miss": [
+  {
+   "prompt": "Approve the pending memory proposal",
+   "expect": "approve"
+  },
+  {
+   "prompt": "Show the ledger history of approvals and overrides",
+   "expect": "audit"
+  },
+  {
+   "prompt": "Add an authentication gate to the API"
+  },
+  {
+   "prompt": "Show the run's progress tracker",
+   "expect": "progress"
+  },
+  {
+   "prompt": "Enter the pipeline at develop",
+   "expect": "enter"
+  }
+ ]
+}

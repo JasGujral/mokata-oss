@@ -24,6 +24,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 import json
 import os
@@ -366,6 +367,7 @@ def new_worktree_notice(surface: Any, *, ascii_only: bool = False) -> Optional[s
                 f"`mokata worktree list` shows them; `mokata worktree clean` tidies merged ones "
                 f"(it asks first).")
     except Exception:  # noqa: BLE001 — a notice is data; its absence costs nothing
+        swallowed()
         return None
 
 
@@ -378,6 +380,7 @@ def worktree_findings(surface: Any, git: Optional[Callable[..., Any]] = None) ->
     try:
         report = build_worktree_report(surface, git=git)
     except Exception:  # noqa: BLE001 — a lister fault must not take doctor down
+        swallowed()
         return []
     if not report.ok:
         return []

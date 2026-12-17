@@ -1,0 +1,48 @@
+{
+ "upgrade": "U-non-goals",
+ "host": "spec",
+ "positive": [
+  "Write the spec with acceptance criteria and an explicit list of non-goals",
+  "The approach is approved; write the spec's acceptance criteria and state what we are NOT building",
+  "Define the acceptance criteria and the non-goals for the export feature",
+  "Write the spec's acceptance criteria, including anti-goals the implementation must not do",
+  "Turn the approved approach into criteria plus what's out of scope",
+  "Define the spec and acceptance criteria and record non-goals so the scope doesn't widen",
+  "Write acceptance criteria and non-goals for the approved login change",
+  "Spec this: criteria for what it does and non-goals for what it must not",
+  "Write the spec for the approved cache design with its non-goals",
+  "Define the spec's acceptance criteria and explicitly exclude the admin UI"
+ ],
+ "near_miss": [
+  {
+   "prompt": "What are my fitness goals for this year?"
+  },
+  {
+   "prompt": "Implement the approved task"
+  },
+  {
+   "prompt": "Write failing tests for the criteria"
+  },
+  {
+   "prompt": "Check the pull request for code quality issues"
+  },
+  {
+   "prompt": "Reproduce the bug in the login flow"
+  },
+  {
+   "prompt": "Break the approved spec into a dependency plan of subtasks"
+  },
+  {
+   "prompt": "Ship the verified change"
+  },
+  {
+   "prompt": "Show what rules mokata is enforcing"
+  },
+  {
+   "prompt": "Measure the cache hit rate before optimizing"
+  },
+  {
+   "prompt": "Open the live diff window for this session"
+  }
+ ]
+}

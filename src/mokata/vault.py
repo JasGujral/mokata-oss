@@ -15,6 +15,7 @@ versioned, keeping prior-version metadata) → **list / search** (cheap, read-on
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 import hashlib
 import json
@@ -239,6 +240,7 @@ def _record_integrity_failure(root: str, name: str, expected: str, actual: str) 
             VAULT_INTEGRITY_KIND, name=name, outcome="refused", check="content_hash",
             expected=expected[:_HASH_PREFIX_LEN], actual=actual[:_HASH_PREFIX_LEN])
     except Exception as exc:                # noqa: BLE001 — D5 DEGRADES_LOUD; never mask the refusal
+        swallowed()
         from .degrade import note_degraded
         note_degraded(
             "vault", exc.__class__.__name__,

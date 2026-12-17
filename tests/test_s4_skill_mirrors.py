@@ -245,7 +245,7 @@ class TestTheDomainsAreDerivedNotTyped(unittest.TestCase):
             self.assertEqual(SM.offenders(narrow, SM.L2_HEALTHY), {})
             self.assertEqual(SM.offenders(derived, SM.L2_HEALTHY),
                              {"docsync": SM.L2_MIRROR_MISSING})
-            self.assertEqual(len(derived), 16)
+            self.assertEqual(len(derived), len(CURATED_SKILLS))
         finally:
             shutil.rmtree(d)
 

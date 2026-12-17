@@ -58,7 +58,7 @@ class TestVerifyUiDomainSkillsShip(unittest.TestCase):
 
     def test_domain_skills_set_grew_to_include_the_verify_ui_batch(self):
         for name in DK_S2_SKILLS:
-            self.assertIn(name, dk.DOMAIN_SKILLS)
+            self.assertIn(name, dk.shipped_domain_skills())
         # attachment-map (registry) order: DK.S1 pair first, then the DK.S2 verify/UI batch. Later
         # batches (DK.S3+) append the rest, so assert this batch's LEADING order (like DK.S1's
         # `[:2]`) rather than the full set.
@@ -75,7 +75,7 @@ class TestVerifyUiDomainSkillsShip(unittest.TestCase):
         for name in DK_S2_SKILLS:
             refs = os.path.join(_SKILLS_DIR, name, "references")
             self.assertTrue(os.path.isdir(refs), f"{name} must ship a references/ tree (SK.S2)")
-            self.assertTrue(any(f.endswith(".md") for f in os.listdir(refs)))
+            self.assertTrue(any(f.endswith(".md") for f in _support.listdir(refs, _support.SHIPS)))
 
     def test_full_anatomy_is_present_indistinguishable_from_native(self):
         # run the SK.S1/S2/S4 lints DIRECTLY on the three domain texts: Contract + ⛭ activation +

@@ -119,6 +119,7 @@ class TestLiveTeamRememberFlushesCarryingApproval(unittest.TestCase):
     def test_disconnect_journals_then_reconnect_sync_flushes(self):
         import os as _os
         from mokata import team_journal
+        from mokata import team_journal_flush
         from mokata.govern.ledger import AuditLedger
         from mokata.memory import MemoryItem, MemoryStore, _pg
         with tempfile.TemporaryDirectory() as d:
@@ -141,7 +142,7 @@ class TestLiveTeamRememberFlushesCarryingApproval(unittest.TestCase):
             _os.environ["MOKATA_PG_DSN"] = self.dsn
             team_health.check(surface, force=True)       # observe the reconnect (health cache TTL)
             led = AuditLedger.from_mokata_dir(surface.mokata_dir)
-            res = team_journal.sync(surface, environ=_os.environ, assume_yes=True, ledger=led,
+            res = team_journal_flush.sync(surface, environ=_os.environ, assume_yes=True, ledger=led,
                                     out=lambda _m: None)
             self.assertFalse(res.skipped)
             self.assertGreaterEqual(res.flushed, 1)

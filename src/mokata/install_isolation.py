@@ -22,6 +22,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 import glob
 import os
@@ -160,6 +161,7 @@ def warnings(root: str, **kw) -> List[Tuple[str, str]]:
         if text:
             out.append((CODE_IN_PROJECT, text))
     except Exception:                     # a diagnostic must never take its host down
+        swallowed()
         pass
     try:
         skw = {k: kw[k] for k in ("which", "own_scripts", "own_version", "version_of") if k in kw}
@@ -167,5 +169,6 @@ def warnings(root: str, **kw) -> List[Tuple[str, str]]:
         if text:
             out.append((CODE_SHADOWED, text))
     except Exception:
+        swallowed()
         pass
     return out

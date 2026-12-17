@@ -38,6 +38,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from ..swallow import swallowed
 
 from ..repo_identity import temp_local_dir as _shared_temp_local  # P31: one shared state
 import hashlib
@@ -207,6 +208,7 @@ def save_cursor(root: str, transcript_path: str, cursor: TranscriptCursor) -> bo
                           tmp_suffix=".json")
         return True
     except Exception:  # noqa: BLE001 — see `observe`: the async lane never fails an action
+        swallowed()
         return False
 
 
@@ -281,7 +283,7 @@ def observe(root: str, *, transcript_path: Optional[str], session_id: str = "",
             from ..state import StateStore
             from ..tdd_state import state_dir
             store = StateStore(state_dir(root))
-        from ..memory.store import MEMORY_STATS_KEY
+        from ..memory.store_types import MEMORY_STATS_KEY
         store.update(MEMORY_STATS_KEY, lambda cur: merged_stats(cur, folded),
                      default={"reads": 0, "writes": 0})
 
@@ -294,6 +296,7 @@ def observe(root: str, *, transcript_path: Optional[str], session_id: str = "",
                 from .ledger import AuditLedger
                 led = AuditLedger.from_mokata_dir(os.path.join(root, MOKATA_DIR))
             except Exception:  # noqa: BLE001 — observability; see the register entry
+                swallowed()
                 led = None
         if led is not None:
             for model, rec in sorted(folded.items()):
@@ -301,4 +304,5 @@ def observe(root: str, *, transcript_path: Optional[str], session_id: str = "",
                                 estimate=rec.estimate_total, actual=rec.actual_total)
         return CalibrationOutcome(reading=reading, folded=folded, recorded=True)
     except Exception as exc:  # noqa: BLE001 — the async lane NEVER fails a tool call
+        swallowed()
         return CalibrationOutcome(reason=f"calibration skipped ({type(exc).__name__})")

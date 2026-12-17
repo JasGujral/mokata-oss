@@ -57,7 +57,7 @@ class TestBothDomainSkillsShip(unittest.TestCase):
         # DK.S1's pair still ships and LEADS the attachment-map order; later batches (DK.S2+)
         # append the rest, so assert membership + the leading order rather than the full set.
         for name in DOMAIN_SKILLS:
-            self.assertIn(name, dk.DOMAIN_SKILLS)
+            self.assertIn(name, dk.shipped_domain_skills())
         self.assertEqual(dk.shipped_domain_skills()[:2], ("api", "security"))  # attachment-map order
 
     def test_each_domain_skill_has_a_shipped_file_with_the_marker(self):
@@ -70,10 +70,9 @@ class TestBothDomainSkillsShip(unittest.TestCase):
         for name in DOMAIN_SKILLS:
             refs = os.path.join(_SKILLS_DIR, name, "references")
             self.assertTrue(os.path.isdir(refs), f"{name} must ship a references/ tree (SK.S2)")
-            # CORPUS: THE WORKING TREE. These files are shipped assets — `rsync` copies whatever is on
-            # disk, so a stray untracked one is published and belongs in this check. An extra file makes
-            # the assertion STRICTER, never more likely to pass, so the walk cannot hide a violation.
-            self.assertTrue(any(f.endswith(".md") for f in os.listdir(refs)))
+            # SHIPS: these files are shipped assets, and the mirror carries an untracked,
+            # not-ignored one too.
+            self.assertTrue(any(f.endswith(".md") for f in _support.listdir(refs, _support.SHIPS)))
 
     def test_full_anatomy_is_present_indistinguishable_from_native(self):
         # run the SK.S1/S2/S4 lints DIRECTLY on the domain texts: Contract + ⛭ activation +

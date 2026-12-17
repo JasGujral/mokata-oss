@@ -23,6 +23,7 @@ import unittest
 import _support  # noqa: F401
 
 from mokata import human_acts as H
+from mokata import human_acts_scan
 
 PROFILE = r"C:\Users\jas"
 APPDATA = r"C:\Users\jas\AppData\Roaming"
@@ -31,7 +32,7 @@ F = H.PASSPHRASE_FILENAME
 
 
 def refused(text: str) -> bool:
-    return H.windows_names_the_secret(text, profile=PROFILE, appdata=APPDATA, record=RECORD)
+    return human_acts_scan.windows_names_the_secret(text, profile=PROFILE, appdata=APPDATA, record=RECORD)
 
 
 class _Rows(unittest.TestCase):
@@ -117,9 +118,9 @@ class DriveRootedWithoutALetter(_Rows):
                    r"type \Users\other\AppData\Roaming\mokata\x"], False)
 
     def test_splitdrive_does_not_depend_on_the_host_os(self):
-        self.assertEqual(H._win_splitdrive(r"C:\Users\jas"), ("C:", r"\Users\jas"))
-        self.assertEqual(H._win_splitdrive("d:/x"), ("d:", "/x"))
-        self.assertEqual(H._win_splitdrive(r"\Users"), ("", r"\Users"))
+        self.assertEqual(human_acts_scan._win_splitdrive(r"C:\Users\jas"), ("C:", r"\Users\jas"))
+        self.assertEqual(human_acts_scan._win_splitdrive("d:/x"), ("d:", "/x"))
+        self.assertEqual(human_acts_scan._win_splitdrive(r"\Users"), ("", r"\Users"))
 
 
 class ForSlashR(_Rows):

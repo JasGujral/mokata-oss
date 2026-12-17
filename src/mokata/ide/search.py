@@ -25,6 +25,7 @@ read anywhere.
 """
 
 from __future__ import annotations
+from ..swallow import swallowed
 
 import json
 import os
@@ -956,6 +957,7 @@ def _start_background(root: str, emb: Any) -> Dict[str, Any]:
                 st["state"] = "cancelled"
             raise
         except Exception as exc:  # noqa: BLE001 — a failed build is REPORTED on the next query
+            swallowed()
             with _BUILDS_LOCK:
                 st["state"], st["error"] = "failed", f"{type(exc).__name__}: {exc}"[:300]
             if installed() is not None:

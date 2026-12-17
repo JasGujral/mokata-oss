@@ -18,6 +18,23 @@
             "joined": {"type": ["string", "null"]}}}}
       },
       "probes": [{"status": 200}]
+    },
+    {
+      "path": "/api/palette/route", "method": "GET", "kind": "json",
+      "params": {"query": {"q": "what you want to do, in your words (two words or more)"}},
+      "responses": {
+        "200": {"media": "json", "schema": {
+          "type": "object", "required": ["status", "candidates", "nearest", "separator"],
+          "properties": {
+            "status": {"enum": ["match", "no-confident-match"]},
+            "candidates": {"type": "array", "items": {"type": "object",
+              "required": ["name", "invocation"],
+              "properties": {"name": {"type": "string"}, "invocation": {"type": "string"}}}},
+            "nearest": {"type": "array", "items": {"type": "string"}},
+            "separator": {"type": "string"}}}}
+      },
+      "probes": [{"query": {"q": "find the cause of this flaky test"}, "status": 200},
+                 {"status": 200}]
     }
   ]
 }

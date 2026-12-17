@@ -32,6 +32,7 @@ L=src/mokata/govern/calibration.py
 K=src/mokata/govern/tokens.py
 O=src/mokata/execmode/orchestrator.py
 S=src/mokata/memory/store.py
+S_TYPES=src/mokata/memory/store_types.py
 D=src/mokata/govern/doctor.py
 HC=src/mokata/hook_cli.py
 T='test_a38_the_token_estimate_finally_meets_a_real_number.py'
@@ -69,7 +70,7 @@ LEDGER="${MUTANT_LEDGER:-}"
 
 _sha() { if command -v sha256sum >/dev/null 2>&1; then sha256sum | cut -d' ' -f1
          else shasum -a 256 | cut -d' ' -f1; fi; }
-FINGERPRINT="$(cat "$A" "$L" "$K" "$O" "$S" "$D" "$HC" "tests/$T" "$0" | _sha)"
+FINGERPRINT="$(cat "$A" "$L" "$K" "$O" "$S" "$S_TYPES" "$D" "$HC" "tests/$T" "$0" | _sha)"
 
 if [ -n "$LEDGER" ]; then
     if [ ! -f "$LEDGER" ] || [ "$(head -1 "$LEDGER" 2>/dev/null)" != "fingerprint $FINGERPRINT" ]; then
@@ -191,7 +192,7 @@ mutant "C05 ★★★ the three different nothings collapse into one sentence (�
 
 # ==== M · the §7j fix, both writers of one file =================================================
 
-mutant "M01 ★★★ the memory counters type their own schema again — a counted read erases the ratio" "$S" \
+mutant "M01 ★★★ the memory counters type their own schema again — a counted read erases the ratio" "$S_TYPES" \
   '    base["reads"] = prev_reads + int(reads)
     base["writes"] = prev_writes + int(writes)
     return base' \

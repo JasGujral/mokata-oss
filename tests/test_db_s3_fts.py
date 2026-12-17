@@ -63,15 +63,9 @@ from _translating import (
 
 from mokata import degrade
 from mokata.memory import tiered
-from mokata.memory.backends import (
-    LEXICAL_MODE_FTS5,
-    LEXICAL_MODE_JACCARD,
-    LEXICAL_MODE_TSVECTOR,
-    PostgresBackend,
-    SQLiteBackend,
-    lexical_tokens,
-    normalize_lexical_scores,
-)
+from mokata.memory.backends import (LEXICAL_MODE_FTS5, LEXICAL_MODE_JACCARD, LEXICAL_MODE_TSVECTOR,
+                                    SQLiteBackend, lexical_tokens, normalize_lexical_scores)
+from mokata.memory.backends_postgres import PostgresBackend
 from mokata.memory.episodic import lexical_score
 from mokata.memory.item import ACTIVE, PERSISTENT, MemoryItem
 from mokata.memory.tiered import LEXICAL_WEIGHT, SEMANTIC_WEIGHT, tiered_recall

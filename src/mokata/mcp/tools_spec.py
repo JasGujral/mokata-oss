@@ -9,6 +9,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from ..swallow import swallowed
 
 from typing import Annotated, Any, Dict, List, Literal, Optional
 
@@ -55,6 +56,8 @@ class Criterion(TypedDict):
         description="`ui` criteria must also give all five `states` (or `n/a - why`).")]]
     states: NotRequired[UiStates]
     anchors: NotRequired[List[Anchor]]
+    covers: NotRequired[Annotated[List[str], Field(
+        description="Approved change-page item ids (u:/x:/p:/e:) this criterion covers.")]]
 
 
 class TestRef(TypedDict):
@@ -80,6 +83,7 @@ class DeferredItem(TypedDict):
     item: NotRequired[str]
     paths: NotRequired[List[str]]
     markers: NotRequired[List[str]]
+    covers: NotRequired[List[str]]
 
 
 class Scope(TypedDict):
@@ -174,6 +178,7 @@ def _graph_required_emit_refusal(surface: Any, store: Any, run_id: str,
                 # the two cannot disagree again (§7f — one rule, one implementation).
                 "hint": GR.hint_for(reasons)}
     except Exception:                                     # noqa: BLE001 — a parity guard never crashes emit
+        swallowed()
         return None
 
 
@@ -205,6 +210,7 @@ def _code_anchor_emit_refusal(surface: Any, store: Any) -> Optional[Dict[str, An
                          "recorded — re-read it, decide whether they still hold, then re-approve "
                          "and emit. Nothing was written and there is nothing to approve.")}
     except Exception:                                     # noqa: BLE001 — a backstop never crashes emit
+        swallowed()
         return None
 
 
@@ -217,6 +223,7 @@ def _knowledge_layer(surface: Any) -> Any:
         from ..knowledge.layer import KnowledgeLayer
         return KnowledgeLayer.from_surface(surface)
     except Exception:                                     # noqa: BLE001 — no graph is a valid answer
+        swallowed()
         return None
 
 
@@ -259,6 +266,7 @@ def _prior_art_emit_refusal(store: Any) -> Optional[Dict[str, Any]]:
                          "the chosen approach and re-approve, then emit. Nothing was written and "
                          "there is nothing to approve.")}
     except Exception:                                     # noqa: BLE001 — a backstop never crashes emit
+        swallowed()
         return None
 
 
@@ -352,6 +360,32 @@ def _retry_of_redeemed(path: str, tool: str, args: Dict[str, Any], proposal_id: 
 # R2 (0.0.26) tasks are the plan, sealed by a SHA-256 plan hash; R3 clarifications <= 5. SI-DEV scope
 # is the machine-checkable boundary the gate hook enforces. The description was 5107 chars and Claude
 # Code truncates at 4096 (0.0.28 I2), hence the short contract below.
+_ROUTE = ("\"small\" for a change of at most 3 existing files, 3 criteria, 1 task and 40 lines "
+          "(no brainstorm; re-measured at review, ship and merge); omit for the standard route.")
+
+
+def _small_route_gate(surface: Any, run_id: Any, spec: Any, route: str) -> Any:
+    """0.0.31 X1 (SX-6) — the small route's refusals at emit; `(blocked or None, preview lead)`."""
+    if route not in ("", "small", "standard"):
+        raise ValidationError("route", "must be \"small\" or \"standard\"")
+    from ..small_route import at_emit
+    return at_emit(surface.root, run_id, spec, route)
+
+
+_AMEND_ROUTE = ("\"standard\" to leave the small route (a person approves it); omit to keep the "
+                "run's route.")
+
+
+def _small_route_amend(surface: Any, run_id: Any, spec: Any, route: str) -> Any:
+    """0.0.31 X1 (SX-6) — an amend copies the small route's base and branch and re-checks it."""
+    if route not in ("", "standard"):
+        raise ValidationError("route", "an amendment's route is \"standard\" (to leave the small "
+                              "route) or empty")
+    from ..plan_tasks import read_run_spec
+    from ..small_route import at_amend
+    return at_amend(surface.root, run_id, spec, route, read_run_spec(surface.root, run_id or ""))
+
+
 def spec_emit(
         path: Annotated[str, Field(description=_PATH)] = ".", *,
         title: Annotated[str, Field(description=(
@@ -375,6 +409,7 @@ def spec_emit(
             description="At most 5 recorded clarifying questions with their answers.")] = None,
         assumptions: Annotated[Optional[List[Assumption]], Field(
             description="Assumptions covering any unanswered clarification.")] = None,
+        route: Annotated[str, Field(description=_ROUTE)] = "",
         proposal_id: Annotated[str, Field(description=_PROPOSAL)] = "") -> Dict[str, Any]:
     """Emit the spec for this run: record acceptance criteria, their tests and the task plan as one human-approved write.
 
@@ -402,6 +437,7 @@ def spec_emit(
         approach, domains = saved.get("approach") or "", saved.get("domains") or []
         scope = saved.get("scope") or None
         clarifications, assumptions = saved.get("clarifications"), saved.get("assumptions")
+        route = saved.get("route") or ""
     else:
         # Absent, not empty: an explicit `tests=[]` is a GIVEN (wrong) answer, and the completeness
         # gate below refuses it with the criteria it leaves uncovered — more than "missing" says.
@@ -431,10 +467,15 @@ def spec_emit(
             "approach": approach, "domains": domains or [], "scope": scope or {},
             "tasks": tasks or [], "clarifications": clarifications or [],
             "assumptions": assumptions or []}
+    if route:
+        args["route"] = route            # 0.0.31 X1 — only when sent: every other hash is unchanged
     # O14 — a retried redeem is answered from the record, before any gate runs or counts a cycle.
     retry = _retry_of_redeemed(path, EMIT_TOOL, args, proposal_id, store, spec)
     if retry is not None:
         return retry
+    small, small_lead = _small_route_gate(surface, run_id, spec, route)
+    if small is not None:
+        return small
 
     # Gate 1 — completeness. The SAME gate the engine pipeline runs. It fires BEFORE the consent
     # boundary on purpose: an incomplete spec is not a write awaiting permission, it is a spec that
@@ -448,6 +489,7 @@ def spec_emit(
     try:
         derive_anchors(spec, load_approved_approach(store))
     except Exception:  # noqa: BLE001 — anchors are advisory; they never fail an emit
+        swallowed()
         pass
     # 0.0.25 Lane D — the routed domains before the gate (idempotent; `spec_commit` derives again).
     from ..domains import derive_spec_domains
@@ -516,7 +558,7 @@ def spec_emit(
     # supersede that actually lands is re-derived inside `spec_commit` from the same store — the
     # committer is deliberately self-sufficient, so a surface can get the messaging wrong but not
     # the history.
-    verdict = reemit_verdict(store, run_id)
+    verdict = reemit_verdict(store, run_id, spec)
     if verdict.refused:
         return {"status": "blocked", "committed": False, "gate": REEMIT_GATE,
                 "reason": verdict.reason, "from_version": verdict.from_version,
@@ -563,6 +605,8 @@ def spec_emit(
         # MCP-R.D2's awaiting head leads the result: data that arrives buried is data a model reads
         # as absent. Absent entirely (not `false`) on the attached path — no new noise there.
         payload: Dict[str, Any] = {"standalone": alone} if alone else {}
+        if small_lead:
+            payload["small_route"] = small_lead          # 0.0.31 X1 — the route leads, as data too
         from ..committed_specs import resolution_lines
         resolved = resolution_lines(test_refs)
         if resolved:                      # L9 r4 — a bare name resolved to a file is NAMED
@@ -588,7 +632,9 @@ def spec_emit(
         # same write is consent theatre, and P16 fatigue is a weakening of the gate, not a
         # hardening of it. Empty blocks drop out, so a first, attached emit's preview is byte-
         # identical to what it was.
-        preview = "\n\n".join(b for b in (alone, replaces, _spec_preview(spec, test_refs),
+        from ..engine.emit import page_lines
+        preview = "\n\n".join(b for b in (small_lead, alone, replaces, _spec_preview(spec, test_refs),
+                                           page_lines(store, spec),
                                            _committed_line(store, run_id, surface.root)) if b)
         proposed = _propose(
             path, EMIT_TOOL, args, payload,
@@ -660,6 +706,7 @@ def spec_amend(
             description="At most 5 recorded clarifying questions with their answers.")] = None,
         assumptions: Annotated[Optional[List[Assumption]], Field(
             description="Assumptions covering any unanswered clarification.")] = None,
+        route: Annotated[str, Field(description=_AMEND_ROUTE)] = "",
         proposal_id: Annotated[str, Field(description=_PROPOSAL)] = "") -> Dict[str, Any]:
     """Amend the emitted spec when work needs to change what was approved; the run drops back to the spec phase until a human approves.
 
@@ -694,10 +741,15 @@ def spec_amend(
             "approach": approach, "domains": domains or [], "scope": scope or {},
             "tasks": tasks or [], "clarifications": clarifications or [],
             "assumptions": assumptions or [], "reason": reason, "item": item}
+    if route:
+        args["route"] = route            # 0.0.31 X1 — only when sent: every other hash is unchanged
     # O14 — a retried redeem is answered BEFORE the regression below, never re-run through it.
     retry = _retry_of_redeemed(path, AMEND_TOOL, args, proposal_id, store, spec)
     if retry is not None:
         return retry
+    small, small_lead = _small_route_amend(surface, run_id, spec, route)
+    if small is not None:
+        return small
     ledger = AuditLedger.from_mokata_dir(surface.mokata_dir)
     layer = KnowledgeLayer.from_surface(surface)
 
@@ -736,11 +788,12 @@ def spec_amend(
              "diff": plan.diff.to_dict(), "scope_widened": plan.scope_widened,
              **({"lens_basis": plan.lens_basis} if plan.lens_basis else {}),
              "red_owed": list(plan.red_owed),
+             **({"small_route": small_lead} if small_lead else {}),
              "regressed": True},
             target="state/emitted_spec.json",
             summary=(f"amend the spec v{plan.from_version} -> v{plan.to_version}"
                      f"{' — releases: ' + item if item else ''}"),
-            preview=("\n\n".join(b for b in (plan.diff.render(),
+            preview=("\n\n".join(b for b in (small_lead, plan.diff.render(),
                                               f"why: {reason or '(none given)'}",
                                               "\n".join(f"test resolved to its file: {x}"
                                                         for x in resolution_lines(test_refs)),
@@ -755,6 +808,8 @@ def spec_amend(
     outcome = finish_amend(plan, store=store, gate=wgate, ledger=ledger,
                            human_approved=True, surface_name=MCP_SURFACE)
     approval.record_redemption(ledger, _require(gate), committed=outcome.committed)
+    if outcome.committed and small_lead:
+        ledger.record("route_left", run=run_id, route="small", reason=reason)
 
     if not outcome.committed:
         return {"status": "blocked", "committed": False, "gate": outcome.gate,
@@ -848,7 +903,8 @@ def spec_check(
     Returns: `ok`, `skipped`, or `blocked` with the `conflicts` and a `proposal_id`; `confirmed` once approved.
     Errors: refused (invalid_input) when a comma-list holds only separators.
     """
-    from ..engine import ChangeSet, check_change, load_decisions, load_spec_corpus
+    from ..engine import ChangeSet, check_change, load_decisions
+    from ..engine.spec_living import corpus as living_corpus
     from ..govern.deviation import ACCEPTANCE_CRITERIA, DeviationGate, DeviationRequest
     # D1d — validate the two comma-lists BEFORE the surface load and the corpus/graph work: a list
     # of nothing-but-separators used to parse to an empty touch-set, so the guard checked NOTHING
@@ -856,7 +912,7 @@ def spec_check(
     change = ChangeSet(symbols=validate_comma_list(symbols, "symbols"),
                        files=validate_comma_list(files, "files"), text=text)
     surface = _surface(path)
-    specs = load_spec_corpus(surface.state)
+    specs = living_corpus(surface.state)
     # decisions are read by key: no model is loaded or fetched (0.0.29 C1 verify M2)
     decisions = load_decisions(MemoryStore.from_surface(surface, knowledge=False, load_model=False))
     layer = KnowledgeLayer.from_surface(surface)

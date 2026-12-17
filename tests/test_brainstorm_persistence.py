@@ -5,7 +5,7 @@ import os
 import tempfile
 import unittest
 
-from _support import sample_manifest_data, approve_with_lenses  # noqa: F401  (path fix side-effect)
+from _support import sample_manifest_data, approve_with_lenses, fixture_root  # noqa: F401  (path fix side-effect)
 
 from mokata.brainstorm import (
     Approach,
@@ -77,7 +77,7 @@ class TestPersistence(unittest.TestCase):
             # the file the session dimension (approved_approach__<session_id>.json) so two windows
             # don't clobber — the FORMAT is unchanged; only the name gains the session_id.
             state_dir = os.path.join(reloaded.mokata_dir, "temp_local", "state")
-            approach_files = [f for f in os.listdir(state_dir)
+            approach_files = [f for f in os.listdir(fixture_root(state_dir))
                               if f.startswith("approved_approach") and f.endswith(".json")]
             self.assertEqual(len(approach_files), 1)
 

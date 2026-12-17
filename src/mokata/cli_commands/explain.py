@@ -11,6 +11,8 @@ is printed first (names only, never values).
 """
 from __future__ import annotations
 
+from ._common import add_command
+
 import argparse
 import os
 import sys
@@ -49,12 +51,12 @@ def cmd_explain(args: argparse.Namespace) -> int:
 
 
 def register(sub, common):
-    p = sub.add_parser(
-        "explain", parents=[common],
+    p = add_command(sub, "explain", group="pipeline", parents=[common],
         help="print the Claude Code command that explains a change set (never runs it)",
     )
     p.add_argument("target", nargs="*",
-                   help="session <id> | run <id> | range <base> <head> | live (default: live)")
+                   help="session <id> | run <id> | range <base> <head> | proposal <run> | live "
+                        "(default: live)")
     p.set_defaults(func=cmd_explain)
 
 

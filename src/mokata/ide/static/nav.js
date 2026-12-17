@@ -641,6 +641,8 @@
       renderOutline();
       loadTree();
     }
+    // 0.0.31 S4: a Markdown file with no line target shows rendered, at a line its source (review.js)
+    if (!o.keepSymbol && MK.markdownView) MK.markdownView(path, !!line && line > 1);
     scrollToLine(nav.line);
     const ch = (nav.file && nav.file.changes) || [];
     const at = ch.findIndex((c) => c.end >= nav.line && c.start <= nav.line);

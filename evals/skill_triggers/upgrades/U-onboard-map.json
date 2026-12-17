@@ -1,0 +1,28 @@
+{
+ "upgrade": "U-onboard-map",
+ "host": "onboard",
+ "positive": [
+  "First session on this existing repository: map the code, then capture our rules into mokata",
+  "Onboard mokata on our existing codebase; show me the structure before asking for conventions",
+  "Teach mokata this project's rules, starting from a map of the code it already has",
+  "We just installed mokata on a large existing repo; capture our guardrails anchored to the main modules",
+  "Capture institutional knowledge for this existing repository, beginning with what the code looks like",
+  "Onboard: map the hot symbols of our repo, then ask me which rules must hold there",
+  "Help me teach mokata our conventions, using the code map of the existing project",
+  "This is the first session on an existing repository, so capture its rules and guardrails into memory",
+  "Map our existing code's main modules first, then capture the project's rules into typed memory",
+  "Onboard mokata to our codebase and capture the domain rules anchored to the functions everything calls"
+ ],
+ "near_miss": [
+  {"prompt": "Draw an architecture diagram of the repo for the README"},
+  {"prompt": "Show which rules mokata is enforcing right now"},
+  {"prompt": "Find every caller of charge()"},
+  {"prompt": "Onboard the new hire to our HR tool"},
+  {"prompt": "Wire mokata's hooks and MCP server into Claude Code"},
+  {"prompt": "Explore approaches for the billing rewrite"},
+  {"prompt": "Review the diff before merge"},
+  {"prompt": "Write the spec for the approved change"},
+  {"prompt": "Map the keyboard shortcuts in VS Code"},
+  {"prompt": "Reproduce the crash in charge()"}
+ ]
+}

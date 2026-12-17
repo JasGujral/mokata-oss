@@ -33,6 +33,8 @@ from pathlib import Path
 import _support  # noqa: F401  (puts src/ on the path)
 
 from mokata import harness_setup, hook_cli, hook_wiring
+from mokata import harness_bridge
+from mokata import harness_apply
 
 ROOT = Path(__file__).resolve().parents[1]
 HOOKS_JSON = ROOT / "src" / "mokata" / "hooks" / "hooks.json"
@@ -107,7 +109,7 @@ class TestDispatcher(unittest.TestCase):
 # ==================================================================== BOTH wiring sites
 class TestBothWiringSitesCarryTheEvent(unittest.TestCase):
     def test_expected_hook_wiring_declares_it_with_no_matcher(self):
-        wiring = harness_setup.expected_hook_wiring()
+        wiring = harness_bridge.expected_hook_wiring()
         self.assertIn(EVENT, wiring)
         self.assertEqual([{"subcommand": SUB, "matcher": None}], wiring[EVENT])
 
@@ -148,7 +150,7 @@ class TestWiringDriftSeesAHandRemovedEntry(unittest.TestCase):
         self.root = self._tmp.name
         self.home = os.path.join(self.root, "home")
         os.makedirs(self.home, exist_ok=True)
-        harness_setup.setup_harness("claude", root=self.root, home=self.home,
+        harness_apply.setup_harness("claude", root=self.root, home=self.home,
                                     assume_yes=True, out=lambda _: None)
         self.settings = Path(self.root) / ".claude" / "settings.json"
 

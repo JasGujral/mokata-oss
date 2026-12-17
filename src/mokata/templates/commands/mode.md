@@ -3,6 +3,7 @@ name: mode
 description: mokata · Show the run mode (local | team) + the fail-closed team-readiness preflight, or `set local|team`. Team activation asks first; local is the zero-config default.
 argument-hint: "[set local|team]"
 allowed-tools: Bash, Read
+group: setup
 ---
 
 # mokata · mode (local | team run mode)

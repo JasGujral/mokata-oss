@@ -521,7 +521,7 @@ class ConvertedWriters(_Tmp):
             lifecycle._write_tombstone(self.d, ["a"], False, "me", False, user_home=home)
         with open(path, encoding="utf-8") as fh:
             self.assertEqual(len(json.load(fh)), 1)
-        asides = glob.glob(glob.escape(path) + ".corrupt-*")
+        asides = glob.glob(_support.fixture_root(glob.escape(path) + ".corrupt-*"))
         self.assertEqual(len(asides), 1)
         with open(asides[0], "rb") as fh:
             self.assertEqual(fh.read(), GARBAGE)
@@ -539,7 +539,7 @@ class ConvertedWriters(_Tmp):
         self.assertEqual(got.attempts, 1)
         with open(path, encoding="utf-8") as fh:
             self.assertEqual(json.load(fh)["attempts"], 1)
-        self.assertEqual(len(glob.glob(glob.escape(path) + ".corrupt-*")), 1)
+        self.assertEqual(len(glob.glob(_support.fixture_root(glob.escape(path) + ".corrupt-*"))), 1)
 
     def test_session_index_schema_mismatch_set_aside_history_kept(self):
         from mokata import session_index as si
@@ -551,7 +551,7 @@ class ConvertedWriters(_Tmp):
         with redirect_stderr(io.StringIO()):
             ok = si._update(self.d, "sess1", lambda rec: None, 1.0)
         self.assertTrue(ok)
-        asides = glob.glob(glob.escape(path) + ".corrupt-*")
+        asides = glob.glob(_support.fixture_root(glob.escape(path) + ".corrupt-*"))
         self.assertEqual(len(asides), 1)
         with open(asides[0], "rb") as fh:
             self.assertEqual(fh.read(), old)
@@ -616,7 +616,8 @@ class RemedyExists(_Tmp):
         rc = diagnostics.apply_fix(self.d, steps, out=out.append)
         self.assertEqual(rc, 0, out)
         self.assertFalse(os.path.exists(store.path("undo_log")))
-        self.assertEqual(len(glob.glob(glob.escape(store.path("undo_log")) + ".corrupt-*")), 1)
+        undo = glob.escape(store.path("undo_log")) + ".corrupt-*"
+        self.assertEqual(len(glob.glob(_support.fixture_root(undo))), 1)
 
     def test_doctor_lists_refused_and_aside(self):
         from mokata.govern import doctor

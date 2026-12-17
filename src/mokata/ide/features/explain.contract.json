@@ -2,13 +2,16 @@
   "routes": [
     {
       "path": "/api/explain/list", "method": "GET", "kind": "json",
-      "params": {"query": {"session": "only this session's pages and requests (a session id)"}},
+      "params": {"query": {"session": "only the pages whose sidecar session_id is this session (any store directory), and its requests",
+                           "run": "only the run's proposal and review pages (sidecar run_id; 0.0.31 S4 b)"}},
       "responses": {
         "200": {"media": "json", "schema": {"$ref": "#/schemas/ExplainList"}},
         "400": {"media": "json", "schema": {"$ref": "#/schemas/Error"}}
       },
       "probes": [{"status": 200},
                  {"query": {"session": "S1"}, "status": 200},
+                 {"query": {"run": "r1"}, "status": 200},
+                 {"query": {"run": "../x"}, "status": 400},
                  {"query": {"session": "../x"}, "status": 400},
                  {"query": {"session": "CON"}, "status": 400},
                  {"status": 200, "demo": true}]

@@ -47,6 +47,7 @@ Never raises: every reader degrades to "no contract", every writer to a no-op.
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 import json
 import os
@@ -56,6 +57,7 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
 from .state import StateStore
+from .errors import MokataError
 from .tdd_state import state_dir
 
 #: `subagent__<agent_id>.json` under temp_local/state — one contract per subagent.
@@ -84,17 +86,19 @@ _AGENT_ID = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
 # ---------------------------------------------------------------------------------- HandbackReport
 
 HANDBACK_MARKER = "HANDBACK"
-STATUSES = ("done", "partial", "blocked")
+#: 0.0.31 — exactly four; every one but `done` says what is open (the concern, the missing
+#: context, the blocker).
+STATUSES = ("done", "done-with-concerns", "needs-context", "blocked")
 _FIELD_LINE = re.compile(r"^\s*[-*]?\s*(status|summary|files|tests|open)\s*:\s*(.*)$", re.I)
 
 HANDBACK_FORMAT = (
     "End your final message with a HandbackReport, exactly this shape (one line each):\n"
     "HANDBACK\n"
-    "status: done | partial | blocked\n"
+    "status: done | done-with-concerns | needs-context | blocked\n"
     "summary: what you found or did, in a sentence or two\n"
     "files: the files you changed, comma-separated, or none\n"
     "tests: the command you ran and its result, or not run\n"
-    "open: what is unresolved, or none (required when status is blocked)"
+    "open: what is unresolved, or none (required unless status is done)"
 )
 
 
@@ -148,8 +152,8 @@ def parse_handback(text: Any) -> Tuple[Optional[HandbackReport], str]:
     if not summary:
         return None, "summary is missing"
     open_ = got.get("open", "")
-    if status == "blocked" and open_.lower() in ("", "none", "-"):
-        return None, "a blocked handback must say what is open"
+    if status != "done" and open_.lower() in ("", "none", "-"):
+        return None, f"a {status} handback must say what is open"
     files_raw = got.get("files", "")
     files = tuple(f.strip() for f in files_raw.split(",")
                   if f.strip() and f.strip().lower() not in ("none", "-"))
@@ -230,6 +234,7 @@ def start_contract(root: str, session_id: Optional[str], agent_id: Any,
         StateStore(state_dir(root)).write(CONTRACT_PREFIX + aid, contract)
         return contract
     except Exception as exc:  # noqa: BLE001 — an unrecorded contract is today's behaviour
+        swallowed()
         _say_degraded("this subagent's contract was NOT recorded, so it runs unpoliced", exc)
         return None
 
@@ -241,6 +246,7 @@ def read_contract(root: str, agent_id: Any) -> Optional[Dict[str, Any]]:
     try:
         data = StateStore(state_dir(root)).read(CONTRACT_PREFIX + aid)
     except Exception:  # noqa: BLE001
+        swallowed()
         return None
     return data if isinstance(data, dict) else None
 
@@ -319,6 +325,7 @@ def ledger_unhonored(root: str, contract: Optional[Dict[str, Any]], what: str,
             LEDGER_KIND, gate="subagent-contract", decision=what, agent_id=c.get("agent_id"),
             agent_type=c.get("agent_type"), run_id=c.get("run_id"), **fields)
     except Exception:  # noqa: BLE001
+        swallowed()
         pass
 
 
@@ -364,7 +371,19 @@ def finish_contract(root: str, payload: Dict[str, Any]) -> StopVerdict:
         ledger_unhonored(root, contract, "done-untested", why=untested)
     _record_finished(root, contract, report, why)
     _record_usage(root, contract, payload)
+    _bind_independent(root, contract, payload)
     return StopVerdict(False, report=report)
+
+
+def _bind_independent(root: str, contract: Dict[str, Any], payload: Dict[str, Any]) -> None:
+    """0.0.31 S3 — an admitted whole-code reviewer is bound here, by its own transcript's first
+    prompt, and the run's `independent_pass` record written. Never from the handback text. A fault
+    leaves no record, which `ship` reads as `not observed` — never as `different`."""
+    try:
+        from .independent_pass import bind_at_stop
+        bind_at_stop(root, contract, payload)
+    except (MokataError, OSError, ValueError) as exc:
+        _say_degraded("the whole-code pass was NOT recorded for its run", exc)
 
 
 def _record_usage(root: str, contract: Dict[str, Any], payload: Dict[str, Any]) -> None:
@@ -381,6 +400,7 @@ def _record_usage(root: str, contract: Dict[str, Any], payload: Dict[str, Any]) 
         record_usage(root, rid, str(contract.get("agent_id") or ""),
                      str(contract.get("agent_type") or ""), usage)
     except Exception as exc:  # noqa: BLE001
+        swallowed()
         _say_degraded("a subagent's model/token usage was NOT recorded for its run", exc)
 
 
@@ -393,6 +413,7 @@ def _record_finished(root: str, contract: Dict[str, Any], report: Optional[Handb
         from .progress_events import record_subagent_finished
         record_subagent_finished(state_dir(root), rid, contract, report, why)
     except Exception as exc:  # noqa: BLE001
+        swallowed()
         _say_degraded("a subagent finished but was NOT recorded, so its run cannot count it", exc)
 
 
@@ -403,6 +424,7 @@ def _say_degraded(what: str, exc: BaseException) -> None:
                       fix="check permissions/disk under `.mokata/temp_local/`, then run "
                           "`mokata doctor`")
     except Exception:  # noqa: BLE001
+        swallowed()
         pass
 
 

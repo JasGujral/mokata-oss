@@ -30,6 +30,11 @@
     b.onclick = fn;
     return b;
   }
+  // 0.0.31 S4 (b): the kind is the sidecar's `page_kind` (S2 brainstorm, S3 review), never page text
+  // a Map, never an object literal: `"constructor"` or `"__proto__"` must find nothing (round 1)
+  const KIND = new Map([["proposal", "brainstorm"], ["review", "review"]]);
+  const TITLE = new Map([["change", "Change explained"], ["proposal", "Brainstorm page"], ["review", "Review page"]]);
+  const UNREADABLE_TITLE = "Page unreadable — regenerate";
   const short = (t) => String(t || "").replace(/\b([0-9a-f]{12})[0-9a-f]{28}\b/g, "$1");
   function kb(n) { return n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.ceil(n / 1024) + " KB"; }
 
@@ -123,7 +128,7 @@
       li.setAttribute("role", "button");
       const when = (r.generated_at || "").replace("T", " ").replace("Z", "");
       li.append(el("span", "xp-badge xp-" + r.state, r.state), el("span", "xp-when", when || r.id),
-                el("span", "xp-spec", short((r.target && r.target.spec) || r.sid)),
+                el("span", "xp-spec", (KIND.has(r.page_kind) ? KIND.get(r.page_kind) + " · " : "") + short((r.target && r.target.spec) || r.sid)),
                 el("span", "xp-kept", r.state === "unreadable" ? "" : `${r.kept || 0} kept · ${r.dropped || 0} dropped`));
       if (r.why && r.state !== "fresh") li.append(el("p", "xp-why", r.why));
       const go = () => { if (r.state !== "unreadable") open(r.id); };
@@ -164,6 +169,7 @@
     const sc = await MK.api("/api/explain/sidecar?id=" + encodeURIComponent(id)).catch((e) => ({ error: "unreachable", note: String(e) }));
     if (sc.error) { MK.regionSay(note, "error", MK.whyFailed(sc, "read the page's sidecar"), { retry: () => open(id) }); return; }
     S.sidecar = sc;
+    title.textContent = TITLE.get(sc.page_kind) || UNREADABLE_TITLE;
     meta.textContent = `${(sc.target && sc.target.spec) || ""} · ${sc.state}${sc.why && sc.state !== "fresh" ? " — " + sc.why : ""} · Claude Code ${(sc.claude_code && sc.claude_code.version) || "unknown"}`;
     meta.className = "xp-meta xp-" + sc.state;
     acts.append(btn("Export", "", () => exportPage(id), "download the page with its diagrams (no scripts)"));

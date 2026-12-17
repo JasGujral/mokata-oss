@@ -224,8 +224,10 @@ mutant "L01 ★★★ the projection is un-wired from record — §7i, 90 call s
 
 mutant "L02 ★★★ the projection can FAIL THE CANONICAL APPEND — the worst trade in the tree" "$LD" \
   '        except Exception:  # noqa: BLE001 — the projection NEVER fails the canonical append
+            swallowed()
             return' \
   '        except Exception:
+            swallowed()
             raise' "$T"
 
 mutant "L03 ★★★ root_of_path accepts any path — events written under someone else's root" "$LD" \
@@ -252,16 +254,20 @@ mutant "L04 ★★★ doubt resolves the toggle to OFF — a silent disable of a
 
 mutant "L05 ★★★ the handler re-decides and says OFF — the §7e answer overridden on the way out" "$ST" \
   '    except Exception:  # noqa: BLE001 — see the register entry; `on` keeps the ON set above
+        swallowed()
         pass' \
   '    except Exception:  # noqa: BLE001 — see the register entry; `on` keeps the ON set above
+        swallowed()
         on = False' "$T"
 
 mutant "L06 ★★★ the PUBLIC emit stops swallowing — the observability lane fails its caller" "$ST" \
   '                                         ledger_seq=ledger_seq)
     except Exception:  # noqa: BLE001 — the observability lane never fails its caller
+        swallowed()
         return None' \
   '                                         ledger_seq=ledger_seq)
     except Exception:
+        swallowed()
         raise' "$T"
 
 mutant "M01 ★★★ the duration is never measured — doc 99's criterion back at zero" "$MS" \

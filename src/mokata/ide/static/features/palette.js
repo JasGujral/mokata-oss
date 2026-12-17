@@ -58,7 +58,8 @@
     return j === n.length ? 400 - gaps * 5 - t.length * 0.1 : null;
   }
 
-  // The `>` list: IDE commands (by title) and /mokata:* entries (by name, then description).
+  // The `>` list: IDE commands (by title) and /mokata:* entries (by name or slash). A description
+  // is not matched here (0.0.31 X1, RT-12): two words or more ask the router instead.
   // Ties go to what the human most likely wants: a mokata COMMAND, then an IDE command, then a skill.
   function rankCommands(needle, ide, slash) {
     const rows = [];
@@ -69,7 +70,6 @@
     for (const c of slash || []) {
       let s = score(needle, c.name);
       if (s === null) s = score(needle, c.slash);
-      if (s === null) { const d = score(needle, c.description); s = d === null ? null : d - 500; }
       if (s !== null) rows.push({ type: "slash", s, tie: c.kind === "command" ? 0 : 2, c });
     }
     rows.sort((a, b) => (b.s - a.s) || (a.tie - b.tie) ||
@@ -393,8 +393,33 @@
         addRow(ulAll || ulMk, li, () => { close(); copySlash(r.c.slash, sl); });
       }
     }
+    paint();                                    // the local rows never wait on the router
+    // `fresh()` CLEARS the box: call it once per answer. Past an await, ask only "still current?"
+    await suggested(box, needle, sl, gen);
+    if (gen !== pal.gen) return;
     if (!pal.rows.length) empty(box, "No command matches.");
     paint();
+  }
+
+  // RT-12 — two words or more: up to 3 "Suggested" rows from the router (the same answer as
+  // `mokata suggest`), or its two nearest when it is not sure. Copied on pick, never sent (P2).
+  async function suggested(box, needle, sl, gen) {
+    const words = String(needle || "").trim().split(/\s+/).filter(Boolean);
+    if (words.length < 2) return;
+    const res = await MK.api("/api/palette/route?q=" + encodeURIComponent(needle)).catch(() => null);
+    if (gen !== pal.gen || !res) return;
+    const sure = res.status === "match" && (res.candidates || []).length > 0;
+    const picks = sure ? res.candidates.slice(0, 3)
+      : (res.nearest || []).slice(0, 2).map((n) => ({ name: n, invocation: "/mokata:" + n, why: res.separator || "" }));
+    if (!picks.length) return;
+    const ul = section(box, sure ? "Suggested" : "Nearest", "the router's answer — paste it into your Claude Code session");
+    for (const p of picks) {
+      const slash = p.invocation || ("/mokata:" + p.name);
+      const li = el("li", "qo-row");
+      li.append(el("span", "nm mono", slash));
+      if (p.why) li.append(el("span", "dim small desc", p.why));
+      addRow(ul, li, () => { close(); copySlash(slash, sl); });
+    }
   }
 
   // --------------------------------------------------------------------------- copy + toast

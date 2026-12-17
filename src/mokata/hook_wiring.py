@@ -26,6 +26,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 import json
 import os
@@ -304,7 +305,7 @@ def _hooks_from_config(data: Dict, *, surface: str, where: str,
     is_mokata = None
     if mokata_only:
         try:
-            from .harness_setup import _is_mokata_hook
+            from .harness_merge import _is_mokata_hook
             is_mokata = _is_mokata_hook
         except ImportError:
             return out
@@ -421,6 +422,7 @@ def hook_wiring_report(root: str = ".", home: Optional[str] = None) -> HookWirin
         # empty means "nothing is wired", and handing that back for "the check blew up" would
         # tell the reader their gates are fine when nobody looked. The failure is carried out
         # as `unverifiable`, which `govern.doctor` reports as a LOUD `hooks-unverifiable` error.
+        swallowed()
         return HookWiringReport(unverifiable=f"{type(exc).__name__}: {exc}")
 
 
@@ -509,7 +511,7 @@ def _wired_subcommand(hook: WiredHook) -> str:
 
 def _drift_items(hooks: List[WiredHook]) -> List[tuple]:
     """Judge ONE settings.json surface's mokata hooks against `expected_hook_wiring()`."""
-    from .harness_setup import expected_hook_wiring
+    from .harness_bridge import expected_hook_wiring
 
     items: List[tuple] = []
     if any(not h.resolves for h in hooks):
@@ -599,6 +601,7 @@ def wiring_drift(root: str = ".", home: Optional[str] = None) -> WiringDrift:
         # settings.json must not break a session, and "the check fell over" must never render
         # as "your wiring is current". The loud report for an unreadable wiring surface is
         # doctor's `hooks-unverifiable`, which owns that story.
+        swallowed()
         return WiringDrift(checked=False)
 
 

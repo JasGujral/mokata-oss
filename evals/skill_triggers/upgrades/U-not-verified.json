@@ -1,0 +1,48 @@
+{
+ "upgrade": "U-not-verified",
+ "host": "review",
+ "positive": [
+  "Review the change; anything you couldn't check counts as not verified, not passed",
+  "Review my diff against the spec and say which criteria you could not verify",
+  "Review this PR, and report unverified checks as unmet rather than passing",
+  "Tests are green but one criterion can't be run here; review the change honestly",
+  "Review the diff and grade uncertain findings at the lower severity",
+  "Do the closing review and list what was verified and what was not",
+  "Review my diff; don't count a check you didn't run as a pass",
+  "Review the implementation against the spec with evidence for every criterion",
+  "Review the change before merge and mark every unverified acceptance criterion",
+  "Review this diff for quality and say which findings are uncertain"
+ ],
+ "near_miss": [
+  {
+   "prompt": "Verify my email address for the newsletter"
+  },
+  {
+   "prompt": "Write the RED tests for criterion AC-3"
+  },
+  {
+   "prompt": "Implement the minimum to make the test pass"
+  },
+  {
+   "prompt": "Reproduce the reported crash"
+  },
+  {
+   "prompt": "Brainstorm a plan for the migration"
+  },
+  {
+   "prompt": "Write the spec's acceptance criteria"
+  },
+  {
+   "prompt": "Split the spec into parallel subtasks"
+  },
+  {
+   "prompt": "Show the audit ledger of gate decisions"
+  },
+  {
+   "prompt": "Bundle my session so a teammate can resume it"
+  },
+  {
+   "prompt": "Check whether mokata is installed correctly"
+  }
+ ]
+}

@@ -1,7 +1,7 @@
 # How-to: use mokata without the plugin
 
 `mokata setup claude` (below) wires mokata into Claude Code from an installed CLI — the
-alternative to the two-command [Claude Code plugin](install-plugin.md). Either
+alternative to the two-command [Claude Code plugin](install-mokata.md#install-the-claude-code-plugin). Either
 way, what gets wired is just a **bundle** of three portable artifacts that mokata already
 ships:
 
@@ -19,7 +19,7 @@ It uses your existing Claude Code sign-in, so mokata needs **no API key**. What 
 your machine is listed in [what mokata enforces](../security.md#what-mokata-enforces-and-what-it-doesnt).
 
 > **Two routes, pick one per repo.** The plugin (`/plugin marketplace add JasGujral/mokata-oss`
-> then `/plugin install mokata@mostack` — see [Install the plugin](install-plugin.md)) or
+> then `/plugin install mokata@mostack` — see [Install the plugin](install-mokata.md#install-the-claude-code-plugin)) or
 > `mokata setup claude` (this page). Not both: both wire the same hooks.
 
 > **`pip install` alone is not enough to use mokata *in* Claude Code.** The `mokata` CLI is
@@ -200,7 +200,7 @@ The artifacts are harness-agnostic; only the glue differs:
 
 `mokata setup` currently targets `claude`. Worked examples for **Gemini CLI** and **Codex**
 are on the roadmap (the same three steps, mapped to each harness's conventions). See also
-[Integrate with other AI tools](integrate-other-ai-tools.md).
+[Use mokata with other AI agents](use-with-other-agents.md).
 
 ## Cross-platform hooks (no `python3: command not found`)
 

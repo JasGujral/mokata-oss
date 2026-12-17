@@ -72,7 +72,7 @@ class TheTwoStacksShip(unittest.TestCase):
                 self.assertEqual({"test_runner": ["vitest", "jest"], "linter": ["oxlint", "eslint"],
                                   "type_checker": ["tsc"]}, stack["toolchain"])
                 for dom in stack["domains"]:
-                    self.assertIn(dom, dk.DOMAIN_SKILLS, f"{name} names unshipped domain {dom}")
+                    self.assertIn(dom, dk.DOMAIN_REGISTRY, f"{name} names unknown domain {dom}")
 
     def test_the_frontend_stack_brings_the_react_pack_and_the_backend_one_the_nest_pack(self):
         self.assertIn("frontend-react", ST.build_stack_manifest("react-web")["settings"]["stack"]
@@ -158,7 +158,7 @@ class DetectionSuggestsPerPackage(unittest.TestCase):
         from mokata.cli import cmd_stacks
         with tempfile.TemporaryDirectory() as d:
             _monorepo(d)
-            before = sorted(os.walk(d))
+            before = sorted(os.walk(_support.fixture_root(d)))
 
             class A:
                 path, action, target, source, yes, force = d, "list", None, None, False, False
@@ -171,7 +171,7 @@ class DetectionSuggestsPerPackage(unittest.TestCase):
                           "types: tsc", out)
             res = M.stacks_list(path=d)
             self.assertEqual({"react-web", "nestjs-api"}, {x["stack"] for x in res["detected"]})
-            self.assertEqual(before, sorted(os.walk(d)), "detection is read-only")
+            self.assertEqual(before, sorted(os.walk(_support.fixture_root(d))),"detection is read-only")
 
 
 if __name__ == "__main__":

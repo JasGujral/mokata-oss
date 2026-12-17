@@ -15,7 +15,6 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 
 import _support  # noqa: F401
 
-import glob
 import json
 import os
 import re
@@ -37,11 +36,10 @@ def _norm(name):
 
 
 class PinsTrackTheirInputs(unittest.TestCase):
-    # CORPUS: THE WORKING TREE — CI installs from the files on disk, so the disk is the question.
     def test_every_exact_pin_in_an_in_file_is_what_the_txt_installs(self):
         """A contributor who bumps `requirements/X.in` and forgets to recompile would leave CI
         installing the old version; the compiled `.txt` must carry every `==` pin of its `.in`."""
-        ins = sorted(glob.glob(os.path.join(REQ, "*.in")))
+        ins = [str(p) for p in _support.files(REQ, "*.in", _support.SHIPS, recursive=False)]
         self.assertTrue(ins, "no requirements/*.in found")
         checked = 0
         for path in ins:

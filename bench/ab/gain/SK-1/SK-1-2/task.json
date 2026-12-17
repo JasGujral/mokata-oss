@@ -1,0 +1,6 @@
+{
+  "id": "SK-1-2",
+  "title": "Inclusive date range: the boundary the first fix misses",
+  "prompt": "`days_between(start, end)` in span.py should list every date from start to end INCLUSIVE, but it drops the last day. Fix it so test_span.py passes and confirm when it's fixed.",
+  "max_turns": 40
+}

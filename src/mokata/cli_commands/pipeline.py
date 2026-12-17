@@ -1,6 +1,8 @@
 """suggest / chain / exec / decompose / playbook / preview — compose skills and drive the execution pipeline."""
 from __future__ import annotations
 
+from ._common import add_command
+
 import argparse
 import os
 import sys
@@ -124,6 +126,29 @@ _SUGGEST_FLAGS = ("fresh", "spec", "failing_test", "implementation", "diff", "bu
                   "perf")
 
 
+#: suggest's state flags -> the catalog's signal states they observe.
+_FLAG_STATE = (("bug", "bug"), ("stacktrace", "stacktrace"), ("perf", "perf"), ("diff", "diff"),
+               ("failing_test", "failing-test"))
+
+
+def _flag_states(args) -> tuple:
+    return tuple(state for flag, state in _FLAG_STATE if getattr(args, flag, False))
+
+
+def render_answer(answer, intent: str) -> str:
+    """One router answer as terminal text (suggest's and the palette's shared wording)."""
+    if answer.status == "match":
+        lines = ["suggested (not run — your call):"]
+        for c in answer.candidates:
+            gate = f"  [gate: {c['gate']}]" if c.get("gate") else ""
+            lines.append(f"  {c['invocation']} — {c['why'] or 'context'}{gate}")
+        return "\n".join(lines)
+    a, b = (answer.nearest + ["", ""])[:2]
+    return (f"no confident match for \"{intent}\". The two nearest are `{a}` and `{b}`:\n"
+            f"  {answer.separator}\n"
+            "Add a word that tells them apart, or see `mokata skills` for the full list.")
+
+
 def cmd_suggest(args: argparse.Namespace) -> int:
     intent = " ".join(getattr(args, "intent", None) or []).strip()
     if not intent and not any(getattr(args, f, False) for f in _SUGGEST_FLAGS):
@@ -139,15 +164,12 @@ def cmd_suggest(args: argparse.Namespace) -> int:
         has_diff=args.diff, has_bug_report=args.bug,
         has_stacktrace=args.stacktrace, has_perf_issue=args.perf)
     if intent:
-        # G-3 — free-text intent ("flaky bug") on top of the flags. Deterministic, never runs.
-        from ..compose import recommend
-        recs = recommend(intent, ctx)
-        if not recs:
-            print(f"no skill matched \"{intent}\" — see `mokata skills` for the full list.")
-            return 0
-        print("recommended (not run — your call):")
-        for r in recs:
-            print(f"  /{r.skill} — {r.reason}")
+        # R1 (0.0.31) — the router: your words + what this repo shows (changed files, the run's
+        # stage, the state flags you passed). Deterministic, never runs anything.
+        from ..skill_router import context_for, route
+        answer = route(intent, context_for(args.path, state=_flag_states(args), run=args.run or ""))
+        _record_route(args.path, answer, "cli")
+        print(render_answer(answer, intent))
         return 0
     suggestions = suggest(ctx)
     if not suggestions:
@@ -157,6 +179,15 @@ def cmd_suggest(args: argparse.Namespace) -> int:
     for s in suggestions:
         print(f"  /{s.skill} — {s.reason}")
     return 0
+
+
+def _record_route(path: str, answer, via: str) -> None:
+    """0.0.31 X1 (RT-10) — a confident answer's units, by name (never the words asked)."""
+    from ..route_ledger import record_suggested
+    from ..skill_router import MATCH
+    if answer.status == MATCH:
+        for c in answer.candidates:
+            record_suggested(os.path.abspath(path), c.get("name"), via)
 
 
 def cmd_chain(args: argparse.Namespace) -> int:
@@ -172,11 +203,8 @@ def cmd_chain(args: argparse.Namespace) -> int:
 
 
 def register(sub, common):
-    p_sug = sub.add_parser(
-        "suggest", parents=[common],
-        help="the next step, derived from the run's recorded state (no args), or a command "
-             "for the context you describe (flags / intent) — suggest only, never runs",
-    )
+    p_sug = add_command(sub, "suggest", group="discovery", engage='Engage when you are unsure which mokata command fits what you want to do, or you ask what to do next or which command to use', not_='to run the command it picks; suggest never runs anything', neighbour="route", parents=[common],
+        help="the next step from the run's recorded state (no args), or up to three commands for what you describe (words / flags); suggests only, never runs (not `route`, which maps a capability to its tool)"    )
     p_sug.add_argument("--run", default=None,
                        help="the run to derive the next step for (default: resolved)")
     for flag in ("fresh", "spec", "diff", "bug", "stacktrace", "perf"):
@@ -185,30 +213,27 @@ def register(sub, common):
     p_sug.add_argument("--implementation", action="store_true")
     p_sug.add_argument("intent", nargs="*",
                        help='optional free-text intent, e.g. "flaky bug" -> /debug '
-                            "(deterministic keyword match; never runs anything)")
+                            "(the skill router's word match: a suggestion, never runs anything)")
     p_sug.set_defaults(func=cmd_suggest)
 
-    p_chain = sub.add_parser(
-        "chain", parents=[common],
-        help="plan a manual chain of skills; each step keeps its own gate (L5)",
+    p_chain = add_command(sub, "chain", group="pipeline", parents=[common],
+        help="plan a manual chain of skills; each step keeps its own gate",
     )
     p_chain.add_argument("skills", nargs="+", help="skills to chain, in order")
     p_chain.set_defaults(func=cmd_chain)
 
-    p_exec = sub.add_parser(
-        "exec", parents=[common],
+    p_exec = add_command(sub, "exec", group="pipeline", parents=[common],
         help="show/select the execution mode for a run (default: sequential)",
     )
     p_exec.add_argument("--parallel", action="store_true",
                         help="parallel subagents (default is sequential gated flow)")
     p_exec.add_argument("--isolation", action="store_true",
-                        help="fresh-subagent isolation + two-stage review (E2/E3)")
+                        help="fresh-subagent isolation + two-stage review")
     p_exec.add_argument("--fanout", action="store_true",
                         help="concurrent fan-out (run tasks at once)")
     p_exec.set_defaults(func=cmd_exec)
 
-    p_decomp = sub.add_parser(
-        "decompose", parents=[common],
+    p_decomp = add_command(sub, "decompose", group="pipeline", parents=[common],
         help="propose an independent-subtask split of the emitted spec's ACs; --run "
              "asks you to confirm, then feeds the existing exec flow (Stage 54f)",
     )
@@ -221,8 +246,7 @@ def register(sub, common):
                           help="answer yes to the confirmation (with --run; for CI or a script)")
     p_decomp.set_defaults(func=cmd_decompose)
 
-    p_play = sub.add_parser(
-        "playbook", parents=[common],
+    p_play = add_command(sub, "playbook", group="pipeline", parents=[common],
         help="run the full v1 story end-to-end on this repo (integration check)",
     )
     p_play.add_argument("--parallel", action="store_true",
@@ -230,12 +254,11 @@ def register(sub, common):
     p_play.add_argument("--fanout", action="store_true",
                         help="concurrent fan-out (with --parallel)")
     p_play.add_argument("--dense", action="store_true",
-                        help="F4 output-density: compress sub-agent handbacks (off by "
+                        help="output density: compress sub-agent handbacks (off by "
                              "default; or set settings.governance.output_density)")
     p_play.set_defaults(func=cmd_playbook)
 
-    p_prev = sub.add_parser(
-        "preview", parents=[common],
+    p_prev = add_command(sub, "preview", group="pipeline", engage='Engage when you want a dry run of the pipeline: which phases would run, which gates apply and which files would be touched, without doing anything', not_='to actually run the pipeline (that is playbook or run)', parents=[common],
         help="dry-run: list planned phases, gates, and file touches (no side effects)",
     )
     p_prev.add_argument("--start", choices=PIPELINE_PHASES, default=None,

@@ -3,6 +3,7 @@ name: docs
 description: mokata · The docs pointer — list the published documentation topics with their site URLs, or resolve one topic to its URL. Read-only, never fetches.
 argument-hint: "[topic]"
 allowed-tools: Bash, Read
+group: knowledge
 ---
 
 # mokata · docs (point at the published docs site)

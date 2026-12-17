@@ -20,8 +20,9 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 from __future__ import annotations
 
 import os
+import threading
 import time
-from typing import Any, Dict
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from starlette.responses import JSONResponse, Response
 
@@ -36,6 +37,65 @@ TAMPERED_PAGE = ("<!doctype html><html lang=\"en\"><head><title>not shown</title
                  "<main><h1>This page is not shown</h1><p>It was changed on disk after mokata "
                  "checked it, and it no longer passes the page allowlist. Regenerate it from the "
                  "Explain screen.</p></main></body></html>")
+
+
+# ------------------------------------------------------------------- the page index (0.0.31 S4 b)
+#: A directory written this close to the scan that read it is re-read next time (git's racy-index
+#: rule): a second write in the same mtime tick — `save`'s sidecar right after its page — must not
+#: hide behind an unchanged stamp. 2 s covers the coarsest common mtime granularity (FAT, HFS+).
+RACY_NS = 2_000_000_000
+_INDEX: Dict[str, Dict[str, Tuple[Tuple[int, int, int], bool, List[Dict[str, Any]]]]] = {}
+_INDEX_LOCK = threading.Lock()
+
+
+def stored_pages(root: str) -> List[Dict[str, Any]]:
+    """Every stored page's row (no staleness — that is computed by the caller, now), through an
+    in-process index `{store dir: ((dev, ino, mtime_ns), trusted, rows)}`. Per call: ONE listing of
+    the store's top directory and one stat per directory (`store_dirs`); sidecars are re-read, via
+    the store's own `list_reviews(root, dir)`, only for a directory that is new, moved, or was
+    written inside the racy margin of the scan that last read it. A directory that went is dropped.
+    The rows are shared: callers copy before they add to one."""
+    from ...explain import store as XS
+    start = time.time_ns()
+    dirs = XS.store_dirs(root)
+    out: List[Dict[str, Any]] = []
+    with _INDEX_LOCK:
+        idx = _INDEX.setdefault(os.path.realpath(root), {})
+        for gone in set(idx) - set(dirs):
+            del idx[gone]
+        for name, stamp in dirs.items():
+            hit = idx.get(name)
+            if hit is None or hit[0] != stamp or not hit[1]:
+                rows = XS.list_reviews(root, name, stale=False)["reviews"]
+                hit = idx[name] = (stamp, stamp[2] < start - RACY_NS, rows)
+            out += hit[2]
+    return out
+
+
+#: what the run's view lists: the brainstorm's proposal pages and the independent review's pages
+RUN_PAGE_KINDS = ("proposal", "review")
+
+
+def pages_for(root: str, sessions: Optional[Sequence[str]] = None, run: str = ""
+              ) -> List[Dict[str, Any]]:
+    """The stored pages linked by their SIDECAR KEYS — never by directory name, never by page text:
+    `sessions` → the pages whose `session_id` is one of them; `run` → the run's `proposal` and
+    `review` pages (and an unreadable one its `run_id` names); neither → every page. Newest first."""
+    rows = stored_pages(root)
+    if sessions is not None:
+        want = set(sessions)
+        rows = [r for r in rows if r.get("session_id") and r.get("session_id") in want]
+    if run:
+        rows = [r for r in rows if r.get("run_id") == run and
+                r.get("page_kind") in RUN_PAGE_KINDS + (None,)]
+    return sorted(rows, key=lambda r: (-(r.get("generated_ts") or 0), r["id"]))
+
+
+def with_state(root: str, row: Dict[str, Any], cache: Dict[str, Any]) -> Dict[str, Any]:
+    """A copy of `row` with its staleness computed now (an unreadable row keeps its own state)."""
+    from ...explain import store as XS
+    return dict(row) if row.get("state") == "unreadable" else dict(row, **XS.staleness(root, row,
+                                                                                        cache))
 
 
 def _sample_list() -> Dict[str, Any]:
@@ -56,9 +116,13 @@ def routes(reg: Any, ctx: Any) -> None:
             return _sample_list()
         from ...explain import store as XS
         from ...explain.safedir import UnsafeStore
-        sid = q(request, "session")
+        sid, run = q(request, "session"), q(request, "run")
         try:
-            lr = XS.list_reviews(state.root, XS.check_sid(sid) if sid else None)
+            found = pages_for(state.root, [XS.check_sid(sid)] if sid else None,
+                              XS.check_sid(run) if run else "")
+            cache: Dict[str, Any] = {}
+            lr = {"reviews": [with_state(state.root, r, cache) for r in found],
+                  "count": len(found)}
             size = XS.store_size(state.root)
             reqs = XS.requests(state.root)
             jobs = XS.list_jobs(state.root)
@@ -126,8 +190,9 @@ def routes(reg: Any, ctx: Any) -> None:
             sc = XS.read_sidecar(state.root, q(request, "id"))
         except UnsafeStore as exc:
             raise ctx.bad_request(str(exc))
-        if not sc:
+        if not sc or not isinstance(sc, dict):
             raise ctx.bad_request("no such explainer page (or its sidecar is unreadable)")
+        row = XS.row_of(sc)       # the normalised keys (S4 (b) fix round 1): no raw value reaches a reader
         # A base cite carries the base COMMIT it must be read at (P5's `/api/diff/context?rev=`,
         # read-only), decided here from the stored target — never chosen by the page. A target
         # with no base commit (a session read from its snapshots) leaves `rev` empty and the
@@ -136,18 +201,21 @@ def routes(reg: Any, ctx: Any) -> None:
         # check of the commit and the blob (P46 r3 M2), so "the change added it" is said only of a
         # path absent from a base commit that IS here, and a pruned / shallow base says so.
         from ...explain import bundle as XB
-        base_sha = str((sc.get("target") or {}).get("base_sha") or "")
-        raw = [c for c in (sc.get("cites") or []) if isinstance(c, dict)]
+        base_sha = str(row["target"].get("base_sha") or "")
+        lists = {k: sc.get(k) if isinstance(sc.get(k), list) else [] for k in (
+            "cites", "diagrams", "dropped", "omitted")}
+        raw = [c for c in lists["cites"] if isinstance(c, dict)]
         objs = XB.base_objects(state.root, base_sha,
                                [str(c.get("path") or "") for c in raw if c.get("tree") == "base"]
                                ) if base_sha else {}
         cites = [dict(c, rev=base_sha, base=objs.get(str(c.get("path") or ""), "unavailable")
                       if base_sha else "none")
                  if c.get("tree") == "base" else c for c in raw]
-        return {"sample": False, "cites": cites, **{k: sc.get(k) for k in (
-            "id", "diagrams", "dropped", "target", "kept", "dropped_count",
-            "claude_code", "generated_at", "content_hash", "omitted", "pruned")},
-            **XS.staleness(state.root, sc)}
+        return {"sample": False, **{k: sc.get(k) for k in ("id", "claude_code")},
+                **{k: row[k] for k in ("target", "kept", "page_kind", "generated_at",
+                                       "content_hash", "pruned")},
+                **lists, "cites": cites, "dropped_count": row["dropped"],
+                **XS.staleness(state.root, row)}
     reg.register("/api/explain/sidecar", sidecar, kind="json", feature="explain")
 
     # ------------------------------------------------------------------------------- request
@@ -281,4 +349,4 @@ def _pin(root: str, spec: Dict[str, str]) -> Dict[str, str]:
     return {"kind": "range", "base": b, "head": h}
 
 
-__all__ = ["routes", "PAGE_CSP"]
+__all__ = ["routes", "PAGE_CSP", "stored_pages", "pages_for", "with_state", "RUN_PAGE_KINDS"]

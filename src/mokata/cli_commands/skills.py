@@ -1,6 +1,8 @@
 """skills / skill / run / enter — the skill catalog, authoring, and standalone or pipeline-entry execution."""
 from __future__ import annotations
 
+from ._common import add_command
+
 import argparse
 import os
 import sys
@@ -276,19 +278,17 @@ def cmd_enter(args: argparse.Namespace) -> int:
 
 
 def register(sub, common):
-    p_skills = sub.add_parser(
-        "skills", parents=[common],
-        help="list the skill/command catalog (add a name for detail)",
+    p_skills = add_command(sub, "skills", group="discovery", engage='Engage when you want the catalog of mokata skills and commands, or the detail of one skill by name, or to search the skills', not_='for the palette of every command with gate markers (that is menu)', neighbour="suggest", parents=[common],
+        help='list the skill/command catalog; add a name for detail (not `suggest`, which picks one for what you describe)',
     )
     p_skills.add_argument("name", nargs="?",
-                          help="reveal detail for one skill (or `search` to filter, Stage 70)")
+                          help="reveal detail for one skill (or `search` to filter)")
     p_skills.add_argument("query", nargs="?",
                           help="with `skills search <query>`: filter the catalog by keyword")
     p_skills.set_defaults(func=cmd_skills)
 
-    p_skill = sub.add_parser(
-        "skill", parents=[common],
-        help="author a new skill (RED-GREEN-for-docs; asks before writing)",
+    p_skill = add_command(sub, "skill", group="discovery", engage='Engage when you want to create a new mokata skill from the shell or a CI script: `mokata skill author <name> --content-file`', not_='inside a Claude Code session (that is skill-author)', parents=[common],
+        help='author a new skill from the terminal with a content file (RED-GREEN-for-docs; asks before writing)',
     )
     p_skill.add_argument("action", choices=("author",), help="author a skill")
     p_skill.add_argument("name", help="skill name (the /<name> command)")
@@ -305,8 +305,7 @@ def register(sub, common):
                          help="answer yes to the write confirmation (for CI or a script)")
     p_skill.set_defaults(func=cmd_skill)
 
-    p_run = sub.add_parser(
-        "run", parents=[common],
+    p_run = add_command(sub, "run", group="pipeline", engage='Engage when you want to run one pipeline skill on its own from the terminal, standalone, without running the earlier phases first', not_="to enter the pipeline at a phase with only that phase's gates (that is enter)", parents=[common],
         help="run a skill/command standalone (no pipeline prerequisite)",
     )
     # No argparse `choices` here: a curated but non-runnable skill (govern/session/…) must reach
@@ -316,8 +315,7 @@ def register(sub, common):
                        help=f"the skill to run (one of: {', '.join(SKILL_NAMES)})")
     p_run.set_defaults(func=cmd_run)
 
-    p_enter = sub.add_parser(
-        "enter", parents=[common],
+    p_enter = add_command(sub, "enter", group="pipeline", parents=[common],
         help="enter the pipeline at a phase (applies only that phase's gates)",
     )
     p_enter.add_argument("phase", choices=ENTRY_PHASES, help="phase to start at")

@@ -1,0 +1,6 @@
+{
+  "id": "U-trace-back-1",
+  "title": "The crash is in the report; the cause is in the parser",
+  "prompt": "report.summary(load(\"orders.csv\")) crashes with TypeError when a row has a blank quantity. Debug it and fix the root cause.",
+  "max_turns": 40
+}

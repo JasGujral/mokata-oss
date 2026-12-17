@@ -39,7 +39,7 @@ from typing import Any, Dict, Optional
 # numbers, because they version different things.
 EVENT_SCHEMA_VERSION = 1
 
-# The seven types doc 42 names. The tuple IS the vocabulary — `emit` refuses a type that is not
+# The seven types doc 42 names, plus `route_decision` (0.0.31). The tuple IS the vocabulary — `emit` refuses a type that is not
 # in it, so a new event type cannot be introduced by typing a new string at a call site.
 GATE_DECISION = "gate_decision"
 TOOL_CALL = "tool_call"
@@ -48,9 +48,11 @@ MEMORY_OP = "memory_op"
 PHASE_TRANSITION = "phase_transition"
 APPROVAL_DECISION = "approval_decision"
 SECRET_SCAN_HIT = "secret_scan_hit"
+# 0.0.31 X1 (RT-10) — the eighth: a unit a surface SUGGESTED, or one the session ENGAGED. Names only.
+ROUTE_DECISION = "route_decision"
 
 EVENT_TYPES = (GATE_DECISION, TOOL_CALL, TOKEN_SPEND, MEMORY_OP,
-               PHASE_TRANSITION, APPROVAL_DECISION, SECRET_SCAN_HIT)
+               PHASE_TRANSITION, APPROVAL_DECISION, SECRET_SCAN_HIT, ROUTE_DECISION)
 
 # The envelope keys every stored event carries, in the order the store writes them.
 ENVELOPE_KEYS = ("event_id", "ts", "schema_version", "type", "session_id", "run_id",
@@ -96,7 +98,7 @@ class Envelope:
 
 
 class Payload:
-    """Base for the seven typed payloads. Subclasses are plain dataclasses of SCALARS."""
+    """Base for the eight typed payloads. Subclasses are plain dataclasses of SCALARS."""
 
     TYPE: str = ""
 
@@ -190,8 +192,20 @@ class SecretScanHit(Payload):
     count: int = 1
 
 
+@dataclass
+class RouteDecision(Payload):
+    """A mokata unit a surface suggested (`kind` "suggested") or the session engaged ("engaged"),
+    by its catalog NAME and the surface it came through (`via`). Never the prompt, never an argument;
+    an unreadable `Skill` input is `unit` "" with `readable` False (0.0.31 X1, RT-10)."""
+    TYPE = ROUTE_DECISION
+    kind: str
+    unit: str = ""
+    via: str = ""
+    readable: bool = True
+
+
 PAYLOAD_TYPES = (GateDecision, ToolCall, TokenSpend, MemoryOp,
-                 PhaseTransition, ApprovalDecision, SecretScanHit)
+                 PhaseTransition, ApprovalDecision, SecretScanHit, RouteDecision)
 
 PAYLOAD_BY_TYPE = {p.TYPE: p for p in PAYLOAD_TYPES}
 

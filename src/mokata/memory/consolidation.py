@@ -18,6 +18,7 @@ approved.
 """
 
 from __future__ import annotations
+from ..swallow import swallowed
 
 from dataclasses import dataclass, field
 from typing import Any, Callable, List, Optional, Union
@@ -63,7 +64,7 @@ ARCHIVE = "archive"
 # it. With no drafter the output is byte-identical to the pre-M-4 build — that is the bar, and
 # `test_m4_r5_drafted_summary` pins the exact string.
 DRAFTED_SUMMARY_KIND = REFERENCE
-"""The kind a DRAFTED summary is born with (doc 62 / Stage-36 taxonomy, `item.py`).
+"""The kind a DRAFTED summary is born with (the memory taxonomy, `item.py`).
 
 REFERENCE is "distilled key points from a document, + a source pointer" — which is exactly what a
 consolidated summary is: the key points distilled out of a cluster of turns, with the session it
@@ -149,6 +150,7 @@ def _draft_summary(drafter: Optional[SummaryDrafter],
     try:
         drafted: Any = drafter(list(turns), session)
     except Exception as exc:
+        swallowed()
         _note_drafter_degraded(f"{type(exc).__name__}: {exc}")
         return None
     if drafted is None:

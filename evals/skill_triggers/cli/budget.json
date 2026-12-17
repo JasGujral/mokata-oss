@@ -1,0 +1,34 @@
+{
+ "command": "budget",
+ "triggers": [
+  "how many tokens mokata saved",
+  "context budget"
+ ],
+ "positive": [
+  "How many tokens has mokata saved me this session?",
+  "Show the context budget and token usage",
+  "What does the statusline token readout mean, show it",
+  "Token savings so far?",
+  "How much of the context budget is left"
+ ],
+ "near_miss": [
+  {
+   "prompt": "How much does the Anthropic API cost per month"
+  },
+  {
+   "prompt": "Show the active rules and their line budgets",
+   "expect": "rules"
+  },
+  {
+   "prompt": "Make this function use less memory",
+   "expect": "performance"
+  },
+  {
+   "prompt": "Check my account usage limits"
+  },
+  {
+   "prompt": "Show the audit ledger",
+   "expect": "audit"
+  }
+ ]
+}

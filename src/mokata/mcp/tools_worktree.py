@@ -146,6 +146,7 @@ def worktree_merge(
     Errors: refused (invalid_input) when `target` is empty or unknown; refused when the merge is read-only or the approval is unusable.
     """
     from .. import merge_gate as MG
+    from .. import merge_run as MGR
     from ..awaiting import awaiting_block
     from ..govern.trust import MCP_SURFACE
     from .. import approval
@@ -166,7 +167,7 @@ def worktree_merge(
         # 0.0.29 R-B2: the seal is the cancel lever's (as the IDE's `seal=J.seal_current`): a
         # cancel before it stops the merge with nothing changed; after it, the merge completes.
         from ..knowledge import cancel as C
-        out = MG.run_merge(path, proposal_id, redeem=through_consent, seal=C.seal)
+        out = MGR.run_merge(path, proposal_id, redeem=through_consent, seal=C.seal)
         return {"status": "committed" if out.merged else out.state, "committed": out.merged,
                 **out.to_dict()}
     if not target:

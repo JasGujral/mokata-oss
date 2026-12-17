@@ -59,22 +59,17 @@ def _modules() -> List[Tuple[str, ast.Module]]:
 
     §7j — the CORPUS axis. This walks the package rather than naming modules, so a reader cannot
     hand-type the scope of any sweep below it."""
-    # CORPUS: THE WORKING TREE — and that is the right tree for this question, not a default. The
-    # sweeps below exist to red when a NEW blocking human read appears without an announce beside
-    # it, and the moment that matters is while it is still being written. Reading the index would
-    # grade the last commit and pass a working tree that had just introduced the defect.
+    # The sweeps below exist to red when a NEW blocking human read appears without an announce
+    # beside it: the SHIPS corpus, read from disk (a modified file is graded as it is being
+    # written; only a file nobody has `git add`ed is outside it).
     out = []
-    for dirpath, dirnames, filenames in os.walk(_PKG):
-        dirnames[:] = [d for d in dirnames if d != "__pycache__"]
-        for fn in sorted(filenames):
-            if not fn.endswith(".py"):
-                continue
-            path = os.path.join(dirpath, fn)
-            with open(path, encoding="utf-8") as fh:
-                src = fh.read()
-            rel = os.path.relpath(path, _PKG)
-            mod = rel[:-3].replace(os.sep, ".").replace(".__init__", "")
-            out.append((mod, ast.parse(src)))
+    for rel, path in _support.iter_files(_PKG, _support.SHIPS):
+        if not rel.endswith(".py"):
+            continue
+        with open(path, encoding="utf-8") as fh:
+            src = fh.read()
+        mod = rel[:-3].replace("/", ".").replace(".__init__", "")
+        out.append((mod, ast.parse(src)))
     return out
 
 
@@ -327,9 +322,9 @@ class TestTriggerCorpus(unittest.TestCase):
              "cli_commands.runviews",
              "cli_commands.spec",
              "extras_install", "govern.deviation", "govern.gate", "govern.lifecycle",
-             "govern.trifecta", "harness_setup", "init", "knowledge.graph_adopt",
-             "memory.migrate", "memory.reembed", "memory.store", "onboarding",
-             "session_worktree", "share", "team_journal"},
+             "govern.trifecta", "harness_apply", "init", "knowledge.graph_adopt",
+             "memory.migrate", "memory.reembed", "memory.store_types", "onboarding",
+             "session_worktree", "share", "team_journal_flush"},
         )
 
     # ---- level membership, pinned BY NAME (§7i: "it fired" is not an assertion) -------------

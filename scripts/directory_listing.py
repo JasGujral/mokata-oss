@@ -68,10 +68,8 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # Every file that carries the notice (relative to the repo root).
 TARGETS = (
     "README.md",
-    "docs/quickstart.md",
-    "docs/how-to/install-plugin.md",
     "docs/how-to/use-the-plugin.md",
-    "docs/tutorials/mokata-complete-guide.md",
+    "docs/how-to/install-mokata.md",
 )
 
 

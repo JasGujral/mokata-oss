@@ -1,0 +1,33 @@
+{
+ "command": "detect",
+ "triggers": [
+  "which tools mokata detected",
+  "found on PATH"
+ ],
+ "positive": [
+  "Which tools has mokata detected on this machine?",
+  "Is ripgrep installed and found on PATH?",
+  "Show the tool presence for the catalog",
+  "Did mokata find the graph backend binary?",
+  "Check which known backends are present"
+ ],
+ "near_miss": [
+  {
+   "prompt": "Detect bugs in this file"
+  },
+  {
+   "prompt": "Find code smells in the parser"
+  },
+  {
+   "prompt": "Which capabilities are covered and which are gaps",
+   "expect": "coverage"
+  },
+  {
+   "prompt": "Which tool provides memory and what is the fallback",
+   "expect": "route"
+  },
+  {
+   "prompt": "Detect the language of this text"
+  }
+ ]
+}

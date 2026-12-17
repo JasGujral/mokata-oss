@@ -267,7 +267,7 @@ def _calls(fn_names, kw_names):
     `kw_names` with a value that is not the constant False — keyed by CALL SITE: (file, enclosing
     function, the call's source). No file is exempt as a whole."""
     found = set()
-    for path in SRC.rglob("*.py"):
+    for path in _support.files(SRC, "*.py", _support.SHIPS):
         text = path.read_text(encoding="utf-8")
         tree = ast.parse(text)
         rel = "/".join(path.relative_to(SRC).parts)
@@ -464,7 +464,7 @@ class UnwireIsByteIdentical(unittest.TestCase):
     file that did not exist does not exist."""
 
     def _round_trip(self, files):
-        from mokata.harness_setup import setup_harness, unsetup_harness
+        from mokata.harness_apply import setup_harness, unsetup_harness
         quiet = lambda _s: None  # noqa: E731
         with tempfile.TemporaryDirectory() as d:
             for rel, data in files.items():

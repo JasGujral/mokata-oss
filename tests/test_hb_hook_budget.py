@@ -115,8 +115,9 @@ class TheLazyPackagesExportExactlyWhatTheyDid(unittest.TestCase):
 
     def test_the_per_tool_call_secret_scan_does_not_load_the_governance_layer(self):
         """The business reason for the laziness: `secret-guard` runs on every Write/Edit/Bash and
-        needs `govern.secrets` — not karpathy, doctor, the memory package or jsonschema."""
-        p = _fresh("import sys, mokata.govern.secrets\n"
+        needs `govern.secrets` — not karpathy, doctor, the memory package or jsonschema. Reached through the
+        package's export map (0.0.31 X2b2 moved the scan to `secrets_scan`), so a later move cannot blind it."""
+        p = _fresh("import sys, mokata.govern as g; g.scan, g.has_secrets\n"
                    "print(sorted(m for m in sys.modules if m.startswith(('mokata.', 'jsonschema'))))")
         self.assertEqual(0, p.returncode, p.stderr)
         loaded = set(json.loads(p.stdout.replace("'", '"')))
@@ -336,11 +337,11 @@ class TheFastPathIsSoundAgainstTheResolver(unittest.TestCase):
                 self.assertEqual("", p.stdout, sub)
                 mods, dc = p.stderr.rsplit("MODS ", 1)[1].rsplit(" ", 1)
                 want = (["mokata_emit"] if sub in DEFERRED + SYNC_OBSERVE
-                        else ["mokata", "mokata.hook_cli", "mokata_emit"])
+                        else ["mokata", "mokata.hook_cli", "mokata.swallow", "mokata_emit"])
                 self.assertEqual(want, json.loads(mods), sub)
                 self.assertEqual("False", dc, sub)
                 self.assertFalse(os.path.exists(os.path.join(d, ".mokata")), sub)
-                self.assertFalse(os.path.isdir(spool) and os.listdir(spool), sub)
+                self.assertFalse(os.path.isdir(spool) and os.listdir(_support.fixture_root(spool)), sub)
 
     def test_in_a_mokata_repo_the_same_hooks_still_do_their_work(self):
         """The fast path must not swallow the real case: a bound session's Stop still drafts."""
@@ -456,10 +457,10 @@ def _wait_drained(spool: str, timeout: float = 60.0) -> None:
     import time
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
-        if not os.path.isdir(spool) or not os.listdir(spool):
+        if not os.path.isdir(spool) or not os.listdir(_support.fixture_root(spool)):
             return
         time.sleep(0.02)
-    raise AssertionError(f"spool not drained in {timeout}s: {os.listdir(spool)}")
+    raise AssertionError(f"spool not drained in {timeout}s: {os.listdir(_support.fixture_root(spool))}")
 
 
 def _refresh_mark(root: str):

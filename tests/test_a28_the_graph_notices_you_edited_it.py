@@ -49,6 +49,7 @@ import unittest
 import _support  # noqa: F401  (puts src/ on the path)
 
 from mokata.knowledge import freshness as F
+from mokata.knowledge import freshness_git as FR
 from mokata.knowledge.index import IndexEntry, KnowledgeIndex
 
 
@@ -300,8 +301,8 @@ class APathThatCannotBeHashedDoesNotLoopForever(unittest.TestCase):
         return, or the sentinel silently means "unchanged" for some real file (§7g)."""
         from mokata.knowledge.index import file_fingerprint
         ab = os.path.join(self.root, "a.py")
-        self.assertNotEqual(F.UNFINGERPRINTABLE, file_fingerprint(ab)[0])
-        self.assertFalse(all(ch in "0123456789abcdef" for ch in F.UNFINGERPRINTABLE),
+        self.assertNotEqual(FR.UNFINGERPRINTABLE, file_fingerprint(ab)[0])
+        self.assertFalse(all(ch in "0123456789abcdef" for ch in FR.UNFINGERPRINTABLE),
                          "a hex-shaped sentinel could one day BE a digest")
 
 
@@ -340,12 +341,12 @@ class GitQUOTESPathsAndThatMadeSignal2Blind(unittest.TestCase):
         _git(self.root, "commit", "-qm", "accented")
         with open(ab, "a", encoding="utf-8") as fh:
             fh.write("\n# edit\n")
-        sha = F.git_head_sha(self.root)
-        self.assertIn("caf\u00e9.py", F.git_changed_since(self.root, sha),
+        sha = FR.git_head_sha(self.root)
+        self.assertIn("caf\u00e9.py", FR.git_changed_since(self.root, sha),
                       "git quoted the path and the reader passed the quoting through")
         with open(os.path.join(self.root, "na\u00efve.py"), "w", encoding="utf-8") as fh:
             fh.write("def n():\n    return 2\n")
-        self.assertIn("na\u00efve.py", F.git_untracked(self.root))
+        self.assertIn("na\u00efve.py", FR.git_untracked(self.root))
 
     def test_an_edit_to_an_accented_filename_is_NOTICED(self):
         ab = os.path.join(self.root, "caf\u00e9.py")
@@ -401,8 +402,8 @@ class TheBaselineIsADDITIVENow(unittest.TestCase):
         self.assertIn("a.py", self._pass().changed, "the edit itself must reconcile first")
         # ...and now put it back to exactly what the index already holds. git reports NOTHING.
         self._write("a.py", "def helper(x):\n    return x + 1\n")
-        sha = F.git_head_sha(self.root)
-        self.assertEqual([], F.git_changed_since(self.root, sha),
+        sha = FR.git_head_sha(self.root)
+        self.assertEqual([], FR.git_changed_since(self.root, sha),
                          "the premise: git cannot name a file that matches HEAD again")
         self.assertIn("a.py", self._pass().changed,
                       "the baseline KNOWS the graph holds the edited version — and before 3-5 it "
@@ -435,7 +436,7 @@ class TheBaselineIsADDITIVENow(unittest.TestCase):
         self.assertTrue(self._pass().fresh, "a touch is not a change")
         self.assertTrue(self._pass().fresh, "and it must not re-drift on the next pass either")
 
-    @unittest.skipUnless(F.CTIME_CLAUSE_CATCHES_A_RESTORED_WRITE,
+    @unittest.skipUnless(FR.CTIME_CLAUSE_CATCHES_A_RESTORED_WRITE,
                          "POSIX arm; the Windows arm below grades the disclosed-open behaviour")
     def test_4_1_a_SAME_SIZE_edit_that_RESTORES_the_mtime_is_still_caught(self):
         """🔴 REVIEW FINDING 4-1 — a REAL content edit to a tracked, indexed, non-ignored `.py` read
@@ -469,7 +470,7 @@ class TheBaselineIsADDITIVENow(unittest.TestCase):
         after = os.stat(ab)
         self.assertEqual(before.st_size, after.st_size, "the premise: the size did not move")
         self.assertEqual(before.st_mtime, after.st_mtime, "the premise: the mtime did not move")
-        self.assertEqual([], F.git_changed_since(self.root, F.git_head_sha(self.root)),
+        self.assertEqual([], FR.git_changed_since(self.root, FR.git_head_sha(self.root)),
                          "the premise: git's own stat cache is blind to this, so signal 2 cannot "
                          "be what catches it")
         out = self._pass()
@@ -492,7 +493,7 @@ class TheBaselineIsADDITIVENow(unittest.TestCase):
         os.utime(ab, (1700000000, 1700000000))
         return self._pass()
 
-    @unittest.skipIf(F.CTIME_CLAUSE_CATCHES_A_RESTORED_WRITE,
+    @unittest.skipIf(FR.CTIME_CLAUSE_CATCHES_A_RESTORED_WRITE,
                      "Windows arm; the POSIX arm above grades the closed behaviour")
     def test_windows_ctime_is_creation_time_the_class_is_DISCLOSED_open(self):
         """WINDOWS-CTIME-IS-CREATION-TIME — graded, not skipped. On Windows the ctime clause cannot
@@ -506,7 +507,7 @@ class TheBaselineIsADDITIVENow(unittest.TestCase):
     def test_windows_ctime_disclosure_matches_the_mechanism(self):
         """Every platform: the constant names the platform the clause is blind on, and the product
         doc carries the disclosure while the constant says the gap is real somewhere."""
-        self.assertEqual(F.CTIME_CLAUSE_CATCHES_A_RESTORED_WRITE, os.name != "nt")
+        self.assertEqual(FR.CTIME_CLAUSE_CATCHES_A_RESTORED_WRITE, os.name != "nt")
         doc = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                            "docs", "concepts", "knowledge.md")
         with open(doc, encoding="utf-8") as fh:
@@ -536,7 +537,7 @@ class TheBaselineIsADDITIVENow(unittest.TestCase):
             fields = {"mtime": st.st_mtime, "size": st.st_size, "ctime": st.st_ctime}
             fields.update(bad)
             entry = IndexEntry("a.py", h, fields["mtime"], fields["size"], fields["ctime"])
-            return F.baseline_drift(_Base({"a.py": entry}), self.root)
+            return FR.baseline_drift(_Base({"a.py": entry}), self.root)
 
         self.assertEqual([], drift(),
                          "the polarity control: all three fields matching is NOT drift, so each "
@@ -557,7 +558,7 @@ class TheBaselineIsADDITIVENow(unittest.TestCase):
         h, m, sz = file_fingerprint(ab)
         legacy = KnowledgeIndex(entries={"a.py": IndexEntry("a.py", h, m, sz)})   # ctime defaults 0.0
         self.assertEqual(0.0, legacy.entries["a.py"].ctime)
-        self.assertEqual([], F.baseline_drift(legacy, self.root),
+        self.assertEqual([], FR.baseline_drift(legacy, self.root),
                          "a legacy record must not drift on a field it never carried")
 
     def test_4_7_a_TOUCHED_path_has_its_RECORD_refreshed_not_just_its_verdict(self):
@@ -571,7 +572,7 @@ class TheBaselineIsADDITIVENow(unittest.TestCase):
         self.assertTrue(self._pass().fresh, "a touch is not a change")
         base = F.FreshnessController(root=self.root,
                                      session_id="a28-additive-run")._load_index()
-        self.assertEqual([], F.baseline_drift(base, self.root),
+        self.assertEqual([], FR.baseline_drift(base, self.root),
                          "the record was not re-stamped, so this path drifts and is re-hashed every "
                          "pass for as long as it exists")
 
@@ -580,8 +581,8 @@ class TheBaselineIsADDITIVENow(unittest.TestCase):
         survivor — and it is the loop guard from the other side: without it a reconciled deletion is
         a drift candidate on every pass forever."""
         from mokata.knowledge.index import IndexEntry, KnowledgeIndex
-        idx = KnowledgeIndex(entries={"gone.py": IndexEntry("gone.py", F.ABSENT, 0.0, -1)})
-        self.assertEqual([], F.baseline_drift(idx, self.root),
+        idx = KnowledgeIndex(entries={"gone.py": IndexEntry("gone.py", FR.ABSENT, 0.0, -1)})
+        self.assertEqual([], FR.baseline_drift(idx, self.root),
                          "a tombstone for a path that is still gone has already been reconciled")
 
     def test_4_7_an_UNHASHABLE_path_is_RE_ASKED_once_it_stats(self):
@@ -589,8 +590,8 @@ class TheBaselineIsADDITIVENow(unittest.TestCase):
         stopped a path parked as unhashable from being parked FOREVER — the sentinel becoming an
         amnesty, which is exactly what A3's own control warned about one layer up."""
         from mokata.knowledge.index import IndexEntry, KnowledgeIndex
-        idx = KnowledgeIndex(entries={"a.py": IndexEntry("a.py", F.UNFINGERPRINTABLE, 0.0, -1)})
-        self.assertIn("a.py", F.baseline_drift(idx, self.root),
+        idx = KnowledgeIndex(entries={"a.py": IndexEntry("a.py", FR.UNFINGERPRINTABLE, 0.0, -1)})
+        self.assertIn("a.py", FR.baseline_drift(idx, self.root),
                       "a path parked as unhashable must be re-asked the moment it stats again")
 
     def test_the_drift_pass_is_STAT_only_for_the_paths_it_clears(self):
@@ -606,7 +607,7 @@ class TheBaselineIsADDITIVENow(unittest.TestCase):
         real = IDX.file_fingerprint
         IDX.file_fingerprint = lambda ab: (calls.append(ab), real(ab))[1]
         try:
-            self.assertEqual([], F.baseline_drift(base, self.root),
+            self.assertEqual([], FR.baseline_drift(base, self.root),
                              "nothing changed, so nothing drifts")
         finally:
             IDX.file_fingerprint = real
@@ -946,11 +947,11 @@ class TheUntrackedFileGapIsClosed(unittest.TestCase):
         diff reported the path too, the test above would pass with `git_untracked` deleted."""
         self._pass()
         self._write("brand_new.py")
-        sha = F.git_head_sha(self.root)
-        self.assertNotIn("brand_new.py", F.git_changed_since(self.root, sha),
+        sha = FR.git_head_sha(self.root)
+        self.assertNotIn("brand_new.py", FR.git_changed_since(self.root, sha),
                          "`git diff --name-only <sha>` cannot name a path git has never indexed — "
                          "if it can, this whole fix is redundant and should go")
-        self.assertIn("brand_new.py", F.git_untracked(self.root))
+        self.assertIn("brand_new.py", FR.git_untracked(self.root))
 
     def test_the_untracked_file_does_not_re_trigger_on_every_pass(self):
         """`git ls-files --others` keeps reporting it for as long as it stays untracked, which is
@@ -1005,7 +1006,7 @@ class TheUntrackedFileGapIsClosed(unittest.TestCase):
         # the ignored one, so by the second pass the baseline already holds it and `is_stale` says
         # no. The reconcile genuinely cannot tell the two apart, so the pin belongs where the
         # distinction exists (§7i — a guard whose offender is absorbed upstream grades nothing).
-        self.assertNotIn("ignored/junk.py", F.git_untracked(self.root),
+        self.assertNotIn("ignored/junk.py", FR.git_untracked(self.root),
                          "`--exclude-standard` is what keeps a venv or build tree out of the "
                          "candidate set — without it this call reports ignored files")
         self._pass()
@@ -1145,7 +1146,7 @@ class TheThreePropertiesTheREVIEWFoundUNGRADED(unittest.TestCase):
         """N02. `_source_only` had two defences and NEITHER was individually gradable (§7f). The
         unreachable one is deleted, so this pins the one that does the work — including the actual
         offender the loop was found on, mokata's own transient state file."""
-        self.assertEqual(["src/a.py"], F._source_only([
+        self.assertEqual(["src/a.py"], FR._source_only([
             "src/a.py",
             ".mokata/temp_local/state/graph_freshness_index__x.json",   # the real offender
             "README.md", "poetry.lock", "docs/build/84.md", "a.json",
@@ -1156,7 +1157,7 @@ class TheThreePropertiesTheREVIEWFoundUNGRADED(unittest.TestCase):
         extension set is `languages.SOURCE_EXTENSIONS`, so the two cannot drift."""
         from mokata import languages
         paths = ["x%s" % ext for ext in languages.SOURCE_EXTENSIONS]
-        self.assertEqual(paths, F._source_only(paths))
+        self.assertEqual(paths, FR._source_only(paths))
 
 
 class EVERY_WRITER_OF_A_RECORD_RECORDS_THE_CTIME(unittest.TestCase):
@@ -1270,7 +1271,7 @@ class SIGNAL_2b_IS_BOUNDED_AND_SAYS_SO(unittest.TestCase):
             e = base.entries[rel]                     # keep the HASH, fault the stat fields only:
             base.entries[rel] = IndexEntry(rel, e.content_hash, 1.0, 1, 1.0)
         ctl._save_index(base)
-        drifted = F.baseline_drift(ctl._load_index(), self.root)
+        drifted = FR.baseline_drift(ctl._load_index(), self.root)
         self.assertEqual(5, len(drifted), "the premise: every indexed path is a candidate")
 
         F.BASELINE_DRIFT_HASH_CAP = 1
@@ -1361,7 +1362,7 @@ class THE_TOMBSTONES_DO_NOT_GROW_FOREVER(unittest.TestCase):
     def _base_with(self, tombs, reals=()):
         base = KnowledgeIndex()
         for rel in tombs:
-            base.entries[rel] = IndexEntry(rel, F.ABSENT, 0.0, -1)
+            base.entries[rel] = IndexEntry(rel, FR.ABSENT, 0.0, -1)
         for rel in reals:
             base.entries[rel] = IndexEntry(rel, "0" * 64, 1.0, 1, 1.0)
         return base
@@ -1400,7 +1401,7 @@ class THE_TOMBSTONES_DO_NOT_GROW_FOREVER(unittest.TestCase):
         ctl.ensure_fresh(_Layer())
         base = ctl._load_index()
         for i in range(4):
-            base.entries["old%d.py" % i] = IndexEntry("old%d.py" % i, F.ABSENT, 0.0, -1)
+            base.entries["old%d.py" % i] = IndexEntry("old%d.py" % i, FR.ABSENT, 0.0, -1)
         ctl._save_index(base)
         with open(os.path.join(self.root, "a.py"), "w", encoding="utf-8") as fh:
             fh.write("def helper(x):\n    return x + 77\n")

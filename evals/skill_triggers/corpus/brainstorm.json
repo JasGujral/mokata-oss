@@ -10,7 +10,8 @@
   "Let's think through the trade-offs between a queue and a cron job for this new feature",
   "I have a new problem: users want shared shopping lists. How should we approach it?",
   "Before implementation, help me explore approaches for rate limiting the public API",
-  "Weighing options: should notifications be push or polling? Talk it through with me"
+  "Weighing options: should notifications be push or polling? Talk it through with me",
+  "Before any implementation, show the approach we're exploring as a page of user paths and edge cases"
  ],
  "near_miss": [
   {
@@ -30,6 +31,10 @@
   {
    "prompt": "Review my finished diff before I merge it",
    "expect": "review"
+  },
+  {
+   "prompt": "Explain my diff as a cited review page with a flow diagram",
+   "expect": "explain"
   }
  ]
 }

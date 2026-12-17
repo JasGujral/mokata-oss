@@ -50,7 +50,7 @@ def _docs_corpus():
     """`{path: text}` for the PUBLISHED doc set, derived from the same function docsync sweeps
     with rather than from a list of the two files this stage happens to have touched (§7j).
 
-    CORPUS: THE WORKING TREE. This asks what mokata PUBLISHES, and both publishing paths copy the
+    This asks what mokata PUBLISHES, and both publishing paths copy the
     working tree — `sync-public.sh` mirrors with `rsync` and mkdocs builds from disk — so an
     untracked page under `docs/` really is served. The index would be blind to exactly the page
     most likely to carry a hand-typed release."""
@@ -279,17 +279,13 @@ class TestTheOtherFivePins(unittest.TestCase):
     Found by running the whole suite, not by reading the row. This is the class guard."""
 
     def _test_sources(self):
-        """`{path: text}` for every test module. CORPUS: THE WORKING TREE — a test file that is
-        not yet tracked still runs, and is exactly the one most likely to hand-type a release."""
+        """`{path: text}` for every test module (the SHIPS corpus: tests/ ships)."""
         sources = {}
         for base in (os.path.join(REPO_ROOT, "tests"),
                      os.path.join(REPO_ROOT, "tests", "integration")):
-            for name in sorted(os.listdir(base)):
-                if not name.endswith(".py"):
-                    continue
-                path = os.path.join(base, name)
+            for path in _support.files(base, "*.py", _support.SHIPS, recursive=False):
                 with open(path, encoding="utf-8") as handle:
-                    sources[_support.posix_rel(path, REPO_ROOT)] = handle.read()
+                    sources[_support.posix_rel(str(path), REPO_ROOT)] = handle.read()
         return sources
 
     def test_no_test_hand_types_the_removal_release(self):

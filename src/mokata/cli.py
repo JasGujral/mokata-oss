@@ -112,8 +112,21 @@ from .cli_commands.plan import (
 )
 
 
+class _GroupedHelp(argparse.ArgumentParser):
+    """SX-1 (0.0.31): `mokata --help` opens with J2's start-here eight, then every command under
+    its group — read from the catalog, never a list typed here."""
+
+    def format_help(self) -> str:
+        from .catalog import grouped_help
+        return (self.format_usage() + "\n" + (self.description or "") + "\n\n" + grouped_help()
+                + "\noptions:\n  -h, --help              show this help message and exit\n"
+                "  --version               show the version and exit\n"
+                "  --path PATH             repo root to operate on (after the command; default: "
+                "current directory)\n")
+
+
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
+    parser = _GroupedHelp(
         prog="mokata",
         description="mokata — spec-driven TDD framework for Claude Code (spine).",
     )
@@ -127,7 +140,8 @@ def build_parser() -> argparse.ArgumentParser:
         help="repo root to operate on (default: current directory)",
     )
 
-    sub = parser.add_subparsers(dest="command", required=True)
+    sub = parser.add_subparsers(dest="command", required=True, metavar="<command>",
+                                parser_class=argparse.ArgumentParser)
 
     # Each command group registers its own parsers (same names/args/help/defaults as
     # before). Call order == the original add_parser order, so `--help` is byte-identical.

@@ -393,26 +393,24 @@ class EveryReadIsKeyed(unittest.TestCase):
     def test_no_module_binds_pid_alive_at_import(self):
         """The recorder wraps `session_registry.pid_alive`; a module that bound it at import time
         would probe around the recorder and its pid would silently leave the key."""
-        # CORPUS: THE WORKING TREE. The question is "does any module of the product that would
-        # RUN bind `pid_alive` at import?" — what runs is the disk (src/ is rsynced to the mirror
-        # and imported from the checkout), tracked or not.
+        # The question is "does any module of the product that would RUN bind `pid_alive` at
+        # import?" — what runs is the disk (src/ is rsynced to the mirror and imported from the
+        # checkout), so SHIPS, not the index.
         bad = []
-        for dirpath, _dirs, names in os.walk(os.path.join(SRC, "mokata")):
-            for n in names:
-                if not n.endswith(".py"):
-                    continue
-                path = os.path.join(dirpath, n)
-                with open(path, encoding="utf-8") as fh:
-                    tree = ast.parse(fh.read())
-                inner = set()
-                for node in ast.walk(tree):
-                    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
-                        inner.update(id(s) for s in ast.walk(node))
-                for node in ast.walk(tree):
-                    if isinstance(node, ast.ImportFrom) and id(node) not in inner \
-                            and (node.module or "").endswith("session_registry") \
-                            and any(a.name == "pid_alive" for a in node.names):
-                        bad.append(f"{os.path.relpath(path, SRC)}:{node.lineno}")
+        for rel, path in _support.iter_files(os.path.join(SRC, "mokata"), _support.SHIPS):
+            if not rel.endswith(".py"):
+                continue
+            with open(path, encoding="utf-8") as fh:
+                tree = ast.parse(fh.read())
+            inner = set()
+            for node in ast.walk(tree):
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+                    inner.update(id(s) for s in ast.walk(node))
+            for node in ast.walk(tree):
+                if isinstance(node, ast.ImportFrom) and id(node) not in inner \
+                        and (node.module or "").endswith("session_registry") \
+                        and any(a.name == "pid_alive" for a in node.names):
+                    bad.append(f"{os.path.relpath(path, SRC)}:{node.lineno}")
         self.assertEqual([], bad)
 
 

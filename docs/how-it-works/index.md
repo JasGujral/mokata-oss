@@ -31,14 +31,15 @@ gates instead, during a run in Claude Code). [what mokata enforces](../security.
         │
         ▼
 ┌───────────────────────────────────────────────────────────────┐
-│  SKILLS  — 16 pipeline/capability skills + 14 domain skills    │
+│  SKILLS  — 14 pipeline/capability skills + 11 domain skills    │
 │  each carries a Contract and a ⛭ activation line; each maps    │
 │  to a REAL gate below (not prose)                              │
 ├───────────────────────────────────────────────────────────────┤
 │  PIPELINE — brainstorm → spec → test → develop → review → ship │
 │  backed gates: approach-approval · completeness · spec-persisted│
 │  · no-code-without-failing-test · deviation · hard-rule ·      │
-│  self-protect · write-gate · secret-guard · git-control        │
+│  self-protect · write-gate · secret-guard · git-control ·      │
+│  small-route                                                   │
 │  domain (mokata gate check): dep-cooldown · route-guarded ·    │
 │  bundle-budget · react-lint · bundle-secret-scan ·             │
 │  dep-vulnerability                                             │
@@ -63,7 +64,7 @@ developer-facing arc is `brainstorm → spec → test → develop → review →
 7-phase spec engine (`brainstorm → analysis → strawman → pre_mortem → probes → completeness_gate
 → emit`) turns an approved approach into testable acceptance criteria.
 
-The backed gates are code. There are **16 backed gates** — each names the module that
+The backed gates are code. There are **17 backed gates** — each names the module that
 enforces it, and each is a `skill_contracts.GATES` row carrying `backed=True`:
 
 <!-- mokata:gates backed -->
@@ -75,6 +76,7 @@ enforces it, and each is a `skill_contracts.GATES` row carrying `backed=True`:
 | `spec-persisted` | before develop/test | no saved spec with ≥1 acceptance criterion |
 | `no-code-without-failing-test` | test → develop | implementing before a recorded RED test exists |
 | `deviation` | spec/refine/develop | a change that would break a saved spec or recorded decision |
+| `small-route` | spec emit/amend, ship | a spec sent on the small route whose whole change is not within 3 existing files and 40 lines, or a ship whose diff is not the one the review measured |
 | `hard-rule` | any phase | an in-scope hard governance rule (fail-closed, no runtime override) |
 | `write-gate` | emit, ship, memory, config | an un-approved durable write |
 | `dep-cooldown` | `mokata gate check` (JS/TS repos) | no package-manager release-age cooldown, or a git/URL dependency that bypasses it |
@@ -115,8 +117,8 @@ one skill standalone (`mokata run <skill>`) — the gates apply either way. Full
 
 Every mokata capability is a **skill**: a `SKILL.md` Claude Code can auto-engage from its
 description, backed by the identical protocol the `/<name>` command runs. There are two
-groups — the **16 pipeline/capability skills** (the registry `mokata skills` prints) and the
-**14 domain skills** below, for **30 in total**.
+groups — the **14 pipeline/capability skills** (the registry `mokata skills` prints) and the
+**11 domain skills** below, for **25 in total**.
 
 What makes a mokata skill more than a prompt:
 
@@ -131,8 +133,8 @@ Deep-dive: [The skills layer & gate map](skills-and-gates.md).
 
 ## 3. The domain-skills layer
 
-The **14 domain skills** — API, security, performance, frontend-a11y, browser-testing, CI/CD, git,
-deprecation, docs/ADR, shipping, and the React / NestJS / frontend-perf / frontend-security packs — carry the technology knowledge the pipeline skills don't.
+The **11 domain skills** — API, security, performance, frontend-a11y, browser-testing, CI/CD, git,
+deprecation, docs/ADR, and the React / NestJS packs — carry the technology knowledge the pipeline skills don't; the shipping, frontend-perf and frontend-security domains load as references of `ship`, `performance` and `security`.
 The point is *native integration*: each domain **attaches to the phase where it applies and feeds
 the gate that already runs there**, rather than sitting beside the pipeline as advice.
 
@@ -194,7 +196,7 @@ mokata integrates with Claude Code through two harness surfaces:
   even under a GUI-launched minimal PATH, and `--no-hooks` skips it cleanly. **Claude Code is the
   only harness that declares the `hooks` capability.** Deep-dive:
   [the gate-guard](skills-and-gates.md#the-gate-guard-the-gates-enforced-on-native-edits).
-- **MCP.** mokata's `mokata-mcp` server exposes **73 tools** — **46 read** (`progress`, `lanes`,
+- **MCP.** mokata's `mokata-mcp` server exposes **74 tools** — **47 read** (`progress`, `lanes`,
   `govern`, `query`, …) and **27 write** — so the pipeline's state and the
   graph are reachable from inside the harness without leaving the chat. The write tools that stage a proposal return a `proposal_id` and commit nothing until you
   approve it with `mokata approve <id>` (bare `mokata approve` lists what is awaiting one); a few

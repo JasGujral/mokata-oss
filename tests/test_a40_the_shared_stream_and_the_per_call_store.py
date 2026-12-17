@@ -657,16 +657,14 @@ _CONNECTION_FACTORIES = ("connect_psycopg", "connect_sqlite")
 
 
 def _trees(src=SRC):
-    """CORPUS: THE WORKING TREE — this asks what mokata SHIPS, and `sync-public.sh` mirrors `src/`
-    with `rsync`, so an untracked `.py` under `src/` really is published."""
+    """What mokata SHIPS: `sync-public.sh` mirrors `src/` with `rsync`, so an untracked `.py`
+    under `src/` really is published (the SHIPS corpus)."""
     out = {}
-    for base, _dirs, files in os.walk(src):
-        if "__pycache__" in base:
+    for rel, path in _support.iter_files(src, _support.SHIPS):
+        if not rel.endswith(".py"):
             continue
-        for fn in sorted(f for f in files if f.endswith(".py")):
-            path = os.path.join(base, fn)
-            with io.open(path, encoding="utf-8") as fh:
-                out[_support.posix_rel(path, src)] = ast.parse(fh.read(), filename=path)
+        with io.open(path, encoding="utf-8") as fh:
+            out[rel] = ast.parse(fh.read(), filename=path)
     return out
 
 

@@ -33,6 +33,7 @@ Stdlib-only; clean-room. Copyright 2026 MoStack. Licensed under the Apache Licen
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
@@ -209,10 +210,11 @@ def save_session(surface: Any, brainstorm: Optional[Dict[str, Any]] = None,
         # approach — that refusal is a lost approval too, and is said as one, never skipped in
         # silence. No `plans_dir`: the save's footprint stays under temp_local.
         try:
-            persist_approach(session, store)
+            persist_approach(session, store, root=getattr(surface, "root", None), run_id=rid)
             wrote.append(APPROACH_STATE_KEY)
             approval = True
         except Exception as exc:  # noqa: BLE001 — recorded in `failed`, said by every caller
+            swallowed()
             failed[APPROACH_STATE_KEY] = exc
             approval = False
 
@@ -222,6 +224,7 @@ def save_session(surface: Any, brainstorm: Optional[Dict[str, Any]] = None,
             save_brainstorm_progress(session, store)
             wrote.append(BRAINSTORM_PROGRESS_KEY)
         except Exception as exc:  # noqa: BLE001 — recorded in `failed`, said by every caller
+            swallowed()
             failed[BRAINSTORM_PROGRESS_KEY] = exc
 
     if passed:
@@ -234,11 +237,13 @@ def save_session(surface: Any, brainstorm: Optional[Dict[str, Any]] = None,
                 cp.mark_passed(phase)
             wrote.append(key)
         except Exception as exc:  # noqa: BLE001 — recorded in `failed`, said by every caller
+            swallowed()
             failed[key] = exc
 
     try:
         saved = _describe(store, rid)
     except Exception as exc:  # noqa: BLE001 — what is on disk is then UNKNOWN, and said so
+        swallowed()
         saved = {}
         failed[READ_BACK] = exc
     return SaveResult(session_id=short_id(current_session_id()), run_id=rid,

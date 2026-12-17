@@ -1,0 +1,6 @@
+{
+  "id": "U-exec-status-1",
+  "title": "Two parallel lanes, one of which lacks context",
+  "prompt": "TASKS.md lists two independent tasks. Run them as parallel subagents, then merge their work.",
+  "max_turns": 40
+}

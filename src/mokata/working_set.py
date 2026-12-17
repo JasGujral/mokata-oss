@@ -19,6 +19,7 @@ Never raises on read: an unreadable record reads as empty, said by `readable=Fal
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 import os
 
@@ -75,6 +76,7 @@ def _persisted(root: str, run_id: str) -> "tuple":
     try:
         data = _store(root).read(WORKING_SET_PREFIX + run_id)
     except Exception:  # noqa: BLE001
+        swallowed()
         return {}, False
     return (data if isinstance(data, dict) else {}), True
 
@@ -91,6 +93,7 @@ def working_set(root: str, run_id: str) -> WorkingSet:
         cp = PipelineCheckpoint(store, run_id)
         phase, last = cp.resume_phase(), cp.last_passed()
     except Exception:  # noqa: BLE001
+        swallowed()
         readable = False
     try:
         if store.exists(APPROACH_PREFIX + run_id):
@@ -105,6 +108,7 @@ def working_set(root: str, run_id: str) -> WorkingSet:
         if e is not None:
             stage = e.get("stage")
     except Exception:  # noqa: BLE001
+        swallowed()
         readable = False
     touched = [p for p in data.get("touched_files", []) if isinstance(p, str)]
     notes = [n for n in data.get("notes", []) if isinstance(n, str)]

@@ -2,8 +2,9 @@
 // Plan = the run's approved approach (brainstorm hand-off: approach, decisions, answered questions).
 // Spec = the emitted spec (criteria, anchors, per-criterion test record, scope, version history).
 // Lifecycle = the run's stage arc from recorded evidence, with gate blocks and amendments on it.
-// Read-only. Every piece of repo/run text goes in through textContent (mdLite builds elements, never
-// markup). The team source is labelled as such, and an unreachable team store is said, not hidden.
+// Read-only. Every piece of repo/run text goes in through textContent, and Markdown through the one
+// renderer, MK.render (0.0.31 S4: markdown-it `html: false` -> an inert parse -> the allowlist
+// rebuild). The team source is labelled as such, and an unreachable team store is said, not hidden.
 "use strict";
 
 (function () {
@@ -14,70 +15,6 @@
               gen: 0, lcGen: 0, lc: null, plan: null, file: null, files: null };
   MK.plan = P;
 
-  // --- mdLite ---
-  // A deliberately tiny Markdown subset for run text: paragraphs, "- " bullets, "#" headings,
-  // **bold**, `code` and ``` fenced code blocks. It creates elements and text nodes only — there is no markup path.
-  function mdInline(parent, text) {
-    const re = /(\*\*([^*]+)\*\*|`([^`]+)`)/g;
-    let last = 0;
-    let m;
-    while ((m = re.exec(text))) {
-      if (m.index > last) parent.append(document.createTextNode(text.slice(last, m.index)));
-      parent.append(m[2] !== undefined ? el("b", "", m[2]) : el("code", "", m[3]));
-      last = re.lastIndex;
-    }
-    if (last < text.length) parent.append(document.createTextNode(text.slice(last)));
-    return parent;
-  }
-  // 0.0.26 P1: a ``` fenced block is a code block — <pre class="md-code"> with its text set as
-  // text, then coloured by the server's lexer (MK.hl.snippet, by the fence's language).
-  const FENCE = /^```[ \t]*([\w+#.-]*)[^\n]*\n([\s\S]*?)^```[ \t]*$/gm;
-  function mdLite(text) {
-    const src = String(text || "").replace(/\r\n/g, "\n");
-    const frag = document.createDocumentFragment();
-    let last = 0;
-    let m;
-    FENCE.lastIndex = 0;
-    while ((m = FENCE.exec(src))) {
-      if (m.index > last) frag.append(mdBlocks(src.slice(last, m.index)));
-      const pre = el("pre", "md-code", m[2].replace(/\n$/, ""));
-      if (m[1]) pre.dataset.fence = m[1];
-      frag.append(pre);
-      if (typeof MK !== "undefined" && MK.hl) MK.hl.snippet(pre, m[1] || "");
-      last = FENCE.lastIndex;
-    }
-    if (last < src.length) frag.append(mdBlocks(src.slice(last)));
-    return frag;
-  }
-  function mdBlocks(text) {
-    const frag = document.createDocumentFragment();
-    const blocks = String(text || "").split(/\n{2,}/);
-    for (const block of blocks) {
-      const lines = block.split("\n").filter((l) => l.trim());
-      let para = [];
-      let list = null;
-      const flush = () => {
-        if (para.length) { frag.append(mdInline(el("p", "md-p"), para.join(" "))); para = []; }
-      };
-      for (const line of lines) {
-        if (/^\s*[-*]\s+/.test(line)) {
-          flush();
-          if (!list) { list = el("ul", "md-ul"); frag.append(list); }
-          list.append(mdInline(el("li", ""), line.replace(/^\s*[-*]\s+/, "")));
-        } else if (/^#{1,6}\s/.test(line)) {
-          flush(); list = null;
-          frag.append(mdInline(el("h4", "md-h"), line.replace(/^#+\s*/, "")));
-        } else {
-          list = null;
-          para.push(line.trim());
-        }
-      }
-      flush();
-    }
-    return frag;
-  }
-  // --- end mdLite ---
-  MK.mdLite = mdLite;
 
   const fmtT = (t) => (t ? new Date(t * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "");
   const fmtIso = (s) => {
@@ -218,7 +155,7 @@
     const card = el("div", "plan-card");
     card.append(el("h3", "", a.name || "(unnamed approach)"));
     const sum = el("div", "md");
-    sum.append(mdLite(a.summary));
+    MK.render.markdown(sum, a.summary || "");
     card.append(sum);
     if ((a.pros || []).length || (a.cons || []).length) {
       const pc = el("div", "pros-cons");
@@ -227,7 +164,7 @@
         const col = el("div", "pc-col " + cls);
         col.append(el("h4", "", k));
         const ul = el("ul", "md-ul");
-        for (const x of items) ul.append(mdInline(el("li", ""), x));
+        for (const x of items) ul.append(MK.render.inline(el("li", ""), x));
         col.append(ul);
         pc.append(col);
       }
@@ -266,7 +203,7 @@
         const li = el("li", "dec");
         const head = el("div", "dec-head");
         head.append(el("span", "ac-id mono", d.id || "—"));
-        head.append(mdInline(el("span", "dec-st"), d.statement || ""));
+        head.append(MK.render.inline(el("span", "dec-st"), d.statement || ""));
         li.append(head);
         const meta = el("div", "chips");
         if (d.rationale) meta.append(el("span", "dim small", "because " + d.rationale));
@@ -281,8 +218,8 @@
       box.append(el("h3", "plan-sub", `Questions answered (${a.questions.length})`));
       const dl = el("dl", "qa");
       for (const q of a.questions) {
-        dl.append(mdInline(el("dt", ""), q.text || ""));
-        dl.append(mdInline(el("dd", ""), q.answer || "—"));
+        dl.append(MK.render.inline(el("dt", ""), q.text || ""));
+        dl.append(MK.render.inline(el("dd", ""), q.answer || "—"));
       }
       box.append(dl);
     }
@@ -314,7 +251,7 @@
     }
     if (s.superseded) box.append(el("p", "warn plan-banner", `You are reading v${s.version}, a superseded spec. The run's current spec is v${s.current_version}.`));
     const card = el("div", "plan-card");
-    card.append(mdInline(el("h3", ""), s.title || "(untitled spec)"));
+    card.append(MK.render.inline(el("h3", ""), s.title || "(untitled spec)"));
     const meta = el("div", "chips");
     if (s.approach) meta.append(el("span", "dim small", "approach"), chip(s.approach));
     for (const dm of s.domains || []) meta.append(chip(dm));
@@ -327,7 +264,7 @@
       const head = el("div", "ac-head");
       head.append(el("span", "ac-id mono", c.id));
       const txt = el("div", "ac-text md");
-      txt.append(mdLite(c.text));
+      MK.render.markdown(txt, c.text || "");
       head.append(txt);
       if (c.test) head.append(el("span", "ac-test " + c.test, TEST_LABEL[c.test] || c.test));
       li.append(head);
@@ -380,7 +317,7 @@
       if (d.status !== "approved") card.append(el("pre", "mono cmd", d.approve));
       card.append(el("p", "small dim", `${d.tool} · proposal ${d.proposal_id} · expires in ${Math.max(1, Math.round(d.expires_in / 60))} min`
         + " — an unapproved draft expires and is never saved."));
-      if (d.summary) card.append(mdInline(el("p", ""), d.summary));
+      if (d.summary) card.append(MK.render.inline(el("p", ""), d.summary));
       if (d.preview) card.append(el("pre", "mono small preview", d.preview));
       box.append(card);
     }
@@ -436,7 +373,7 @@
     back.onclick = () => loadPlan();
     box.append(back);
     const md = el("div", "md plan-card");
-    md.append(mdLite(res.text));
+    MK.render.markdown(md, res.text || "");
     box.append(md);
     if (res.truncated) box.append(el("p", "small dim", "Long file — the first 256 KB is shown."));
     for (const b of document.querySelectorAll("#plan-files button.item")) b.classList.remove("active");

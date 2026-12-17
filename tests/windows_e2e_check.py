@@ -50,9 +50,10 @@ import sys
 import tempfile
 import threading
 
-#: The tool count is a FLOOR, never an equality. 61 at the time of writing; a release that adds a
-#: tool must not red this, and a release that loses half of them must.
-MIN_TOOLS = 40
+#: The tool count is a FLOOR, never an equality. Since 0.0.31 (R4, tiers) the first `tools/list`
+#: is the CORE tier only (38 of 74 when written; `tools_load` adds the rest): a release that adds a
+#: core tool must not red this, and one that loses most of them must.
+MIN_TOOLS = 30
 
 #: The tools this check actually drives, asserted present by name. A count alone stays green
 #: through a swap — the same reason `THE_WORKFLOWS` is a list of names and not a number.

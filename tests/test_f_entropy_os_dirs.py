@@ -21,7 +21,7 @@ from unittest import mock
 
 import _support  # noqa: F401  (puts src/ on the path)
 
-from mokata.govern import secrets as S
+from mokata.govern import secrets_scan
 import test_h1_names_are_not_secrets as H1
 
 ALPHA = string.ascii_lowercase + string.digits
@@ -46,11 +46,11 @@ def _name(rng, underscore: bool = False) -> str:
 
 
 def _blocks(text: str) -> bool:
-    return bool(S.scan(text=text))
+    return bool(secrets_scan.scan(text=text))
 
 
 def _entropy_hits(text: str):
-    return [f for f in S._scan_entropy(text) if f.kind == "high-entropy-token"]
+    return [f for f in secrets_scan._scan_entropy(text) if f.kind == "high-entropy-token"]
 
 
 def _blocking_name(seed: str) -> str:
@@ -129,7 +129,7 @@ class RealShapesStillBlock(unittest.TestCase):
         for line in (f"/var/folders/p1/{n}-x", f"/var/folders/p1/{n}.bak",
                      f"/var/folders/p1/{n}_y", f"/var/folders/p1/{n}+z"):
             with self.subTest(line=line):
-                self.assertEqual(line, S._mask_os_assigned(line))
+                self.assertEqual(line, secrets_scan._mask_os_assigned(line))
 
     def test_credentials_in_the_slot(self):
         rng = random.Random("f2-real")
@@ -144,7 +144,7 @@ class RealShapesStillBlock(unittest.TestCase):
     def test_the_floor_reads_the_raw_line(self):
         """The mask is pass 2 only: a known shape is judged on the raw line wherever it sits."""
         key = "AKIA" + "ABCDEFGHIJKLMNOP"
-        with mock.patch.object(S, "_mask_os_assigned", lambda line: " " * len(line)):
+        with mock.patch.object(secrets_scan, "_mask_os_assigned", lambda line: " " * len(line)):
             self.assertTrue(_blocks(f"/var/folders/p1/{key}"))
 
 
@@ -160,9 +160,9 @@ class NoNewNegatives(unittest.TestCase):
             for _ in range(per):
                 key = H1._family(fam, rng)
                 for form in (key, f"src/a.py: {key}"):
-                    now = S.has_secrets(S.scan(text=form))
-                    with mock.patch.object(S, "_mask_os_assigned", lambda line: line):
-                        was = S.has_secrets(S.scan(text=form))
+                    now = secrets_scan.has_secrets(secrets_scan.scan(text=form))
+                    with mock.patch.object(secrets_scan, "_mask_os_assigned", lambda line: line):
+                        was = secrets_scan.has_secrets(secrets_scan.scan(text=form))
                     if now != was:
                         diffs.append(form)
         self.assertEqual(diffs, [])

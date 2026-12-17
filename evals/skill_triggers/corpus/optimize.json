@@ -1,9 +1,8 @@
 {
  "skill": "optimize",
  "triggers": [
-  "faster or lighter",
-  "measured",
-  "proven before it is kept"
+  "Measure first",
+  "proven, behaviour-preserving wins"
  ],
  "positive": [
   "Make the CSV parser faster and prove it with a before/after benchmark",
@@ -26,7 +25,7 @@
   },
   {
    "prompt": "The React page re-renders too much, budget is in the AC",
-   "expect": "frontend-perf"
+   "expect": "performance"
   },
   {
    "prompt": "Optimize my resume for job applications"

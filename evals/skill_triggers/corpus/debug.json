@@ -18,18 +18,18 @@
   },
   {
    "prompt": "Make the search endpoint faster",
-   "expect": "optimize"
+   "expect": "performance"
   },
   {
    "prompt": "Explain how Python's garbage collector works in general"
   },
   {
-   "prompt": "Here is a reproducer and the bug report, write the regression test then fix",
-   "expect": "bug"
-  },
-  {
    "prompt": "Show me the governed rules mokata is enforcing",
    "expect": "govern"
+  },
+  {
+   "prompt": "The diff is finished and green; check it against the spec before we merge",
+   "expect": "review"
   }
  ]
 }

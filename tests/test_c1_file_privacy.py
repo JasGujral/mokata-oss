@@ -591,8 +591,9 @@ class TokenFlow(_Home):
 
     def _setup(self, **kw):
         from mokata import harness_setup as HS
+        from mokata import harness_apply
         plan = HS.plan_setup("claude", root=self.root, home=self.home, **kw)
-        HS.apply_setup(plan, assume_yes=True, out=_silent)
+        harness_apply.apply_setup(plan, assume_yes=True, out=_silent)
 
     def test_every_file_holding_the_token_is_private(self):
         from mokata.ide import server as S
@@ -602,7 +603,7 @@ class TokenFlow(_Home):
                                         "root": self.root})
         holders = []
         for top in (self.root, self.home):
-            for dp, _dn, fns in os.walk(top):
+            for dp, _dn, fns in os.walk(_support.fixture_root(top)):
                 for fn in fns:
                     p = os.path.join(dp, fn)
                     try:
@@ -1079,7 +1080,7 @@ class NoOverclaim(unittest.TestCase):
         top = SRC.parent
         corpus = {}
         for base in (SRC, DOCS):
-            for p in base.rglob("*"):
+            for p in _support.files(base, "*", _support.TRACKED):
                 if p.suffix in (".py", ".md") and "build" not in p.parts:
                     corpus["/".join(p.relative_to(top).parts)] = p.read_text(encoding="utf-8",
                                                                         errors="replace")

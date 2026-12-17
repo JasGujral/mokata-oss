@@ -389,10 +389,11 @@ def _deny_rules_written() -> bool:
     """(D) `harness_setup` writes a `permissions.deny` rule for every human act into a settings file."""
     import json
     from pathlib import Path
-    from . import harness_setup, human_acts
+    from . import human_acts
+    from . import harness_merge
     with _scratch() as d:
         path = Path(d) / "settings.json"
-        harness_setup._merge_grant(path)
+        harness_merge._merge_grant(path)
         with open(path, encoding="utf-8") as fh:
             deny = (json.load(fh).get("permissions") or {}).get("deny") or []
     wanted = human_acts.deny_rules()
@@ -505,8 +506,9 @@ def probe_code_writes() -> bool:
 def probe_secret_guard() -> bool:
     """True iff `mokata setup` wires the secret guard on PreToolUse AND the guard refuses a native write that
     carries a key (HAR-1: "run the secret guard"). The key is built at runtime, never written here."""
-    from . import harness_setup, hook_cli
-    pre = harness_setup.expected_hook_wiring().get("PreToolUse", [])
+    from . import hook_cli
+    from . import harness_bridge
+    pre = harness_bridge.expected_hook_wiring().get("PreToolUse", [])
     if not any("secret" in str(e.get("subcommand")) for e in pre):
         return False
     key = "AKIA" + "QWERTYUIOPASDFGH"
@@ -969,6 +971,20 @@ def harness_report_lines(names: Optional[Sequence[str]] = None) -> List[str]:
 HAR_3_FOOTER = (f"('enforced' holds {ENFORCED_CLAUSE}. A harness without hooks does not run the gate-guard or the "
                 "secret guard on native edits. " + TRUST_TITLE + ": " + TRUST_URL + ")")
 
+# ======================================================================================= the IDE terminal
+#: 0.0.31 S4 (J3 + J13) — the embedded terminal's unlock re-locks after this many minutes without
+#: typing. ONE home: `ide/server.py` reads it from here; `TERM_1` says it. Not a setting (every repo
+#: setting store is reachable by an agent's proposal path).
+TERMINAL_UNLOCK_IDLE_MIN = 10
+#: The process reaper's number (`ide/terminal.py` IDLE_SECS): a page that stops polling this long has
+#: its terminals ended. Stated beside the grant's so the two are never confused.
+TERMINAL_REAP_S = 45
+TERM_1 = (f"The embedded terminal needs your approval passphrase once per window session; it locks again "
+          f"after {TERMINAL_UNLOCK_IDLE_MIN} minutes without typing or when you press Lock, a running "
+          f"program keeps running, and closing the window ends its terminals after {TERMINAL_REAP_S} "
+          f"seconds. While it is unlocked, an agent driving your browser, or another process running as "
+          f"you, can use it, and the terminal is a shell the gates do not see.")
+
 # ======================================================================================= IDE writes
 #: The ids and sentences of what the review window can change, in the order the page lists them.
 IDE_CATEGORIES: Dict[str, str] = {
@@ -983,7 +999,8 @@ IDE_CATEGORIES: Dict[str, str] = {
                "meaning search builds it when it is missing). It writes derived data under `.mokata/`.",
     "explain-save": "Save a review page. `explain_commit` stages a proposal for `mokata approve`.",
     "run": "Run a terminal, the project's tests or a language server you trusted. What runs has your "
-           "rights and is not gated by mokata; the terminal needs your approval passphrase.",
+           "rights and is not gated by mokata; the terminal is unlocked with your approval passphrase "
+           f"and locks after {TERMINAL_UNLOCK_IDLE_MIN} minutes without typing.",
     "own-state": "Keep its own state: open tabs, context you send to a session, trust and pairing "
                  "records, in mokata's own folders and never in your source files.",
 }
@@ -1240,6 +1257,7 @@ RENDER: Dict[str, Callable[[Dict[str, Any]], str]] = {
     "GROUNDING": lambda f: GROUNDING,
     "HAR-TABLE": _har_table, "HAR-2": _har_2,
     "IDE-1": _ide_1,
+    "TERM-1": lambda f: TERM_1,
     "LOC-1": lambda f: LOCAL_FIRST, "LOC-2": _loc_2,
 }
 
@@ -1249,7 +1267,7 @@ BLOCK_HOMES: Dict[str, Tuple[str, ...]] = {
     'HAR-2': ('docs/how-to/use-with-other-agents.md',),
     'HAR-TABLE': ('README.md',),
     'LOC-2': ('PRIVACY.md',),
-    'RUN-GATES': ('README.md', 'docs/concepts/governance.md', 'docs/getting-started.md', 'docs/index.md', 'docs/how-it-works/index.md', 'docs/how-it-works/skills-and-gates.md', 'docs/how-to/integrate-other-ai-tools.md', 'docs/how-to/use-the-plugin.md', 'docs/how-to/use-with-other-agents.md', 'docs/how-to/use-without-plugin.md', 'docs/reference/cli.md', 'docs/reference/platform-support.md', 'docs/tutorials/catches-a-bad-change.md', 'docs/tutorials/mokata-complete-guide.md', 'docs/tutorials/run-a-story.md'),
+    'RUN-GATES': ('README.md', 'docs/concepts/governance.md', 'docs/getting-started.md', 'docs/index.md', 'docs/how-it-works/index.md', 'docs/how-it-works/skills-and-gates.md', 'docs/how-to/use-the-plugin.md', 'docs/how-to/use-with-other-agents.md', 'docs/how-to/use-without-plugin.md', 'docs/reference/cli.md', 'docs/reference/platform-support.md', 'docs/tutorials/catches-a-bad-change.md', 'docs/tutorials/run-a-story.md'),
     'TRUST-PAGE': ('docs/security.md',),
     'TRUST-SUMMARY': ('README.md', 'docs/index.md'),
     'TRUST-SUMMARY-H': ('overrides/home.html',),
@@ -1259,9 +1277,11 @@ BLOCK_HOMES: Dict[str, Tuple[str, ...]] = {
 STATIC_HOMES: Dict[str, Tuple[str, ...]] = {
     'AP-5': ('src/mokata/skills/develop/SKILL.md', 'src/mokata/templates/commands/develop.md'),
     'IDE-1': ('src/mokata/ide/static/index.html',),
+    'TERM-1': ('src/mokata/ide/static/index.html', 'docs/security.md', 'docs/reference/cli.md',
+               'docs/how-to/review-agent-work.md'),
     'RUN-GATES-T': ('llms.txt',),
     'TRUST-SUMMARY-T': ('llms.txt',),
-    'GROUNDING': ('src/mokata/skills/api/SKILL.md', 'src/mokata/skills/backend-nestjs/SKILL.md', 'src/mokata/skills/brainstorm/SKILL.md', 'src/mokata/skills/browser-testing/SKILL.md', 'src/mokata/skills/bug/SKILL.md', 'src/mokata/skills/ci-cd/SKILL.md', 'src/mokata/skills/debug/SKILL.md', 'src/mokata/skills/deprecation/SKILL.md', 'src/mokata/skills/develop/SKILL.md', 'src/mokata/skills/docs-adr/SKILL.md', 'src/mokata/skills/docsync/SKILL.md', 'src/mokata/skills/frontend-a11y/SKILL.md', 'src/mokata/skills/frontend-perf/SKILL.md', 'src/mokata/skills/frontend-react/SKILL.md', 'src/mokata/skills/frontend-security/SKILL.md', 'src/mokata/skills/git/SKILL.md', 'src/mokata/skills/govern/SKILL.md', 'src/mokata/skills/mcp-repair/SKILL.md', 'src/mokata/skills/onboard/SKILL.md', 'src/mokata/skills/optimize/SKILL.md', 'src/mokata/skills/performance/SKILL.md', 'src/mokata/skills/playbook/SKILL.md', 'src/mokata/skills/refine/SKILL.md', 'src/mokata/skills/review/SKILL.md', 'src/mokata/skills/security/SKILL.md', 'src/mokata/skills/session/SKILL.md', 'src/mokata/skills/ship/SKILL.md', 'src/mokata/skills/shipping/SKILL.md', 'src/mokata/skills/spec/SKILL.md', 'src/mokata/skills/test/SKILL.md'),
+    'GROUNDING': ('src/mokata/skills/api/SKILL.md', 'src/mokata/skills/backend-nestjs/SKILL.md', 'src/mokata/skills/brainstorm/SKILL.md', 'src/mokata/skills/browser-testing/SKILL.md', 'src/mokata/skills/ci-cd/SKILL.md', 'src/mokata/skills/debug/SKILL.md', 'src/mokata/skills/deprecation/SKILL.md', 'src/mokata/skills/develop/SKILL.md', 'src/mokata/skills/docs-adr/SKILL.md', 'src/mokata/skills/docsync/SKILL.md', 'src/mokata/skills/frontend-a11y/SKILL.md', 'src/mokata/skills/frontend-react/SKILL.md', 'src/mokata/skills/git/SKILL.md', 'src/mokata/skills/govern/SKILL.md', 'src/mokata/skills/mcp-repair/SKILL.md', 'src/mokata/skills/onboard/SKILL.md', 'src/mokata/skills/performance/SKILL.md', 'src/mokata/skills/playbook/SKILL.md', 'src/mokata/skills/refine/SKILL.md', 'src/mokata/skills/review/SKILL.md', 'src/mokata/skills/security/SKILL.md', 'src/mokata/skills/session/SKILL.md', 'src/mokata/skills/ship/SKILL.md', 'src/mokata/skills/spec/SKILL.md', 'src/mokata/skills/test/SKILL.md'),
 }
 
 _MARK = r"<!-- mokata:claim:{id}:{edge} -->"

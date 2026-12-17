@@ -37,12 +37,18 @@ import skill_evals_live as LIVE  # noqa: E402
 CLAUDE = shutil.which("claude")
 
 
+def _tree() -> str:
+    """The shipped tree as a directory the `scripts/` gate may list: the door's SHIPS copy (the gate
+    asks what the plugin ships), never `<repo>` itself."""
+    return _support.corpus_snapshot(_support.SHIPS)
+
+
 def _copy_tree(dst: str) -> str:
     """The minimum the gate reads: the plugin manifest, the skills + commands it names, the evals."""
     for rel in (".claude-plugin", os.path.join("src", "mokata", "skills"),
                 os.path.join("src", "mokata", "templates", "commands"),
                 os.path.join("evals", "skill_triggers")):
-        shutil.copytree(os.path.join(ROOT, rel), os.path.join(dst, rel))
+        shutil.copytree(_support.fixture_root(os.path.join(_tree(), rel)), os.path.join(dst, rel))
     return dst
 
 
@@ -66,10 +72,10 @@ def _checks(rep, unit=None):
 
 class TestTheShippedTreeIsGreen(unittest.TestCase):
     def test_SE_S1_gate_is_green_on_the_tree_and_covers_every_unit(self):
-        rep = SE.gate(ROOT)
+        rep = SE.gate(_tree())
         self.assertTrue(rep.ok, "\n".join(f.line() for f in rep.findings))
-        units = SE.load_units(ROOT)
-        corpus = SE.load_corpus(ROOT)
+        units = SE.load_units(_tree())
+        corpus = SE.load_corpus(_tree())
         # Every shipped skill + command has a corpus — derived from the plugin manifest, not typed.
         self.assertEqual(set(units), set(corpus))
         # Both kinds are graded: Agent Skills and model-invocable slash commands.
@@ -84,7 +90,7 @@ class TestTheShippedTreeIsGreen(unittest.TestCase):
 
     def test_SE_S1_cli_exits_zero_on_the_tree(self):
         p = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "skill_evals.py"),
-                            "gate"], capture_output=True, text=True, encoding="utf-8",
+                            "--root", _tree(), "gate"], capture_output=True, text=True, encoding="utf-8",
                            stdin=subprocess.DEVNULL, timeout=300)
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         self.assertIn("GREEN", p.stdout)
@@ -154,12 +160,12 @@ class TestABrokenTriggerRedsTheGate(unittest.TestCase):
             text = fh.read()
         desc = re.search(r"(?m)^description: (.*)$", text).group(1)
         wtu = re.search(r"(?m)^when_to_use: (.*)$", text).group(1)
-        for path in (os.path.join(self.root, "src", "mokata", "skills", "bug", "SKILL.md"),
-                     os.path.join(self.root, "src", "mokata", "templates", "commands", "bug.md")):
+        for path in (os.path.join(self.root, "src", "mokata", "skills", "review", "SKILL.md"),
+                     os.path.join(self.root, "src", "mokata", "templates", "commands", "review.md")):
             _frontmatter_set(path, "description", desc)
             _frontmatter_set(path, "when_to_use", wtu)
         rep = SE.gate(self.root)
-        self.assertTrue(any(f.check == "D6-overlap" and f.unit in ("bug~debug", "debug~bug")
+        self.assertTrue(any(f.check == "D6-overlap" and f.unit in ("review~debug", "debug~review")
                             for f in rep.findings), "\n".join(f.line() for f in rep.findings))
 
     def test_SE_S2_a_renamed_unit_reds_instead_of_crashing(self):
@@ -188,7 +194,7 @@ class TestABrokenTriggerRedsTheGate(unittest.TestCase):
 
 class TestThePluginEvalSuite(unittest.TestCase):
     def test_SE_S2_generated_cases_use_only_known_keys_and_one_per_prompt(self):
-        corpus = SE.load_corpus(ROOT)
+        corpus = SE.load_corpus(_tree())
         with tempfile.TemporaryDirectory() as d:
             dirs = SE.generate_plugin_eval(corpus, d)
             self.assertEqual(len(dirs), sum(1 for _ in SE.iter_cases(corpus)))
@@ -203,12 +209,12 @@ class TestThePluginEvalSuite(unittest.TestCase):
                 self.assertTrue(gkeys <= SE.GRADER_KEYS, gkeys - SE.GRADER_KEYS)
 
     def test_SE_S2_aggregate_maps_back_to_replay_decisions(self):
-        corpus = {"debug": SE.load_corpus(ROOT)["debug"]}
+        corpus = {"debug": SE.load_corpus(_tree())["debug"]}
         cases = list(SE.iter_cases(corpus))
         agg = {"cases": [{"name": "debug--pos-01", "aggregates": {"score": 1.0}},
                          {"name": "debug--pos-02", "aggregates": {"score": 0.0}},
                          {"name": "debug--nm-01", "aggregates": {"score": 1.0}}]}
-        out = LIVE.decisions_from_aggregate(agg, cases, ROOT)
+        out = LIVE.decisions_from_aggregate(agg, cases, _tree())
         self.assertEqual([d["chosen"] for d in out], ["debug", None, None])
         self.assertTrue(all(d["source"] == "live" for d in out))
 

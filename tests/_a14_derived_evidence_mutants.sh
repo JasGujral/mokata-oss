@@ -83,8 +83,10 @@ mutant "P03 ★★ the empty-target shortcut swallows every case — an approach
 mutant "P04 ★★★ a lens that RAISES is read as a pass — a gate that cannot see becomes a gate that
        approves, which is the failure mode every gate in this repo is written against" "$GR" \
   '    except Exception:                                 # noqa: BLE001 — see the fail-closed note
+        swallowed()
         return UNDERIVABLE, True' \
   '    except Exception:                                 # noqa: BLE001 — see the fail-closed note
+        swallowed()
         return UNDERIVABLE, False' "$T"
 
 mutant "P05 ★★★ NO LAYER AT ALL is read as a pass — the repo has no graph and the gate whose whole

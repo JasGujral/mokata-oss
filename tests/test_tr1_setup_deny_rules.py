@@ -12,7 +12,8 @@ import unittest
 from pathlib import Path
 
 import _tr_support as T
-from mokata import harness_setup as HS
+from mokata import harness_merge
+from mokata import harness_apply
 from mokata import human_acts as H
 from mokata.harness_paths import MCP_TOOL_PERMISSION
 
@@ -41,9 +42,9 @@ class SetupDenyRules(unittest.TestCase):
     def test_merge_writes_them_idempotently_beside_the_users_own(self):
         d = T.private_dir()
         p = _settings(d, {"permissions": {"deny": ["Bash(rm -rf /)"], "allow": ["Bash(ls)"]}})
-        HS._merge_grant(p)
+        harness_merge._merge_grant(p)
         once = p.read_text(encoding="utf-8")
-        HS._merge_grant(p)
+        harness_merge._merge_grant(p)
         self.assertEqual(once, p.read_text(encoding="utf-8"))
         perms = json.loads(once)["permissions"]
         self.assertEqual("Bash(rm -rf /)", perms["deny"][0])
@@ -54,7 +55,7 @@ class SetupDenyRules(unittest.TestCase):
     def test_no_approve_ask_rule_and_no_approve_tool(self):
         d = T.private_dir()
         p = _settings(d, {})
-        HS._merge_grant(p)
+        harness_merge._merge_grant(p)
         data = json.loads(p.read_text(encoding="utf-8"))
         self.assertNotIn("ask", data["permissions"])
         from mokata import mcp_server
@@ -68,21 +69,21 @@ class SetupDenyRules(unittest.TestCase):
                     "theme": "dark"}
         p = _settings(d, original)
         before = p.read_text(encoding="utf-8")
-        added = HS._merge_grant(p)
+        added = harness_merge._merge_grant(p)
         data = json.loads(p.read_text(encoding="utf-8"))
-        self.assertTrue(HS._strip_grant(data, added))
+        self.assertTrue(harness_merge._strip_grant(data, added))
         self.assertEqual(json.loads(before), data)
 
     def test_mcp_install_route_writes_them_too(self):
         d = T.make_repo()
-        HS.mcp_install("project", root=d, home=T.private_dir())
+        harness_merge.mcp_install("project", root=d, home=T.private_dir())
         data = json.loads((Path(d) / ".claude" / "settings.json").read_text(encoding="utf-8"))
         for r in H.deny_rules():
             self.assertIn(r, data["permissions"]["deny"])
 
     def test_no_grant_writes_no_deny(self):
         d = T.make_repo()
-        HS.mcp_install("project", root=d, home=T.private_dir(), grant=False)
+        harness_merge.mcp_install("project", root=d, home=T.private_dir(), grant=False)
         self.assertFalse((Path(d) / ".claude" / "settings.json").exists())
 
 
@@ -93,7 +94,7 @@ class DoctorSeesMissingDeny(unittest.TestCase):
         from mokata import hook_wiring as W
         d = T.make_repo()
         home = T.private_dir()
-        HS.setup_harness("claude", d, "project", "standard", True, assume_yes=True, home=home,
+        harness_apply.setup_harness("claude", d, "project", "standard", True, assume_yes=True, home=home,
                          out=lambda *_: None)
         self.assertNotIn(W.DRIFT_DENY, W.wiring_drift(d, home).codes)
         p = Path(d) / ".claude" / "settings.json"

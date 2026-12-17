@@ -48,7 +48,7 @@ import _support  # noqa: F401
 
 from mokata import degrade, teamdb, team_health
 from mokata.memory import _pg
-from mokata.memory.backends import PostgresUnavailable
+from mokata.memory.backends_postgres import PostgresUnavailable
 
 _USER, _PASS = "floor-user", "hunter2"
 _HOST, _DB = "db.internal.example", "shared_team_store"
@@ -356,7 +356,7 @@ class TestRefuseDegradesToTheFloor(FloorTestCase):
     hard exit, not a traceback the user meets. The user keeps working and keeps their memory."""
 
     def _build(self, server_version, today):
-        from mokata.memory.backends import build_postgres_backend
+        from mokata.memory.backends_postgres import build_postgres_backend
         conn = FakeConn(server_version)
         failures = []
         with mock.patch.object(_pg, "_raw_connect", lambda dsn, **kw: conn):

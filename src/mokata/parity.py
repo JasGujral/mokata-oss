@@ -121,15 +121,15 @@ def _surfaces() -> List[CommandSurface]:
                             "allowlist + redaction at write time; a secret hard-blocks)"),
         CommandSurface("init", slash=("init",), mcp_write=("init",),
                        note="scaffold config — gated MCP write (preview→approve) + slash; the "
-                            "interactive first-run wizard runs through this surface (Stage 56)"),
+                            "interactive first-run wizard runs through this surface"),
         CommandSurface("setup", slash=("setup",),
                        note="guided first-run setup wizard — detect → ask profile/what-to-wire → "
                             "wire WITH APPROVAL (init + MCP + hooks); the gated install plumbing "
-                            "now has an in-harness surface (Stage 56) → slash drives the gated "
+                            "now has an in-harness surface → slash drives the gated "
                             "path"),
         CommandSurface("tour", slash=("tour",), mcp_read=("tour",),
                        note="60-second read-only demo (graph query, memory recall, gate catch) "
-                            "→ read tool + slash (Stage 56)"),
+                            "→ read tool + slash"),
         CommandSurface("menu", slash=("menu",),
                        note="read-only command palette — every /mokata command + skill on one "
                             "screen with gate markers → slash (RT.S2 A1)"),
@@ -147,7 +147,7 @@ def _surfaces() -> List[CommandSurface]:
         CommandSurface("reconfigure", slash=("reconfigure",), mcp_write=("reconfigure",),
                        note="re-runnable reconfigure wizard — change what's wired later "
                             "(add/remove integration, switch backend, change profile); gated + "
-                            "idempotent + reversible → slash + gated MCP write (Stage 56b)"),
+                            "idempotent + reversible → slash + gated MCP write"),
         CommandSurface("mode", slash=("mode",),
                        note="run mode (local|team) — show the current mode + the fail-closed "
                             "team-readiness preflight, or `set local|team` (TM.S1). Choosing a "
@@ -180,7 +180,7 @@ def _surfaces() -> List[CommandSurface]:
         CommandSurface("budget", mcp_read=("budget",), note="token savings → read tool"),
         CommandSurface("audit", mcp_read=("audit",), mcp_write=("audit_share",),
                        note="audit ledger → read tool (`audit`; `team=true` reads the SHARED "
-                            "team-wide log — Stage 71); publishing local entries to the team's "
+                            "team-wide log); publishing local entries to the team's "
                             "own shared log → gated write (`audit_share`: append-only, per-actor, "
                             "namespaced; secret-scanned egress; NO telemetry, the team's storage "
                             "only)"),
@@ -197,7 +197,7 @@ def _surfaces() -> List[CommandSurface]:
         CommandSurface("progress", slash=("progress",),
                        mcp_read=("progress", "lanes", "review_status", "review_record",
                                  "progress_mark", "run_finish", "working_set"),
-                       note="run tracker + parallel lanes → read tools + slash (Stage 54d). "
+                       note="run tracker + parallel lanes → read tools + slash. "
                             "REVIEW-FIX.R3 adds the 6r REVIEW LOOP: `record-review` and "
                             "`review-status` are NESTED sub-actions of `progress` (runviews.py, "
                             "deliberately — so the top-level command set stays one `progress`), "
@@ -234,7 +234,7 @@ def _surfaces() -> List[CommandSurface]:
         CommandSurface("ci-check", mcp_read=("ci_check",),
                        note="mokata-as-a-PR-check (completeness gate + spec-awareness over a "
                             "change's files) → read tool (the GitHub Action calls the CLI; the "
-                            "tool surfaces the same verdict + comment body in-harness, Stage 58)"),
+                            "tool surfaces the same verdict + comment body in-harness)"),
         CommandSurface("sessions", mcp_read=("sessions",),
                        note="list past + active runs → read tool"),
         CommandSurface("windows", mcp_read=("session_windows",),
@@ -265,20 +265,20 @@ def _surfaces() -> List[CommandSurface]:
         CommandSurface("decompose", slash=("decompose",), mcp_read=("decompose",),
                        note="propose an independent-subtask split of the spec ACs (read-only) "
                             "→ read tool + slash; the confirm + fan-out stay in the "
-                            "`decompose --run` / exec flow (Stage 54f)"),
+                            "`decompose --run` / exec flow"),
         CommandSurface("watch", slash=("watch",), mcp_read=("lanes", "ide_sessions"),
                        note="watch the run: the terminal lanes, or the IDE's Sessions screen "
                             "(WATCH-FOLD — the HTML dashboard and its `watch` tool are "
                             "gone). `/mokata:watch` runs `mokata watch --open`; an MCP call "
                             "starts no server, so the data twins are `lanes` + `ide_sessions`"),
         CommandSurface("plan", mcp_read=("plan_list", "plan_show"),
-                       note="saved brainstorm plan files (Stage 6p): list/show the internal "
+                       note="saved brainstorm plan files: list/show the internal "
                             ".mokata/plans/<slug>.md → read tools. `plan export` is the "
                             "user-initiated CLI copy into a committable plans/ — no gate (the "
                             "USER runs it) and never a silent clobber, so it needs no in-harness "
                             "write tool."),
         CommandSurface("govern", slash=("govern",), mcp_read=("govern",),
-                       note="governed-state view → read tool + slash (Stage 54d)"),
+                       note="governed-state view → read tool + slash"),
 
         # --- read + durable write → MCP read tool(s) + human-gated MCP write tool(s) ----
         CommandSurface("config", mcp_read=("config_get",), mcp_write=("config_set",),
@@ -298,7 +298,7 @@ def _surfaces() -> List[CommandSurface]:
         CommandSurface("session", slash=("session",),
                        mcp_read=("session_list", "session_save"),
                        mcp_write=("session_push", "session_pull", "session_name"),
-                       note="portable tagged sessions (Stage 55a/55b): list → read (spans local "
+                       note="portable tagged sessions: list → read (spans local "
                             "+ remote transports); push/pull/name → gated writes (secret-scanned "
                             "+ approved the same way on EVERY transport — local/postgres; content-hash "
                             "verified + cross-codebase mismatch surfaced on pull; rename never a "
@@ -312,14 +312,14 @@ def _surfaces() -> List[CommandSurface]:
         CommandSurface("stacks", slash=("stacks",),
                        mcp_read=("stacks_list", "stacks_search", "stacks_show"),
                        mcp_write=("stacks_install",),
-                       note="community stacks & skill marketplace (Stage 70): list/search/show a "
+                       note="community stacks & skill marketplace: list/search/show a "
                             "CURATED versioned index → read tools; install → the secret-scanned "
                             "adopt path, which asks or takes `--yes` (reuses scan + apply_manifest). NO hosted "
                             "marketplace — publish is over git/the vault, discover is a reviewable "
                             "index.json, install is gated. Degrade-clean (no index/source → a "
                             "clear message)"),
         CommandSurface("team", slash=("team",),
-                       note="zero-setup team sync (Stage 69): adopt a shared governed stack + "
+                       note="zero-setup team sync: adopt a shared governed stack + "
                             "(optionally) point shared memory/sessions at the team's OWN managed "
                             "Postgres via an env-var DSN → slash drives the secret-scanned "
                             "adopt/connect, which ask or take `--yes` (mokata hosts nothing; the DSN secret "
@@ -395,11 +395,11 @@ def _surfaces() -> List[CommandSurface]:
                        note="MCP server management — a command GROUP (discover/start/status/"
                             "install) that introspects or repairs the host↔server wiring from "
                             "the shell. Its USER-FACING need — 'mokata's tools aren't "
-                            "connecting' — now has an in-harness surface (Stage 3b.4): the "
+                            "connecting' — now has an in-harness surface: the "
                             "/mokata:mcp-repair slash command + auto-triggering skill run the CLI "
                             "repair flow (status → install → re-check) from inside Claude Code "
                             "and tell the user to restart. No new MCP tool: repair is "
-                            "CLI-driven (reuses the Stage 3b.2/3b.3 status/install), and a "
+                            "CLI-driven (reuses the status/install), and a "
                             "self-repair server tool would be a chicken-and-egg surface (it "
                             "can't run when the server is the thing that's down)."),
         CommandSurface("harness", exempt=(
@@ -416,7 +416,7 @@ def _surfaces() -> List[CommandSurface]:
             "check, not a user workflow.")),
         CommandSurface("bench", exempt=(
             "diagnostic plumbing — measures local WALL-CLOCK latency of the hot paths against "
-            "their budget (Stage 67); a perf check run from the shell, read-only, with no "
+            "their budget; a perf check run from the shell, read-only, with no "
             "in-harness workflow analogue (like `validate`/`detect`). Distinct from `budget` "
             "(tokens), which has an MCP read surface.")),
         CommandSurface("release-check", exempt=(

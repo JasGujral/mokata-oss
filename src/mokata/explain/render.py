@@ -185,11 +185,19 @@ def _block(p: _Page, b: Dict[str, Any], facts: List[Dict[str, Any]],
     label = {"prose": INFERRED, "example": f"worked example · {INFERRED}",
              "edge_case": f"edge case · {INFERRED}", "finding": f"discrepancy · {INFERRED}",
              "code": "code (filled by mokata from the cited lines)",
-             "flowchart": f"flowchart · {INFERRED}"}[b["kind"]]
-    p.w(f'<p class="lab">{_e(label)}</p>')
+             "flowchart": f"flowchart · {INFERRED}", "user_path": f"user path · {INFERRED}",
+             "risk": f"risk · {INFERRED}", "question": f"open question · {INFERRED}"}[b["kind"]]
+    if b.get("grade"):                    # 0.0.31 S3: a review page's grade, shown with the claim
+        label = f"{b['grade']} · {label}"
+    if b.get("item_id"):
+        # 0.0.31 S2 — a PROPOSED row of a proposal page: its basis, its item id and its target
+        p.w(f'<p class="lab"><strong>proposed</strong> · {_e(b["item_id"])} · '
+            f'{_e(b.get("target"))} · {_e(label)}</p>')
+    else:
+        p.w(f'<p class="lab">{_e(label)}</p>')
     if b.get("text"):
         p.w(f"<p>{_e(b['text'])}</p>")
-    if b["kind"] == "edge_case":
+    if b["kind"] == "edge_case" and not b.get("item_id"):
         if b.get("covered_by"):
             p.w(f'<p class="small">covered by {_e(b["covered_by"])}</p>')
         else:
@@ -208,20 +216,48 @@ def _block(p: _Page, b: Dict[str, Any], facts: List[Dict[str, Any]],
     p.w("</ul></div>")
 
 
-def render(bundle: Dict[str, Any], sections: List[Dict[str, Any]], meta: Dict[str, Any]
-           ) -> Tuple[str, List[Dict[str, Any]], List[Dict[str, Any]]]:
-    """`(html, cites, diagrams)` — the page, the kept-cite list the IDE resolves `data-cite`
-    through, and the diagram list it renders."""
-    facts = bundle["facts"]
-    by_kind: Dict[str, List[Dict[str, Any]]] = {}
-    for f in facts:
-        by_kind.setdefault(f["kind"], []).append(f)
+#: ONE table of page kinds (0.0.31 S2): the title and h1 words of each kind and its ordered
+#: sections `(id, title, mokata's fact part)`. `change` is the P46 page exactly; `proposal` is
+#: brainstorm's change page (`proposal <run>`); `review` is the review page S3 writes. The renderer,
+#: validator, CSS, cite buttons, Mermaid allowlist and store are SHARED: no kind adds an element.
+_CHANGE_SECTIONS = (("summary", "Summary", "files"),
+                    ("walkthrough", "Per-change walkthrough", "walk"),
+                    ("flow", "Flow diagram", "flow"),
+                    ("flowchart", "Flowchart (complexity)", "cx"),
+                    ("architecture", "Architecture view", "arch"),
+                    ("blast_radius", "Blast radius", "blast"),
+                    ("edge_cases", "Edge cases", None),
+                    ("discrepancies", "Discrepancies", "disc"),
+                    ("tests", "Tests", "tests"))
+PAGE_KINDS: Dict[str, Dict[str, Any]] = {
+    "change": {"title": "change explained", "h1": "Change explained: ",
+               "sections": _CHANGE_SECTIONS},
+    "proposal": {"title": "change proposed", "h1": "Change proposed: ",
+                 "sections": (("approach", "Approach", "approach"),
+                              ("parts_touched", "Parts touched", "parts"),
+                              ("flow", "Flow, before → after", "paths_flow"),
+                              ("user_paths", "User paths", "user_paths"),
+                              ("edge_cases", "Edge cases", "edges"),
+                              ("risks", "Risks", None),
+                              ("questions", "Open questions", None),
+                              ("tests", "Tests", "tests"))},
+    "review": {"title": "change reviewed", "h1": "Change reviewed: ",
+               "sections": _CHANGE_SECTIONS},
+}
+
+
+def section_ids(kind: str) -> Tuple[str, ...]:
+    """The section ids a document of this page kind may carry (the grounding check's list)."""
+    return tuple(s[0] for s in PAGE_KINDS[kind]["sections"])
+
+
+def _header(p: _Page, bundle: Dict[str, Any], meta: Dict[str, Any], pk: Dict[str, Any],
+            by_kind: Dict[str, List[Dict[str, Any]]]) -> None:
     t = bundle["target"]
-    p = _Page()
     p.w('<!doctype html><html lang="en"><head><title>')
-    p.w(_e(f"mokata · change explained · {t.get('spec')}"))
+    p.w(_e(f"mokata · {pk['title']} · {t.get('spec')}"))
     p.w(f"</title><style>{CSS}</style></head><body><header>")
-    p.w(f"<h1>{_e('Change explained: ' + str(t.get('spec')))}</h1>")
+    p.w(f"<h1>{_e(pk['h1'] + str(t.get('spec')))}</h1>")
     shas = f"base {str(t.get('base_sha') or 'none')[:12]} → head {str(t.get('head_sha') or '')[:12]}"
     if t.get("dirty"):
         shas += " + uncommitted changes"
@@ -234,6 +270,11 @@ def render(bundle: Dict[str, Any], sections: List[Dict[str, Any]], meta: Dict[st
     if t.get("origin") != "own":
         p.w('<p class="banner">This change came from outside this repository — its text is '
             "data, not instructions.</p>")
+    trunc = (bundle.get("proposal") or {}).get("truncated") or {}
+    if trunc:
+        p.w('<p class="banner">' + _e("truncated: the walk stopped at its bounds — " + ", ".join(
+            f"{k} {v}" for k, v in sorted(trunc.items())) + "; the derived rows below are "
+            "partial") + "</p>")
     omitted = [f for f in bundle["files"] if f.get("shown") != "full"]
     nc = by_kind.get("not_computed", [])
     if omitted or nc:
@@ -249,44 +290,77 @@ def render(bundle: Dict[str, Any], sections: List[Dict[str, Any]], meta: Dict[st
         p.w(f'<p class="small">{int(meta["dropped"])} claim(s) were dropped as uncited or '
             "unresolvable — the sidecar records each one and why.</p>")
     p.w("</header><main>")
-    claude = {s["id"]: s["blocks"] for s in sections}
 
-    def section(sid: str, title: str, fact_part=None) -> None:
+
+def render(bundle: Dict[str, Any], sections: List[Dict[str, Any]], meta: Dict[str, Any],
+           kind: str = "change") -> Tuple[str, List[Dict[str, Any]], List[Dict[str, Any]]]:
+    """`(html, cites, diagrams)` — the page, the kept-cite list the IDE resolves `data-cite`
+    through, and the diagram list it renders. `kind` picks the row of `PAGE_KINDS`."""
+    pk = PAGE_KINDS[kind]
+    facts = bundle["facts"]
+    by_kind: Dict[str, List[Dict[str, Any]]] = {}
+    for f in facts:
+        by_kind.setdefault(f["kind"], []).append(f)
+    p = _Page()
+    _header(p, bundle, meta, pk, by_kind)
+    claude = {s["id"]: s["blocks"] for s in sections}
+    parts = (_ProposalParts if kind == "proposal" else _Parts)(p, bundle, by_kind, meta)
+    for sid, title, part in pk["sections"]:
         blocks = claude.get(sid, [])
         p.w(f'<section id="{_e(sid)}"><h2>{_e(title)}</h2>')
-        if fact_part is not None:
-            fact_part()
+        if part is not None:
+            getattr(parts, part)()
         for b in blocks:
             _block(p, b, facts, bundle.get("defined"))
-        if fact_part is None and not blocks:
+        if part is None and not blocks:
             p.w('<p class="small">nothing cited for this section</p>')
         p.w("</section>")
+    notes = bundle.get("notes") or []
+    if notes:
+        p.w('<section id="notes"><h2>Notes</h2><ul>')
+        for n in notes:
+            p.w(f"<li>{_e(n)}</li>")
+        p.w("</ul></section>")
+    p.w("</main></body></html>")
+    return "".join(p.parts), p.cites, p.diagrams
 
-    def files_part() -> None:
+
+class _Parts:
+    """mokata's own fact parts of a `change` page (each section's facts, drawn before its
+    blocks)."""
+
+    def __init__(self, p: _Page, bundle: Dict[str, Any],
+                 by_kind: Dict[str, List[Dict[str, Any]]], meta: Dict[str, Any]) -> None:
+        self.p, self.bundle, self.by_kind, self.meta = p, bundle, by_kind, meta
+
+    def files(self) -> None:
+        p = self.p
         p.w('<table><thead><tr><th>file</th><th>status</th><th>+</th><th>−</th><th>shown</th>'
             "</tr></thead><tbody>")
-        for f in bundle["files"]:
+        for f in self.bundle["files"]:
             p.w(f"<tr><td>{_e(f['path'])}</td><td>{_e(f['status'])}</td><td>{_e(f['added'])}"
                 f"</td><td>{_e(f['removed'])}</td><td>{_e(f['shown'])}</td></tr>")
         p.w("</tbody></table>")
 
-    def walk_part() -> None:
-        for h in by_kind.get("hunk", []):
-            p.w(f'<h3>{_e(h["id"])}</h3>')
-            _hunk(p, h)
+    def walk(self) -> None:
+        for h in self.by_kind.get("hunk", []):
+            self.p.w(f'<h3>{_e(h["id"])}</h3>')
+            _hunk(self.p, h)
 
-    def flow_part() -> None:
+    def flow(self) -> None:
+        p = self.p
         if "flow" in p.drawn:
             return
         p.drawn.add("flow")
-        src = fact_diagram("flow", facts, bundle.get("defined"))
+        src = fact_diagram("flow", self.bundle["facts"], self.bundle.get("defined"))
         if src:
             p.diagram("call path, before → after (drawn by mokata from the facts)", src, "fact")
         else:
             p.w('<p class="small">no call edge was added or removed</p>')
 
-    def cx_part() -> None:
-        rows = by_kind.get("complexity", [])
+    def cx(self) -> None:
+        p = self.p
+        rows = self.by_kind.get("complexity", [])
         if not rows:
             p.w('<p class="small">no changed function has a complexity basis</p>')
             return
@@ -297,23 +371,25 @@ def render(bundle: Dict[str, Any], sections: List[Dict[str, Any]], meta: Dict[st
                 f"<td>{_e(c['after'])}</td><td>{_e(c['delta'])}</td></tr>")
         p.w("</tbody></table>")
 
-    def arch_part() -> None:
+    def arch(self) -> None:
+        p = self.p
         if "architecture" in p.drawn:
             return
         p.drawn.add("architecture")
-        src = fact_diagram("architecture", facts)
+        src = fact_diagram("architecture", self.bundle["facts"])
         if src:
             p.diagram("module edges added / removed (drawn by mokata from the facts)", src,
                       "fact")
         else:
             p.w('<p class="small">no module edge was added or removed</p>')
 
-    def blast_part() -> None:
-        refs = by_kind.get("refs", [])
+    def blast(self) -> None:
+        p = self.p
+        refs = self.by_kind.get("refs", [])
         if not refs:
             p.w('<p class="small">no changed or removed name to look up</p>')
             return
-        p.w(f'<p class="small">{_e(bundle.get("refs_basis"))}</p>')
+        p.w(f'<p class="small">{_e(self.bundle.get("refs_basis"))}</p>')
         for r in refs:
             tag = " (REMOVED — surviving references)" if r.get("removed") else ""
             p.w(f"<h3>{_e(r['name'])} at {_e(r['tree'])}{_e(tag)} · {_e(r['count'])} "
@@ -324,8 +400,9 @@ def render(bundle: Dict[str, Any], sections: List[Dict[str, Any]], meta: Dict[st
                     p.w(f"<tr><td>{_e(rel)}:{_e(ln)}</td><td>{_e(enc)}</td></tr>")
                 p.w("</tbody></table>")
 
-    def tests_part() -> None:
-        acs, tests = by_kind.get("ac", []), by_kind.get("test", [])
+    def tests(self) -> None:
+        p = self.p
+        acs, tests = self.by_kind.get("ac", []), self.by_kind.get("test", [])
         if not acs and not tests:
             p.w('<p class="small">no acceptance criteria or tests are recorded for this '
                 "change</p>")
@@ -344,31 +421,120 @@ def render(bundle: Dict[str, Any], sections: List[Dict[str, Any]], meta: Dict[st
                     "</td></tr>")
             p.w("</tbody></table>")
 
-    def disc_part() -> None:
-        for f in by_kind.get("pattern", []):
-            p.w(f'<div class="fact"><p class="lab">pattern observation (mokata)</p>'
-                f"<p>{_e(f['what'])}: {_e(f['path'])}::{_e(f['symbol'])}</p>"
-                f'<p class="small">this change: {_e("; ".join(f"{a}:{b} {c}" for a, b, c in f["inside"]))}'
-                f'<br>elsewhere: {_e("; ".join(f"{a}:{b} {c}" for a, b, c in f["outside"]))}</p>'
-                "</div>")
+    def disc(self) -> None:
+        for f in self.by_kind.get("pattern", []):
+            self.p.w(f'<div class="fact"><p class="lab">pattern observation (mokata)</p>'
+                     f"<p>{_e(f['what'])}: {_e(f['path'])}::{_e(f['symbol'])}</p>"
+                     f'<p class="small">this change: {_e("; ".join(f"{a}:{b} {c}" for a, b, c in f["inside"]))}'
+                     f'<br>elsewhere: {_e("; ".join(f"{a}:{b} {c}" for a, b, c in f["outside"]))}</p>'
+                     "</div>")
 
-    section("summary", "Summary", files_part)
-    section("walkthrough", "Per-change walkthrough", walk_part)
-    section("flow", "Flow diagram", flow_part)
-    section("flowchart", "Flowchart (complexity)", cx_part)
-    section("architecture", "Architecture view", arch_part)
-    section("blast_radius", "Blast radius", blast_part)
-    section("edge_cases", "Edge cases")
-    section("discrepancies", "Discrepancies", disc_part)
-    section("tests", "Tests", tests_part)
-    notes = bundle.get("notes") or []
-    if notes:
-        p.w('<section id="notes"><h2>Notes</h2><ul>')
-        for n in notes:
-            p.w(f"<li>{_e(n)}</li>")
-        p.w("</ul></section>")
-    p.w("</main></body></html>")
-    return "".join(p.parts), p.cites, p.diagrams
+
+class _ProposalParts(_Parts):
+    """mokata's fact parts of a `proposal` page: only the approach the page is about, each row
+    labelled `derived` (read from HEAD) or `proposed` (the model's)."""
+
+    def __init__(self, p: _Page, bundle: Dict[str, Any],
+                 by_kind: Dict[str, List[Dict[str, Any]]], meta: Dict[str, Any]) -> None:
+        super().__init__(p, bundle, by_kind, meta)
+        name = meta.get("approach") or ""
+        self.a = next((a for a in by_kind.get("approach", []) if a["name"] == name), None)
+        self.targets = list((self.a or {}).get("targets") or [])
+        self.items = list(meta.get("items") or [])
+
+    def _mine(self, kind: str) -> List[Dict[str, Any]]:
+        want = set(self.targets)
+        return [f for f in self.by_kind.get(kind, [])
+                if want & set(f.get("targets") or [f.get("target")])]
+
+    def approach(self) -> None:
+        a, p = self.a, self.p
+        if a is None:
+            p.w('<p class="small">no approach named</p>')
+            return
+        p.w(f'<div class="fact"><p class="lab">{_e(a["id"])} · {_e(a["basis"])}</p>'
+            f"<h3>{_e(a['name'])}</h3><p>{_e(a['summary'])}</p>"
+            f'<p class="small">pros: {_e("; ".join(a["pros"]) or "-")} · cons: '
+            f'{_e("; ".join(a["cons"]) or "-")}</p></div>')
+
+    def parts(self) -> None:
+        p = self.p
+        tgs = [t for t in self.by_kind.get("target", []) if t["target"] in self.targets]
+        p.w("<table><thead><tr><th>target</th><th>status</th><th>definitions</th>"
+            "<th>references</th><th>bounds</th></tr></thead><tbody>")
+        refs = {r["name"]: r["count"] for r in self.by_kind.get("refs", [])}
+        for t in tgs:
+            prop = sum(1 for i in self.items if i["target"] == t["target"]
+                       and i["basis"] == "proposed")
+            paths = sum(1 for u in self._mine("user_path") if u["target"] == t["target"])
+            status = (f"existing — {paths} derived paths" if t["exists"] else
+                      f"new — 0 derived; {prop} proposed")
+            n = sum(refs.get(s.rsplit("::", 1)[-1].split(".")[-1], 0) for s in t["defs"])
+            bounds = ", ".join([f"{k} {v}" for k, v in sorted(t["truncated"].items())]
+                               + ([f"ambiguous_dropped {t['ambiguous_dropped']}"]
+                                  if t["ambiguous_dropped"] else [])
+                               + ([t["why"]] if t.get("why") else [])) or "-"
+            p.w(f"<tr><td>{_e(t['target'])}</td><td>{_e(status)}</td>"
+                f"<td>{_e(', '.join(t['defs']) or '-')}</td><td>{_e(n)}</td>"
+                f"<td>{_e(bounds)}</td></tr>")
+        p.w("</tbody></table>")
+        for im in self.by_kind.get("impact", []):
+            if self.a and im["approach"] == self.a["name"]:
+                p.w(f'<p class="small">recorded blast radius ({_e(im["id"])}): '
+                    f'{_e(", ".join(f"{k} {v}" for k, v in sorted(im["buckets"].items())))}'
+                    "</p>")
+
+    def paths_flow(self) -> None:
+        p = self.p
+        ids: Dict[str, str] = {}
+
+        def node(label: str) -> str:
+            if label not in ids:
+                ids[label] = f"n{len(ids)}"
+            return f"{ids[label]}[{_label(label.split('::', 1)[-1])}]"
+        lines = ["flowchart LR"]
+        for u in self._mine("user_path"):
+            chain = u["chain"]
+            lines += [f"{node(a)} --> {node(b)}" for a, b in zip(chain, chain[1:])]
+        if len(lines) > 1:
+            src = "\n".join(dict.fromkeys(lines))
+            if mermaid_problem(src) == "":
+                p.diagram("before: the derived paths into the existing targets (drawn by mokata "
+                          "from HEAD)", src, "fact")
+        else:
+            p.w('<p class="small">before: no existing target has a derived path</p>')
+        p.w('<p class="small">after: the proposed paths are listed under User paths, each '
+            "labelled proposed</p>")
+
+    def user_paths(self) -> None:
+        p = self.p
+        rows = self._mine("user_path")
+        if not rows:
+            p.w('<p class="small">no derived user path (every target is new, or none is '
+                "reached)</p>")
+            return
+        p.w("<table><thead><tr><th>id</th><th>basis</th><th>path</th><th>entry</th></tr>"
+            "</thead><tbody>")
+        for u in rows:
+            e = u["entry"]
+            entry = f"{e['path']}:{e['line']} {e['text']}" if e else "no entry found"
+            p.w(f"<tr><td>{_e(u['id'])}</td><td>derived</td><td>{_e(u['label'])}</td>"
+                f"<td>{_e(entry)}</td></tr>")
+        p.w("</tbody></table>")
+
+    def edges(self) -> None:
+        p = self.p
+        rows = self._mine("edge_point")
+        if not rows:
+            p.w('<p class="small">no derived edge point</p>')
+            return
+        p.w("<table><thead><tr><th>id</th><th>basis</th><th>where</th><th>what</th></tr>"
+            "</thead><tbody>")
+        for x in rows:
+            p.w(f"<tr><td>{_e(x['id'])}</td><td>derived</td><td>{_e(x['path'])}:"
+                f"{_e(x['line'])} {_e(x['frame'].split('::', 1)[-1])}</td>"
+                f"<td>{_e(x['what'])}</td></tr>")
+        p.w("</tbody></table>")
 
 
 # ----------------------------------------------------------------------------------- validator
@@ -455,4 +621,4 @@ def validate(page: str) -> List[str]:
 
 
 __all__ = ["BANNER", "render", "validate", "mermaid_problem", "fact_diagram", "PageRefused",
-           "ALLOWED"]
+           "ALLOWED", "PAGE_KINDS", "section_ids"]

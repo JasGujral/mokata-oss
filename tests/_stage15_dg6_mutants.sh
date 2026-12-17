@@ -23,7 +23,7 @@ G="$ROOT/tests/test_hook_shell_agnostic.py"
 PS="$ROOT/docs/reference/platform-support.md"
 UW="$ROOT/docs/how-to/use-without-plugin.md"
 
-TOTAL=9
+TOTAL=8
 ran=0; red=0; green=0; survivors=""
 
 mutant() {
@@ -68,8 +68,8 @@ mutant "M02 use-without-plugin re-asserts the premise" "$UW" \
 # ---- DG-6: the guard's REACH ------------------------------------------------------------------
 
 mutant "M03 the docs walk finds nothing — the guard passes vacuously" "$G" \
-  '        docs = sorted(p for p in (ROOT / "docs").rglob("*.md")' \
-  '        docs = sorted(p for p in (ROOT / "docs").rglob("*.NOTHING")' "$T"
+  '        docs = _support.files(ROOT / "docs", "*.md", _support.SHIPS)' \
+  '        docs = _support.files(ROOT / "docs", "*.NOTHING", _support.SHIPS)' "$T"
 
 mutant "M04 the scan is handed an EMPTY corpus — it checks nothing and says nothing is wrong" "$G" \
   '        walked, offenders = self._pathext_scan(docs)' \
@@ -80,10 +80,6 @@ mutant "M04b the same, on the SOURCE half of the guard" "$G" \
             (SHIM, SHIM_CMD, ROOT / "src" / "mokata" / "hook_wiring.py",
              ROOT / "tests" / "test_hook_resolve.py"))' \
   '        walked, offenders = self._pathext_scan([])' "$T"
-
-mutant "M04c the docs walk stops excluding the internal planning tree" "$G" \
-  '                      if "build" not in p.relative_to(ROOT / "docs").parts)' \
-  '                      if True)' "$T"
 
 # ---- DG-6: the guard's PREDICATE — the finding this batch produced ----------------------------
 

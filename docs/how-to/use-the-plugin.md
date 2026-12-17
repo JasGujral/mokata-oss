@@ -21,7 +21,7 @@ mechanics for scripting and inspection outside any harness, not the primary way 
 > `scripts/directory_listing.py`.)_
 <!-- mokata:directory-listing:end -->
 
-Details: [Install the plugin](install-plugin.md). **Or**, from the CLI — installed isolated, never
+Details: [Install the plugin](install-mokata.md#install-the-claude-code-plugin). **Or**, from the CLI — installed isolated, never
 into your project's venv:
 
 ```bash
@@ -168,7 +168,7 @@ that window and say so once, rather than guess which run your edits belong to
 Everything the slash commands don't surface is available from the same engine via the
 [`mokata` CLI](../reference/cli.md) — e.g. `mokata audit`, `mokata budget`, `mokata doctor`,
 `mokata coverage`, `mokata query`, `mokata memory`. Any AI tool that can run shell commands
-can call these too (see [Integrate with other AI tools](integrate-other-ai-tools.md)).
+can call these too (see [Use mokata with other AI agents](use-with-other-agents.md)).
 
 > mokata **ships its own MCP server** (`mokata-mcp`) — the plugin registers it so mokata's
 > operations are callable as native tools. Read tools (query, recall, doctor, coverage, budget,
@@ -208,5 +208,5 @@ mokata is fully configurable from `.mokata/` — and you can set it up **without
 terminal**: type **`/mokata:init`** (optionally `/mokata:init full`) and approve the
 preview. On a fresh project mokata also offers to initialize it for you at session start
 (once). Toggle layers/tools, pick a profile, or set per-tool trust — see
-[Profiles & toggles](../profiles.md) and [Manifest & config](../reference/manifest.md).
+[Configure a profile](configure-a-profile.md) and [Manifest & config](../reference/manifest.md).
 For what asks, what writes directly and what can leave your machine, see [what mokata enforces](../security.md#what-mokata-enforces-and-what-it-doesnt).

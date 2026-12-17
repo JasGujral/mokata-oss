@@ -1398,6 +1398,7 @@ class MergeRedeemSeals(unittest.TestCase):
         """#13 force (at the seal seam) — `worktree_merge` hands `run_merge` the lever's seal: a
         cancel before it stops the merge (seal False); after it, a pull is too late."""
         from mokata import merge_gate as MG
+        from mokata import merge_run as MR
         from mokata.mcp import tools_worktree as TW
         seen = {}
 
@@ -1410,7 +1411,7 @@ class MergeRedeemSeals(unittest.TestCase):
         trust = mock.Mock()
         trust.can_write.return_value = True
         with mock.patch.object(MG, "ready_to_run", return_value=(True, "", "")), \
-                mock.patch.object(MG, "run_merge", fake_run_merge), \
+                mock.patch.object(MR, "run_merge", fake_run_merge), \
                 mock.patch("mokata.mcp.consent._trust", return_value=trust):
             lever = C.Lever()
             with C.scope(lever):

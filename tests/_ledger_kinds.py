@@ -88,23 +88,19 @@ def sweep():
     through. Keyed by MODULE as well as name — see the docstring above for what the name alone
     cost.
     `unresolved` — `[(relpath, lineno, expression)]` the sweep could not resolve. NOT dropped."""
-    # CORPUS: THE WORKING TREE — the question is "what kinds can THIS checkout write", which is
-    # about the source on disk and not about what git has been told. An untracked module that
-    # calls `ledger.record` still writes that kind at runtime, so the index would be the wrong
-    # ground truth here (`_corpus_sweep`'s own distinction).
+    # The question is "what kinds can THIS checkout write": what SHIPS (an untracked module that
+    # calls `ledger.record` still writes that kind at runtime), in `os.walk` order.
     trees = {}
-    for dp, _dn, fn in os.walk(SRC):
-        if "__pycache__" in dp:
+    for rel, p in sorted(_support.iter_files(SRC, _support.SHIPS),
+                         key=lambda t: [(1, d) for d in t[0].split("/")[:-1]]
+                         + [(0, t[0].split("/")[-1])]):
+        if not rel.endswith(".py"):
             continue
-        for f in sorted(fn):
-            if not f.endswith(".py"):
-                continue
-            p = os.path.join(dp, f)
-            try:
-                with open(p, encoding="utf-8") as fh:
-                    trees[_support.posix_rel(p, SRC)] = ast.parse(fh.read())
-            except (OSError, SyntaxError):
-                continue
+        try:
+            with open(p, encoding="utf-8") as fh:
+                trees[_support.posix_rel(p, SRC)] = ast.parse(fh.read())
+        except (OSError, SyntaxError):
+            continue
 
     kinds, forwarders, unresolved = set(), {}, []
     # pass 1 — direct literals, module constants, and the forwarders

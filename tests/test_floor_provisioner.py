@@ -286,7 +286,7 @@ def no_route_path() -> str:
         # other place to find them. A DLL is not a command, so offering one cannot leak a route.
         for d in sorted(tool_dirs):
             try:
-                dlls = [f for f in os.listdir(d) if f.lower().endswith(".dll")]
+                dlls = [f for f in os.listdir(_support.fixture_root(d)) if f.lower().endswith(".dll")]
             except OSError:
                 continue
             for f in dlls:
@@ -409,7 +409,7 @@ class TheNoRouteFixtureAsksBASHWhereBASHWillLook(unittest.TestCase):
 
     def test_the_CONTROL_the_real_fixture_passes_its_own_round_trip(self):
         path = no_route_path()
-        linked = sorted(name for name in os.listdir(path))
+        linked = sorted(name for name in os.listdir(_support.fixture_root(path)))
         self.assertTrue(linked, "the fixture linked nothing")
         self.assertEqual((), _unreachable_from_bash(linked, path))
 

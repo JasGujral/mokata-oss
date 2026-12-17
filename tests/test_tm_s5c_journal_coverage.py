@@ -26,6 +26,7 @@ import unittest
 import _support  # noqa: F401  (puts src/ on the path)
 
 from mokata import MANIFEST_FILENAME, MOKATA_DIR, team_journal
+from mokata import team_journal_flush
 from mokata.config import Surface
 from mokata.init import init_repo
 from mokata.memory import MemoryItem, MemoryStore
@@ -383,7 +384,7 @@ def _seed(surface, op, key, base_revision):
 def _flush(surface, pg):
     from mokata import team_health
     healthy = team_health.HealthVerdict(team_health.HEALTHY, "reachable")
-    return team_journal.flush(surface, health=healthy, connect=lambda *a, **k: pg)
+    return team_journal_flush.flush(surface, health=healthy, connect=lambda *a, **k: pg)
 
 
 class TestStaleUpdateSurfacesConflict(_EnvClean):
@@ -557,7 +558,7 @@ class _LedgerSpy:
 def _flush_l(surface, pg, ledger=None):
     from mokata import team_health
     healthy = team_health.HealthVerdict(team_health.HEALTHY, "reachable")
-    return team_journal.flush(surface, health=healthy, connect=lambda *a, **k: pg, ledger=ledger)
+    return team_journal_flush.flush(surface, health=healthy, connect=lambda *a, **k: pg, ledger=ledger)
 
 
 class TestADbFailureMidFlushLeavesTheEntryPending(_EnvClean):

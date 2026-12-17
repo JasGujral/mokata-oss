@@ -86,11 +86,10 @@ def _identifiers(path):
 
 def _derived_modules():
     out = []
-    # CORPUS: THE WORKING TREE — and it must be. The question is "which modules in THIS checkout
-    # can resolve through the ambient machine", asked so the hostile leg's list cannot quietly go
-    # stale. A module added and not yet committed is exactly the one that needs catching, so the
-    # index would be the wrong corpus here.
-    for name in sorted(os.listdir(_TESTS)):
+    # The question is "which modules in THIS checkout can resolve through the ambient machine",
+    # asked so the hostile leg's list cannot quietly go stale. A module added and not yet committed
+    # is exactly the one that needs catching, so SHIPS (it carries an untracked module), not TRACKED.
+    for name in _support.listdir(_TESTS, _support.SHIPS):
         if not (name.startswith("test_") and name.endswith(".py")):
             continue
         if _identifiers(os.path.join(_TESTS, name)) & _RESOLVERS:
@@ -261,9 +260,9 @@ class TheRefusalIsACTUALLYWIRED(unittest.TestCase):
                       "_support.py is the one import on every test module's path; the refusal "
                       "lives there or it does not run")
         missing = []
-        # CORPUS: THE WORKING TREE — same reason as `_derived_modules`: an uncommitted module that
-        # skips `_support` is precisely the gap this assertion exists to find.
-        for n in sorted(os.listdir(_TESTS)):
+        # Same reason as `_derived_modules`: an uncommitted module that skips `_support` is
+        # precisely the gap this assertion exists to find, so SHIPS, not TRACKED.
+        for n in _support.listdir(_TESTS, _support.SHIPS):
             if not (n.startswith("test_") and n.endswith(".py")):
                 continue
             with io.open(os.path.join(_TESTS, n), encoding="utf-8") as mod:

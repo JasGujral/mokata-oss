@@ -9,10 +9,13 @@ run that doesn't exist degrades to a friendly message, never an error.
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 import os
 from dataclasses import dataclass, field
-from typing import Any, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
+
+from .errors import MokataError
 
 from .brainstorm import PIPELINE_PHASES
 
@@ -125,9 +128,10 @@ def _shipped_run_ids(store: Any, run_id: Optional[str] = None) -> set:
     RETIREMENT itself got truncated away, so a shipped run read as unshipped and `find_active_run`
     resurrected it as "the current run". Passing `run_id` asks the single-run question
     (`run_resolver._run_is_shipped`) and stops the scan at that run's first match."""
+    furthest: dict = {}
+    stamps: dict = {}
     try:
         from .progress_events import ProgressLog, RUN_FINISHED, STAGE_ENTER
-        furthest: dict = {}
         for e in ProgressLog.from_state_dir(store.root).read_events_backward():
             etype = e.get("type")
             if etype == RUN_FINISHED:
@@ -143,11 +147,29 @@ def _shipped_run_ids(store: Any, run_id: Optional[str] = None) -> set:
                 continue
             if rid not in furthest:
                 furthest[rid] = stage      # backward scan: the first seen IS the last logged
+                stamps[rid] = e.get("ts") or ""
             if run_id is not None:
                 break                      # the one run asked about is settled — read no further
     except Exception:
-        return set()
-    return {rid for rid, s in furthest.items() if s == "ship"}
+        swallowed()
+        furthest = {}
+    shipped = {rid for rid, s in furthest.items() if s == "ship"}
+    return _with_finish_index(store, shipped, furthest, stamps, run_id)
+
+
+def _with_finish_index(store: Any, shipped: set, furthest: dict, stamps: dict,
+                       run_id: Optional[str]) -> set:
+    """0.0.31 X1 (SX-7, M2) — the log's answer UNION the per-run finish index, minus a run whose
+    last logged stage (not ship) is newer than its finish (a later `stage_enter` re-activates it)."""
+    from .progress_finish import read_finish_index
+    index, _bad = read_finish_index(getattr(store, "root", "") or "")
+    for rid, at in index.items():
+        if run_id is not None and rid != run_id:
+            continue
+        if furthest.get(rid) not in (None, "ship") and (stamps.get(rid) or "") > at:
+            continue
+        shipped.add(rid)
+    return shipped
 
 
 def _root_of(store: Any) -> Optional[str]:
@@ -158,6 +180,7 @@ def _root_of(store: Any) -> Optional[str]:
         from .tdd_state import root_of_state_dir
         return root_of_state_dir(getattr(store, "root", "") or "")
     except Exception:
+        swallowed()
         return None
 
 
@@ -381,6 +404,7 @@ def _worktree_lines(surface: Any, progress: "RunProgress",
         emit_run_start_offer_once(surface, out=out.append, ascii_only=ascii_only)
         return ["", *out] if out else []
     except Exception:
+        swallowed()
         return []
 
 
@@ -395,6 +419,7 @@ def _user_stage_arc_lines(surface: Any, ascii_only: bool = False) -> List[str]:
     try:
         active, counter = _badge_state(surface)
     except Exception:
+        swallowed()
         return []
     if active is None:
         return []
@@ -448,6 +473,7 @@ def build_todo_items(surface: Any, run_id: Optional[str] = None,
         prog = build_progress(store, run_id=run_id, phases=phases,
                               root=getattr(surface, "root", None))
     except Exception:
+        swallowed()
         return {"summary": "", "items": []}
     if not prog.active:
         return {"summary": "", "items": []}
@@ -490,6 +516,7 @@ def _logged_user_stage(surface: Any, run_id: Optional[str]):
         from .progress_events import ProgressLog, STAGE_ENTER
         events = ProgressLog.from_surface(surface).read_events()
     except Exception:
+        swallowed()
         return None
     stage = None
     for e in events:
@@ -509,6 +536,7 @@ def statusline_enabled(surface: Any) -> bool:
     try:
         return bool((surface.manifest.setting("ux", {}) or {}).get("statusline", True))
     except Exception:
+        swallowed()
         return True
 
 
@@ -541,6 +569,7 @@ def badge_verbosity(surface: Any) -> str:
         v = (surface.manifest.setting("ux", {}) or {}).get("badge_verbosity", BADGE_FULL)
         return BADGE_MINIMAL if v == BADGE_MINIMAL else BADGE_FULL
     except Exception:
+        swallowed()
         return BADGE_FULL
 
 
@@ -604,6 +633,7 @@ def _badge_state(surface: Any, *, run_id: Optional[str] = None, session_mode: bo
             # any failure the badge falls through to the checkpoint-derived stage below (still true,
             # just less specific), so nothing degrades — and a notice printed from the statusline,
             # which the harness re-runs on every state change, would be the noisiest line in mokata.
+            swallowed()
             pass
         prog = build_progress(store, root=getattr(surface, "root", None))
     # checkpoint-derived candidate (today's behaviour) + the active run id to scope the log.
@@ -660,6 +690,7 @@ def build_stage_badge(surface: Any, *, session_name: Optional[str] = None,
                 from .run_resolver import resolve_badge_run
                 run_id = resolve_badge_run(surface.root, session_id)
             except Exception:
+                swallowed()
                 run_id = None
             active, counter = _badge_state(surface, run_id=run_id, session_mode=True)
         else:
@@ -669,6 +700,7 @@ def build_stage_badge(surface: Any, *, session_name: Optional[str] = None,
         # the surface could not be READ, and below, where it was read fine and named no run. One
         # string, two meanings, and the safe-looking meaning ("all quiet") always won: a badge that
         # says nothing when it does not know is the same lie as a green test that ran nothing.
+        swallowed()
         return BADGE_UNRESOLVED_ASCII if ascii_only else BADGE_UNRESOLVED
     if active is None:
         return BADGE_NO_RUN                  # a REAL answer: this session is bound to no run
@@ -682,6 +714,7 @@ def build_stage_badge(surface: Any, *, session_name: Optional[str] = None,
     try:
         verbosity = badge_verbosity(surface)
     except Exception:
+        swallowed()
         verbosity = BADGE_FULL
     if verbosity == BADGE_MINIMAL:
         ell = "..." if ascii_only else "…"
@@ -743,6 +776,7 @@ def statusline_badge(surface: Any, *, session_name: Optional[str] = None,
     try:
         mode = mode_badge(surface, ascii_only=ascii_only)
     except Exception:
+        swallowed()
         from .run_mode import LOCAL
         mode = LOCAL
     stage = build_stage_badge(surface, session_name=session_name, session_id=session_id,
@@ -762,6 +796,7 @@ def _wait_segment(surface: Any) -> str:
         from . import awaiting
         return awaiting.statusline_segment(getattr(surface, "root", "."))
     except Exception:
+        swallowed()
         return ""
 
 
@@ -806,6 +841,7 @@ def active_skill_surface(surface: Any, *, state: str = "active") -> str:
     try:
         active, _counter = _badge_state(surface)
     except Exception:
+        swallowed()
         return ""
     from .skill_contracts import CONTRACTS
     if active is None or active not in CONTRACTS:
@@ -876,6 +912,7 @@ def _ledger_tail(ledger: Any, n: int) -> List[dict]:
     try:
         return list(ledger.entries())[-n:]
     except Exception:
+        swallowed()
         return []
 
 
@@ -1003,6 +1040,7 @@ def _badge_agents(surface: Any) -> str:
         ledger = AuditLedger.from_mokata_dir(surface.mokata_dir)
         return agents_summary(build_run_lanes(surface.state, ledger=ledger))
     except Exception:
+        swallowed()
         return ""
 
 
@@ -1040,4 +1078,139 @@ def _develop_counter(surface: Any) -> str:
         ledger = AuditLedger.from_mokata_dir(surface.mokata_dir)
         return develop_counter(build_run_lanes(surface.state, ledger=ledger))
     except Exception:
+        swallowed()
         return ""
+
+
+# ======================================================================== idle retire (X1)
+
+
+#: The proposal key every idle-retire is filed under (`approval.propose` needs a run id; a batch
+#: has none of its own).
+RETIRE_RUN_ID = "retire-runs"
+RETIRE_TOOL = "progress_retire"
+RETIRE_LANDING = "retired"
+
+
+@dataclass(frozen=True)
+class IdleRun:
+    run_id: str
+    title: str
+    idle_days: float
+    debris: bool
+
+
+def idle_runs(root: str, days: float, now: Optional[float] = None) -> List[IdleRun]:
+    """Runs that are unshipped, not live, unclaimed, unbound and idle more than `days`. One listing
+    of the state dir plus one stat per run file. Debris = a self-test run: approver `playbook` and
+    no spec, checkpoint or RED."""
+    import time as _time
+    from .run_intent import run_claimants
+    from .run_resolver import BINDING_PREFIX, RUN_STATE_PREFIXES, live_runs
+    from .state import StateStore
+    from .tdd_state import state_dir
+    now = _time.time() if now is None else now
+    d = state_dir(root)
+    store = StateStore(d)
+    latest: Dict[str, float] = {}
+    kinds: Dict[str, set] = {}
+    bound: set = set()
+    try:
+        with os.scandir(d) as entries:
+            for e in entries:
+                n = e.name
+                if not n.endswith(".json"):
+                    continue
+                if n.startswith(BINDING_PREFIX):
+                    data = store.read(n[:-len(".json")])
+                    if isinstance(data, dict) and data.get("run_id"):
+                        bound.add(str(data["run_id"]))
+                    continue
+                for p in RUN_STATE_PREFIXES:
+                    if n.startswith(p):
+                        rid = n[len(p):-len(".json")]
+                        latest[rid] = max(latest.get(rid, 0.0), e.stat().st_mtime)
+                        kinds.setdefault(rid, set()).add(p)
+                        break
+    except OSError:
+        return []
+    shipped = _shipped_run_ids(store)
+    cands = {r for r, t in latest.items()
+             if r and r not in shipped and r not in bound and (now - t) > days * 86400}
+    live = set(live_runs(root, cands))
+    out = []
+    for r in sorted(cands - live):
+        if run_claimants(root, r):
+            continue
+        out.append(IdleRun(r, _run_title(store, r), (now - latest[r]) / 86400.0,
+                           _is_debris(store, r, kinds.get(r, set()))))
+    return out
+
+
+def _run_title(store: Any, run_id: str) -> str:
+    for key in ("emitted_spec__" + run_id, "approved_approach__" + run_id):
+        try:
+            data = store.read(key)
+        except (OSError, ValueError, MokataError):
+            return "(unreadable)"
+        if isinstance(data, dict):
+            t = data.get("title") or data.get("topic")
+            if t:
+                return str(t)[:80]
+    return "(untitled)"
+
+
+def _is_debris(store: Any, run_id: str, kinds: set) -> bool:
+    if kinds - {"approved_approach__", "tdd_phase__"}:
+        return False                       # a spec or a checkpoint: a real run
+    try:
+        appr = store.read("approved_approach__" + run_id)
+        phase = store.read("tdd_phase__" + run_id)
+    except (OSError, ValueError, MokataError):
+        return False                       # unreadable is not debris: it is listed by id
+    if not isinstance(appr, dict) or appr.get("approver") != "playbook":
+        return False
+    return _only_playbook_reds(phase)
+
+
+def _only_playbook_reds(phase: Any) -> bool:
+    """The playbook records its OWN two STORY tests RED (`playbook.STORY`); any other RED, or any
+    GREEN, is real work (the note said "no RED"; the code shows every self-test run has these two)."""
+    if phase is None:
+        return True
+    if not isinstance(phase, dict):
+        return False
+    from .playbook import STORY
+    own = {t["name"] for t in STORY["tests"]}
+    red = phase.get("red") or []
+    return not phase.get("green") and isinstance(red, list) and set(red) <= own
+
+
+def retire_args(days: float, runs: List[IdleRun]) -> Dict[str, Any]:
+    return {"idle_days": days, "runs": sorted(r.run_id for r in runs)}
+
+
+def retire_preview(days: float, runs: List[IdleRun]) -> str:
+    real = [r for r in runs if not r.debris]
+    debris = len(runs) - len(real)
+    lines = [f"RETIRE {len(runs)} idle run(s) (idle > {days:g} day(s); unshipped, not live, "
+             f"unclaimed, unbound). Files stay; each stays resumable by `--run <id>`.",
+             f"  self-test debris (playbook, no spec/checkpoint/RED): {debris}"]
+    for r in real:
+        lines.append(f"  {r.run_id}  {r.title}  (idle {r.idle_days:.0f}d)")
+    return "\n".join(lines)
+
+
+def retire(root: str, runs: List[str], *, ledger: Any = None) -> int:
+    """Write `run_finished__<run>` for each (landing `retired`). Moves and deletes nothing."""
+    from .progress_events import _now_iso
+    from .progress_finish import write_finish_index
+    from .state import StateStore
+    from .tdd_state import state_dir
+    store = StateStore(state_dir(root))
+    at = _now_iso()
+    for r in runs:
+        write_finish_index(store, r, RETIRE_LANDING, at)
+    if ledger is not None:
+        ledger.record("runs_retired", count=len(runs))
+    return len(runs)

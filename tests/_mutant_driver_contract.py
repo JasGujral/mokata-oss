@@ -437,25 +437,22 @@ def discover_drivers(root):
     those and `test_mutant_driver_contract` reds.
     """
     found = []
-    for dirpath, dirnames, filenames in os.walk(root):
-        here = _support.posix_rel(dirpath, root).replace(os.sep, "/")
-        prefix = "" if here == "." else here + "/"
-        dirnames[:] = [d for d in dirnames
-                       if d not in SKIP_DIRS and (prefix + d) not in SKIP_PATHS]
-        for filename in filenames:
-            if not filename.endswith(".sh"):
-                continue
-            full = os.path.join(dirpath, filename)
-            rel = _support.posix_rel(full, root).replace(os.sep, "/")
-            if rel == MUTATOR_RELPATH:
-                continue
-            try:
-                with open(full, encoding="utf-8") as fh:
-                    text = fh.read()
-            except (OSError, UnicodeDecodeError):
-                continue
-            if MUTATOR_REFERENCE in text:
-                found.append(rel)
+    # TRACKED: a driver may be an internal script (`scripts/release.sh`, `docs/build/` kits) SHIPS
+    # drops, and the pin it is graded against counts committed drivers.
+    for rel, full in _support.iter_files(root, _support.TRACKED, skip_dirs=tuple(SKIP_DIRS)):
+        if not rel.endswith(".sh"):
+            continue
+        if any(rel.startswith(p + "/") for p in SKIP_PATHS):      # anchored at the root
+            continue
+        if rel == MUTATOR_RELPATH:
+            continue
+        try:
+            with open(full, encoding="utf-8") as fh:
+                text = fh.read()
+        except (OSError, UnicodeDecodeError):
+            continue
+        if MUTATOR_REFERENCE in text:
+            found.append(rel)
     return tuple(sorted(found))
 
 
@@ -498,17 +495,17 @@ INTERNAL_ROOT = "docs/build"
 # and leave the class open. What this file adds is the thing that was missing: a FOURTH one is now
 # a test failure rather than another undeclared instance.
 DECLARED_INTERNAL_DRIVERS = {
-    "docs/build/handoff/03a-mutants.sh": "stage 3a batch, filed beside its report (0.0.18)",
-    "docs/build/handoff/04-mutants.sh": "stage 4 batch, filed beside its report (0.0.18)",
-    "docs/build/handoff/05-mutants.sh": "stage 5 batch, filed beside its report (0.0.18)",
-    "docs/build/handoff/03a-second-silent-allow-mutants.sh":
+    "docs/build/archive/handoff/03a-mutants.sh": "stage 3a batch, filed beside its report (0.0.18)",
+    "docs/build/archive/handoff/04-mutants.sh": "stage 4 batch, filed beside its report (0.0.18)",
+    "docs/build/archive/handoff/05-mutants.sh": "stage 5 batch, filed beside its report (0.0.18)",
+    "docs/build/archive/handoff/03a-second-silent-allow-mutants.sh":
         "stage 03a batch, filed beside its report (0.0.19). ⚠ NOT `03a-mutants.sh` — the stage "
         "NUMBER repeats across releases and that name is 0.0.18's. Unlike the three above it "
         "CONFORMS, so it appears here and NOT in DECLARED_NONCONFORMING.",
-    "docs/build/handoff/07-mutants.sh":
+    "docs/build/archive/handoff/07-mutants.sh":
         "stage 07 batch (0.0.19), filed beside its report. CONFORMS — it is in this table for its "
         "LOCATION only, and NOT in DECLARED_NONCONFORMING.",
-    "docs/build/handoff/07-assertion-weight.sh":
+    "docs/build/archive/handoff/07-assertion-weight.sh":
         "stage 07 (0.0.19). ⚠ NOT A MUTANT DRIVER, and declared rather than hidden. It is "
         "discovered because it NAMES `scripts/mutate.sh` in a comment explaining why it "
         "deliberately does not use it: showing that an assertion carries the weight needs TWO "
@@ -517,7 +514,7 @@ DECLARED_INTERNAL_DRIVERS = {
         "same as one that calls it — the mention-versus-call distinction `disabled_calls` draws in "
         "_release_repo_guards. Rewording the comment to dodge the sweep would be hiding from it; "
         "it is declared here and, being no driver at all, in DECLARED_NONCONFORMING entire.",
-    "docs/build/handoff/09a-mutants.sh":
+    "docs/build/archive/handoff/09a-mutants.sh":
         "stage 09a batch (0.0.19, F13 — the Windows audio arm), filed beside its report. "
         "CONFORMS — it is in this table for its LOCATION only, and NOT in DECLARED_NONCONFORMING.",
 }
@@ -564,11 +561,11 @@ def location_verdict(rel):
 # `=== end of batch ===` under it. The elements below are what `missing_elements` returns; the
 # summary line is absent too and is not separately charged, for the reason given at that check.
 DECLARED_NONCONFORMING = {
-    "docs/build/handoff/03a-mutants.sh": frozenset({
+    "docs/build/archive/handoff/03a-mutants.sh": frozenset({
         RUN_COUNTED, VERDICT_COUNTED, NO_VERDICT_ABORTS, TOTAL_DECLARED}),
-    "docs/build/handoff/04-mutants.sh": frozenset({
+    "docs/build/archive/handoff/04-mutants.sh": frozenset({
         RUN_COUNTED, VERDICT_COUNTED, NO_VERDICT_ABORTS, TOTAL_DECLARED}),
-    "docs/build/handoff/05-mutants.sh": frozenset({
+    "docs/build/archive/handoff/05-mutants.sh": frozenset({
         RUN_COUNTED, VERDICT_COUNTED, NO_VERDICT_ABORTS, TOTAL_DECLARED}),
     # Not a driver — see its entry in DECLARED_INTERNAL_DRIVERS. It implements NO element of the
     # contract because it invokes no mutator, so the whole contract is listed. If it ever grows
@@ -577,7 +574,7 @@ DECLARED_NONCONFORMING = {
     # Every element EXCEPT `total-equals-call-sites`, which `missing_elements` reports
     # conditionally: with no TOTAL declared there is nothing for the call-site count to disagree
     # with, so charging both would make one absence read as two (§7f).
-    "docs/build/handoff/07-assertion-weight.sh":
+    "docs/build/archive/handoff/07-assertion-weight.sh":
         frozenset(set(CONTRACT) - {TOTAL_MATCHES_CALL_SITES}),
 }
 
@@ -587,27 +584,27 @@ DECLARED_NONCONFORMING = {
 # the bytes the verifier read. Filed as `HANDOFF-MUTANT-DRIVERS-UNCOUNTED-0029-A` (doc 84, Low):
 # later lanes drive mutants through `tests/_run_mutants.sh`.
 _LANE_A_0029_DRIVERS = tuple(
-    "docs/build/handoff/0029-evidence/A/mutants%s.sh" % n
+    "docs/build/archive/handoff/0029-evidence/A/mutants%s.sh" % n
     for n in ("", "2", "3", "4", "5", "6", "7", "8", "9", "10", "10b", "11"))
 for _name in _LANE_A_0029_DRIVERS:
     DECLARED_INTERNAL_DRIVERS[_name] = "0.0.29 lane A round batch, filed in its evidence directory"
     DECLARED_NONCONFORMING[_name] = frozenset({
         NONZERO_ABORTS, RUN_COUNTED, VERDICT_COUNTED, NO_VERDICT_ABORTS, TOTAL_DECLARED})
 del _name
-DECLARED_INTERNAL_DRIVERS["docs/build/handoff/0029-evidence/H-a/h-a-mutants.sh"] = (
+DECLARED_INTERNAL_DRIVERS["docs/build/archive/handoff/0029-evidence/H-a/h-a-mutants.sh"] = (
     "0.0.29 lane H-a batch (rounds 1 and 2), filed in its evidence directory. CONFORMS — it is in "
     "this table for its LOCATION only, and NOT in DECLARED_NONCONFORMING.")
 
 # 0.0.29 lane G's batch: it IMPLEMENTS the contract (copied from `tests/_run_mutants.sh`), so it is
 # declared for its LOCATION only and is NOT in DECLARED_NONCONFORMING.
-DECLARED_INTERNAL_DRIVERS["docs/build/handoff/0029-evidence/G/mutants.sh"] = (
+DECLARED_INTERNAL_DRIVERS["docs/build/archive/handoff/0029-evidence/G/mutants.sh"] = (
     "0.0.29 lane G batch, filed beside its report in the evidence directory; CONFORMS")
 
 # 0.0.30 wave-2 integration fix's two batches: one-mutant-per-call scripts that let `mutate.sh`
 # print each verdict and count nothing — the 0.0.29 lane A shape. Evidence only, never re-run;
 # declared rather than rewritten so the evidence stays the bytes the coordinator read.
-for _name in ("docs/build/handoff/0030-evidence/W2/mutants.sh",
-              "docs/build/handoff/0030-evidence/W2/mutants2.sh"):
+for _name in ("docs/build/archive/handoff/0030-evidence/W2/mutants.sh",
+              "docs/build/archive/handoff/0030-evidence/W2/mutants2.sh"):
     DECLARED_INTERNAL_DRIVERS[_name] = "0.0.30 wave-2 integration fix batch, filed in its evidence directory"
     DECLARED_NONCONFORMING[_name] = frozenset({
         "no-verdict-aborts", "rc-captured", "run-counted", "total-declared",
@@ -615,121 +612,121 @@ for _name in ("docs/build/handoff/0030-evidence/W2/mutants.sh",
 del _name
 
 # 0.0.30 lane D's batch: the same one-mutant-per-call shape as wave 2's, filed beside its report.
-DECLARED_INTERNAL_DRIVERS["docs/build/handoff/0030-evidence/D/mutants.sh"] = (
+DECLARED_INTERNAL_DRIVERS["docs/build/archive/handoff/0030-evidence/D/mutants.sh"] = (
     "0.0.30 lane D batch (M1-M19, M6b), filed in its evidence directory")
-DECLARED_NONCONFORMING["docs/build/handoff/0030-evidence/D/mutants.sh"] = frozenset({
+DECLARED_NONCONFORMING["docs/build/archive/handoff/0030-evidence/D/mutants.sh"] = frozenset({
     "no-verdict-aborts", "rc-captured", "run-counted", "total-declared",
     "verdict-parsed-and-counted"})
 # 0.0.30 lane D fix round 2: the same shape again, beside the first (the verifier's survivors, R1-R8
 # and the first run's batch re-run).
-DECLARED_INTERNAL_DRIVERS["docs/build/handoff/0030-evidence/D/mutants-r2.sh"] = (
+DECLARED_INTERNAL_DRIVERS["docs/build/archive/handoff/0030-evidence/D/mutants-r2.sh"] = (
     "0.0.30 lane D fix-round-2 batch (verifier survivors, R1-R8, D-M1..D-M19), filed in its "
     "evidence directory")
-DECLARED_INTERNAL_DRIVERS["docs/build/handoff/0030-evidence/D/mutants-r3.sh"] = (
+DECLARED_INTERNAL_DRIVERS["docs/build/archive/handoff/0030-evidence/D/mutants-r3.sh"] = (
     "0.0.30 lane D fix-round-3 batch (K1-K4, N7, N8, R1), filed in its evidence directory")
-DECLARED_NONCONFORMING["docs/build/handoff/0030-evidence/D/mutants-r3.sh"] = frozenset({
+DECLARED_NONCONFORMING["docs/build/archive/handoff/0030-evidence/D/mutants-r3.sh"] = frozenset({
     "no-verdict-aborts", "rc-captured", "run-counted", "total-declared",
     "verdict-parsed-and-counted"})
-DECLARED_NONCONFORMING["docs/build/handoff/0030-evidence/D/mutants-r2.sh"] = frozenset({
+DECLARED_NONCONFORMING["docs/build/archive/handoff/0030-evidence/D/mutants-r2.sh"] = frozenset({
     "no-verdict-aborts", "rc-captured", "run-counted", "total-declared",
     "verdict-parsed-and-counted"})
-DECLARED_INTERNAL_DRIVERS["docs/build/handoff/0030-evidence/A/verify/bin/mut.sh"] = (
+DECLARED_INTERNAL_DRIVERS["docs/build/archive/handoff/0030-evidence/A/verify/bin/mut.sh"] = (
     "0.0.30 lane A verifier's one-mutation wrapper around scripts/mutate.sh (verify/bin/mut.sh)")
-DECLARED_NONCONFORMING["docs/build/handoff/0030-evidence/A/verify/bin/mut.sh"] = frozenset({
+DECLARED_NONCONFORMING["docs/build/archive/handoff/0030-evidence/A/verify/bin/mut.sh"] = frozenset({
     "abort-carries-the-mutator-status", "no-status-exempted", "no-verdict-aborts", "nonzero-aborts",
     "rc-captured", "run-counted", "summary-emitted", "total-declared", "verdict-parsed-and-counted"})
 # 0.0.30 W3 (the integration fix after lane D's merge): the same one-mutant-per-call shape, filed
 # beside its report — evidence only, declared rather than rewritten.
-DECLARED_INTERNAL_DRIVERS["docs/build/handoff/0030-evidence/W3/mutants.sh"] = (
+DECLARED_INTERNAL_DRIVERS["docs/build/archive/handoff/0030-evidence/W3/mutants.sh"] = (
     "0.0.30 W3 integration-fix batch (W3-M1..M5, M1b, re-pointed B6), filed in its evidence directory")
-DECLARED_NONCONFORMING["docs/build/handoff/0030-evidence/W3/mutants.sh"] = frozenset({
+DECLARED_NONCONFORMING["docs/build/archive/handoff/0030-evidence/W3/mutants.sh"] = frozenset({
     "no-verdict-aborts", "rc-captured", "run-counted", "total-declared",
     "verdict-parsed-and-counted"})
 # 0.0.30 lane A (honest claims): the same one-mutant-per-call shape, filed beside its report.
-DECLARED_INTERNAL_DRIVERS["docs/build/handoff/0030-evidence/A/mutants.sh"] = (
+DECLARED_INTERNAL_DRIVERS["docs/build/archive/handoff/0030-evidence/A/mutants.sh"] = (
     "0.0.30 lane A honest-claims batch (A-M1..M16: spec §7 (a)-(e) plus the guards A added), filed "
     "in its evidence directory")
-DECLARED_NONCONFORMING["docs/build/handoff/0030-evidence/A/mutants.sh"] = frozenset({
+DECLARED_NONCONFORMING["docs/build/archive/handoff/0030-evidence/A/mutants.sh"] = frozenset({
     "no-verdict-aborts", "rc-captured", "run-counted", "total-declared",
     "verdict-parsed-and-counted"})
 # 0.0.30 lane A round 2: the round-2 batch, filed in the evidence directory (the verifier's repro scripts sit one
 # level down in verify/bin/, which driver discovery does not reach).
-DECLARED_INTERNAL_DRIVERS["docs/build/handoff/0030-evidence/A/verify2/bin/mutants.sh"] = (
+DECLARED_INTERNAL_DRIVERS["docs/build/archive/handoff/0030-evidence/A/verify2/bin/mutants.sh"] = (
     "0.0.30 lane A round-2 verifier's mutant script (mutants.sh), copied into the evidence directory unchanged")
-DECLARED_NONCONFORMING["docs/build/handoff/0030-evidence/A/verify2/bin/mutants.sh"] = frozenset({
+DECLARED_NONCONFORMING["docs/build/archive/handoff/0030-evidence/A/verify2/bin/mutants.sh"] = frozenset({
     "no-verdict-aborts", "nonzero-aborts", "run-counted", "total-declared",
     "verdict-parsed-and-counted"})
-DECLARED_INTERNAL_DRIVERS["docs/build/handoff/0030-evidence/A/verify2/bin/spot.sh"] = (
+DECLARED_INTERNAL_DRIVERS["docs/build/archive/handoff/0030-evidence/A/verify2/bin/spot.sh"] = (
     "0.0.30 lane A round-2 verifier's mutant script (spot.sh), copied into the evidence directory unchanged")
-DECLARED_NONCONFORMING["docs/build/handoff/0030-evidence/A/verify2/bin/spot.sh"] = frozenset({
+DECLARED_NONCONFORMING["docs/build/archive/handoff/0030-evidence/A/verify2/bin/spot.sh"] = frozenset({
     "no-verdict-aborts", "nonzero-aborts", "run-counted", "total-declared",
     "verdict-parsed-and-counted"})
-DECLARED_INTERNAL_DRIVERS["docs/build/handoff/0030-evidence/A/verify3/bin/mutants.sh"] = (
+DECLARED_INTERNAL_DRIVERS["docs/build/archive/handoff/0030-evidence/A/verify3/bin/mutants.sh"] = (
     "0.0.30 lane A round 4 verifier repro driver (mutants.sh), copied into the evidence directory; not shipped")
-DECLARED_NONCONFORMING["docs/build/handoff/0030-evidence/A/verify3/bin/mutants.sh"] = frozenset({
+DECLARED_NONCONFORMING["docs/build/archive/handoff/0030-evidence/A/verify3/bin/mutants.sh"] = frozenset({
     "no-verdict-aborts", "nonzero-aborts", "run-counted", "total-declared", "verdict-parsed-and-counted"})
-DECLARED_INTERNAL_DRIVERS["docs/build/handoff/0030-evidence/A/verify3/bin/mutants3.sh"] = (
+DECLARED_INTERNAL_DRIVERS["docs/build/archive/handoff/0030-evidence/A/verify3/bin/mutants3.sh"] = (
     "0.0.30 lane A round 4 verifier repro driver (mutants3.sh), copied into the evidence directory; not shipped")
-DECLARED_NONCONFORMING["docs/build/handoff/0030-evidence/A/verify3/bin/mutants3.sh"] = frozenset({
+DECLARED_NONCONFORMING["docs/build/archive/handoff/0030-evidence/A/verify3/bin/mutants3.sh"] = frozenset({
     "no-verdict-aborts", "rc-captured", "run-counted", "total-declared", "verdict-parsed-and-counted"})
-DECLARED_INTERNAL_DRIVERS["docs/build/handoff/0030-evidence/A/verify3/bin/spot.sh"] = (
+DECLARED_INTERNAL_DRIVERS["docs/build/archive/handoff/0030-evidence/A/verify3/bin/spot.sh"] = (
     "0.0.30 lane A round 4 verifier repro driver (spot.sh), copied into the evidence directory; not shipped")
-DECLARED_NONCONFORMING["docs/build/handoff/0030-evidence/A/verify3/bin/spot.sh"] = frozenset({
+DECLARED_NONCONFORMING["docs/build/archive/handoff/0030-evidence/A/verify3/bin/spot.sh"] = frozenset({
     "no-verdict-aborts", "nonzero-aborts", "run-counted", "total-declared", "verdict-parsed-and-counted"})
-DECLARED_INTERNAL_DRIVERS["docs/build/handoff/0030-evidence/A/mutants-r4.sh"] = (
+DECLARED_INTERNAL_DRIVERS["docs/build/archive/handoff/0030-evidence/A/mutants-r4.sh"] = (
     "0.0.30 lane A round 4 batch (the verifier's Z1-Z16 re-pointed, the allowlist rule, the derived cli_direct, the surfaces), filed in its evidence directory")
-DECLARED_NONCONFORMING["docs/build/handoff/0030-evidence/A/mutants-r4.sh"] = frozenset({
+DECLARED_NONCONFORMING["docs/build/archive/handoff/0030-evidence/A/mutants-r4.sh"] = frozenset({
     "no-verdict-aborts", "rc-captured", "run-counted", "total-declared",
     "verdict-parsed-and-counted"})
-DECLARED_INTERNAL_DRIVERS["docs/build/handoff/0030-evidence/A/mutants-r3.sh"] = (
+DECLARED_INTERNAL_DRIVERS["docs/build/archive/handoff/0030-evidence/A/mutants-r3.sh"] = (
     "0.0.30 lane A round 3 batch (the verifier's Y1-Y8 re-pointed, plus the round-3 guards), filed in its evidence directory")
-DECLARED_NONCONFORMING["docs/build/handoff/0030-evidence/A/mutants-r3.sh"] = frozenset({
+DECLARED_NONCONFORMING["docs/build/archive/handoff/0030-evidence/A/mutants-r3.sh"] = frozenset({
     "no-verdict-aborts", "rc-captured", "run-counted", "total-declared",
     "verdict-parsed-and-counted"})
-DECLARED_INTERNAL_DRIVERS["docs/build/handoff/0030-evidence/A/mutants-r2.sh"] = (
+DECLARED_INTERNAL_DRIVERS["docs/build/archive/handoff/0030-evidence/A/mutants-r2.sh"] = (
     "0.0.30 lane A round 2 evidence driver (mutants-r2.sh); one mutation per call or a repro script, not a batch driver")
-DECLARED_NONCONFORMING["docs/build/handoff/0030-evidence/A/mutants-r2.sh"] = frozenset({
+DECLARED_NONCONFORMING["docs/build/archive/handoff/0030-evidence/A/mutants-r2.sh"] = frozenset({
     "no-verdict-aborts", "rc-captured", "run-counted", "total-declared",
     "verdict-parsed-and-counted"})
 
-DECLARED_INTERNAL_DRIVERS["docs/build/handoff/0030-evidence/A/mutants-r5.sh"] = (
+DECLARED_INTERNAL_DRIVERS["docs/build/archive/handoff/0030-evidence/A/mutants-r5.sh"] = (
     "0.0.30 lane A round 5 batch (tier U, unique reasons, the == ceiling, the HOME diff, the trust-page render, the TRUST-SUMMARY homes, verify4's Q3-Q10 re-pointed), filed in its evidence directory")
-DECLARED_NONCONFORMING["docs/build/handoff/0030-evidence/A/mutants-r5.sh"] = frozenset({
+DECLARED_NONCONFORMING["docs/build/archive/handoff/0030-evidence/A/mutants-r5.sh"] = frozenset({
     "no-verdict-aborts", "rc-captured", "run-counted", "total-declared",
     "verdict-parsed-and-counted"})
-DECLARED_INTERNAL_DRIVERS["docs/build/handoff/0030-evidence/A/mutants-r6.sh"] = (
+DECLARED_INTERNAL_DRIVERS["docs/build/archive/handoff/0030-evidence/A/mutants-r6.sh"] = (
     "0.0.30 lane A round 6 batch (asks derived per verb, atoms classified, a reason unique by its stem, copies recognised at their source, the JS scanner, text decided by bytes, the instances), filed in its evidence directory")
-DECLARED_NONCONFORMING["docs/build/handoff/0030-evidence/A/mutants-r6.sh"] = frozenset({
+DECLARED_NONCONFORMING["docs/build/archive/handoff/0030-evidence/A/mutants-r6.sh"] = frozenset({
     "no-verdict-aborts", "rc-captured", "run-counted", "total-declared",
     "verdict-parsed-and-counted"})
-DECLARED_INTERNAL_DRIVERS["docs/build/handoff/0030-evidence/A/mutants-r7.sh"] = (
+DECLARED_INTERNAL_DRIVERS["docs/build/archive/handoff/0030-evidence/A/mutants-r7.sh"] = (
     "0.0.30 lane A round 7 batch (a reason carries no locator, no reason says the sentence is not a claim, the run-state gates' scope is said once by an atom, a render's copy is covered at its source, the dial and passphrase wording follows the code), filed in its evidence directory")
-DECLARED_NONCONFORMING["docs/build/handoff/0030-evidence/A/mutants-r7.sh"] = frozenset({
+DECLARED_NONCONFORMING["docs/build/archive/handoff/0030-evidence/A/mutants-r7.sh"] = frozenset({
     "no-verdict-aborts", "rc-captured", "run-counted", "total-declared",
     "verdict-parsed-and-counted"})
-DECLARED_INTERNAL_DRIVERS["docs/build/handoff/0030-evidence/A/mutants-r8.sh"] = (
+DECLARED_INTERNAL_DRIVERS["docs/build/archive/handoff/0030-evidence/A/mutants-r8.sh"] = (
     "0.0.30 lane A round 8 batch (fenced transcripts are prose, a tutorial step calls the code with parameters it has, trust vocabulary in any grammatical position, an exemption row is needed and a reason is judged against meaning), filed in its evidence directory")
-DECLARED_NONCONFORMING["docs/build/handoff/0030-evidence/A/mutants-r8.sh"] = frozenset({
+DECLARED_NONCONFORMING["docs/build/archive/handoff/0030-evidence/A/mutants-r8.sh"] = frozenset({
     "no-verdict-aborts", "rc-captured", "run-counted", "total-declared",
     "verdict-parsed-and-counted"})
-DECLARED_INTERNAL_DRIVERS["docs/build/handoff/0030-evidence/A/mutants-r8fix.sh"] = (
+DECLARED_INTERNAL_DRIVERS["docs/build/archive/handoff/0030-evidence/A/mutants-r8fix.sh"] = (
     "0.0.30 lane A round-8 fix batch (trust vocabulary read before the shape filter and in every spelling, a tutorial step checked in every fence kind and invocation form, a trust-page reason judged by meaning), filed in its evidence directory")
-DECLARED_NONCONFORMING["docs/build/handoff/0030-evidence/A/mutants-r8fix.sh"] = frozenset({
+DECLARED_NONCONFORMING["docs/build/archive/handoff/0030-evidence/A/mutants-r8fix.sh"] = frozenset({
     "no-verdict-aborts", "rc-captured", "run-counted", "total-declared",
     "verdict-parsed-and-counted"})
-DECLARED_INTERNAL_DRIVERS["docs/build/handoff/0030-evidence/A/mutants-r8fix-v8.sh"] = (
+DECLARED_INTERNAL_DRIVERS["docs/build/archive/handoff/0030-evidence/A/mutants-r8fix-v8.sh"] = (
     "0.0.30 lane A round-8 fix: verify8's eight survivors (V8-S1 to V8-S8) re-planted as real-file mutations, filed in its evidence directory")
-DECLARED_NONCONFORMING["docs/build/handoff/0030-evidence/A/mutants-r8fix-v8.sh"] = frozenset({
+DECLARED_NONCONFORMING["docs/build/archive/handoff/0030-evidence/A/mutants-r8fix-v8.sh"] = frozenset({
     "no-verdict-aborts", "rc-captured", "run-counted", "total-declared",
     "verdict-parsed-and-counted"})
-DECLARED_INTERNAL_DRIVERS["docs/build/handoff/0030-evidence/A/verify4/bin/mutants-q.sh"] = (
+DECLARED_INTERNAL_DRIVERS["docs/build/archive/handoff/0030-evidence/A/verify4/bin/mutants-q.sh"] = (
     "0.0.30 lane A round 4 verifier's Q-series mutant driver, copied into the evidence directory; not shipped")
-DECLARED_NONCONFORMING["docs/build/handoff/0030-evidence/A/verify4/bin/mutants-q.sh"] = frozenset({
+DECLARED_NONCONFORMING["docs/build/archive/handoff/0030-evidence/A/verify4/bin/mutants-q.sh"] = frozenset({
     "no-verdict-aborts", "rc-captured", "run-counted", "total-declared",
     "verdict-parsed-and-counted"})
-DECLARED_INTERNAL_DRIVERS["docs/build/handoff/0030-evidence/A/verify4/bin/final_check.sh"] = (
+DECLARED_INTERNAL_DRIVERS["docs/build/archive/handoff/0030-evidence/A/verify4/bin/final_check.sh"] = (
     "0.0.30 lane A round 4 verifier's summary script (final_check.sh), copied into the evidence directory; not shipped")
-DECLARED_NONCONFORMING["docs/build/handoff/0030-evidence/A/verify4/bin/final_check.sh"] = frozenset({
+DECLARED_NONCONFORMING["docs/build/archive/handoff/0030-evidence/A/verify4/bin/final_check.sh"] = frozenset({
     "abort-carries-the-mutator-status", "no-status-exempted", "no-verdict-aborts", "nonzero-aborts",
     "rc-captured", "run-counted", "summary-emitted", "total-declared",
     "verdict-parsed-and-counted"})

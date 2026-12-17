@@ -63,6 +63,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
@@ -115,12 +116,18 @@ class Task:
     consumes: str = ""
     produces: str = ""
     parallel: bool = False
+    #: 0.0.31 SK-6 — one checkable step at a time: ((action, expect), ...). Serialized only when
+    #: set, so a plan with no steps keeps its sealed hash.
+    steps: Tuple[Tuple[str, str], ...] = ()
 
     def to_dict(self) -> Dict[str, Any]:
-        return {"id": self.id, "title": self.title, "ac_ids": list(self.ac_ids),
-                "scope": list(self.scope), "files": list(self.files),
-                "depends_on": list(self.depends_on), "consumes": self.consumes,
-                "produces": self.produces, "parallel": self.parallel}
+        out = {"id": self.id, "title": self.title, "ac_ids": list(self.ac_ids),
+               "scope": list(self.scope), "files": list(self.files),
+               "depends_on": list(self.depends_on), "consumes": self.consumes,
+               "produces": self.produces, "parallel": self.parallel}
+        if self.steps:
+            out["steps"] = [{"action": a, "expect": e} for a, e in self.steps]
+        return out
 
     def covers(self, path: str, root: str = "") -> bool:
         """Is `path` inside this task's surface (its scope globs, or one of its named files)?"""
@@ -146,7 +153,33 @@ def tasks_from_state(raw: Any) -> Tuple[Task, ...]:
                         files=_strs(t.get("files")), depends_on=_strs(t.get("depends_on")),
                         consumes=str(t.get("consumes", "") or ""),
                         produces=str(t.get("produces", "") or ""),
-                        parallel=bool(t.get("parallel", False))))
+                        parallel=bool(t.get("parallel", False)),
+                        steps=tuple((str(s.get("action", "")), str(s.get("expect", "")))
+                                    for s in t.get("steps") or [] if isinstance(s, dict))))
+    return tuple(out)
+
+
+#: SK-6 — a step whose action or expected output is one of these is not a step yet.
+PLACEHOLDERS = frozenset({"tbd", "todo", "tba", "?", "...", "n/a", "fill in", "later"})
+
+
+def _steps(raw: Any, tid: str) -> Tuple[Tuple[str, str], ...]:
+    """SK-6 — `steps: [{action, expect}]`: each step one checkable action and the output that
+    proves it. Empty or placeholder text ("TBD") is refused, naming the task and step."""
+    if raw is None:
+        return ()
+    if not isinstance(raw, list):
+        raise ValueError(f"task {tid}: `steps` must be a list of {{action, expect}}")
+    out = []
+    for i, s in enumerate(raw, 1):
+        pair = tuple(str((s or {}).get(k, "") if isinstance(s, dict) else "").strip()
+                     for k in ("action", "expect"))
+        bad = [k for k, v in zip(("action", "expect"), pair)
+               if not v or v.lower().rstrip(".") in PLACEHOLDERS]
+        if bad:
+            raise ValueError(f"task {tid}: step {i} has no real {' or '.join(bad)} — a plan step "
+                             f"is one checkable action and its expected output, never TBD")
+        out.append(pair)
     return tuple(out)
 
 
@@ -206,7 +239,8 @@ def tasks_from_payload(raw: Any, ac_ids: Sequence[str],
             raise ValueError(f"task {tid}: `parallel` must be true or false")
         tasks.append(Task(id=tid, title=title.strip(), ac_ids=acs, scope=scope, files=files,
                           depends_on=deps, consumes=str(t.get("consumes") or ""),
-                          produces=str(t.get("produces") or ""), parallel=parallel))
+                          produces=str(t.get("produces") or ""), parallel=parallel,
+                          steps=_steps(t.get("steps"), tid)))
     ids = {t.id for t in tasks}
     for t in tasks:
         missing = [d for d in t.depends_on if d not in ids]
@@ -256,9 +290,47 @@ class Assumption:
     id: str
     text: str
     for_question: str = ""
+    #: 0.0.31 SK-5 — the assumptions audit: `path:line` evidence, a confidence (high|medium|low)
+    #: and what breaks if it is wrong. Optional, serialized only when set: an assumption without
+    #: them keeps its bytes (and the plan hash that seals them).
+    evidence: Tuple[str, ...] = ()
+    confidence: str = ""
+    breaks: str = ""
 
     def to_dict(self) -> Dict[str, Any]:
-        return {"id": self.id, "text": self.text, "for": self.for_question}
+        out: Dict[str, Any] = {"id": self.id, "text": self.text, "for": self.for_question}
+        for key, val in (("evidence", list(self.evidence)), ("confidence", self.confidence),
+                         ("breaks", self.breaks)):
+            if val:
+                out[key] = val
+        return out
+
+
+#: SK-5 — the confidence levels, and the one an assumption may not claim on no evidence.
+CONFIDENCES = ("high", "medium", "low")
+_PATH_LINE = re.compile(r"^\S.*:\d+$")
+
+
+def _audit(a: Dict[str, Any], aid: str) -> Dict[str, Any]:
+    """SK-5 — the audit fields of one wire assumption, strictly: evidence is a list of `path:line`,
+    confidence one of `CONFIDENCES`, and a HIGH confidence with no evidence is refused."""
+    ev, conf, breaks = a.get("evidence"), a.get("confidence"), a.get("breaks")
+    if ev is None:
+        ev = []
+    if not isinstance(ev, list) or not all(isinstance(e, str) for e in ev):
+        raise ValueError(f"assumption {aid}: `evidence` must be a list of `path:line`")
+    ev = [e.strip() for e in ev if e.strip()]
+    bad = [e for e in ev if not _PATH_LINE.match(e)]
+    if bad:
+        raise ValueError(f"assumption {aid}: `evidence` {bad[0]!r} is not `path:line`")
+    if conf is not None and conf not in CONFIDENCES:
+        raise ValueError(f"assumption {aid}: `confidence` must be one of {', '.join(CONFIDENCES)}")
+    if conf == "high" and not ev:
+        raise ValueError(f"assumption {aid}: a high-confidence assumption with no evidence is a "
+                         f"guess — cite the `path:line` that shows it, or lower the confidence")
+    if breaks is not None and not isinstance(breaks, str):
+        raise ValueError(f"assumption {aid}: `breaks` must be text")
+    return {"evidence": tuple(ev), "confidence": conf or "", "breaks": (breaks or "").strip()}
 
 
 def cap_message(n: int) -> str:
@@ -308,7 +380,7 @@ def clarify_from_payload(raw_q: Any, raw_a: Any) -> Tuple[Tuple[Clarification, .
         if target and target not in ids:
             raise ValueError(f"assumption {a['id']}: `for` names no clarification ({target})")
         asm.append(Assumption(id=a["id"].strip(), text=a["text"].strip(),
-                              for_question=str(target)))
+                              for_question=str(target), **_audit(a, a["id"].strip())))
     covered = {a.for_question for a in asm}
     open_q = [q.id for q in qs if not q.answer and q.id not in covered]
     if open_q:
@@ -327,7 +399,11 @@ def clarify_from_state(raw_q: Any, raw_a: Any) -> Tuple[Tuple[Clarification, ...
                for q in (raw_q if isinstance(raw_q, list) else [])
                if isinstance(q, dict) and q.get("id"))
     asm = tuple(Assumption(id=str(a["id"]), text=str(a.get("text", "")),
-                           for_question=str(a.get("for", "") or ""))
+                           for_question=str(a.get("for", "") or ""),
+                           evidence=tuple(str(e) for e in a.get("evidence") or []
+                                          if isinstance(a.get("evidence"), list)),
+                           confidence=str(a.get("confidence") or ""),
+                           breaks=str(a.get("breaks") or ""))
                 for a in (raw_a if isinstance(raw_a, list) else [])
                 if isinstance(a, dict) and a.get("id"))
     return qs, asm

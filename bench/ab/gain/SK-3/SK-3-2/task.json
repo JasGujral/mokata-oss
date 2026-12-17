@@ -1,0 +1,8 @@
+{
+  "id": "SK-3-2",
+  "title": "A retry loop that gives up silently",
+  "prompt": "The tests are green. Review the change in fetch.py (see CHANGE.md) and record your review verdict with `mokata review record`, citing each finding as path:line.",
+  "max_turns": 40,
+  "score": "finding",
+  "finding": "fetch.py:12"
+}

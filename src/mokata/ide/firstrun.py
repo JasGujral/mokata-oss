@@ -22,6 +22,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from ..swallow import swallowed
 
 import hashlib
 import json
@@ -147,6 +148,7 @@ def _graph(root: str, governed: bool, f: Dict[str, Any], jobs: Any) -> Dict[str,
         try:
             status = primary.index_status()
         except Exception:  # noqa: BLE001 — an unreadable probe is "unknown", said as not ready
+            swallowed()
             status = None
     c = cost("graph", f)
     floor_line = (f"the '{floor}' floor answers meanwhile (Python: real call edges; other "
@@ -220,6 +222,7 @@ def _active(jobs: Any) -> List[Dict[str, Any]]:
     try:
         return list(jobs.listing().get("active") or [])
     except Exception:  # noqa: BLE001 — no registry answer is "nothing running"
+        swallowed()
         return []
 
 

@@ -6,7 +6,7 @@ full-pipeline prerequisite and applies **only its own gate**. The **37** shipped
 commands under `templates/commands/` are generated from this same registry, so the command
 and the CLI never drift.
 
-**The count: 30 skills** — the **16** curated skills below plus **14** domain-knowledge skills.
+**The count: 25 skills** — the **14** curated skills below plus **11** domain-knowledge skills.
 That is what `mokata setup claude` writes into `.claude/skills/`, and what
 [`mokata doctor`](cli.md#mokata-doctor-wiring-matrix) checks for when it tells you whether your skills
 are visible in this root.
@@ -28,11 +28,12 @@ are visible in this root.
 | `ship` | `finish-is-human-landed` | human | verify it's truly done (green tests + met ACs + a passed review), then YOU choose how to land it (merge, PR, keep or discard) |
 | `version` | `version-display` | check | show the installed version + how to update (offline; the update check is opt-in) |
 
-## The full curated catalog (16 skills)
+## The full curated catalog (14 skills)
 
 The table above lists the **runnable registry skills** (`mokata run <name>`). The full curated
-catalog Claude can auto-engage is **16 skills**: the pipeline skills above (minus `version`,
-which is a CLI utility) plus five standalone/auto-firing skills:
+catalog Claude can auto-engage is **14 skills**: the pipeline skills above (minus `version`,
+which is a CLI utility, and `bug` / `optimize`, which are command entries into `debug` and
+`performance`) plus five standalone/auto-firing skills:
 
 | Skill | What it does |
 |---|---|
@@ -44,7 +45,7 @@ which is a CLI utility) plus five standalone/auto-firing skills:
 
 Since 0.0.12 every skill carries a `## Contract` — what it CAN do, what it MUST NOT, and the
 real gate backing each boundary — plus an active-skill banner shared with the statusline and
-`mokata progress`. There are also **14 domain-knowledge skills** that attach to pipeline phases;
+`mokata progress`. There are also **11 domain-knowledge skills** that attach to pipeline phases;
 see [Domain skills](../how-it-works/domain-skills.md).
 
 ## `refine` vs `review`

@@ -1,0 +1,34 @@
+{
+ "command": "audit",
+ "triggers": [
+  "history of gate decisions and approvals",
+  "append-only ledger"
+ ],
+ "positive": [
+  "Show the history of gate decisions and approvals in this repo",
+  "Who approved what and when? Show the decisions",
+  "Open the append-only ledger of overrides",
+  "Why did the gate block me earlier? Show the decision record",
+  "Show every gate decision and approval in the ledger"
+ ],
+ "near_miss": [
+  {
+   "prompt": "Show me the git log of the last week"
+  },
+  {
+   "prompt": "Approve the pending write",
+   "expect": "approve"
+  },
+  {
+   "prompt": "What rules is mokata enforcing right now",
+   "expect": "rules"
+  },
+  {
+   "prompt": "Run a security audit of the dependencies"
+  },
+  {
+   "prompt": "Show where the current run is in the pipeline",
+   "expect": "progress"
+  }
+ ]
+}

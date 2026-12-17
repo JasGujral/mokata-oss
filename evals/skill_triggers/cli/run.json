@@ -1,0 +1,34 @@
+{
+ "command": "run",
+ "triggers": [
+  "run one pipeline skill on its own",
+  "standalone"
+ ],
+ "positive": [
+  "Run one pipeline skill on its own from the terminal",
+  "Run the review skill standalone",
+  "Run debug without the earlier phases",
+  "mokata run test, standalone please",
+  "Launch a single skill without running the whole pipeline"
+ ],
+ "near_miss": [
+  {
+   "prompt": "Enter the pipeline at develop with only that gate",
+   "expect": "enter"
+  },
+  {
+   "prompt": "Run the unit tests"
+  },
+  {
+   "prompt": "Run the full story end to end",
+   "expect": "playbook"
+  },
+  {
+   "prompt": "Run the app locally"
+  },
+  {
+   "prompt": "Plan a chain of skills",
+   "expect": "chain"
+  }
+ ]
+}

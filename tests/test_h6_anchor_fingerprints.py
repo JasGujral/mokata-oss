@@ -247,7 +247,7 @@ class Durable(_Base):
 
 def _snapshot(root, skip=""):
     out = {}
-    for dirpath, dirnames, filenames in os.walk(root):
+    for dirpath, dirnames, filenames in os.walk(_support.fixture_root(root)):
         if skip and (dirpath == skip or dirpath.startswith(skip + os.sep)):
             dirnames[:] = []
             continue

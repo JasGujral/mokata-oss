@@ -1,0 +1,34 @@
+{
+ "command": "ide",
+ "triggers": [
+  "open the review window",
+  "live diff"
+ ],
+ "positive": [
+  "Open the review window",
+  "Show me the live diff in the browser",
+  "I want to see the change at any point in time",
+  "Open mokata's IDE for this repo",
+  "Bring up the review window and focus this session"
+ ],
+ "near_miss": [
+  {
+   "prompt": "Open the file in VS Code"
+  },
+  {
+   "prompt": "Watch the run's lanes in the terminal",
+   "expect": "watch"
+  },
+  {
+   "prompt": "Review this diff against the spec",
+   "expect": "review"
+  },
+  {
+   "prompt": "Configure my editor theme"
+  },
+  {
+   "prompt": "Show the progress tracker",
+   "expect": "progress"
+  }
+ ]
+}

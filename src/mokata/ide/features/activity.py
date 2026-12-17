@@ -16,6 +16,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from ...swallow import swallowed
 
 import asyncio
 from typing import Any, Dict
@@ -45,6 +46,7 @@ def routes(reg: Any, ctx: Any) -> None:
         except MokataError as exc:
             return refused(state.root, exc)
         except Exception as exc:  # noqa: BLE001 — a bug: 500 + traceback (`crashed`)
+            swallowed()
             return crashed(request.url.path, exc)
         return JSONResponse(out)
 

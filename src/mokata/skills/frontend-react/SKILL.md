@@ -2,6 +2,8 @@
 name: frontend-react
 description: mokata · React (web) rule pack — impact-ordered rules, loaded by the spec's routing, each with an Incorrect/Correct pair.
 when_to_use: Engage when mokata's per-turn routing or `spec show` names `frontend-react` for this run, when the spec's `domains` constraint names `frontend-react`, or when the approach's blast radius touches a `.jsx`/`.tsx` file in a package that depends on `react-dom` or `next`. Do NOT engage for a React Native or Expo project (no DOM, different rules), for a plain TypeScript library with no React dependency, or for a backend-only change.
+group: knowledge
+signals: files=*.jsx,*.tsx
 ---
 
 > **mokata Agent Skill.** This is mokata's `frontend-react` domain knowledge. mokata LOADS it — it

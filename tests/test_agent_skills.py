@@ -26,14 +26,8 @@ from mokata.agent_skills import (
     parse_frontmatter,
     skill_markdown,
 )
-from mokata.harness_setup import (
-    apply_setup,
-    apply_unsetup,
-    plan_setup,
-    plan_unsetup,
-    resolve_targets,
-    setup_harness,
-)
+from mokata.harness_setup import plan_setup, resolve_targets
+from mokata.harness_apply import apply_setup, apply_unsetup, plan_unsetup, setup_harness
 
 _REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 _SKILLS_DIR = os.path.join(_REPO, "src", "mokata", "skills")
@@ -73,12 +67,14 @@ class TestShippedSkillFiles(unittest.TestCase):
         # every dir under skills/ maps to a curated pipeline skill OR a shipped domain skill
         # (DK.S1+ hand-authored) — no orphans left behind.
         from mokata.agent_skills import installed_skill_names
-        # CORPUS: THE WORKING TREE. These files are shipped assets — `rsync` copies whatever is on
-        # disk, so a stray untracked one is published and belongs in this check. An extra file makes
-        # the assertion STRICTER, never more likely to pass, so the walk cannot hide a violation.
-        present = {d for d in os.listdir(_SKILLS_DIR)
+        # These files are shipped assets — `rsync` copies whatever is on disk, so a stray untracked
+        # one is published and belongs in this check. An extra file makes the assertion STRICTER,
+        # never more likely to pass, so the walk cannot hide a violation.
+        from mokata.agent_skills import SHARED_DIR
+        present = {d for d in _support.listdir(_SKILLS_DIR, _support.SHIPS)
                    if os.path.isdir(os.path.join(_SKILLS_DIR, d))}
-        self.assertEqual(present, set(installed_skill_names()))
+        # 0.0.31 SX-5: `_shared/` holds the shared layers — no SKILL.md, never a skill
+        self.assertEqual(present, set(installed_skill_names()) | {SHARED_DIR})
 
     def test_each_skill_has_valid_frontmatter(self):
         for name in CURATED_SKILLS:

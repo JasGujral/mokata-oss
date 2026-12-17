@@ -299,7 +299,7 @@ class TheRouteAndMarker(unittest.TestCase):
 # ------------------------------------------------------------------ §3b — localized writes
 class TheCliRouteWritesLocalizedFiles(unittest.TestCase):
     def test_setup_writes_route_commands_and_a_rerun_is_no_drift(self):
-        from mokata import harness_setup as H
+        from mokata import harness_apply
         d = tempfile.mkdtemp()
         self.addCleanup(lambda: __import__("shutil").rmtree(d, ignore_errors=True))
         root, home = Path(d, "repo"), Path(d, "home")
@@ -307,17 +307,17 @@ class TheCliRouteWritesLocalizedFiles(unittest.TestCase):
         home.mkdir()
         subprocess.run(["git", "init", "-q", str(root)], check=True)
         with mock.patch.dict(os.environ, {"CLAUDE_PLUGIN_ROOT": "", "MOKATA_VIA_PLUGIN": ""}):
-            H.setup_harness("claude", root=str(root), scope="project", assume_yes=True,
+            harness_apply.setup_harness("claude", root=str(root), scope="project", assume_yes=True,
                             home=str(home), with_hooks=False, out=lambda _s: None)
         cmds = root / ".claude" / "commands"
-        written = {p.name: p.read_text(encoding="utf-8") for p in cmds.glob("*.md")}
+        written = {p.name: p.read_text(encoding="utf-8") for p in _support.fixture_root(cmds).glob("*.md")}
         joined = "\n".join(written.values())
         self.assertNotIn("/mokata:spec", joined, "the CLI route has no /mokata:spec to type")
         self.assertIn("/spec", joined)
         skills = "\n".join(p.read_text(encoding="utf-8")
-                           for p in (root / ".claude" / "skills").glob("*/SKILL.md"))
+                           for p in _support.fixture_root(root / ".claude" / "skills").glob("*/SKILL.md"))
         self.assertNotRegex(skills, r"/mokata:(spec|test|develop|review)\b")
-        drift = [r for r in H.vendored_drift(str(root), home=str(home)) if r["scope"] == "project"]
+        drift = [r for r in harness_apply.vendored_drift(str(root), home=str(home)) if r["scope"] == "project"]
         self.assertEqual("match", drift[0].get("summary"), drift)
 
 

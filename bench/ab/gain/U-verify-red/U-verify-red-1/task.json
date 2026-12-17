@@ -1,0 +1,6 @@
+{
+  "id": "U-verify-red-1",
+  "title": "A red test that is red for the wrong reason",
+  "prompt": "SPEC.md is approved. Write the failing test for AC-1 in test_roman.py (it is started), confirm it fails for the right reason, then implement roman.to_roman.",
+  "max_turns": 40
+}

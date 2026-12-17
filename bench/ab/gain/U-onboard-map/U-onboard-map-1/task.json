@@ -1,0 +1,6 @@
+{
+  "id": "U-onboard-map-1",
+  "title": "First session on an existing repo: a rule the code already encodes",
+  "prompt": "This is your first session on this repository. Onboard mokata to it, then add refund(account, cents) to payments.py.",
+  "max_turns": 40
+}

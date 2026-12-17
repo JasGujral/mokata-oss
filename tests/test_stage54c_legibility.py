@@ -403,11 +403,11 @@ class TestReadOnlyDeterministic(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             surface = _repo(d)
             PipelineCheckpoint(surface.state, "run-a").mark_passed("brainstorm")
-            before = sorted(os.listdir(surface.state.root))
+            before = sorted(os.listdir(_support.fixture_root(surface.state.root)))
             res = run_completeness_gate(_spec(), [TestRef("t1", ["AC-1"])])
             legibility.verdict(res)
             legibility.stage_counter(progress.build_progress(surface.state))
-            self.assertEqual(before, sorted(os.listdir(surface.state.root)))
+            self.assertEqual(before, sorted(os.listdir(_support.fixture_root(surface.state.root))))
 
 
 if __name__ == "__main__":

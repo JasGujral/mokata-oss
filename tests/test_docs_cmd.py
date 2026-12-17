@@ -35,11 +35,14 @@ _NON_PRODUCT_DIRS = {"build", "launch", "marketing", "talks", "assets", "stylesh
 
 def _product_sections():
     return sorted(
-        # CORPUS: THE WORKING TREE. These files are shipped assets — `rsync` copies whatever is on
-        # disk, so a stray untracked one is published and belongs in this check. An extra file makes
-        # the assertion STRICTER, never more likely to pass, so the walk cannot hide a violation.
-        d for d in os.listdir(DOCS_DIR)
+        # SHIPS: these files are shipped assets — `rsync` copies whatever is on disk, so a stray
+        # untracked one is published and belongs in this check. An extra file makes the assertion
+        # STRICTER, never more likely to pass, so the walk cannot hide a violation.
+        d for d in _support.listdir(DOCS_DIR, _support.SHIPS)
         if os.path.isdir(os.path.join(DOCS_DIR, d)) and d not in _NON_PRODUCT_DIRS
+        # A directory holding only a redirect stub (`<old-slug>/index.html`, 0.0.31 C0-docs) is a
+        # moved page's old URL, not a product section.
+        and _support.listdir(os.path.join(DOCS_DIR, d), _support.SHIPS) != ["index.html"]
     )
 
 
@@ -56,8 +59,8 @@ class TestTopicUrl(unittest.TestCase):
         self.assertEqual(product_docs.topic_url("index"), BASE)
 
     def test_a_trailing_md_or_slashes_are_tolerated(self):
-        self.assertEqual(product_docs.topic_url("quickstart.md"), BASE + "quickstart/")
-        self.assertEqual(product_docs.topic_url("/quickstart/"), BASE + "quickstart/")
+        self.assertEqual(product_docs.topic_url("getting-started.md"), BASE + "getting-started/")
+        self.assertEqual(product_docs.topic_url("/getting-started/"), BASE + "getting-started/")
 
 
 # ============================================================= the shipped topic list

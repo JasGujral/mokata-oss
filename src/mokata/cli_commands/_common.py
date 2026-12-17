@@ -60,15 +60,32 @@ from ..pipeline import ENTRY_PHASES, PhaseError, plan_entry, render_entry
 from ..playbook import run_playbook
 from ..skills import SKILL_NAMES, SkillNotFound, get_skill, list_skills, render_skill
 from ..profiles import DEFAULT_PROFILE, TOOL_CATALOG, profile_names
-from ..harness_setup import (
-    HARNESSES,
-    SCOPES,
-    SetupError,
-    plan_setup,
-    render_setup_plan,
-    setup_harness,
-    unsetup_harness,
-)
+from ..harness_setup import HARNESSES, SCOPES, SetupError, plan_setup, render_setup_plan
+from ..harness_apply import setup_harness, unsetup_harness
+
+
+#: The attribute a top-level parser carries its routing declaration on. `mokata.catalog` reads it
+#: from `cli.build_parser()`; a top-level command registered without `add_command` has none, and
+#: the catalog's build refuses it (H3: every command is a unit with a group).
+UNIT_ATTR = "mokata_unit"
+
+
+def add_command(sub, name: str, *, group: str, help: str, engage: Optional[str] = None,
+                not_: Optional[str] = None, signals: Optional[str] = None,
+                neighbour: Optional[str] = None, aliases=(), **argparse_kw):
+    """Register ONE top-level command and declare its routing keys at the source.
+
+    `help` is the command's `for` line (what `mokata --help` prints under its group). A command
+    with a skill/slash twin of the same name passes no `engage`/`not_`: the twin's front matter is
+    the one home of its routing text. `signals` is `phase=a,b; files=glob,glob; state=x|y`.
+    `aliases` are extra names `catalog.resolve` accepts; they are never argparse aliases."""
+    p = sub.add_parser(name, help=help, **argparse_kw)
+    setattr(p, UNIT_ATTR, {
+        "group": group, "help": help, "engage": engage, "not": not_, "signals": signals,
+        "neighbour": neighbour, "aliases": tuple(aliases),
+        "source": sys._getframe(1).f_globals.get("__name__", ""),
+    })
+    return p
 
 
 def _load_surface(root: str) -> Surface:
@@ -251,4 +268,6 @@ __all__ = [
     "_cli_ask",
     "_profile_for",
     "_ledger_for",
+    "add_command",
+    "UNIT_ATTR",
 ]

@@ -448,7 +448,7 @@ class TestThisGuardCannotVanishQuietly(unittest.TestCase):
         forever now that the tree is clean (doc 85 §7i)."""
         with open(os.path.join(HERE, "_pyyaml_sweep.py"), encoding="utf-8") as fh:
             source = fh.read()
-        self.assertEqual(source.count("os.listdir"), 1,
+        self.assertEqual(source.count("_support.files("), 1,
                          "`read_corpus` is the only function here allowed to touch disk")
 
 
@@ -542,10 +542,10 @@ class TestEveryJobRunningTheSuiteInstallsTheParser(unittest.TestCase):
 
     def _corpus(self):
         corpus = {}
-        # CORPUS: THE WORKING TREE. `sync-public.sh` rsyncs `tests/` to the public mirror, so an
-        # untracked test file ships and must be held to this rule. Converting to the index here is
+        # `sync-public.sh` rsyncs `.github/` to the public mirror, so an untracked workflow ships
+        # and must be held to this rule: the corpus is what SHIPS. Converting to the index here is
         # what would reintroduce `SHIPPED-TEST-READS-INTERNAL-FILE` from the blind side.
-        for name in sorted(os.listdir(WORKFLOW_DIR)):
+        for name in _support.listdir(WORKFLOW_DIR, _support.SHIPS):
             if name.endswith((".yml", ".yaml")):
                 with open(os.path.join(WORKFLOW_DIR, name), encoding="utf-8") as fh:
                     corpus[name] = fh.read()

@@ -34,6 +34,7 @@ Stdlib-only. Copyright 2026 MoStack. Licensed under the Apache License, Version 
 """
 
 from __future__ import annotations
+from ..swallow import swallowed
 
 import json
 import os
@@ -287,6 +288,7 @@ class CodeReviewGraphClient:
         try:
             self._index_ok = bool(self._index_probe(root))
         except Exception:                              # noqa: BLE001 — unknown is "not built"
+            swallowed()
             self._index_ok = False
         return self._index_ok
 
@@ -656,6 +658,7 @@ class CodeReviewGraphClient:
         try:
             return self.version(root) is not None
         except Exception:
+            swallowed()
             return False
 
     def check_version_compat(self, root: Optional[str] = None) -> str:
@@ -975,8 +978,9 @@ class _McpStdioSession:
         if not text:
             return ""
         try:
-            from ..govern.secrets import scan
+            from ..govern.secrets_scan import scan
         except Exception:                    # fail CLOSED: unable to check ⇒ do not surface it
+            swallowed()
             return "(withheld: the server's stderr could not be checked for secrets)"
         if scan(text=text):
             return "(withheld: the server's stderr contained secret-shaped content)"
@@ -1050,10 +1054,11 @@ class _McpStdioSession:
                      if isinstance(b, dict) and b.get("type") == "text"]
             detail = " ".join(texts).strip()[:300] or "(no detail)"
             try:
-                from ..govern.secrets import scan
+                from ..govern.secrets_scan import scan
                 if scan(text=detail):
                     detail = "(withheld: the error contained secret-shaped content)"
             except Exception:                # fail CLOSED, as `_stderr_tail` does
+                swallowed()
                 detail = "(withheld: the error could not be checked for secrets)"
             raise CrgUnavailable(f"code-review-graph {tool} returned an error: {detail}")
         for block in content:

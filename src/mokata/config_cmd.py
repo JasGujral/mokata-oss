@@ -19,7 +19,8 @@ from typing import Any, Callable, List, Optional, Tuple
 from . import MANIFEST_FILENAME, MOKATA_DIR
 from . import schema
 from .govern.gate import WriteGate, WriteRequest
-from .govern.secrets import Finding, scan
+from .govern.secrets import Finding
+from .govern.secrets_scan import scan
 from .manifest import Manifest, ManifestError
 from .errors import MokataError
 

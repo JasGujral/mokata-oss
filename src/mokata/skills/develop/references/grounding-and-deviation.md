@@ -12,7 +12,7 @@ dependency, error path, or file layout, VERIFY it against the actual code:
 - check memory for prior decisions and conventions on the symbols in play.
 
 For a fact about a framework or library you did NOT read from the code, ground it in the
-official documentation for the exact version in the dep file, and cite the URL (G-C). If you
+official documentation for the exact version in the dep file, and cite the URL. If you
 cannot verify a fact from code or an official source, mark it **UNVERIFIED** and ASK — there is
 no "assumed and continued" path.
 

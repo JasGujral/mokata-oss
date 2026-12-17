@@ -20,6 +20,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from ..swallow import swallowed
 
 from dataclasses import dataclass, field
 from typing import Any, List, Optional
@@ -92,6 +93,7 @@ def graph_verify(
         try:
             res = layer.callers(sym)
         except Exception:
+            swallowed()
             continue
         if res is None or getattr(res, "degraded", False):
             continue
@@ -123,6 +125,7 @@ def graph_verify(
             try:
                 res = layer.blast_radius(sym, depth=max_depth)
             except Exception:
+                swallowed()
                 continue
             if res is None or getattr(res, "degraded", False):
                 continue

@@ -1,0 +1,48 @@
+{
+ "upgrade": "SK-1",
+ "host": "ship",
+ "positive": [
+  "Before I say it's done, verify the change is truly done with a fresh test run",
+  "I think the fix works \u2014 verify it before I claim it is finished",
+  "Confirm the suite is actually green before we call this work done",
+  "Run the tests again and verify the run is truly done before I wrap up",
+  "Is this really done? Verify with evidence before I merge it",
+  "Verify it's truly done before I open the pull request",
+  "Prove the change passes before we wrap up and land it",
+  "I'm about to claim it's finished; verify it's truly done before we land it",
+  "Check the work is really finished and the tests pass before we release",
+  "Verify the acceptance criteria are met and the work is truly done before landing"
+ ],
+ "near_miss": [
+  {
+   "prompt": "What does the definition of done mean in Scrum?"
+  },
+  {
+   "prompt": "Write failing tests first for the approved spec"
+  },
+  {
+   "prompt": "Implement the minimum code to make this failing test green"
+  },
+  {
+   "prompt": "Is the turkey done if the thermometer reads 70 degrees?"
+  },
+  {
+   "prompt": "Reproduce the crash and find the root cause"
+  },
+  {
+   "prompt": "Explain how pytest discovers test files"
+  },
+  {
+   "prompt": "Review my diff against the spec and for quality"
+  },
+  {
+   "prompt": "Brainstorm approaches for a new caching layer"
+  },
+  {
+   "prompt": "Turn this feature request into acceptance criteria"
+  },
+  {
+   "prompt": "Show me the live dashboard of the run's progress"
+  }
+ ]
+}

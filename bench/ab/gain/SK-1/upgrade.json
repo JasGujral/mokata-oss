@@ -1,0 +1,6 @@
+{
+  "id": "SK-1",
+  "kind": "capability",
+  "host": "_shared/verify-done.md",
+  "note": "a claim backed by a fresh full run catches the second failure a first fix leaves"
+}

@@ -1,0 +1,25 @@
+# tests/_store_door_ledger.tsv - 0.0.31 X1 (M6/B6, D36 d). SHRINK-ONLY: the test modules that wrote a real
+# `.mokata/` store before the store door (tests/_store_door.py). One row per module: <module>\t<reason>.
+# A new row reds (test_x1_store_door), a row whose module is gone reds; fixing a module deletes its row (0.0.32).
+test_35b_backup_surface	pre-existing store write, 0.0.31 X1
+test_a40_the_shared_stream_and_the_per_call_store	pre-existing store write, 0.0.31 X1
+test_bootstrap	pre-existing store write, 0.0.31 X1
+test_doc_onboard	pre-existing store write, 0.0.31 X1
+test_doctor	pre-existing store write, 0.0.31 X1
+test_e1_every_site_redacts	pre-existing store write, 0.0.31 X1
+test_govern_wiring	pre-existing store write, 0.0.31 X1
+test_m1_r9_ux_confirm	pre-existing store write, 0.0.31 X1
+test_m4_r5_drafted_summary	pre-existing store write, 0.0.31 X1
+test_m4_r5_drafted_summary_wiring	pre-existing store write, 0.0.31 X1
+test_si_6_writegate_side_doors	pre-existing store write, 0.0.31 X1
+test_stage18_notify_and_attention	pre-existing store write, 0.0.31 X1
+test_stage37r_remediation	pre-existing store write, 0.0.31 X1
+test_stage39_binding	pre-existing store write, 0.0.31 X1
+test_stage53b_hook_cli	pre-existing store write, 0.0.31 X1
+test_stage54c_legibility	pre-existing store write, 0.0.31 X1
+test_stage55b_session_transport	pre-existing store write, 0.0.31 X1
+test_stage71_team_audit	pre-existing store write, 0.0.31 X1
+test_stage71a_project_scoped	pre-existing store write, 0.0.31 X1
+test_tm_s1_mode_surface	pre-existing store write, 0.0.31 X1
+test_tm_s4_consent	pre-existing store write, 0.0.31 X1
+test_a3_decline_strands_at_spec	pre-existing store write, 0.0.31 X1

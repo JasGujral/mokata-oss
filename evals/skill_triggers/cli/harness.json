@@ -1,0 +1,35 @@
+{
+ "command": "harness",
+ "triggers": [
+  "which agent harnesses or clients mokata supports",
+  "capability matrix"
+ ],
+ "positive": [
+  "Which agent harnesses does mokata support?",
+  "Does mokata work with Cursor and Codex, what can each do",
+  "Show the capability matrix of the clients",
+  "List the supported clients and their capabilities",
+  "What can the Claude Code harness do compared to Codex"
+ ],
+ "near_miss": [
+  {
+   "prompt": "Guided first-run setup that detects my tools",
+   "expect": "setup"
+  },
+  {
+   "prompt": "Unwire mokata's hooks from my harness",
+   "expect": "unsetup"
+  },
+  {
+   "prompt": "Set up a test harness for the API"
+  },
+  {
+   "prompt": "Is the MCP server running",
+   "expect": "mcp"
+  },
+  {
+   "prompt": "Which tools were detected on PATH",
+   "expect": "detect"
+  }
+ ]
+}

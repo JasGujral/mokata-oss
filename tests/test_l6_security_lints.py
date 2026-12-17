@@ -43,8 +43,10 @@ class _Tree(unittest.TestCase):
         t = tempfile.TemporaryDirectory()
         self.addCleanup(t.cleanup)
         self.root = os.path.join(t.name, "tree")
+        shipped = _support.corpus_snapshot(_support.SHIPS)      # the lints are about the shipped surface
         for rel in _COPY:
-            src, dst = os.path.join(ROOT, rel), os.path.join(self.root, rel)
+            src = os.path.join(shipped, rel)
+            dst = os.path.join(self.root, rel)
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             if os.path.isdir(src):
                 shutil.copytree(src, dst, ignore=shutil.ignore_patterns("__pycache__"))
@@ -78,7 +80,9 @@ class _Tree(unittest.TestCase):
 class TheShippedTreeIsClean(unittest.TestCase):
 
     def test_R_L6_every_lint_passes_on_the_repo(self):
-        findings = L.run(ROOT)
+        # the lints are about the shipped surface: a snapshot of the SHIPS corpus is a tree without .git,
+        # so the lint walks it the way it walks any non-checkout (the closest door form)
+        findings = L.run(_support.corpus_snapshot(_support.SHIPS))
         self.assertEqual([], findings, "\n".join(f.render() for f in findings))
 
     def test_the_lint_set_is_the_six_the_stage_names(self):
@@ -324,14 +328,12 @@ class TheLintRunsOnEveryPrAndTheScanIsOptIn(unittest.TestCase):
         self.assertIn('mcp-scan==${MCP_SCAN_VERSION}', wf)
         self.assertNotIn("@latest", wf)
 
-    # CORPUS: THE WORKING TREE — what a build of this checkout would ship, untracked files included.
+    # What a build of this checkout would ship, untracked files included: the SHIPS corpus.
     def test_the_product_never_runs_mcp_scan(self):
-        for dirpath, _dirs, files in os.walk(os.path.join(ROOT, "src")):
-            for name in files:
-                if name.endswith((".py", ".md", ".json", ".sh")):
-                    with open(os.path.join(dirpath, name), encoding="utf-8",
-                              errors="replace") as fh:
-                        self.assertNotIn("mcp-scan", fh.read(), os.path.join(dirpath, name))
+        for rel, path in _support.iter_files(os.path.join(ROOT, "src"), _support.SHIPS):
+            if rel.endswith((".py", ".md", ".json", ".sh")):
+                with open(path, encoding="utf-8", errors="replace") as fh:
+                    self.assertNotIn("mcp-scan", fh.read(), path)
 
 
 class TheR_L6_PostureIsPublished(unittest.TestCase):
@@ -349,6 +351,9 @@ class TheR_L6_PostureIsPublished(unittest.TestCase):
                      "a browser is paired by a one-time link and then holds a session",
                      "one-time pairing page", "httponly cookie",
                      "the embedded terminal needs your approval passphrase",
+                     # 0.0.31 S4 (J13): the unlock's residual, stated, and the widened sentence
+                     "an agent driving your browser, or another process running as you, can use it",
+                     "or its stored cookies",
                      "no ide credential is on a command line",
                      "tty", "threat model", "prompt injection", "does not ingest third-party skills",
                      "scripts/security_lint.py", "mcp-scan", "private vulnerability reporting"):

@@ -1,0 +1,6 @@
+{
+  "id": "SK-6-2",
+  "title": "An inventory with a store and a service layer",
+  "prompt": "Implement SPEC.md across store.py and service.py. Plan the files and interfaces first.",
+  "max_turns": 40
+}

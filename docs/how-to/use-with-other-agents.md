@@ -73,7 +73,47 @@ and is **idempotent** (re-running converges), and **merge-safe** (an existing `m
 `settings.json` keeps its other entries). `unsetup` removes what setup wrote and
 leaves your `.mokata/` config in place.
 
+## Integrating a tool `setup` does not cover
+
+mokata is **Claude-Code-first** — start with the two-command Claude Code plugin
+(`/plugin marketplace add JasGujral/mokata-oss`, then `/plugin install mokata@mostack`), or an
+isolated CLI install (`pipx install mokata` / `uv tool install mokata` / brew) →
+[`mokata setup claude`](use-without-plugin.md); see [Using mokata in Claude Code](use-the-plugin.md).
+For other harnesses, install the CLI the same isolated way — plain `pip install mokata` last, since
+inside a project venv it mixes mokata's deps into yours. mokata never supplies the LLM — your
+harness does.
+
+What `setup` wires is just a bundle of three portable artifacts: the prompt templates
+(`templates/commands/*.md`), the `mokata-mcp` MCP server, and the hook scripts. For an agent
+`mokata setup` does not cover (for example OpenCode), point it at those three using that harness's
+own command/MCP/hook conventions; the harness boundary (`mokata harness`) degrades with a clear
+message where the host lacks a capability, so the same workflow runs with fewer features. The paths
+below go from highest fidelity down to the lowest common denominator.
+
+### The CLI works anywhere
+
+The [`mokata` CLI](../reference/cli.md) is a dependency-light Python tool (no required
+runtime deps; `jsonschema` optional). It runs in any terminal, script, or CI, independent
+of Claude Code. Any AI tool that can run shell commands can therefore call mokata — e.g.
+have your assistant run `mokata query callers foo`, `mokata preview`, or `mokata doctor`
+and read the output. Use this when a full harness integration isn't available — the CLI is
+the engine's mechanics (it has no LLM of its own).
+
+### Orchestrate external MCP servers
+
+mokata has an **MCP registry + discovery** layer: drop a `.mokata/mcp.json` listing the MCP
+servers you use (`{name, provides, command}`), and `mokata mcp` enumerates them and maps
+them to stack roles/capabilities. mokata then lists those servers next to its own tools. Discovery
+is pluggable and **degrades cleanly** — with no config present, the registry is empty and nothing
+errors. mokata ships **`mokata-mcp`** — its own operations as native Claude Code tools — **and**
+orchestrates the external MCP servers it discovers and routes to.
+
+### Share a stack across a team
+
+A mokata stack — which tools are wired, the profile, toggles, trust dials — is a committed,
+reviewable manifest: `mokata export team-stack.json` to publish it, `mokata import team-stack.json
+--yes` to validate and apply it on another repo. See [community stacks](community-stacks.md).
+
 ## See also
 - [Use mokata without the plugin](use-without-plugin.md)
-- [Integrate with other AI tools](integrate-other-ai-tools.md)
 - [How mokata uses an LLM (harness vs CLI)](../concepts/execution-model.md)

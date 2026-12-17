@@ -1,0 +1,35 @@
+{
+ "command": "preview",
+ "triggers": [
+  "dry run of the pipeline",
+  "which files would be touched"
+ ],
+ "positive": [
+  "Give me a dry run of the pipeline",
+  "Which phases would run and which gates apply?",
+  "Preview which files would be touched, without doing anything",
+  "Dry run: which gates would apply from spec to review",
+  "Dry-run the phases from develop"
+ ],
+ "near_miss": [
+  {
+   "prompt": "Run the full pipeline end to end",
+   "expect": "playbook"
+  },
+  {
+   "prompt": "Preview the markdown"
+  },
+  {
+   "prompt": "Show where the run is now",
+   "expect": "progress"
+  },
+  {
+   "prompt": "Enter the pipeline at review",
+   "expect": "enter"
+  },
+  {
+   "prompt": "Show the saved plan",
+   "expect": "plan"
+  }
+ ]
+}

@@ -245,11 +245,11 @@ class TestI2_CallerFaultIsRefusedNotError(unittest.TestCase):
         ("tools_session", "session_name"): "the bundle store failed (corrupt or unwritable)",
     }
 
-    # CORPUS: THE WORKING TREE — a tool module edited and not yet committed ships the same reply.
+    # SHIPS: a tool module edited and not yet committed ships the same reply.
     def test_I2_no_hand_built_error_status_in_tool_modules(self):
         found = []
         mcp = os.path.join(SRC, "mcp")
-        for fn in sorted(os.listdir(mcp)):
+        for fn in _support.listdir(mcp, _support.SHIPS):
             if not (fn.startswith("tools_") and fn.endswith(".py")):
                 continue
             tree = ast.parse(open(os.path.join(mcp, fn), encoding="utf-8").read())
@@ -284,7 +284,7 @@ class TestI2_RemedyCommandParses(unittest.TestCase):
             self.assertIsNone(remedy_command(prose), prose)
         self.assertEqual(remedy_command("run `mokata init` in the repo root"), "mokata init")
 
-    # CORPUS: THE WORKING TREE — a tool module edited and not yet committed ships the same reply.
+    # SHIPS: a tool module edited and not yet committed ships the same reply.
     def test_I2_every_backticked_remedy_in_the_tool_modules_parses(self):
         """A backticked `mokata …` names a real command: an unknown command or flag reds. A
         backticked command FAMILY (`mokata spec emit`, naming the command without its required
@@ -300,7 +300,7 @@ class TestI2_RemedyCommandParses(unittest.TestCase):
         # modules carry status lines (`mokata · develop`) that are not commands; their broken
         # references are disclosed for the backlog, not swept here.
         mcp = os.path.join(SRC, "mcp")
-        files = [os.path.join(mcp, fn) for fn in sorted(os.listdir(mcp)) if fn.endswith(".py")]
+        files = [os.path.join(mcp, fn) for fn in _support.listdir(mcp, _support.SHIPS) if fn.endswith(".py")]
         for path in files + [os.path.join(SRC, "axi_out.py")]:
             fn = os.path.basename(path)
             text = open(path, encoding="utf-8").read()

@@ -261,8 +261,8 @@ class TheBundleIsReproducible(unittest.TestCase):
         with open(os.path.join(ROOT, "pyproject.toml"), encoding="utf-8") as fh:
             toml = fh.read()
         self.assertIn('"ide/static/vendor/*"', toml)
-        # CORPUS: THE WORKING TREE — what the wheel's package-data glob would pick up.
-        for name in os.listdir(VENDOR):
+        # What the wheel's package-data glob would pick up: the shipped files.
+        for name in _support.listdir(VENDOR, _support.SHIPS):
             self.assertTrue(fnmatch.fnmatch(f"ide/static/vendor/{name}", "ide/static/vendor/*"))
 
     def test_the_offline_check_of_the_vendor_script_passes(self):

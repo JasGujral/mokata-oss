@@ -275,7 +275,7 @@ class TestRunRegistration(unittest.TestCase):
 class TestBackedBoundaryAndProse(unittest.TestCase):
 
     def test_approach_approval_is_a_backed_gate(self):
-        # CORPUS: THE WORKING TREE, anchored at the REPO — not at the process CWD.
+        # Anchored at the REPO — not at the process CWD.
         #
         # `enforcement_point` is the RELATIVE path `src/mokata/gate_hook.py`, and until stage 3
         # this checked it with a bare `os.path.exists`, which resolves against whatever

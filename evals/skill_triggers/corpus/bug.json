@@ -1,8 +1,8 @@
 {
  "skill": "bug",
  "triggers": [
-  "concrete reproducer or bug report",
-  "regression test then a fix"
+  "Start from a reproducer",
+  "a failing test, then fix"
  ],
  "positive": [
   "Here's a reproducer: calling total([]) returns None instead of 0. Please fix it",
@@ -21,7 +21,7 @@
   },
   {
    "prompt": "Can you make the CSV export faster?",
-   "expect": "optimize"
+   "expect": "performance"
   },
   {
    "prompt": "Write failing tests for the approved spec",

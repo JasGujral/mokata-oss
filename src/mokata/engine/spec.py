@@ -100,6 +100,14 @@ class AcceptanceCriterion:
     # for a UI criterion; a behaviour criterion has no `kind`/`states` keys on disk.
     kind: str = AC_KIND_BEHAVIOUR
     states: Dict[str, str] = field(default_factory=dict)
+    # 0.0.31 S2 — the approved change-page items (`u:`/`x:`/`p:`/`e:` ids) this criterion covers.
+    # Serialized only when set: a criterion of a no-page run keeps today's bytes.
+    covers: List[str] = field(default_factory=list)
+    # 0.0.31 change form — how this criterion changes the record (`added`, `modified`, `removed`)
+    # and, for a modified/removed one, the landed criterion it replaces (`<run_id>/<ac_id>`).
+    # Serialized only when not the default: an `added` criterion keeps today's bytes.
+    change: str = "added"
+    supersedes: str = ""
 
     def missing_states(self) -> List[str]:
         """For a UI criterion, the states (in :data:`UI_STATES` order) with no stated expectation;
@@ -115,6 +123,12 @@ class AcceptanceCriterion:
         if self.kind == AC_KIND_UI:
             out["kind"] = AC_KIND_UI
             out["states"] = {st: self.states[st] for st in UI_STATES if st in self.states}
+        if self.covers:
+            out["covers"] = list(self.covers)
+        if self.change != "added":
+            out["change"] = self.change
+        if self.supersedes:
+            out["supersedes"] = self.supersedes
         return out
 
     @classmethod
@@ -145,7 +159,44 @@ class AcceptanceCriterion:
                 raise ValueError(f"criterion {d.get('id')}: state {st!r} must be text")
         return cls(id=d["id"], text=d.get("text", ""),
                    anchors=[CodeAnchor.from_dict(a) for a in raw],
-                   kind=kind, states=dict(states))
+                   kind=kind, states=dict(states), covers=covers_of(d, f"criterion {d.get('id')}"),
+                   **change_of(d))
+
+
+def covers_of(d: Dict[str, Any], where: str) -> List[str]:
+    """0.0.31 S2 — a `covers` list of page-item ids, STRICT: anything but a list of strings is
+    refused in words (a malformed cover must not read as "covers nothing")."""
+    raw = d.get("covers", []) or []
+    if not isinstance(raw, list) or not all(isinstance(x, str) for x in raw):
+        raise ValueError(f"{where}: `covers` must be a list of page-item ids")
+    return list(dict.fromkeys(raw))
+
+
+#: The change form of a criterion (0.0.31): what it does to the record.
+AC_CHANGES = ("added", "modified", "removed")
+
+
+def change_of(d: Dict[str, Any]) -> Dict[str, str]:
+    """`{change, supersedes}` of one criterion dict, strictly: an unknown `change` is refused, a
+    modified/removed criterion must name the criterion it replaces (`<run_id>/<ac_id>`), and an
+    added one may not name one."""
+    from .spec_living import split_ref
+    where = f"criterion {d.get('id')}"
+    change = d.get("change") or "added"
+    sup = d.get("supersedes") or ""
+    if change not in AC_CHANGES:
+        raise ValueError(f"{where}: change {change!r} is not one of {', '.join(AC_CHANGES)}")
+    if not isinstance(sup, str):
+        raise ValueError(f"{where}: `supersedes` must be `<run_id>/<criterion_id>`")
+    if change == "added" and sup:
+        raise ValueError(f"{where}: an added criterion replaces nothing — set `change` to "
+                         f"modified or removed, or drop `supersedes`")
+    if change != "added":
+        if not sup:
+            raise ValueError(f"{where}: a {change} criterion names the criterion it replaces in "
+                             f"`supersedes` (`<run_id>/<criterion_id>`)")
+        split_ref(sup)
+    return {"change": change, "supersedes": sup}
 
 
 @dataclass
@@ -181,11 +232,23 @@ class Spec:
     # recommended answer) and the stated assumptions the spec proceeds on.
     clarifications: List["Clarification"] = field(default_factory=list)
     assumptions: List["Assumption"] = field(default_factory=list)
+    # 0.0.31 X1 (SX-6, D36 a) — the small-change route: `{name, base, branch, at}`, set ONLY on a
+    # small spec, so every other spec's bytes (and its plan hash) are unchanged. Sealed by the plan
+    # hash like every key outside `UNHASHED`.
+    route: Optional[Dict[str, Any]] = None
+    # 0.0.31 S2 — the approved change-page item set `[{id, label, kind, basis, target, …}]`, written
+    # ONLY by `spec_commit` (the hand-off's set ∪ the previous spec's), never from a payload, so a CI
+    # checkout with no `temp_local/` still checks it. Serialized only when non-empty.
+    page_items: List[Dict[str, Any]] = field(default_factory=list)
     # L9 r3 — set ONLY by `committed_specs.load_committed`: the spec was read from the tracked
     # `.mokata/specs/` and `tests` is its OWN AC -> test map (None = the file records none, so its
     # tests cannot be graded). Never serialized by `to_dict`: the committed file carries the map.
     committed: bool = False
     tests: Optional[List[Any]] = None
+    # 0.0.31 change form — the run this spec was emitted in, read from the record (the corpus
+    # entry's or the committed file's `run_id`); "" when it records none. Never serialized by
+    # `to_dict`, so no sealed plan hash moves.
+    run_id: str = ""
 
     @property
     def ac_ids(self) -> List[str]:
@@ -203,6 +266,10 @@ class Spec:
         out[TASKS_KEY] = [t.to_dict() for t in self.tasks]
         out[CLARIFICATIONS_KEY] = [q.to_dict() for q in self.clarifications]
         out[ASSUMPTIONS_KEY] = [a.to_dict() for a in self.assumptions]
+        if self.route is not None:
+            out["route"] = dict(self.route)
+        if self.page_items:
+            out["page_items"] = [dict(i) for i in self.page_items]
         return out
 
     @classmethod
@@ -219,4 +286,19 @@ class Spec:
                                                    d.get(ASSUMPTIONS_KEY))[0]),
             assumptions=list(clarify_from_state(d.get(CLARIFICATIONS_KEY),
                                                 d.get(ASSUMPTIONS_KEY))[1]),
+            route=_route_from(d.get("route")),
+            page_items=[dict(i) for i in d.get("page_items") or [] if isinstance(i, dict)],
+            run_id=str(d.get("run_id") or ""),
         )
+
+
+def _route_from(raw: Any) -> Optional[Dict[str, Any]]:
+    """STRICT: a `route` that is not `{name: "small", base, branch, at}` raises ValueError, so the
+    spec reads as MALFORMED and is refused loudly."""
+    if raw is None:
+        return None
+    if (not isinstance(raw, dict) or raw.get("name") != "small"
+            or not all(isinstance(raw.get(k), str) and raw.get(k) for k in ("base", "branch"))
+            or not isinstance(raw.get("at"), (int, float))):
+        raise ValueError("a spec's `route` must be {name: \"small\", base, branch, at}")
+    return dict(raw)

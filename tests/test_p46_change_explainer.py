@@ -957,26 +957,25 @@ class TheExplainerNeverGatesAndNeverCallsAModel(unittest.TestCase):
     def test_ship_merge_and_gate_code_never_imports_the_explainer(self):
         """An explainer never blocks a merge or a ship: no gate path depends on it."""
         offenders = []
-        # CORPUS: THE WORKING TREE. `src/` as it is on disk is what `rsync` mirrors; a stray
-        # untracked gate module importing the explainer would ship, so it must be seen here.
-        for dirpath, _dirs, files in os.walk(PKG):
-            for f in files:
-                if not f.endswith(".py"):
-                    continue
-                rel = name_of(os.path.join(dirpath, f), PKG)
-                if not any(k in rel for k in ("ship", "merge", "gate", "verify")):
-                    continue
-                if any("explain" in m for m in _imports(os.path.join(dirpath, f))):
-                    offenders.append(rel)
+        # SHIPS: `src/` as it is on disk is what `rsync` mirrors; a stray untracked gate module
+        # importing the explainer would ship, so it must be seen here.
+        for _rel, path in _support.iter_files(PKG, _support.SHIPS):
+            if not path.endswith(".py"):
+                continue
+            rel = name_of(path, PKG)
+            if not any(k in rel for k in ("ship", "merge", "gate", "verify")):
+                continue
+            if any("explain" in m for m in _imports(path)):
+                offenders.append(rel)
         self.assertEqual([], offenders)
 
     def test_no_explainer_code_reaches_a_model_api_or_a_key(self):
         """No module of the explainer imports an SDK, opens a network connection or reads an
         API key — mokata never calls a model."""
-        # CORPUS: THE WORKING TREE. Every explainer module on disk ships (`rsync`), tracked or
-        # not; an extra file makes this stricter, never easier to pass.
-        paths = [os.path.join(PKG, "explain", f) for f in os.listdir(os.path.join(PKG, "explain"))
-                 if f.endswith(".py")]
+        # SHIPS: every explainer module on disk ships (`rsync`), tracked or not; an extra file
+        # makes this stricter, never easier to pass.
+        paths = [str(p) for p in _support.files(os.path.join(PKG, "explain"), "*.py",
+                                                _support.SHIPS, recursive=False)]
         paths += [os.path.join(PKG, "mcp", "tools_explain.py"),
                   os.path.join(PKG, "ide", "features", "explain.py"),
                   os.path.join(PKG, "cli_commands", "explain.py")]

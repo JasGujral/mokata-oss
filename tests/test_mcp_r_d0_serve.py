@@ -27,6 +27,9 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 
 import inspect
 import json
+import os
+import shutil
+import tempfile
 import threading
 import time
 import unittest
@@ -54,6 +57,12 @@ class _Base(unittest.TestCase):
     best-effort registry side effect never touches disk or emits a notice during these assertions."""
 
     def setUp(self):
+        # These tests call tools with path="." — run them in a throwaway directory, so "." is never
+        # a real repo whose `.mokata/` store the wrapper's event write would land in (the store door).
+        tmp = tempfile.mkdtemp(prefix="mcp-d0-")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(tmp)
         D.reset_degrade_notices()
         self._reg_patch = mock.patch.object(MS, "_register_this_window", lambda path: None)
         self._reg_patch.start()

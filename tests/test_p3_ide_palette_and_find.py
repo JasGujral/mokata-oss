@@ -51,9 +51,9 @@ def _shipped():
     """(command names, skill names) straight from the plugin manifest's directories."""
     manifest = json.loads((REPO / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
     cdir, sdir = REPO / manifest["commands"], REPO / manifest["skills"]
-    cmds = {_frontmatter_name(p.read_text(encoding="utf-8"), p.stem) for p in cdir.glob("*.md")}
+    cmds = {_frontmatter_name(p.read_text(encoding="utf-8"), p.stem) for p in _support.files(cdir, "*.md", _support.SHIPS, recursive=False)}
     skills = {_frontmatter_name((d / "SKILL.md").read_text(encoding="utf-8"), d.name)
-              for d in sdir.iterdir() if (d / "SKILL.md").is_file()}
+              for d in (sdir / n for n in _support.listdir(sdir, _support.SHIPS)) if (d / "SKILL.md").is_file()}
     return cmds, skills
 
 
@@ -76,12 +76,12 @@ class SlashCommandsAreDerivedFromThePlugin(unittest.TestCase):
         self.assertIn("spec", gated, "spec stops at a human gate; the palette must say so")
 
     def test_a_new_skill_file_appears_with_no_code_edit(self):
-        from mokata import package_data_root
         from mokata.ide.features.palette import slash_commands
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
-            shutil.copytree(package_data_root() / "templates" / "commands", root / "templates" / "commands")
-            shutil.copytree(package_data_root() / "skills", root / "skills")
+            shipped = Path(_support.corpus_snapshot(_support.SHIPS)) / "src" / "mokata"
+            shutil.copytree(shipped / "templates" / "commands", root / "templates" / "commands")
+            shutil.copytree(shipped / "skills", root / "skills")
             before = {r["name"] for r in slash_commands(root)}
             (root / "skills" / "zz-new").mkdir()
             (root / "skills" / "zz-new" / "SKILL.md").write_text(
@@ -184,8 +184,10 @@ out.keys = [P.keyLabel("Mod+Shift+F", false), P.keyLabel("Mod+Shift+F", true), P
         a, b, c, d, e = o["order"]
         self.assertIsNone(e)
         self.assertTrue(a > b > c > d, o["order"])
-        self.assertEqual(["slash:spec:command", "slash:spec:skill", "slash:refine:command"], o["spec"],
-                         "a name match must beat a description match, a command a skill")
+        # 0.0.31 X1 (RT-12): a description is no longer matched (two words ask the router), so
+        # `refine` ("Tighten a spec") is not a row for "spec"; a command still beats a skill.
+        self.assertEqual(["slash:spec:command", "slash:spec:skill"], o["spec"],
+                         "a name match only, a command before a skill")
         self.assertEqual(["ide:Find in this view…"], o["find"])
         self.assertEqual(6, o["all"], "an empty `>` lists everything")
         self.assertEqual([42, 120, 1, None], o["line"])
@@ -203,7 +205,7 @@ globalThis.document = { body: {}, addEventListener() {}, querySelector: () => nu
         app = (STATIC / "app.js").read_text(encoding="utf-8")
         js += "\n".join(re.search(r"const %s = \[.*?\];" % n, app, re.S).group(0) for n in ("TABS", "VIEWS")) \
             + "\nMK.TABS = TABS; MK.VIEWS = VIEWS;\n"
-        for name in sorted(n for n in os.listdir(FEATURES) if n.endswith(".js")):
+        for name in (n for n in _support.listdir(FEATURES, _support.SHIPS) if n.endswith(".js")):
             js += (FEATURES / name).read_text(encoding="utf-8") + "\n"
         js += r"""
 const out = { conflicts: mokataIDE.conflicts(), features: mokataIDE.features(),

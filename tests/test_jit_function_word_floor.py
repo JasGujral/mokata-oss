@@ -107,7 +107,7 @@ class TestTheClosedListIsSingleSourced(unittest.TestCase):
         """SINGLE-SOURCING, pinned structurally. A second copy is the failure mode this guards:
         two lists that drift is worse than one list in an imperfect place."""
         pat = re.compile(r"^FUNCTION_WORDS\s*=", re.M)
-        sites = [p for p in _SRC.rglob("*.py")
+        sites = [p for p in _support.files(_SRC, "*.py", _support.SHIPS)
                  if pat.search(p.read_text(encoding="utf-8"))]
         self.assertEqual([_SRC / "memory" / "episodic.py"], sites,
                          "the injection stopword list must be defined in exactly one place")

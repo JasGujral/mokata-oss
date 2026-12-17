@@ -23,6 +23,7 @@ Never raises: a capture that cannot be made is skipped; the write it observes is
 """
 
 from __future__ import annotations
+from ..swallow import swallowed
 
 import hashlib
 import json
@@ -283,6 +284,7 @@ def capture(root: str, path: str, kind: str, session_id: Optional[str] = None,
         _append(root, snap)
         return snap
     except Exception:  # noqa: BLE001 — observability never touches the write it observes
+        swallowed()
         return None
 
 
@@ -320,6 +322,7 @@ def capture_before_first_write(root: str, path: str, session_id: Optional[str],
             os.replace(tmp, idx_path)
             return snap
     except Exception:  # noqa: BLE001
+        swallowed()
         return None
 
 

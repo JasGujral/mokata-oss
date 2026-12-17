@@ -43,6 +43,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from ..swallow import swallowed
 
 import os
 import re
@@ -355,6 +356,7 @@ def _check_symbol(c: Citation, layer: Any) -> CitationVerdict:
     try:
         found = bool(fn(c.target))
     except Exception as exc:  # noqa: BLE001 — a graph client is a third-party process
+        swallowed()
         return CitationVerdict(c, True, f"NOT verified — the {name} could not be asked "
                                         f"({type(exc).__name__})")
     if found:
@@ -475,6 +477,7 @@ def evaluate_retire_when(items: Iterable[Any], *, root: str, layer: Any = None,
                     if not fn(arg):
                         reason = f"the {name} no longer resolves {arg}"
                 except Exception:  # noqa: BLE001 — no opinion on a graph hiccup
+                    swallowed()
                     reason = ""
             if reason:
                 out.append(RetireDue(item=item, predicate=str(pred), reason=reason))

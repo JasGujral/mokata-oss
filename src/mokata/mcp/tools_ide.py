@@ -60,7 +60,7 @@ def _not_running(root: str) -> Dict[str, Any]:
 # from the server's own ping, never from the record file alone (a crashed server's record reads as
 # not running). The pairing token never leaves the server: the result names the command that prints
 # the link, not the link (a tool result can be retained in a transcript).
-@_tool("ide_status", "read")
+@_tool("ide_status", "read", group="sessions")
 def ide_status(path: Annotated[str, Field(description=_PATH)] = ".") -> Dict[str, Any]:
     """Find out whether a `mokata ide` window is serving this repo, and where.
 
@@ -106,7 +106,7 @@ def ide_status(path: Annotated[str, Field(description=_PATH)] = ".") -> Dict[str
 # It writes nothing, starts nothing (no server is spawned from an MCP call) and reports how many
 # pages saw it, so "nobody is looking" is said. The window not accepting the open is a genuine
 # mokata-side fault, so that one return stays `status: "error"`.
-@_tool("ide_open", "read")
+@_tool("ide_open", "read", group="sessions")
 def ide_open(
         path: Annotated[str, Field(description=_PATH)] = ".",
         file: Annotated[str, Field(
@@ -166,7 +166,7 @@ def ide_open(
 # a harness with no browser open. Pending approvals are shown by proposal id and the
 # `mokata approve <id>` command; the proposal's content is never shown. PAGED over sessions
 # (`limit` defaults to 50, `limit=0` opts out).
-@_tool("ide_sessions", "read")
+@_tool("ide_sessions", "read", group="sessions")
 def ide_sessions(
         path: Annotated[str, Field(description=_PATH)] = ".",
         needs_you_only: Annotated[bool, Field(

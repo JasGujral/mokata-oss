@@ -37,6 +37,7 @@ from test_p31_session_worktrees import _git, _write
 from mokata import approval
 from mokata import ci_check as CI
 from mokata import merge_gate as MG
+from mokata import merge_run as MGR
 from mokata import merge_spec as MSL
 from mokata.knowledge import cancel as C
 
@@ -250,7 +251,7 @@ class ApprovalBinds(_Leg):
         self.assertIn("spec_leg_at", plan.args["evidence"])
         base = self.head()
         MSL.run_spec_leg(self.main, wt)               # the leg re-ran: a newer verdict
-        out = MG.run_merge(self.main, pid)
+        out = MGR.run_merge(self.main, pid)
         self.assertEqual(MG.CONTENT_CHANGED, out.state, out.message)
         self.assertEqual(base, self.head())
 
@@ -259,7 +260,7 @@ class Degraded(_Leg):
 
     def test_a_leg_that_read_no_decisions_blocks(self):
         from mokata.memory import MemoryStore
-        from mokata.memory.store import MemoryError as MemErr
+        from mokata.memory.store_types import MemoryError as MemErr
         wt = self.quiet()
         real = MemoryStore.from_surface.__func__
 
@@ -281,7 +282,7 @@ class Degraded(_Leg):
     def test_a_store_unreadable_before_the_leg_records_nothing_and_blocks(self):
         """0.0.29 lane G — the decision store cannot be fingerprinted: the leg refuses with the
         cause's TYPE, records nothing, and the merge blocks (no record is never a pass)."""
-        from mokata.memory.store import MemoryError as MemErr
+        from mokata.memory.store_types import MemoryError as MemErr
         wt = self.quiet()
         with mock.patch("mokata.memory.MemoryStore.from_surface", side_effect=MemErr("locked")):
             with self.assertRaises(MSL.SpecLegError) as cm:

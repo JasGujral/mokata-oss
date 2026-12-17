@@ -30,7 +30,7 @@ import _support  # noqa: F401  (puts src/ on the path)
 
 from mokata import project as P
 from mokata.config import Surface
-from mokata.memory.backends import PostgresBackend
+from mokata.memory.backends_postgres import PostgresBackend
 from mokata.memory.item import MemoryItem
 from mokata.memory.store import MemoryStore
 from mokata.memory.vector import PgVectorBackend

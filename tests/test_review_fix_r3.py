@@ -212,19 +212,16 @@ class TestOrphanDeleted(unittest.TestCase):
         renders a code symbol in prose inside backticks, so stripping backticked spans leaves
         exactly the live references, which must be none."""
         hits = []
-        # CORPUS: THE WORKING TREE. This asks what mokata SHIPS, and `sync-public.sh` mirrors
-        # with `rsync`, which copies the working tree — an untracked `.py` under `src/` really is
-        # published. The index would be blind to exactly the file most likely to break the rule.
-        for base, _dirs, files in os.walk(SRC):
-            for fn in sorted(files):
-                if not fn.endswith(".py"):
-                    continue
-                p = os.path.join(base, fn)
-                with open(p, encoding="utf-8") as fh:
-                    for i, line in enumerate(fh, 1):
-                        bare = re.sub(r"`[^`]*`", "", line)
-                        if "check_ship_readiness" in bare or "ShipReadiness" in bare:
-                            hits.append(f"{os.path.relpath(p, REPO)}:{i}")
+        # This asks what mokata SHIPS, and `sync-public.sh` mirrors with `rsync`, so an untracked
+        # `.py` under `src/` really is published: the corpus is what ships, not what is committed.
+        for rel, p in _support.iter_files(SRC, _support.SHIPS):
+            if not rel.endswith(".py"):
+                continue
+            with open(p, encoding="utf-8") as fh:
+                for i, line in enumerate(fh, 1):
+                    bare = re.sub(r"`[^`]*`", "", line)
+                    if "check_ship_readiness" in bare or "ShipReadiness" in bare:
+                        hits.append(f"{os.path.relpath(p, REPO)}:{i}")
         self.assertEqual(hits, [], f"live references to the deleted orphan: {hits}")
 
     def test_the_landing_decision_half_of_ship_py_still_works_when_called(self):
@@ -738,7 +735,7 @@ class TestParityAndRegistry(unittest.TestCase):
         # added `worktree_list` (59), and M-4/R5 added `consolidate_proposals` + `consolidate`
         # (62, after CM.S5's `events_share`). R3's two tools are pinned by NAME above, which is
         # the property this class owns — the count is a tripwire for somebody else's addition.
-        self.assertEqual(len(REG.TOOLS), 73)   # -> 73 at 0.0.30 TR-1 (J5): the in-chat `approve` tool DELETED; -> 75 at 0.0.27 G3-EVIDENCE (on top of P21): `evidence_commit` (gated write); 61 -> 62 at CM.S5: `events_share`; -> 64 at C1; -> 65 at D2; -> 67 at 0.0.23 E3: `worktree_clean` + `worktree_remove`; -> 70 at 0.0.25 ID3: `ide_status` + `ide_open` + `ide_sessions`; -> 73 at 0.0.27 P46: `explain_bundle` + `explain_save` (read) + `explain_commit` (gated write); -> 74 at 0.0.27 P21: `worktree_merge` (gated write); -> 74 at 0.0.27 WATCH-FOLD (`watch` deleted)
+        self.assertEqual(len(REG.TOOLS), 74)   # -> 74 at 0.0.31 R1 (RT-4): `tools_load`; -> 73 at 0.0.30 TR-1 (J5): the in-chat `approve` tool DELETED; -> 75 at 0.0.27 G3-EVIDENCE (on top of P21): `evidence_commit` (gated write); 61 -> 62 at CM.S5: `events_share`; -> 64 at C1; -> 65 at D2; -> 67 at 0.0.23 E3: `worktree_clean` + `worktree_remove`; -> 70 at 0.0.25 ID3: `ide_status` + `ide_open` + `ide_sessions`; -> 73 at 0.0.27 P46: `explain_bundle` + `explain_save` (read) + `explain_commit` (gated write); -> 74 at 0.0.27 P21: `worktree_merge` (gated write); -> 74 at 0.0.27 WATCH-FOLD (`watch` deleted)
         self.assertEqual(len(REG.tool_names()), len(set(REG.tool_names())))
 
     def test_annotations_are_projected_and_neither_is_open_world(self):

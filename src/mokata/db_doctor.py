@@ -26,6 +26,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 from dataclasses import dataclass, field
 from typing import Any, Callable, List, Optional
@@ -275,6 +276,7 @@ def deep_check(surface: Any, *, environ: Optional[dict] = None,
         else:
             res = teamdb.probe(dsn_value, budget_ms=budget_ms)
     except Exception as exc:                      # the probe is fail-closed, but never trust it
+        swallowed()
         res = teamdb.ProbeResult(reachable=False, compatible=False,
                                  conn_reason=teamdb.CONN_NETWORK_UNREACHABLE, error=str(exc))
     return classify(res, inspection, env_name)

@@ -190,17 +190,13 @@ class TestAllSurfacesInheritTheFix(unittest.TestCase):
                            "src", "mokata")
         needle = "running on the grep floor (safe, but lexical)"
         hits = []
-        # CORPUS: THE WORKING TREE. This asks what mokata SHIPS, and `sync-public.sh` mirrors
-        # with `rsync`, which copies the working tree — an untracked `.py` under `src/` really is
-        # published. The index would be blind to exactly the file most likely to break the rule.
-        for dirpath, _dirs, files in os.walk(src):
-            for fn in files:
-                if not fn.endswith(".py"):
-                    continue
-                p = os.path.join(dirpath, fn)
-                with open(p, encoding="utf-8") as fh:
-                    if needle in fh.read():
-                        hits.append(p)
+        # SHIPS: this asks what mokata SHIPS, and `sync-public.sh` mirrors with `rsync`, which copies
+        # the working tree — an untracked `.py` under `src/` really is published. The index would be
+        # blind to exactly the file most likely to break the rule.
+        for p in _support.files(src, "*.py", _support.SHIPS):
+            with open(p, encoding="utf-8") as fh:
+                if needle in fh.read():
+                    hits.append(str(p))
         self.assertEqual(hits, [], f"stale copy of the old hint text in {hits}")
 
 

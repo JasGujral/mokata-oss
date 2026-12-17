@@ -434,7 +434,8 @@ class AWriteIntoAPrivatePathIsRecordedPathOnly(unittest.TestCase):
         write(self.d, ".mokata/x", f"{MARK}-before\n")
 
     def objects(self):
-        return sorted(f for _r, _d, fs in os.walk(os.path.join(S.store_dir(self.d), "objects"))
+        return sorted(f for _r, _d, fs in os.walk(
+            _support.fixture_root(os.path.join(S.store_dir(self.d), "objects")))
                       for f in fs)
 
     def hook(self, fn, payload):

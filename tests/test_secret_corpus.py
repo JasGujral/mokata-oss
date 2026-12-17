@@ -28,7 +28,7 @@ import unittest
 
 from _support import sample_manifest_data  # noqa: F401  (path fix side-effect)
 
-from mokata.govern.secrets import has_secrets, scan
+from mokata.govern.secrets_scan import has_secrets, scan
 
 HOOK = os.path.join(os.path.dirname(__file__), "..", "src", "mokata", "hooks", "secret_guard.py")
 

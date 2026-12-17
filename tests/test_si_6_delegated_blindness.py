@@ -159,7 +159,7 @@ class TestTheSweepSeesSqlWrites(unittest.TestCase):
         rather than quietly excluded by the detector."""
         direct = sweep._durable_write_sites()
         for read_only in (("memory/backends.py", "SQLiteBackend.get"),
-                          ("memory/backends.py", "PostgresBackend.get"),
+                          ("memory/backends_postgres.py", "PostgresBackend.get"),
                           ("memory/vector.py", "PgVectorBackend.semantic_search"),
                           ("team_audit.py", "SharedAuditLog.read"),
                           ("teamdb.py", "probe._work")):
@@ -712,7 +712,7 @@ class TestTheAuditReportsWhatItCanAndCannotSee(unittest.TestCase):
                               "second copy of a caveat is a second thing to forget to update")
 
         self.assertIn("KEY COLLISIONS still live in src/ (1): "
-                      "memory/store.py:MemoryStore.apply_proposal._commit [3 definitions]", report,
+                      "memory/store_healing.py:_HealingMixin.apply_proposal._commit [3 definitions]", report,
                       "the report must name the live collision by KEY and COUNT, and there must be "
                       "exactly ONE in src/. A measured residual is a different claim from a "
                       "declared one; a count that drifts silently is neither.")

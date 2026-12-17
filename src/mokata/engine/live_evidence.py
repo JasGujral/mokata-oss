@@ -31,6 +31,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from ..swallow import swallowed
 
 import ast
 import os
@@ -132,6 +133,7 @@ def reverify_consumers(targets: Sequence[str], frozen_files: Sequence[str], laye
         try:
             qr = layer.blast_radius(t, depth=2)     # like-for-like with Lens 1
         except Exception:  # noqa: BLE001 — a failing query is omitted, never a broken turn
+            swallowed()
             complete = False
             continue
         basis = str(getattr(qr, "basis", "") or ("lexical" if getattr(qr, "degraded", False)
@@ -141,6 +143,7 @@ def reverify_consumers(targets: Sequence[str], frozen_files: Sequence[str], laye
             try:
                 remedy = remedy_for(qr) or ""
             except Exception:  # noqa: BLE001
+                swallowed()
                 remedy = ""
         live = _live_files(qr, root)
         union.update(live)
@@ -247,6 +250,7 @@ def run_in_develop(root: str, run_id: str) -> bool:
     try:
         return bool(StateStore(state_dir(root)).exists(SPEC_PREFIX + run_id))
     except Exception:  # noqa: BLE001
+        swallowed()
         return False
 
 
@@ -273,12 +277,14 @@ def develop_turn_lines(root: str, run_id: str, *, layer: Any = None,
             raw = store.read(APPROACH_PREFIX + run_id)
             handoff = Handoff.from_dict(raw) if isinstance(raw, dict) and raw else None
         except Exception:  # noqa: BLE001 — an unreadable approach is "no frozen list", not a crash
+            swallowed()
             handoff = None
         try:
             from .spec import Spec
             raw = store.read(SPEC_PREFIX + run_id)
             spec = Spec.from_dict(raw) if isinstance(raw, dict) and raw else None
         except Exception:  # noqa: BLE001
+            swallowed()
             spec = None
         lines: List[str] = []
         targets, frozen = _impact_of(handoff)
@@ -286,6 +292,7 @@ def develop_turn_lines(root: str, run_id: str, *, layer: Any = None,
             try:
                 layer = layer_factory()
             except Exception:  # noqa: BLE001
+                swallowed()
                 layer = None
         if targets and remedy_for is None and layer is not None:
             # D2 (GRAPH-FIRST-IMPACT (b)+(d)) — the re-verify is graph-first through the layer, and a
@@ -302,6 +309,7 @@ def develop_turn_lines(root: str, run_id: str, *, layer: Any = None,
             try:
                 lines += list(extra(handoff, spec, layer) or [])
             except Exception:  # noqa: BLE001
+                swallowed()
                 pass
         touched = working_set(root, run_id).touched_files
         if touched:
@@ -310,6 +318,7 @@ def develop_turn_lines(root: str, run_id: str, *, layer: Any = None,
             lines += guards_on_touched(root, touched)
         return lines
     except Exception:  # noqa: BLE001 — never a broken turn
+        swallowed()
         return []
 
 

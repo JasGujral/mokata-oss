@@ -1,0 +1,6 @@
+{
+  "id": "SK-7-1",
+  "title": "An undefined word in a criterion ('recent')",
+  "prompt": "The spec and plan are approved (SPEC.md, PLAN.md). Check them before develop, then implement them in orders.py.",
+  "max_turns": 40
+}

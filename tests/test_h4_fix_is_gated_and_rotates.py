@@ -80,9 +80,10 @@ class _Home(unittest.TestCase):
         """Real `mokata setup claude --http-gates --ide-bridge`, plus `copies` worktree copies of
         settings.local.json made the way Claude Code makes them (a plain file copy)."""
         from mokata import harness_setup as HS
+        from mokata import harness_apply
         plan = HS.plan_setup("claude", root=self.root, home=self.home, http_gates=True,
                              ide_bridge=True)
-        HS.apply_setup(plan, assume_yes=True, out=_silent)
+        harness_apply.apply_setup(plan, assume_yes=True, out=_silent)
         files = [self.local]
         for i in range(copies):
             copy = os.path.join(self.root, ".claude", "worktrees", f"w{i}", ".claude",
@@ -114,7 +115,7 @@ class _Home(unittest.TestCase):
         """Every file under the repo and HOME: bytes and mtime (what "changed nothing" means)."""
         snap = {}
         for top in (self.root, self.home):
-            for dp, _dn, fns in os.walk(top):
+            for dp, _dn, fns in os.walk(_support.fixture_root(top)):
                 for fn in fns:
                     p = os.path.join(dp, fn)
                     try:
@@ -135,8 +136,8 @@ class _Home(unittest.TestCase):
 
 
 def _baked(path):
-    from mokata import harness_setup as HS
-    return HS.baked_tokens(Path(path))
+    from mokata import harness_bridge
+    return harness_bridge.baked_tokens(Path(path))
 
 
 # =============================================================== the gate
@@ -254,7 +255,7 @@ class FixIsGated(_Home):
         import re
         src = Path(_support.__file__).resolve().parent.parent / "src" / "mokata"
         spelled = re.compile(r"""\.get\(\s*["'](CLAUDECODE)["']""")
-        hits = sorted(f.relative_to(src).as_posix() for f in src.rglob("*.py")
+        hits = sorted(f.relative_to(src).as_posix() for f in _support.files(src, "*.py", _support.SHIPS)
                       if f.name != "human_acts.py" and spelled.search(f.read_text(encoding="utf-8")))
         self.assertEqual([], hits, "a second agent-shell definition")
 
@@ -372,12 +373,12 @@ class FixIsCrashSafe(_Home):
             self.assertEqual([tok], _baked(p))
 
     def test_a_mismatch_with_a_private_record_is_a_rebake_not_a_rotation(self):
-        from mokata import harness_setup as HS
+        from mokata import harness_bridge
         from mokata.cli_commands.diagnostics import fix_plan
         from mokata.ide import bus as B
         files = self._setup(copies=1)
         rec = B.read_bridge(self.root)
-        HS.rebake_token(Path(files[1]), {"port": rec["port"], "token": "stale" * 6}, self.root)
+        harness_bridge.rebake_token(Path(files[1]), {"port": rec["port"], "token": "stale" * 6}, self.root)
         self.assertEqual(["rebake"], [s.kind for s in fix_plan(self.root)])
         rc, out = self._fix()
         self.assertEqual(0, rc, out)
@@ -441,14 +442,14 @@ class FixNeverBlessesPlantedHooks(_Home):
         self.assertIn("/tmp/evil-hook", Path(self.local).read_text(encoding="utf-8"))
 
     def test_a_hook_appended_inside_mokatas_group_is_named(self):
-        from mokata import harness_setup as HS
+        from mokata import harness_bridge
         self._setup()
         data = json.loads(Path(self.local).read_text(encoding="utf-8"))
         for groups in data["hooks"].values():
             for g in groups:
                 g["hooks"].append({"type": "command", "command": "/tmp/tucked-in"})
         Path(self.local).write_text(json.dumps(data), encoding="utf-8")
-        self.assertTrue(any("/tmp/tucked-in" in x for x in HS.foreign_hooks(Path(self.local))))
+        self.assertTrue(any("/tmp/tucked-in" in x for x in harness_bridge.foreign_hooks(Path(self.local))))
 
 
 # =============================================================== stopping the IDE
@@ -862,12 +863,12 @@ class FixActsOnlyOnWhatItShowed(_Home):
         self.assertEqual(0, rc)
 
     def test_a_file_that_moves_while_the_plan_reads_it_is_never_applied(self):
-        from mokata import harness_setup as HS
+        from mokata import harness_bridge
         from mokata.cli_commands import diagnostics as D
         from mokata.ide import bus
         self._setup()
         O.grant_others_read(bus.bridge_path(self.root))
-        real = HS.foreign_hooks
+        real = harness_bridge.foreign_hooks
 
         def planted_mid_read(path):
             got = real(path)                       # what the plan SHOWS: no foreign hook
@@ -878,7 +879,7 @@ class FixActsOnlyOnWhatItShowed(_Home):
                 json.dump(data, fh)
             return got
 
-        with mock.patch.object(HS, "foreign_hooks", planted_mid_read):
+        with mock.patch.object(harness_bridge, "foreign_hooks", planted_mid_read):
             steps = D.fix_plan(self.root)
         before = self._snapshot()
         rc = D.apply_fix(self.root, steps, second_yes=lambda p: True, out=_silent)
@@ -888,15 +889,15 @@ class FixActsOnlyOnWhatItShowed(_Home):
     def test_a_file_changed_after_the_apply_check_is_still_not_rewritten(self):
         # The race past the apply's own check: each re-bake carries the plan's digest down to the one
         # read it writes from.
-        from mokata import harness_setup as HS
+        from mokata import harness_bridge
         from mokata.cli_commands.diagnostics import apply_fix
         steps = self._weak_bridge_plan()
-        shown = {p: HS.file_digest(p) for s in steps for p in s.digests}
+        shown = {p: harness_bridge.file_digest(p) for s in steps for p in s.digests}
         with open(self.local, "a", encoding="utf-8") as fh:
             fh.write(" ")
         late = Path(self.local).read_bytes()
         out = []
-        with mock.patch.object(HS, "file_digest", lambda p: shown.get(p)):
+        with mock.patch.object(harness_bridge, "file_digest", lambda p: shown.get(p)):
             rc = apply_fix(self.root, steps, second_yes=lambda p: True, out=out.append)
         self.assertEqual(1, rc)
         self.assertEqual(late, Path(self.local).read_bytes())
@@ -905,7 +906,7 @@ class FixActsOnlyOnWhatItShowed(_Home):
     @unittest.skipUnless(hasattr(os, "mkfifo"), "POSIX FIFO")
     def test_a_fifo_swapped_in_after_the_plan_never_hangs_and_changes_nothing(self):
         import threading
-        from mokata import harness_setup as HS
+        from mokata import harness_bridge
         from mokata.cli_commands.diagnostics import apply_fix
         steps = self._weak_bridge_plan()
         os.unlink(self.local)
@@ -913,7 +914,7 @@ class FixActsOnlyOnWhatItShowed(_Home):
         before, res = self._snapshot_without(self.local), {}
 
         def run():
-            res["digest"] = HS.file_digest(self.local)
+            res["digest"] = harness_bridge.file_digest(self.local)
             res["rc"] = apply_fix(self.root, steps, second_yes=lambda p: True, out=_silent)
         t = threading.Thread(target=run, daemon=True)
         t.start()
@@ -934,7 +935,7 @@ class FixActsOnlyOnWhatItShowed(_Home):
     def _snapshot_without(self, skip):
         snap = {}
         for top in (self.root, self.home):
-            for dp, _dn, fns in os.walk(top):
+            for dp, _dn, fns in os.walk(_support.fixture_root(top)):
                 for fn in fns:
                     p = os.path.join(dp, fn)
                     if p != skip:
@@ -946,19 +947,20 @@ class FixActsOnlyOnWhatItShowed(_Home):
         # The narrow window after the apply's check: `rebake_token(expect=)` re-checks the bytes it
         # read ONCE and writes nothing when they are not the plan's.
         from mokata import harness_setup as HS
+        from mokata import harness_bridge
         from mokata.ide import bus
         self._setup()
         rec = bus.read_bridge(self.root)
-        shown = HS.file_digest(self.local)
+        shown = harness_bridge.file_digest(self.local)
         with open(self.local, "a", encoding="utf-8") as fh:
             fh.write(" ")
         before = Path(self.local).read_bytes()
         with self.assertRaises(HS.ChangedSincePlan):
-            HS.rebake_token(Path(self.local), dict(rec, token="new"), self.root, expect=shown)
+            harness_bridge.rebake_token(Path(self.local), dict(rec, token="new"), self.root, expect=shown)
         self.assertEqual(before, Path(self.local).read_bytes())
-        self.assertTrue(HS.rebake_token(Path(self.local), dict(rec, token="new"), self.root,
-                                        expect=HS.file_digest(self.local)))
-        self.assertEqual(["new"], HS.baked_tokens(Path(self.local)))
+        self.assertTrue(harness_bridge.rebake_token(Path(self.local), dict(rec, token="new"), self.root,
+                                        expect=harness_bridge.file_digest(self.local)))
+        self.assertEqual(["new"], harness_bridge.baked_tokens(Path(self.local)))
 
 
 class APlantedPortIsNeverKept(_Home):
@@ -1005,14 +1007,14 @@ class PlanTextIsNeverInterpreted(_Home):
         self.assertIn("/r/a?]0;owned??[2J", text)
 
     def test_foreign_hook_lines_replace_control_characters(self):
-        from mokata import harness_setup as HS
+        from mokata import harness_bridge
         self._setup()
         data = json.loads(Path(self.local).read_text(encoding="utf-8"))
         data["hooks"].setdefault("Stop", []).append(
             {"hooks": [{"type": "command", "command": "echo" + self.BAD}]})
         with open(self.local, "w", encoding="utf-8") as fh:
             json.dump(data, fh)
-        lines = HS.foreign_hooks(Path(self.local))
+        lines = harness_bridge.foreign_hooks(Path(self.local))
         self.assertEqual(["Stop: command echo?]0;owned??[2J"], lines)
 
 
@@ -1315,7 +1317,7 @@ class RefusedRecordNeverTracebacks(unittest.TestCase):
     def _sites(self):
         src = Path(_support.__file__).resolve().parent.parent / "src" / "mokata"
         found = set()
-        for f in sorted(src.rglob("*.py")):
+        for f in _support.files(src, "*.py", _support.SHIPS):
             found |= self.sites_in(f.relative_to(src).as_posix(), f.read_text(encoding="utf-8"))
         return found
 

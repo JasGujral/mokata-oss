@@ -224,27 +224,24 @@ def _literal_choice_sites(root):
     registries = _registry_names()
     out = []
     src = os.path.join(root, "src", "mokata")
-    for dirpath, dirnames, filenames in os.walk(src):
-        dirnames[:] = [d for d in dirnames if d != "__pycache__"]
-        for name in sorted(filenames):
-            if not name.endswith(".py"):
+    for _in_src, path in _support.iter_files(src, _support.SHIPS):
+        if not _in_src.endswith(".py"):
+            continue
+        rel = os.path.relpath(path, root).replace(os.sep, "/")
+        with open(path, encoding="utf-8") as handle:
+            tree = ast.parse(handle.read())
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
                 continue
-            path = os.path.join(dirpath, name)
-            rel = os.path.relpath(path, root).replace(os.sep, "/")
-            with open(path, encoding="utf-8") as handle:
-                tree = ast.parse(handle.read())
-            for node in ast.walk(tree):
-                if not isinstance(node, ast.Call):
+            for kw in node.keywords:
+                if kw.arg != "choices" or not isinstance(kw.value, (ast.Tuple, ast.List)):
                     continue
-                for kw in node.keywords:
-                    if kw.arg != "choices" or not isinstance(kw.value, (ast.Tuple, ast.List)):
-                        continue
-                    vals = {e.value for e in kw.value.elts
-                            if isinstance(e, ast.Constant) and isinstance(e.value, str)}
-                    for reg_name, members in registries.items():
-                        overlap = vals & members
-                        if len(overlap) >= _COPY_THRESHOLD:
-                            out.append((rel, kw.value.lineno, reg_name, sorted(overlap)))
+                vals = {e.value for e in kw.value.elts
+                        if isinstance(e, ast.Constant) and isinstance(e.value, str)}
+                for reg_name, members in registries.items():
+                    overlap = vals & members
+                    if len(overlap) >= _COPY_THRESHOLD:
+                        out.append((rel, kw.value.lineno, reg_name, sorted(overlap)))
     return out
 
 

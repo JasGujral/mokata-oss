@@ -29,6 +29,7 @@ import unittest
 import _support  # noqa: F401  (puts src/ on the path, and runs the stage-05 provisioning preflight)
 
 from mokata.knowledge import freshness as F
+from mokata.knowledge import freshness_git as FR
 from mokata.knowledge.ast_backend import AstBackend
 from mokata.knowledge.grep_backend import GrepBackend
 from mokata.knowledge.layer import KnowledgeLayer
@@ -150,12 +151,12 @@ class TestGitProbes(unittest.TestCase):
         return out.stdout.strip()
 
     def test_git_head_sha_matches_rev_parse(self):
-        self.assertEqual(F.git_head_sha(self.root), self._head())
+        self.assertEqual(FR.git_head_sha(self.root), self._head())
 
     def test_git_head_sha_none_without_git(self):
         plain = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, plain, ignore_errors=True)
-        self.assertIsNone(F.git_head_sha(plain))
+        self.assertIsNone(FR.git_head_sha(plain))
 
     def test_git_changed_since_lists_only_changed(self):
         base = self._head()
@@ -163,7 +164,7 @@ class TestGitProbes(unittest.TestCase):
         _write(self.root, "new.py", "x = 1\n")
         _git(self.root, "add", "-A")
         _git(self.root, "commit", "-qm", "edit")
-        changed = F.git_changed_since(self.root, base)
+        changed = FR.git_changed_since(self.root, base)
         self.assertIn("m.py", changed)
         self.assertIn("new.py", changed)
 

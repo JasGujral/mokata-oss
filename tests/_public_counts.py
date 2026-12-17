@@ -155,7 +155,7 @@ def slash_command_names(root):
     skill/command drift-guard re-renders from."""
     directory = os.path.join(root, "src", "mokata", "templates", "commands")
     return sorted(
-        name[:-3] for name in os.listdir(directory)
+        name[:-3] for name in _support.listdir(directory, _support.SHIPS)
         if name.endswith(".md") and not name.startswith("_")
     )
 
@@ -200,11 +200,10 @@ def public_claim_files(root):
             candidates = [base]
         elif os.path.isdir(full):
             candidates = []
-            for dirpath, dirnames, filenames in os.walk(full):
-                dirnames[:] = sorted(d for d in dirnames if not d.startswith("."))
-                for name in sorted(filenames):
-                    rel = _support.posix_rel(os.path.join(dirpath, name), root).replace(os.sep, "/")
-                    candidates.append(rel)
+            for own, path in _support.iter_files(full, _support.SHIPS):
+                if any(part.startswith(".") for part in own.split("/")[:-1]):
+                    continue                                    # dot-directories carry no claims
+                candidates.append(_support.posix_rel(path, root).replace(os.sep, "/"))
         else:  # pragma: no cover - a missing tree contributes nothing, never an error
             continue
         for rel in candidates:

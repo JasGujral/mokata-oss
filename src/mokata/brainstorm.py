@@ -17,6 +17,7 @@ Clean-room: no dependency on or import of any external methodology framework.
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
@@ -356,8 +357,18 @@ class Handoff:
     # (persisted into emitted_spec.json). Empty on a legacy pre-DK.S0 hand-off.
     domains: List[str] = field(default_factory=list)
     schema_version: int = 1
+    # 0.0.31 S2 — the approved change page's item set `{review_id, content_hash, approach, items}`:
+    # copied from the run's latest proposal page at approval, then only ever grown. None when no
+    # page was asked for — and then no key is serialised (a no-page hand-off is byte-for-byte today's).
+    page: Optional[Dict[str, Any]] = None
 
     def to_dict(self) -> Dict[str, Any]:
+        out = self._fields()
+        if self.page:
+            out["page"] = self.page
+        return out
+
+    def _fields(self) -> Dict[str, Any]:
         return {
             "schema_version": self.schema_version,
             "phase": "brainstorm",
@@ -391,6 +402,7 @@ class Handoff:
             prior_art=PriorArtResult.from_dict(pa) if pa else None,
             domains=list(d.get("domains", [])),
             schema_version=int(d.get("schema_version", 1)),
+            page=d.get("page") if isinstance(d.get("page"), dict) else None,
         )
 
 
@@ -885,18 +897,105 @@ def save_approach_plan(session: BrainstormSession, plans_dir: str, *, root: str)
 
 
 def persist_approach(session: BrainstormSession, store: Any,
-                     plans_dir: Optional[str] = None, *, root: Optional[str] = None) -> str:
+                     plans_dir: Optional[str] = None, *, root: Optional[str] = None,
+                     run_id: Optional[str] = None) -> str:
     """Persist the approved approach via a StateStore. Calls `handoff()`, so the
     HARD-GATE is enforced here too — an unapproved session cannot be written.
 
     Stage 6p — when `plans_dir` is given, ALSO save the plan as a durable file (see
     `save_approach_plan`) BEFORE the spec pipeline. That write is degrade-clean: a failure never
-    breaks the approval (the run-state hand-off this returns is still authoritative)."""
+    breaks the approval (the run-state hand-off this returns is still authoritative).
+
+    0.0.31 S2 — with `run_id`, the run's latest proposal page for the approved approach is copied
+    into `Handoff.page` (union with a stored page of the same approach; a different approach
+    replaces it, ledgered as `change_page_replaced`). No page anywhere → today's plain write."""
     handoff = session.handoff()
-    path = store.write(APPROACH_STATE_KEY, handoff.to_dict())
+    repo = root
+    if repo is None and isinstance(getattr(store, "root", None), str):
+        from .tdd_state import root_of_state_dir
+        repo = root_of_state_dir(store.root)
+    name = handoff.approach.name
+    latest = _latest_page(repo, run_id, name) if (repo and run_id) else None
+    held = store.read(APPROACH_STATE_KEY) if latest is None else None
+    if latest is None and not (isinstance(held, dict) and held.get("page")):
+        path = store.write(APPROACH_STATE_KEY, handoff.to_dict())
+    else:
+        path = _persist_with_page(store, handoff, latest, repo, run_id)
     if plans_dir is not None:
         save_approach_plan(session, plans_dir, root=root)
     return path
+
+
+#: the ledger row an approval of a DIFFERENT approach writes when it replaces an approved page
+PAGE_REPLACED = "change_page_replaced"
+
+
+def _latest_page(root: str, run_id: str, approach: str) -> Optional[Dict[str, Any]]:
+    from .explain.store import latest_proposal_page
+    return latest_proposal_page(root, run_id, approach)
+
+
+def merge_page(cur: Optional[Dict[str, Any]], new: Optional[Dict[str, Any]], approach: str,
+               ) -> "tuple[Optional[Dict[str, Any]], List[str]]":
+    """`(the page to keep, the ids a different approach dropped)`. The union only grows: a stored
+    page of the same approach keeps every item, and an item it lacks arrives marked
+    `added_after_approval` (the stored page IS an approval)."""
+    dropped: List[str] = []
+    if cur and cur.get("approach") != approach:
+        dropped = [str(i.get("id")) for i in cur.get("items") or []]
+        cur = None
+    if new is None:
+        return cur, dropped
+    if cur is None:
+        return {"review_id": new["review_id"], "content_hash": new["content_hash"],
+                "approach": approach, "items": [dict(i) for i in new["items"]]}, dropped
+    have = {i.get("id") for i in cur.get("items") or []}
+    grown = [dict(i, added_after_approval=True) for i in new["items"] if i["id"] not in have]
+    return {"review_id": new["review_id"], "content_hash": new["content_hash"],
+            "approach": approach, "items": list(cur.get("items") or []) + grown}, dropped
+
+
+def _persist_with_page(store: Any, handoff: Handoff, latest: Optional[Dict[str, Any]],
+                       root: Optional[str], run_id: Optional[str]) -> str:
+    name = handoff.approach.name
+    seen: Dict[str, Any] = {}
+
+    def mutate(cur: Any) -> Dict[str, Any]:
+        held = cur.get("page") if isinstance(cur, dict) else None
+        page, dropped = merge_page(held if isinstance(held, dict) else None, latest, name)
+        seen["dropped"], seen["from"] = dropped, (held or {}).get("approach", "")
+        out = handoff.to_dict()
+        if page:
+            out["page"] = page
+        return out
+    store.update(APPROACH_STATE_KEY, mutate)
+    if seen.get("dropped") and root:
+        from .govern.ledger import AuditLedger
+        from . import MOKATA_DIR
+        AuditLedger.from_mokata_dir(os.path.join(root, MOKATA_DIR)).record(
+            PAGE_REPLACED, run_id=run_id or "", from_approach=seen["from"], to_approach=name,
+            dropped=list(seen["dropped"]))
+    return store.path(APPROACH_STATE_KEY)
+
+
+def append_page_items(store: Any, approach: str, page: Dict[str, Any]) -> bool:
+    """After approval: a proposal page saved for the APPROVED approach grows `Handoff.page` (each
+    new item marked `added_after_approval`). Never removes one; another approach changes nothing.
+    True when the hand-off holds this approach (the caller's page is now part of the set)."""
+    from .state import UNCHANGED
+    hit: Dict[str, bool] = {}
+
+    def mutate(cur: Any) -> Any:
+        if not isinstance(cur, dict) or (cur.get("approach") or {}).get("name") != approach:
+            return UNCHANGED
+        held = cur.get("page") if isinstance(cur.get("page"), dict) else None
+        merged, _ = merge_page(held, page, approach)
+        if held is None and merged:
+            merged["items"] = [dict(i, added_after_approval=True) for i in merged["items"]]
+        hit["ok"] = True
+        return dict(cur, page=merged)
+    store.update(APPROACH_STATE_KEY, mutate)
+    return bool(hit)
 
 
 def load_approved_approach(store: Any) -> Optional[Handoff]:

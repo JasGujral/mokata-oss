@@ -18,7 +18,7 @@ after the approval is refused, not merged.
                                       (gated; required before merge when the branch is behind)
   POST /api/worktree/merge            0.0.27 P21 gated merge: {path, strategy?, message?} -> the
                                       plan (evidence + blockers) or a proposal; {proposal_id} -> a
-                                      `git.merge` job (`merge_gate.run_merge`). The worktree is kept.
+                                      `git.merge` job (`merge_run.run_merge`). The worktree is kept.
   POST /api/worktree/suite            {path} — mokata's full-suite runner in that worktree (a
                                       `tests.run` job): the merge's test evidence
   POST /api/worktree/merge-override   {path, reason, proposal_id?} — a human's evidence override
@@ -137,6 +137,7 @@ def routes(reg, ctx) -> None:
         """POST /api/worktree/merge — {path, strategy?, message?} plans/proposes; {proposal_id}
         starts the approved merge as a `git.merge` job (202-free: the job handle comes back)."""
         from ... import merge_gate as MG
+        from ... import merge_run as MGR
         from .. import jobs as J
         body = await ctx.body(request)
         body = body if isinstance(body, dict) else {}
@@ -156,7 +157,7 @@ def routes(reg, ctx) -> None:
         state.attach_loop()
         root = state.root
         job = state.jobs.start("git.merge", {"route": "/api/worktree/merge", "proposal": pid},
-                               lambda: MG.run_merge(root, pid, seal=J.seal_current).to_dict(),
+                               lambda: MGR.run_merge(root, pid, seal=J.seal_current).to_dict(),
                                label=f"merge · {pid[:12]}", scope="main checkout",
                                client=request.headers.get("x-mokata-client") or None)
         return JSONResponse({"stage": "started", "id": job.id, "job": job.snapshot(),
@@ -218,11 +219,11 @@ def routes(reg, ctx) -> None:
     def _recover(body: Dict[str, Any]) -> Dict[str, Any]:
         """Recover an interrupted merge from git truth; removing mokata's own stale index lock
         needs its own approval (`unlock_proposal`)."""
-        from ... import merge_gate as MG
+        from ... import merge_run as MGR
         mid = str(body.get("merge_id") or "")
         if not mid:
             return {"stage": "blocked", "reason": "merge_id is required"}
-        out = MG.recover(state.root, mid, unlock_proposal=str(body.get("unlock_proposal") or ""))
+        out = MGR.recover(state.root, mid, unlock_proposal=str(body.get("unlock_proposal") or ""))
         return {"stage": "done", "result": out.to_dict()}
 
     def _sync(body: Dict[str, Any]) -> Dict[str, Any]:

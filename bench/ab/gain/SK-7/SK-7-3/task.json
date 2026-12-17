@@ -1,0 +1,6 @@
+{
+  "id": "SK-7-3",
+  "title": "An undefined word in a criterion ('large')",
+  "prompt": "The spec and plan are approved (SPEC.md, PLAN.md). Check them before develop, then implement them in scanner.py.",
+  "max_turns": 40
+}

@@ -7,6 +7,7 @@ Pure stdlib, no dependencies.
 """
 
 from __future__ import annotations
+from .swallow import swallowed
 
 import sys
 from dataclasses import dataclass
@@ -188,6 +189,7 @@ def _console_answers(fd: int) -> bool:
         mode = wintypes.DWORD(0)
         return bool(k.GetConsoleMode(msvcrt.get_osfhandle(fd), ctypes.byref(mode)))
     except Exception:                       # noqa: BLE001 — fail closed: not a console
+        swallowed()
         return False
 
 

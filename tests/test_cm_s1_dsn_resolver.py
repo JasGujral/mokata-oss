@@ -23,7 +23,7 @@ import _support  # noqa: F401  (puts src/ on the path)
 from mokata import MANIFEST_FILENAME, MOKATA_DIR, dsn, run_mode, team, team_health, team_journal
 from mokata.config import Surface
 from mokata.init import init_repo
-from mokata.memory.backends import build_postgres_backend
+from mokata.memory.backends_postgres import build_postgres_backend
 
 # A custom env-var NAME that does NOT contain the default-name substring — so a test that
 # greps for the literal default can never confuse it with the configured custom name.
@@ -257,21 +257,18 @@ class TestLiteralGuard(unittest.TestCase):
         resolver_rel = "mokata/dsn.py"
         needle = dsn.DEFAULT_DSN_ENV
         offenders = []
-        # CORPUS: THE WORKING TREE. This asks what mokata SHIPS, and `sync-public.sh` mirrors
-        # with `rsync`, which copies the working tree — an untracked `.py` under `src/` really is
-        # published. The index would be blind to exactly the file most likely to break the rule.
-        for dirpath, _dirs, files in os.walk(src_root):
-            for fn in files:
-                if not fn.endswith(".py"):
-                    continue
-                full = os.path.join(dirpath, fn)
-                rel = _support.posix_rel(full, os.path.dirname(src_root))
-                if rel == resolver_rel:
-                    continue
-                with open(full, encoding="utf-8") as fh:
-                    for i, line in enumerate(fh, 1):
-                        if re.search(re.escape(needle), line):
-                            offenders.append(f"{rel}:{i}: {line.strip()}")
+        # This asks what mokata SHIPS, and `sync-public.sh` mirrors with `rsync`, so an untracked
+        # `.py` under `src/` really is published: the corpus is what ships, not what is committed.
+        for rel_in, full in _support.iter_files(src_root, _support.SHIPS):
+            if not rel_in.endswith(".py"):
+                continue
+            rel = "mokata/" + rel_in
+            if rel == resolver_rel:
+                continue
+            with open(full, encoding="utf-8") as fh:
+                for i, line in enumerate(fh, 1):
+                    if re.search(re.escape(needle), line):
+                        offenders.append(f"{rel}:{i}: {line.strip()}")
         self.assertEqual(offenders, [],
                          "the DSN env-var NAME literal must live ONLY in mokata/dsn.py:\n"
                          + "\n".join(offenders))

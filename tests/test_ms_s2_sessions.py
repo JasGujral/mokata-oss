@@ -243,7 +243,7 @@ class TestSessionScopedStore(unittest.TestCase):
             try:
                 surface = _repo(d)
                 surface.state.write("approved_approach", {"name": "x"})
-                names = sorted(os.listdir(_state_dir(surface)))
+                names = sorted(os.listdir(_support.fixture_root(_state_dir(surface))))
                 self.assertIn("approved_approach__surfsess.json", names)
             finally:
                 os.environ.pop(S.SESSION_ID_ENV, None)

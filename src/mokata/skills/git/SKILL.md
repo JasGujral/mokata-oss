@@ -2,6 +2,8 @@
 name: git
 description: mokata · Git workflow & versioning — atomic commits + change-sizing riding the WriteGate, not habits.
 when_to_use: Engage when an approach touches the git workflow, a branching or merge strategy, commit structure, versioning or release tagging, or a `.gitignore`/`.gitattributes` policy, when the spec's `domains` constraint names `git`, or when a change is about HOW work lands (how commits are shaped, sized, or branched) rather than what the code does. Do NOT engage for ordinary in-file code changes with no versioning or landing-strategy decision, or for a CI pipeline change which is the ci-cd domain.
+group: knowledge
+signals: files=.gitignore,.gitattributes
 ---
 
 > **mokata Agent Skill.** This is mokata's `git` domain knowledge, attached to the pipeline so

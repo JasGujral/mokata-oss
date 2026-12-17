@@ -149,10 +149,10 @@ mutant "M16 the module-set drift check reports nothing — one-way, so a new shi
   '    return [], []' "$D"
 
 mutant "M17 the bypass check always says the subclass delegated" "$G" \
-  '                delegates = True
-                if override is not None:' \
-  '                delegates = True
-                if False:' "$D"
+  '            delegates = True
+            if override is not None:' \
+  '            delegates = True
+            if False:' "$D"
 
 mutant "M18 the can-fire test plants something that does NOT translate — the guard grades nothing" "$G" \
   "                    \"        return self._c.execute(sql.replace('%s', '?'), tuple(params))\\n\")" \
