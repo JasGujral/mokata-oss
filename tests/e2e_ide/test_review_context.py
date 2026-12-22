@@ -162,6 +162,30 @@ class TheReviewContextWorks(H.IdeFlow):
         p.evaluate("MK.renderViewing()")
         self.assertEqual(0, p.locator("#diff .rv-blame").count(), "a blame the person closed stays closed")
 
+    def test_2c_blame_works_when_the_diff_redraws_under_its_open_menu(self):
+        """A refresh replaces the hunk while its ⋯ menu is open. The menu still held the hunk that had gone, so
+        choosing Blame drew it off the page: nothing happened (the second probe's Chromium red)."""
+        p = self.page
+        redraw = "MK.$('diff').replaceChildren(MK.renderFile(MK.ui.files[MK.ui.sel]))"
+        p.click("#diff section.hunk .hk-btn")
+        p.evaluate(redraw)
+        p.click("#hk-menu [data-item='blame']")
+        p.wait_for_selector("#diff .rv-blame .rv-history", timeout=5000)
+        p.click("#diff section.hunk .hk-btn")
+        p.evaluate(redraw)
+        p.wait_for_selector("#diff .rv-blame .rv-history")            # the redraw keeps it open
+        p.click("#hk-menu [data-item='blame']")
+        p.wait_for_selector("#diff .rv-blame", state="detached", timeout=5000)
+        # the hunk is gone altogether (everything was committed): it says so, and draws nothing
+        p.click("#diff section.hunk .hk-btn")
+        p.evaluate("window.__was = MK.ui.files; MK.ui.files = []; MK.$('diff').replaceChildren()")
+        try:
+            p.click("#hk-menu [data-item='blame']")
+            p.wait_for_selector("#pal-toast:has-text('This hunk changed')", timeout=5000)
+        finally:
+            p.evaluate("MK.ui.files = window.__was; " + redraw)
+        self.assertEqual(0, p.locator("#diff .rv-blame").count())
+
     def test_3_tests_by_ac_groups_flags_and_re_runs_under_proof(self):
         """UX-SIMPLIFY #35: Tests by AC is part of Review › Proof (the same change set)."""
         p = self.page

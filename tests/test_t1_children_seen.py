@@ -311,7 +311,7 @@ class AWindowsCommandLineIsAnArgv(unittest.TestCase):
         spec.loader.exec_module(site)
         lib = os.path.join(site._norm(tempfile.gettempdir()), "site-packages", "")
         kind = site._make_kind_of(lambda p: False, (lib,), "", "", ("/no-tests/", "/no-scripts/"), "/no-importlib/")
-        for rel, want in (("mokata/detect.py", "src"), ("mokata_other/x.py", "skip"), ("rich/x.py", "skip")):
+        for rel, want in (("mokata/detect.py", "src"), ("mokata_emit/x.py", "src"), ("mokata_other/x.py", "skip"), ("rich/x.py", "skip")):
             code = compile("0", os.path.join(lib, *rel.split("/")), "exec")
             self.assertEqual(kind(code), want, rel)
 

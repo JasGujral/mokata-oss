@@ -141,7 +141,7 @@ def _make_kind_of(in_repo, stdlib, loader_file, shutil_file, code_dirs, importli
     two code objects from different files compare equal when their bodies do."""
     kinds = {}
     #: `pip install .` puts the product under site-packages, where it would read as library code
-    installed = tuple(os.path.join(d, "mokata", "") for d in stdlib)
+    installed = tuple(os.path.join(d, p, "") for d in stdlib for p in ("mokata", "mokata_emit"))
 
     def kind_of(code):
         fn = code.co_filename

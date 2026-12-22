@@ -87,7 +87,9 @@ class ClosedIdeNoConnect(unittest.TestCase):
             t0 = time.perf_counter()
             self.assertFalse(BC.forward(self.d, self.body))
             xs.append((time.perf_counter() - t0) * 1000)
-        self.assertLess(max(xs), 100.0, xs)
+        # the median: each call does the same work, so a slow check is slow in every one of them, and one
+        # stall of a shared Windows runner (117 ms among 0.2 ms) is not the check
+        self.assertLess(sorted(xs)[len(xs) // 2], 100.0, xs)
 
     def test_no_record_returns_fast_without_a_connect(self):
         self.assertIsNone(BC.live_ide(self.d))

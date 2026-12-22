@@ -901,6 +901,8 @@ class CallLinesBound(unittest.TestCase):
     def test_a_giant_single_line_is_read_in_bounded_pieces(self):
         import tempfile
         import tracemalloc
+
+        import mokata.ide.diffs  # noqa: F401 — `load` imports it: compiling it is not the line being held
         d = tempfile.mkdtemp(prefix="mk-g-giant-")
         p = os.path.join(d, "bundle.js")
         with open(p, "wb") as fh:
