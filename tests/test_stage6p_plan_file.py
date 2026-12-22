@@ -245,8 +245,8 @@ class TestParityAndSurface(unittest.TestCase):
         self.assertTrue(parity.verify_parity().ok, parity.verify_parity().render())
 
     def test_plan_read_tools_registered(self):
-        from mokata import mcp_server as M
-        reads = set(M.read_tool_names())
+        from mokata.mcp import registry as mcp_registry
+        reads = set(mcp_registry.read_tool_names())
         self.assertIn("plan_list", reads)
         self.assertIn("plan_show", reads)
 

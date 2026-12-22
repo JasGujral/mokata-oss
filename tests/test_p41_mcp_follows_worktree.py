@@ -256,7 +256,7 @@ class AnUnknownSessionGetsTheMainCheckoutAndIsTold(_Repo):
         self.assertEqual(self.query(self.main, "defs", "only_a", scope)["references"], [])
 
     def test_the_mcp_wrapper_attaches_the_scope_and_the_note(self):
-        from mokata.mcp.server import _serve
+        from mokata.mcp.calls import _serve
         a = self.worktree("mk-a")
         _write(a, "src/a_only.py", "def only_a():\n    return 1\n")
         procs = FakeProcs()
@@ -304,7 +304,7 @@ class EveryCodeToolIsScoped(unittest.TestCase):
     def test_the_set_is_derived_from_what_the_bodies_read(self):
         import inspect
         from mokata.mcp.registry import TOOLS
-        from mokata.mcp.server import TREE_TOOLS
+        from mokata.mcp.calls import TREE_TOOLS
         reads_code = re.compile(r"KnowledgeLayer|_knowledge_layer|run_ci_check|lat_check")
         need = {t.name for t in TOOLS if reads_code.search(inspect.getsource(t.fn))}
         self.assertTrue({"query", "decompose", "ci_check", "lat_check"} <= need, need)
@@ -404,7 +404,8 @@ class TheIdeReadsTheFocusedSessionsWorktree(_Repo):
 
     def ide(self):
         from starlette.testclient import TestClient
-        from mokata.ide.server import AppState, build_app
+        from mokata.ide.server import build_app
+        from mokata.ide.appstate import AppState
         self.state = AppState(self.main, "tok", 47998, None, False)
         c = TestClient(build_app(self.state), base_url="http://127.0.0.1:47998",
                        follow_redirects=False)

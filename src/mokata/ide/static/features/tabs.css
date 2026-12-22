@@ -3,15 +3,15 @@
   border-bottom: 1px solid var(--line); overflow: hidden; }
 body:not([data-mode="review"]):not([data-mode="navigate"]) .tabstrip { display: none; }
 .tabs-list { display: flex; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: thin; }
-.tab { display: flex; align-items: center; gap: 6px; padding: 0 6px 0 10px; max-width: 220px; flex: none;
+.tab { display: flex; align-items: center; gap: var(--sp-1); padding: 0 var(--sp-1) 0 var(--sp-2); max-width: 220px; flex: none;
   border-right: 1px solid var(--line); color: var(--text2); cursor: pointer; user-select: none;
   border-top: 2px solid transparent; }
 .tab:hover { background: var(--sel); }
-.tab.active { background: var(--bg); color: var(--text); border-top-color: var(--accent); }
+.tab.active { background: var(--bg); color: var(--text); border-top-color: var(--accent-ink); }
 .tab.preview .tab-name { font-style: italic; }
 .tab.pinned .tab-x { visibility: hidden; }
 .tab.pinned::after { content: "•"; color: var(--accent-ink); }
-.tab-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.tab-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-1); }
 /* P34: × and Δ are visible on the active tab and on hover only — one tab per file, its controls
    where you are (they do not count as clutter on every tab). */
 .tab .tab-x, .tab .tab-delta { visibility: hidden; }
@@ -20,11 +20,11 @@ body:not([data-mode="review"]):not([data-mode="navigate"]) .tabstrip { display: 
 .tab.pinned .tab-x { visibility: hidden; }
 /* 0.0.27 UX-SIMPLIFY §6 (WCAG 2.5.8): × and Δ are at least 24×24 — the hit area, not the glyph. */
 .tab-delta { border: 1px solid transparent; background: transparent; color: var(--muted); cursor: pointer;
-  font-size: 11px; padding: 0; border-radius: 4px; line-height: 22px; min-width: 24px; min-height: 24px;
+  font-size: var(--fs-1); padding: 0; border-radius: var(--r-1); line-height: 22px; min-width: 24px; min-height: 24px;
   box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; }
 .tab-delta.on { color: var(--blue); border-color: var(--blue); }
 .tab-delta:hover { background: var(--line2); }
-.tab-lang { font: 600 9.5px/1 var(--mono); padding: 2px 3px; border-radius: 3px; border: 1px solid var(--line2);
+.tab-lang { font: 600 var(--fs-1)/1 var(--mono); padding: 1px var(--sp-1); border-radius: var(--r-1); border: 1px solid var(--line2);
   color: var(--muted); min-width: 18px; text-align: center; }
 .tab-lang.lang-py { color: var(--blue); border-color: var(--blue); }
 .tab-lang.lang-js, .tab-lang.lang-ts { color: var(--amber); border-color: var(--amber-line); }
@@ -32,15 +32,17 @@ body:not([data-mode="review"]):not([data-mode="navigate"]) .tabstrip { display: 
 .tab-lang.lang-web, .tab-lang.lang-sh { color: var(--accent-ink); border-color: var(--edge); }
 .tab-lang.lang-data { color: var(--muted); }
 .tab-x { border: 0; background: transparent; color: var(--muted); cursor: pointer; width: 24px; height: 24px;
-  min-width: 24px; min-height: 24px; border-radius: 4px; padding: 0; line-height: 1; }
+  min-width: 24px; min-height: 24px; border-radius: var(--r-1); padding: 0; line-height: 1;
+  display: inline-flex; align-items: center; justify-content: center; }
 .tab-x:hover { background: var(--line2); color: var(--text); }
-.tab-restored { flex: none; align-self: center; margin: 0 8px; border: 1px solid var(--line2); border-radius: 999px;
-  background: transparent; color: var(--text2); padding: 1px 10px; cursor: pointer; max-width: 46%;
+.tab-restored { flex: none; align-self: center; margin: 0 var(--sp-2); border: 1px solid var(--line2); border-radius: var(--r-2);
+  background: transparent; color: var(--text2); padding: 1px var(--sp-2); cursor: pointer; max-width: 46%;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tab-restored.warn-note { color: var(--amber); border-color: var(--amber-line); }
 .tab-menu { position: fixed; z-index: 60; min-width: 200px; background: var(--panel); border: 1px solid var(--line2);
-  border-radius: 7px; padding: 4px; box-shadow: 0 8px 24px var(--shadow); display: flex; flex-direction: column; }
-.tab-menu-item { text-align: left; border: 0; background: transparent; padding: 5px 10px; border-radius: 5px; cursor: pointer; }
+  border-radius: var(--r-2); padding: var(--sp-1); box-shadow: 0 8px 24px var(--shadow); display: flex; flex-direction: column; }
+.tab-menu-item { text-align: left; border: 0; background: transparent; padding: var(--sp-1) var(--sp-2); border-radius: var(--r-1); cursor: pointer; }
 .tab-menu-item:hover:not(:disabled), .tab-menu-item:focus { background: var(--sel); color: var(--accent-ink); outline: 2px solid var(--focus); outline-offset: -2px; }
 .tab-menu-item:disabled { opacity: .4; cursor: default; }
-.tab-menu-sep { border: 0; border-top: 1px solid var(--line); margin: 4px 2px; }
+.tab-menu-sep { border: 0; border-top: 1px solid var(--line); margin: var(--sp-1) 1px; }
+.tabs-list .tab:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }   /* H5a: inset — the strip scrolls, so an outset ring is clipped */

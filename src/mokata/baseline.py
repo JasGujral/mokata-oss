@@ -141,6 +141,15 @@ class BaselineResult:
         return self.state in OK_STATES
 
     def render(self) -> str:
+        # 0.0.32 H7b — the display door: the command is the repo's own setting (a cloned manifest's
+        # bytes), so every value shown here goes through `printable`, never raw to the terminal.
+        from .legibility import printable
+        shown = BaselineResult(self.state, printable(self.command) if self.command else self.command,
+                               printable(self.detail), self.returncode, printable(self.env_line),
+                               self.ending)
+        return shown._render()
+
+    def _render(self) -> str:
         where = f"\n  tests ran in: {self.env_line}" if self.env_line else ""
         if self.state == GREEN:
             return f"baseline: GREEN — `{self.command}` passed. New failures are yours." + where

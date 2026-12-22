@@ -38,6 +38,7 @@ from mokata import harness_setup as HS
 from mokata import harness_apply
 from mokata import mcp_admin
 from mokata import mcp_server as M
+from mokata.mcp import sdk as mcp_sdk
 from mokata.init import init_repo
 
 
@@ -127,7 +128,7 @@ class TestVersionFlag(unittest.TestCase):
         # main() no longer reads it, so `--version` would appear to resolve early even if it did
         # not, which is exactly the vacuous pin doc 85 §7e warns about.
         original = M.sdk_state
-        M.sdk_state = lambda: M.SdkDisposition(M.SDK_ABSENT)
+        M.sdk_state = lambda: mcp_sdk.SdkDisposition(mcp_sdk.SDK_ABSENT)
         try:
             out = io.StringIO()
             with contextlib.redirect_stdout(out):

@@ -37,6 +37,7 @@ from mokata import harness_setup as HS
 from mokata import harness_bridge
 from mokata import harness_apply
 from mokata import hook_cli
+from mokata import hook_gate
 from mokata.govern.doctor import http_gate_findings
 from mokata.ide import bus as B
 from mokata.ide import gate_door as G
@@ -76,7 +77,7 @@ def _command_hooks(d: str, payload: dict):
         if not re.fullmatch(matcher, payload["tool_name"]):
             continue
         p = subprocess.run([sys.executable, "-m", "mokata.hook_cli", sub], input=json.dumps(payload),
-                           cwd=d, env=env, text=True, encoding="utf-8", capture_output=True,
+                           cwd=d, env=_support.child_env(env), text=True, encoding="utf-8", capture_output=True,
                            timeout=60, **hidden())
         if p.returncode == 2:
             code = 2
@@ -141,7 +142,7 @@ class TheHttpVerdictIsTheCommandGatesVerdict(unittest.TestCase):
         blocked = 0
         for label, payload in self._cases().items():
             want = _command_hooks(self.d, payload)
-            got = hook_cli.pretooluse_verdict(payload)
+            got = hook_gate.pretooluse_verdict(payload)
             self.assertEqual(want, got, label)
             blocked += got[0] == 2
         self.assertGreaterEqual(blocked, 4, "the fixture really exercises blocks")
@@ -150,7 +151,7 @@ class TheHttpVerdictIsTheCommandGatesVerdict(unittest.TestCase):
         payload = self._cases()["a secret in a write"]
         fake_in, fake_err = io.StringIO("UNTOUCHED"), io.StringIO()
         with mock.patch.object(sys, "stdin", fake_in), mock.patch.object(sys, "stderr", fake_err):
-            code, words, decision = hook_cli.pretooluse_verdict(payload)
+            code, words, decision = hook_gate.pretooluse_verdict(payload)
         self.assertEqual((2, "block"), (code, decision))
         self.assertTrue(words)
         self.assertEqual("UNTOUCHED", fake_in.read())
@@ -158,13 +159,13 @@ class TheHttpVerdictIsTheCommandGatesVerdict(unittest.TestCase):
 
     def test_concurrent_verdicts_never_share_a_buffer(self):
         cases = self._cases()
-        want = {k: hook_cli.pretooluse_verdict(v) for k, v in cases.items()}
+        want = {k: hook_gate.pretooluse_verdict(v) for k, v in cases.items()}
         got, errors = {}, []
 
         def run(label):
             try:
                 for _ in range(3):
-                    got.setdefault(label, set()).add(hook_cli.pretooluse_verdict(cases[label]))
+                    got.setdefault(label, set()).add(hook_gate.pretooluse_verdict(cases[label]))
             except Exception as exc:  # noqa: BLE001 — surfaced by the assertion below
                 errors.append(exc)
 
@@ -198,7 +199,8 @@ class TheGateDoorAnswersLikeAClaudeCodeHttpHookExpects(unittest.TestCase):
 
     def test_the_route_runs_the_gates_behind_the_hook_door(self):
         from starlette.testclient import TestClient
-        from mokata.ide.server import AppState, build_app
+        from mokata.ide.server import build_app
+        from mokata.ide.appstate import AppState
         with tempfile.TemporaryDirectory() as d:
             d = os.path.realpath(d)
             _repo(d)

@@ -207,7 +207,8 @@ class Progress(Fresh):
 class Routes(Fresh):
     def _client(self):
         from starlette.testclient import TestClient
-        from mokata.ide.server import AppState, build_app
+        from mokata.ide.server import build_app
+        from mokata.ide.appstate import AppState
         c = TestClient(build_app(AppState(self.d, TOKEN, PORT, None, False)), base_url=BASE,
                        follow_redirects=False)
         _ide_pair(c)

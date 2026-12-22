@@ -38,6 +38,7 @@ from unittest import mock
 import _support  # noqa: F401
 
 from mokata import hook_cli                                        # noqa: E402
+from mokata import hook_io, hook_prompt
 from mokata.init import init_repo                                  # noqa: E402
 
 # What Claude Code allows a hook before it kills it and discards its output (issue #43's title).
@@ -62,29 +63,29 @@ def _run(root, prompt="how do approvals work?"):
     buf = io.StringIO()
     t = time.perf_counter()
     with contextlib.redirect_stdout(buf):
-        rc = hook_cli.user_prompt_submit_main(["--prompt", prompt, "--cwd", root])
+        rc = hook_prompt.user_prompt_submit_main(["--prompt", prompt, "--cwd", root])
     return rc, buf.getvalue(), time.perf_counter() - t
 
 
 class TestTheBudgetExists(unittest.TestCase):
 
     def test_the_body_has_a_declared_wall_clock_budget(self):
-        self.assertTrue(hasattr(hook_cli, "_HOOK_WORK_BUDGET_SECS"),
+        self.assertTrue(hasattr(hook_prompt, "_HOOK_WORK_BUDGET_SECS"),
                         "the hook's own work is unbounded — only stdin was ever bounded")
-        self.assertGreater(hook_cli._HOOK_WORK_BUDGET_SECS, 0)
+        self.assertGreater(hook_prompt._HOOK_WORK_BUDGET_SECS, 0)
 
     def test_the_budget_is_well_under_the_harness_kill(self):
         """A budget at or near 30 s is the bug, not the fix: it can only fire after the harness has
         already killed the hook and warned the user. mokata's own degrade must happen FIRST, so the
         user gets an ordinary turn with no pack instead of a stall and a warning."""
-        self.assertLess(hook_cli._HOOK_WORK_BUDGET_SECS, HARNESS_KILL_SECS / 2,
+        self.assertLess(hook_prompt._HOOK_WORK_BUDGET_SECS, HARNESS_KILL_SECS / 2,
                         "the budget must leave the harness's 30s kill unreachable")
 
     def test_the_budget_is_generous_against_the_measured_cost(self):
         """The measured body cost is single-digit milliseconds. The budget is not a performance
         target — it is a runaway catch — so it must sit orders of magnitude above normal work and
         never trip a healthy turn."""
-        self.assertGreaterEqual(hook_cli._HOOK_WORK_BUDGET_SECS, 1.0)
+        self.assertGreaterEqual(hook_prompt._HOOK_WORK_BUDGET_SECS, 1.0)
 
 
 class TestTheHealthyTurnIsUnchanged(unittest.TestCase):
@@ -104,8 +105,8 @@ class TestTheHealthyTurnIsUnchanged(unittest.TestCase):
             self.assertTrue(out.strip(), "a healthy turn must still inject its pack")
             payload = json.loads(out)
             self.assertEqual(payload["hookSpecificOutput"]["hookEventName"],
-                             hook_cli.USER_PROMPT_SUBMIT_EVENT)
-            self.assertLess(secs, hook_cli._HOOK_WORK_BUDGET_SECS,
+                             hook_prompt.USER_PROMPT_SUBMIT_EVENT)
+            self.assertLess(secs, hook_prompt._HOOK_WORK_BUDGET_SECS,
                             "the budget must not be anywhere near a healthy turn's cost")
 
     def test_an_uninitialized_repo_is_still_silent_and_free(self):
@@ -134,19 +135,19 @@ class TestATimeoutIsKnownWithoutAClock(unittest.TestCase):
         real = _t.monotonic
         ticks = iter([0.0] + [0.29] * 1000)               # never reaches the 0.3 s budget
         with _Repo() as repo:
-            with mock.patch.object(hook_cli, "_HOOK_WORK_BUDGET_SECS", TEST_BUDGET), \
-                    mock.patch.object(hook_cli, "_build_injection_for",
+            with mock.patch.object(hook_prompt, "_HOOK_WORK_BUDGET_SECS", TEST_BUDGET), \
+                    mock.patch.object(hook_prompt, "_build_injection_for",
                                       TestExceedingTheBudget._stall()), \
                     mock.patch("time.monotonic", lambda: next(ticks, real())):
                 rc, out, _secs = _run(repo.path)
         self.assertEqual(0, rc)
         ctx = json.loads(out)["hookSpecificOutput"]["additionalContext"]
-        self.assertEqual(hook_cli.RECALL_TIMEOUT_LINE.format(secs=TEST_BUDGET), ctx)
+        self.assertEqual(hook_prompt.RECALL_TIMEOUT_LINE.format(secs=TEST_BUDGET), ctx)
 
     def test_bounded_names_over_budget_and_nothing_apart(self):
         over = object()
-        self.assertIs(over, hook_cli._bounded(lambda: _sleep_then(0.5), 0.05, over_budget=over))
-        self.assertIsNone(hook_cli._bounded(lambda: None, 1.0, over_budget=over))
+        self.assertIs(over, hook_io._bounded(lambda: _sleep_then(0.5), 0.05, over_budget=over))
+        self.assertIsNone(hook_io._bounded(lambda: None, 1.0, over_budget=over))
 
 
 def _sleep_then(secs):
@@ -167,8 +168,8 @@ class TestExceedingTheBudget(unittest.TestCase):
 
     def test_a_stalled_recall_returns_inside_the_budget(self):
         with _Repo() as repo:
-            with mock.patch.object(hook_cli, "_HOOK_WORK_BUDGET_SECS", TEST_BUDGET):
-                with mock.patch.object(hook_cli, "_build_injection_for", self._stall()):
+            with mock.patch.object(hook_prompt, "_HOOK_WORK_BUDGET_SECS", TEST_BUDGET):
+                with mock.patch.object(hook_prompt, "_build_injection_for", self._stall()):
                     rc, _out, secs = _run(repo.path)
             self.assertEqual(rc, 0, "the hook must still exit 0 — it never eats the human's turn")
             self.assertLess(secs, STALL / 2,
@@ -181,12 +182,12 @@ class TestExceedingTheBudget(unittest.TestCase):
         to pin `out == ""`, which pinned the bug: a user whose recall timed out every turn had no
         way to know."""
         with _Repo() as repo:
-            with mock.patch.object(hook_cli, "_HOOK_WORK_BUDGET_SECS", TEST_BUDGET):
-                with mock.patch.object(hook_cli, "_build_injection_for", self._stall()):
+            with mock.patch.object(hook_prompt, "_HOOK_WORK_BUDGET_SECS", TEST_BUDGET):
+                with mock.patch.object(hook_prompt, "_build_injection_for", self._stall()):
                     rc, out, _secs = _run(repo.path)
             self.assertEqual(rc, 0)
             ctx = json.loads(out)["hookSpecificOutput"]["additionalContext"]
-            self.assertEqual(hook_cli.RECALL_TIMEOUT_LINE.format(secs=TEST_BUDGET), ctx,
+            self.assertEqual(hook_prompt.RECALL_TIMEOUT_LINE.format(secs=TEST_BUDGET), ctx,
                              "a timed-out hook says what was skipped — and nothing else")
 
     def test_a_dropped_pack_is_never_recorded_as_injected(self):
@@ -196,8 +197,8 @@ class TestExceedingTheBudget(unittest.TestCase):
         thread, never inside the abandoned worker."""
         with _Repo() as repo:
             with mock.patch("mokata.injection_ledger.record_injected") as rec:
-                with mock.patch.object(hook_cli, "_HOOK_WORK_BUDGET_SECS", TEST_BUDGET):
-                    with mock.patch.object(hook_cli, "_build_injection_for", self._stall()):
+                with mock.patch.object(hook_prompt, "_HOOK_WORK_BUDGET_SECS", TEST_BUDGET):
+                    with mock.patch.object(hook_prompt, "_build_injection_for", self._stall()):
                         _rc, _out, _secs = _run(repo.path)
                 rec.assert_not_called()
 
@@ -206,7 +207,7 @@ class TestExceedingTheBudget(unittest.TestCase):
         work rather than sprinkled per-call. Source-checked: the emit is outside the bounded
         region, because emitting from inside it is how a late pack escapes the budget."""
         import inspect
-        src = inspect.getsource(hook_cli.user_prompt_submit_main)
+        src = inspect.getsource(hook_prompt.user_prompt_submit_main)
         self.assertIn("_HOOK_WORK_BUDGET_SECS", src)
         self.assertIn("_emit(", src, "the emit stays on the main thread, past the join")
 
@@ -217,7 +218,7 @@ class TestTheBoundedRunner(unittest.TestCase):
     the bound real are asserted here, directly."""
 
     def test_work_that_finishes_in_time_is_returned(self):
-        self.assertEqual(hook_cli._bounded(lambda: "pack", 5.0), "pack")
+        self.assertEqual(hook_io._bounded(lambda: "pack", 5.0), "pack")
 
     def test_a_result_that_ARRIVES_LATE_is_refused(self):
         """THE property `is_alive()` exists for. A worker still running when the budget expires is
@@ -229,7 +230,7 @@ class TestTheBoundedRunner(unittest.TestCase):
             return "a complete pack, but too late"
 
         t = time.perf_counter()
-        result = hook_cli._bounded(_late, 0.05)
+        result = hook_io._bounded(_late, 0.05)
         elapsed = time.perf_counter() - t
         self.assertIsNone(result, "a late result was handed back and would have been emitted")
         self.assertLess(elapsed, 0.3, "the bound did not actually bound anything")
@@ -238,7 +239,7 @@ class TestTheBoundedRunner(unittest.TestCase):
         def _boom():
             raise RuntimeError("the store is unreadable")
 
-        self.assertIsNone(hook_cli._bounded(_boom, 5.0))
+        self.assertIsNone(hook_io._bounded(_boom, 5.0))
 
 
 class TestTheLedgerWriteStaysOutsideTheWorker(unittest.TestCase):
@@ -250,7 +251,7 @@ class TestTheLedgerWriteStaysOutsideTheWorker(unittest.TestCase):
 
     def test_the_worker_neither_imports_nor_calls_record_injected(self):
         import inspect
-        worker = inspect.getsource(hook_cli._build_injection_for)
+        worker = inspect.getsource(hook_prompt._build_injection_for)
         self.assertIn("already_injected", worker, "the READ belongs inside the budget")
         self.assertNotIn("record_injected", worker,
                          "the ledger WRITE moved inside the bounded worker — an abandoned worker "
@@ -258,7 +259,7 @@ class TestTheLedgerWriteStaysOutsideTheWorker(unittest.TestCase):
 
     def test_the_main_thread_is_what_records(self):
         import inspect
-        body = inspect.getsource(hook_cli.user_prompt_submit_main)
+        body = inspect.getsource(hook_prompt.user_prompt_submit_main)
         self.assertIn("record_injected(", body)
         emit_at = body.index("_emit(")
         record_at = body.index("record_injected(", emit_at)
@@ -279,8 +280,8 @@ class TestTheDegradeNeverReachesStderr(unittest.TestCase):
                 time.sleep(STALL)
 
             with contextlib.redirect_stderr(err):
-                with mock.patch.object(hook_cli, "_HOOK_WORK_BUDGET_SECS", TEST_BUDGET):
-                    with mock.patch.object(hook_cli, "_build_injection_for", _slow):
+                with mock.patch.object(hook_prompt, "_HOOK_WORK_BUDGET_SECS", TEST_BUDGET):
+                    with mock.patch.object(hook_prompt, "_build_injection_for", _slow):
                         rc, _out, _secs = _run(repo.path)
             self.assertEqual(rc, 0)
             self.assertEqual(err.getvalue(), "")

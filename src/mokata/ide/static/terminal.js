@@ -361,7 +361,8 @@
       ui.locked = false;
       if (b) {
         b.hidden = false;
-        b.setAttribute("aria-label", `Terminal unlocked until ${hhmm(r.relocks_at)}. Lock it now`);
+        b.setAttribute("aria-label", "Lock terminal");
+        b.title = `Terminal unlocked until ${hhmm(r.relocks_at)}. Lock it now`;
       }
       // at relocks_at the page ASKS the server (it decides); the timer only says when to ask
       ui.relockTimer = setTimeout(() => { caps(); }, Math.max(0, r.relocks_at * 1000 - Date.now()) + 250);
@@ -503,7 +504,7 @@
   }
   function ended(t, why) {
     drop(t);
-    setState("session ended" + (why ? ` (${why})` : "") + " — start again, or resume a session from Join", "warn");
+    setState("session ended" + (why ? ` (${why})` : "") + " — start again, or resume a session from Follow", "warn");
   }
 
   // The passphrase step: B's masked field (`MK.passphraseField`, approvals.js) in the panel, under
@@ -636,7 +637,13 @@
   MK.termStart = start;
 
   // ------------------------------------------------------------------ keys
+  // 0.0.32 H5b (AX-1, WCAG 2.1.2): the one key kept from the pty on every OS: Ctrl + the Backquote key.
+  const LEAVE = Object.freeze({ code: "Backquote", key: "`", label: "Ctrl+`" });
+  function isLeave(ev) {
+    return !!ev.ctrlKey && !ev.altKey && !ev.metaKey && (ev.code === LEAVE.code || (!ev.code && ev.key === LEAVE.key));
+  }
   function keyData(ev) {
+    if (isLeave(ev)) return null;
     const s = active && active.scr;
     const cur = (c) => (s && s.appCursor ? "\x1bO" : "\x1b[") + c;
     switch (ev.key) {
@@ -664,6 +671,7 @@
     }
     return (ev.altKey ? "\x1b" : "") + ev.key;
   }
+  Screen.keys = Object.freeze({ LEAVE, isLeave, keyData });   // the key table, driven by the node tests (H5b)
   function pasteText(t) {
     if (!t) return;
     const body = t.replace(/\r?\n/g, "\r");
@@ -697,11 +705,18 @@
     pasteText(t);
   }
 
-  // T12: Ctrl+` opens the terminal and puts focus in it; pressed again from inside it, it hides the
-  // drawer and gives focus back to where it was. Never a trap: Tab leaves the drawer as usual.
-  function isChord(ev) { return ev.ctrlKey && !ev.altKey && !ev.metaKey && (ev.key === "`" || ev.code === "Backquote"); }
+  // T12: LEAVE opens the terminal; from inside, it gives focus back, never to <body>. Inert under a modal.
+  function shown(e) { return !!(e && document.contains(e) && e.getClientRects().length && !e.closest("[inert]")); }
+  function modalOpen() { return [...document.querySelectorAll('[role="dialog"][aria-modal="true"]')].some(shown); }
+  function leaveTo() {
+    const back = ui.before;
+    ui.before = null;
+    for (const e of [back, $("term-toggle"), document.querySelector('#screen-tabs [aria-selected="true"]')]) {
+      if (shown(e) && e.focus) { e.focus(); if (document.activeElement === e) return; }
+    }
+  }
   async function onChordKey(ev) {
-    if (!isChord(ev)) return;
+    if (!isLeave(ev) || modalOpen()) return;
     const d = $("term-drawer");
     if (!d) return;
     ev.preventDefault();
@@ -709,9 +724,7 @@
     if (!d.hidden && d.contains(document.activeElement)) {
       d.hidden = true;
       if ($("term-toggle")) $("term-toggle").setAttribute("aria-pressed", "false");
-      const back = ui.before;
-      ui.before = null;
-      if (back && document.contains(back) && back.focus) back.focus();
+      leaveTo();
       return;
     }
     ui.before = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
@@ -761,7 +774,6 @@
     box.addEventListener("focus", schedule);
     box.addEventListener("blur", schedule);
     window.addEventListener("keydown", onChordKey, true);
-    if (MK.splitter && $("term-split")) MK.splitter($("term-split"), $("term-drawer"), { key: "mokata-ide:term-height", after: resize });
     let rt = 0;
     window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(resize, 150); });
     // 0.0.30 F1b: a closed or reloaded page no longer kills its terminals here — a reload must be

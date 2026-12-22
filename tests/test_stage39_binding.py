@@ -109,25 +109,25 @@ class TestSharedConfirm(unittest.TestCase):
 
 class TestMcpMemoryType(unittest.TestCase):
     def test_remember_takes_memory_type_and_the_mtype_alias_is_gone(self):
-        from mokata import mcp_server as M
+        from mokata.mcp import tools_write
         with tempfile.TemporaryDirectory() as d:
             _repo(d).close()
             # SI.3: the commit needs a HUMAN-minted approval (mcp_commit drives the round-trip);
             # what's under test here is that `memory_type` (and its `mtype` alias) still routes.
             self.assertEqual(
-                mcp_commit(M.remember, path=d, subject="a", value="1",
+                mcp_commit(tools_write.remember, path=d, subject="a", value="1",
                            memory_type=DECISION)["status"], "committed")
             # 0.0.28 I2: the deprecated `mtype` alias was DELETED (pre-1.0) — a TypeError now
             with self.assertRaises(TypeError):
-                M.remember(path=d, subject="b", value="2", mtype=DECISION)
+                tools_write.remember(path=d, subject="b", value="2", mtype=DECISION)
 
     def test_recall_exposes_memory_type_without_the_mtype_alias(self):
-        from mokata import mcp_server as M
+        from mokata.mcp import tools_read
         with tempfile.TemporaryDirectory() as d:
             store = _repo(d)
             store.remember(MemoryItem.create("a", "1", mtype=DECISION), assume_yes=True)
             store.close()
-            item = M.recall(path=d)["items"][0]
+            item = tools_read.recall(path=d)["items"][0]
             self.assertEqual(item["memory_type"], DECISION)
             # 0.0.28 I2: the back-compat `mtype` alias key was deleted — one spelling only
             self.assertNotIn("mtype", item)

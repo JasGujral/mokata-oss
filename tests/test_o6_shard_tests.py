@@ -439,8 +439,10 @@ class TheParityCheckReadsTheShardCall(unittest.TestCase):
 
     def test_the_real_ci_yml_has_a_sharded_counterpart_for_the_unit_suite(self):
         invs = ip.invocations(_read(CI_YML), "ci.yml")
-        self.assertIn(("tests", "tests", ip.DEFAULT_PATTERN, None),
-                      [i.selection for i in invs if "sharded" in i.where])
+        # one per tier the step can run (0.0.32 M0): the push/release-PR `all` and the PR `product`
+        sel = [i.selection for i in invs if "sharded" in i.where]
+        self.assertIn(("tests", "tests", ip.DEFAULT_PATTERN, None, "all"), sel)
+        self.assertIn(("tests", "tests", ip.DEFAULT_PATTERN, None, "product"), sel)
 
 
 class TheTagCeilingIsGradedPerShard(unittest.TestCase):

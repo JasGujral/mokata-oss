@@ -27,7 +27,7 @@ proves a mokata pipeline is under way, and every uncertainty is an ALLOW (gate_h
 design is deliberate and it stays — but it is also exactly the bypass here, and the bypass is NOT
 the Bash side door everyone assumed:
 
-  * ``hook_cli.gate_guard_main`` exits 0 whenever ``find_mokata_root(cwd)`` is None — so a write
+  * ``hook_gate.gate_guard_main`` exits 0 whenever ``find_mokata_root(cwd)`` is None — so a write
     launched from ANY cwd that is not an initialized mokata repo was never examined at all;
   * ``gate_hook.check_write`` allows when no run is registered — so even inside a mokata repo, a
     write outside a pipeline run was never examined either.

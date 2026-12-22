@@ -123,9 +123,14 @@ class _Build:
 
 
 def _head_text(root: str, head: str, rel: str) -> Optional[str]:
-    """The file as it is AT `head` (`git show head:rel`), None when it is not there."""
-    code, out = D._git(root, "show", "--end-of-options", f"{head}:{rel}")
-    return out if code == 0 else None
+    """The file as it is AT `head`, None when it is not there or is too large to read
+    (`D.show_text`: the size is asked first — 0.0.32 H7b, ST-11)."""
+    return D.show_text(root, head, rel)
+
+
+def _at_head(root: str, head: str, rel: str) -> bool:
+    """Whether `rel` exists AT `head` — `git cat-file -s`, never a read of the blob (ST-11)."""
+    return D.blob_size(root, head, rel) is not None
 
 
 def status_paths(root: str) -> Dict[str, str]:
@@ -433,7 +438,7 @@ class _Locator:
 
     def exists(self, rel: str) -> bool:
         if self.head:
-            return _head_text(self.root, self.head, rel) is not None
+            return _at_head(self.root, self.head, rel)
         try:
             return os.path.isfile(os.path.join(self.layer_root, *rel.split("/")))
         except OSError:
@@ -445,7 +450,7 @@ class _Locator:
         if rel in self._tracked:
             return self._tracked[rel]
         if self.head:
-            st = "tracked" if _head_text(self.root, self.head, rel) is not None else "absent"
+            st = "tracked" if _at_head(self.root, self.head, rel) else "absent"
         else:
             code, _o = D._git(self.root, "ls-files", "--error-unmatch", "--", rel)
             if code == 0:

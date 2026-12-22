@@ -26,6 +26,7 @@ from unittest import mock
 import _support  # noqa: F401  (puts src/ on the path)
 
 from mokata import approval, hook_cli
+from mokata import hook_io, hook_session
 from mokata.config import Surface
 from mokata.init import init_repo
 from mokata.mcp import tools_memory as TM
@@ -218,10 +219,10 @@ class TheHealingSweep(unittest.TestCase):
 class TheBriefing(unittest.TestCase):
     def _brief(self, d):
         buf = io.StringIO()
-        with mock.patch.object(hook_cli, "_payload_from_stdin",
+        with mock.patch.object(hook_io, "_payload_from_stdin",
                                return_value={"cwd": d, "session_id": "S-pm"}), \
                 redirect_stdout(buf):
-            self.assertEqual(hook_cli.session_start_main([]), 0)
+            self.assertEqual(hook_session.session_start_main([]), 0)
         return json.loads(buf.getvalue())["hookSpecificOutput"]["additionalContext"]
 
     def test_n_intentions_due_inside_the_budget(self):

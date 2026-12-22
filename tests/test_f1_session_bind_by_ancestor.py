@@ -24,6 +24,7 @@ from _plan import (call_planned, commit_planned, emit_planned,  # noqa: F401,E40
                    planned, sealed, with_tasks)
 
 from mokata import hook_cli
+from mokata import hook_io, hook_prompt, hook_session
 from mokata import run_intent as RI
 from mokata import session as S
 from mokata import session_ancestry as SA
@@ -305,7 +306,7 @@ class TheHooksWriteTheMap(_Base):
         Linux alike) must not leak the runner's own TTY into the hook — found at the 0.0.23 cut."""
         piped = io.StringIO("")
         with mock.patch.object(hook_cli.sys, "stdin", piped), \
-                mock.patch.object(hook_cli, "_read_stdin_bounded",
+                mock.patch.object(hook_io, "_read_stdin_bounded",
                                   return_value=json.dumps(payload)):
             yield
 
@@ -316,14 +317,14 @@ class TheHooksWriteTheMap(_Base):
                 redirect_stdout(io.StringIO()):
             m.procs[me] = P(1110, "self", 299.0)
             with self._stdin({"session_id": "S_A", "cwd": d, "source": "resume"}):
-                hook_cli.session_start_main([])
+                hook_session.session_start_main([])
             self.assertIsNone(SA.session_for_process(d, lookup=m.lookup, pid=1151),
                               "while the writing hook is still ALIVE its branch is foreign")
             del m.procs[me]                               # ... and exits, as a hook does
             self.assertEqual("S_A", SA.session_for_process(d, lookup=m.lookup, pid=1151))
             m.procs[me] = P(1110, "self2", 299.5)
             with self._stdin({"session_id": "S_C", "cwd": d, "prompt": "hello"}):
-                hook_cli.user_prompt_submit_main([])
+                hook_prompt.user_prompt_submit_main([])
             del m.procs[me]
         self.assertEqual("S_C", SA.session_for_process(d, lookup=m.lookup, pid=1151))
 
@@ -332,7 +333,7 @@ class TheHooksWriteTheMap(_Base):
         m.procs[os.getpid()] = P(1110, "self", 299.0)
         with mock.patch.object(SA, "system_lookup", return_value=m.lookup):
             with self._stdin({"cwd": d, "prompt": "hello"}):
-                hook_cli.user_prompt_submit_main([])
+                hook_prompt.user_prompt_submit_main([])
         self.assertIsNone(StateStore(state_dir(d)).read(SA.MAP_KEY))
 
 

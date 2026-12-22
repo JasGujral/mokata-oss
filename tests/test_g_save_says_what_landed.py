@@ -34,6 +34,7 @@ from mokata.brainstorm import (APPROACH_STATE_KEY, BRAINSTORM_PROGRESS_KEY, Appr
 from mokata.config import Surface  # noqa: E402
 from mokata.govern.resume import CHECKPOINT_PREFIX  # noqa: E402
 from mokata.mcp import tools_read as TR  # noqa: E402
+from mokata.mcp import tools_sessions
 from mokata.spec_scope import amend_key  # noqa: E402
 from mokata.state import StateStore  # noqa: E402
 
@@ -81,7 +82,7 @@ class _Repo(unittest.TestCase):
 
     def save(self, **kw):
         with mock.patch("sys.stderr"):                   # the once-per-moment notice
-            return TR.session_save(self.d, **kw)
+            return tools_sessions.session_save(self.d, **kw)
 
 
 def _fail(exc):
@@ -220,7 +221,7 @@ class TypeAndErrnoOnly(_Repo):
             with mock.patch.object(SS, target, _fail(exc)), \
                     mock.patch.object(FLOW, "note_degraded",
                                       side_effect=lambda *a, **k: notices.append(repr((a, k)))):
-                blobs.append(json.dumps(TR.session_save(self.d, brainstorm=_approved().to_dict())))
+                blobs.append(json.dumps(tools_sessions.session_save(self.d, brainstorm=_approved().to_dict())))
         self.store.write(CHECKPOINT_PREFIX + RUN, {"run_id": RUN, "passed": []})
         blobs.append(G.check_write(self.d, os.path.join(self.d, "src", "a.py"), RUN).reason)
         for b in blobs + notices:
@@ -312,7 +313,7 @@ class GateSentenceIsAnObservation(_Repo):
                                              "content": "x = 1\n"}})
         env = dict(os.environ, PYTHONPATH=SRC, MOKATA_SESSION_ID=RUN)
         p = subprocess.run([sys.executable, "-m", "mokata.hook_cli", "gate-guard"], input=payload,
-                           cwd=self.d, env=env, text=True, encoding="utf-8", capture_output=True,
+                           cwd=self.d, env=_support.child_env(env), text=True, encoding="utf-8", capture_output=True,
                            timeout=600)
         self.assertEqual(G.BLOCK_EXIT, p.returncode, p.stderr)
         self.assertIn(self.OBS, p.stderr)

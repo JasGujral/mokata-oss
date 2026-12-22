@@ -5,7 +5,7 @@ Opt-in and OFF by default (`mokata setup claude --http-gates`, ruling U8). The `
 gates (secret-guard, gate-guard) stay wired and stay the default; this is an ADDITIONAL, fail-closed
 lane wired with `onFailure: "block"`:
 
-  * the verdict is `hook_cli.pretooluse_verdict` — the SAME `secret_guard_main` / `gate_guard_main`
+  * the verdict is `hook_gate.pretooluse_verdict` — the SAME `secret_guard_main` / `gate_guard_main`
     functions the command hooks run, on the same payload, under the same matchers. There is no second
     policy here: this module only turns `(exit code, stderr)` into the http hook's answer.
   * allow → 2xx with an EMPTY body ("success, no decision" in the hooks reference); block → 2xx with
@@ -59,7 +59,7 @@ def decide(raw: bytes) -> Tuple[int, Optional[Dict[str, Any]]]:
         payload = None
     if not isinstance(payload, dict):
         return 400, {"error": "a PreToolUse hook payload (JSON object) is required"}
-    from ..hook_cli import pretooluse_verdict
+    from ..hook_gate import pretooluse_verdict
     return http_answer(pretooluse_verdict(payload))
 
 

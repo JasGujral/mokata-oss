@@ -808,14 +808,15 @@ class TestF10SecurityClass(unittest.TestCase):
         self.assertLessEqual(N.NOTIFY_TIMEOUT_SECONDS, 5.0)
 
     def test_the_harness_setup_shell_true_justification_does_not_extend_here(self):
-        """The ONE documented `shell=True` in the tree is `hook_cli._run_wrapped`, and its written
+        """The ONE documented `shell=True` in the tree is `hook_statusline._run_wrapped`, and its written
         justification is SCOPED: the string is a statusLine command read from the very
         settings.json being written, so mokata adds no execution path the harness did not already
         have. This module reads no such file and wraps no such command — it invokes OS binaries by
         name. Pinned as a structural fact: the notifier shares no argv source with that path."""
         import inspect
         from mokata import hook_cli
-        self.assertIn("shell=True", inspect.getsource(hook_cli._run_wrapped),
+        from mokata import hook_statusline
+        self.assertIn("shell=True", inspect.getsource(hook_statusline._run_wrapped),
                       "fixture check: the documented exception must really still be there")
         src = inspect.getsource(N)
         self.assertNotIn("WrapOrigin", src)

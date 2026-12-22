@@ -66,7 +66,7 @@ def _memory_key(root: str) -> Optional[str]:
 
 
 def workspace_path(root: str) -> str:
-    from .server import record_path
+    from .serving import record_path
     return os.path.join(os.path.dirname(record_path(root)), FILE_NAME)
 
 

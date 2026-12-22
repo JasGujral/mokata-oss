@@ -803,7 +803,7 @@ def _cli_twins() -> dict:
 def render_tool_docs() -> str:
     """The MCP tool reference as Markdown — `docs/reference/mcp-tools.md` is exactly this."""
     from .mcp.registry import TOOLS
-    from .mcp.server import build_server
+    from .mcp.sdk import build_server
     kinds = {t.name: t.kind for t in TOOLS}
     tools = sorted(build_server()._tool_manager.list_tools(), key=lambda t: t.name)
     twins = _cli_twins()

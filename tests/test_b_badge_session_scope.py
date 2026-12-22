@@ -33,6 +33,7 @@ from pathlib import Path
 import _support  # noqa: F401  (puts src/ on the path)
 
 from mokata import MOKATA_DIR, hook_cli, progress
+from mokata import hook_session, hook_statusline
 from mokata.run_resolver import bind_session_run, read_binding, resolve_badge_run
 from mokata.config import Surface
 from mokata.govern import PipelineCheckpoint
@@ -89,7 +90,7 @@ def _run_statusline(payload, argv=None):
     sys.stdin = stdin
     try:
         with contextlib.redirect_stdout(out):
-            rc = hook_cli.statusline_main(argv or [])
+            rc = hook_statusline.statusline_main(argv or [])
     finally:
         sys.stdin = old
     return rc, out.getvalue()
@@ -102,7 +103,7 @@ def _run_session_start(payload):
     sys.stdin = stdin
     try:
         with contextlib.redirect_stdout(out):
-            rc = hook_cli.session_start_main([])
+            rc = hook_session.session_start_main([])
     finally:
         sys.stdin = old
     return rc

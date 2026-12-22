@@ -39,6 +39,7 @@ import _tr_support as TR
 
 from mokata import human_acts as H
 from mokata.ide import server as S
+from mokata.ide import appstate, pairing
 from mokata.ide import terminal as TM
 
 POSIX = os.name != "nt"
@@ -81,7 +82,7 @@ class _Window(unittest.TestCase):
         if self.set_passphrase:
             TR.set_pass(self.home)
         from starlette.testclient import TestClient
-        self.state = S.AppState(self.d, CONTROL, PORT, None, False, terminal=True)
+        self.state = appstate.AppState(self.d, CONTROL, PORT, None, False, terminal=True)
         self.state.terminals = TM.TerminalHost(self.d, programs=_programs(self.d),
                                                enabled=TM.available())
         self.addCleanup(self.state.terminals.close_all)
@@ -218,7 +219,7 @@ class _LiveWindow(unittest.TestCase):
         self.addCleanup(cm.__exit__, None, None, None)
         TR.set_pass(self.home)
         self.port = IP_free_port()
-        self.state = S.AppState(self.d, CONTROL, self.port, None, False, terminal=True)
+        self.state = appstate.AppState(self.d, CONTROL, self.port, None, False, terminal=True)
         self.state.terminals = TM.TerminalHost(self.d, programs=_programs(self.d),
                                                enabled=TM.available())
         self.addCleanup(self.state.terminals.close_all)
@@ -351,7 +352,7 @@ class Open(_Window):
 
     def test_the_door_stops_asking_after_its_budget_without_asking_b(self):
         from unittest import mock
-        for _ in range(S.TERM_TRIES):
+        for _ in range(appstate.TERM_TRIES):
             self.assertEqual(403, self.open(passphrase="wrong wrong wrong").status_code)
         boom = AssertionError("B was asked past the budget")
         with mock.patch.object(H, "verify", side_effect=boom), \
@@ -376,12 +377,12 @@ class NeverLocksBOnItsOwn(_Window):
         return int(rec.get("fails") or 0), float(rec.get("locked_until") or 0)
 
     def test_the_budget_is_below_b_lock(self):
-        self.assertLess(S.TERM_TRIES, H.MAX_WRONG)
+        self.assertLess(appstate.TERM_TRIES, H.MAX_WRONG)
 
     def test_the_budget_itself_refuses_past_its_tries_under_contention(self):
         """The reservation is the control the door's concurrency rests on, so it is bound
         directly: 64 threads released together take exactly `tries`; then give-back and restore."""
-        b = S.PassphraseBudget(S.TERM_TRIES)
+        b = pairing.PassphraseBudget(appstate.TERM_TRIES)
         gate = threading.Barrier(64)
         got = []
 
@@ -393,7 +394,7 @@ class NeverLocksBOnItsOwn(_Window):
             t.start()
         for t in ts:
             t.join()
-        self.assertEqual(S.TERM_TRIES, got.count(True))
+        self.assertEqual(appstate.TERM_TRIES, got.count(True))
         self.assertTrue(b.spent())
         self.assertFalse(b.take())
         b.give_back()
@@ -405,7 +406,7 @@ class NeverLocksBOnItsOwn(_Window):
 
     def test_no_clock_and_no_new_session_restores_the_budget(self):
         """probe6 as a test: 3 wrong, then a day passes and a new pairing is minted, then more."""
-        for i in range(S.TERM_TRIES):
+        for i in range(appstate.TERM_TRIES):
             self.assertEqual(403, self.open(passphrase=f"nope {i}").status_code)
         later = time.time() + 86400
         self.state.pairing.clock = lambda: later               # every clock the server reads
@@ -418,7 +419,7 @@ class NeverLocksBOnItsOwn(_Window):
                 for _ in range(2):
                     self.assertEqual(429, self.open(passphrase=f"more {n}", c=other).status_code)
         fails, until = self.b_fails()
-        self.assertEqual(S.TERM_TRIES, fails)
+        self.assertEqual(appstate.TERM_TRIES, fails)
         self.assertEqual(0, until)
         self.assertIs(True, H.verify(TR.PASS, route="cli-approve").ok, "B was locked")
 
@@ -440,16 +441,16 @@ class NeverLocksBOnItsOwn(_Window):
             t.start()
         for t in ts:
             t.join()
-        self.assertEqual(S.TERM_TRIES, codes.count(403), codes)
-        self.assertEqual(len(clients) - S.TERM_TRIES, codes.count(429), codes)
-        self.assertEqual((S.TERM_TRIES, 0.0), self.b_fails())
+        self.assertEqual(appstate.TERM_TRIES, codes.count(403), codes)
+        self.assertEqual(len(clients) - appstate.TERM_TRIES, codes.count(429), codes)
+        self.assertEqual((appstate.TERM_TRIES, 0.0), self.b_fails())
 
     def test_a_right_answer_through_the_door_restores_the_budget(self):
-        for _ in range(S.TERM_TRIES - 1):
+        for _ in range(appstate.TERM_TRIES - 1):
             self.assertEqual(403, self.open(passphrase="typo").status_code)
         self.assertEqual(200, self.open().status_code)
         self.assertEqual(0, self.b_fails()[0])
-        for _ in range(S.TERM_TRIES):
+        for _ in range(appstate.TERM_TRIES):
             self.assertEqual(403, self.open(passphrase="typo again").status_code)
         self.assertEqual(429, self.open().status_code)
 
@@ -464,7 +465,7 @@ class NeverLocksBOnItsOwn(_Window):
             calls.append(a)
             return real(*a, **k)
         with mock.patch.object(H, "verify", spy):
-            for _ in range(S.TERM_TRIES + 2):
+            for _ in range(appstate.TERM_TRIES + 2):
                 r = self.open(passphrase="while locked")
                 self.assertIn(r.status_code, (403, 423), r.text)
                 self.assertIn("locked", r.json()["note"].lower())
@@ -578,15 +579,15 @@ class DecideSharesTheBudget(_Window):
             IP.pair(c)
             codes.append(self.decide(f"decide guess {n}", c=c).status_code)
             codes.append(self.open(passphrase=f"terminal guess {n}", c=c).status_code)
-        self.assertEqual(S.TERM_TRIES, sum(1 for x in codes if x == 403), codes)
+        self.assertEqual(appstate.TERM_TRIES, sum(1 for x in codes if x == 403), codes)
         self.assertTrue(all(x in (403, 429) for x in codes), codes)
         fails, until = self.b_fails()
-        self.assertEqual(S.TERM_TRIES, fails)
+        self.assertEqual(appstate.TERM_TRIES, fails)
         self.assertEqual(0, until, "a paired viewer locked B")
         self.assertIs(True, H.verify(TR.PASS, route="cli-approve").ok)
 
     def test_past_the_budget_decide_asks_b_nothing_and_names_the_command(self):
-        for _ in range(S.TERM_TRIES):
+        for _ in range(appstate.TERM_TRIES):
             self.assertEqual(403, self.decide("wrong").status_code)
         boom = AssertionError("B was asked past the budget")
         with mock.patch.object(H, "passphrase_check", side_effect=boom), \
@@ -598,7 +599,7 @@ class DecideSharesTheBudget(_Window):
         self.assertEqual(429, self.open().status_code, "the terminal kept its own budget")
 
     def test_a_right_answer_at_decide_restores_the_shared_budget(self):
-        for _ in range(S.TERM_TRIES - 1):
+        for _ in range(appstate.TERM_TRIES - 1):
             self.assertEqual(403, self.open(passphrase="typo").status_code)
         r = self.decide(TR.PASS)
         self.assertEqual(200, r.status_code, r.text)
@@ -607,7 +608,7 @@ class DecideSharesTheBudget(_Window):
     def test_an_already_locked_b_spends_nothing_at_decide(self):
         for i in range(H.MAX_WRONG):
             H.passphrase_check(f"cli {i}", route="cli")
-        for _ in range(S.TERM_TRIES + 2):
+        for _ in range(appstate.TERM_TRIES + 2):
             self.assertEqual(423, self.decide("while locked").status_code)
         self.assertEqual(0, self.state.passphrase_door.used)
 

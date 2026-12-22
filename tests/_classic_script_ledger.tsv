@@ -1,0 +1,44 @@
+# tests/_classic_script_ledger.tsv - 0.0.32 P0I (doc 115 §4.4). SHRINK-ONLY ledger of the IDE front-end files that are
+# still classic scripts (no import/export statement). The rule and its edges: tests/test_p0i_classic_ledger.py.
+#   path                     a classic file under src/mokata/ide/static/ (vendor/ excluded). A file converted to an ES
+#                            module leaves in the same commit, and BASE_TOTAL in the test drops with it.
+#   total<TAB>N              the row count. It equals BASE_TOTAL; raising either is a visible edit, never an accident.
+src/mokata/ide/static/app.js
+src/mokata/ide/static/boot.js
+src/mokata/ide/static/bridge.js
+src/mokata/ide/static/combo.js
+src/mokata/ide/static/features/activity.js
+src/mokata/ide/static/features/activity_panel.js
+src/mokata/ide/static/features/approvals.js
+src/mokata/ide/static/features/codetree.js
+src/mokata/ide/static/features/core-commands.js
+src/mokata/ide/static/features/diffview.js
+src/mokata/ide/static/features/explain.js
+src/mokata/ide/static/features/find.js
+src/mokata/ide/static/features/gotodef.js
+src/mokata/ide/static/features/highlight.js
+src/mokata/ide/static/features/imagediff.js
+src/mokata/ide/static/features/lsp.js
+src/mokata/ide/static/features/palette.js
+src/mokata/ide/static/features/proof.js
+src/mokata/ide/static/features/render.js
+src/mokata/ide/static/features/review.js
+src/mokata/ide/static/features/table.js
+src/mokata/ide/static/features/tabs.js
+src/mokata/ide/static/features/themes.js
+src/mokata/ide/static/features/usages.js
+src/mokata/ide/static/features/welcome.js
+src/mokata/ide/static/features/worktrees.js
+src/mokata/ide/static/graph.js
+src/mokata/ide/static/health.js
+src/mokata/ide/static/imagediff-worker.js
+src/mokata/ide/static/mermaid-frame.js
+src/mokata/ide/static/nav.js
+src/mokata/ide/static/pair.js
+src/mokata/ide/static/plan.js
+src/mokata/ide/static/registry.js
+src/mokata/ide/static/search.js
+src/mokata/ide/static/sessions.js
+src/mokata/ide/static/terminal.js
+src/mokata/ide/static/theme.js
+total	38

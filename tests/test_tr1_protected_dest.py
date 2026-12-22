@@ -117,35 +117,34 @@ class VaultPullIsAWrite(unittest.TestCase):
             self.assertEqual(ARTIFACT, fh.read())
 
     def test_the_mcp_tool_is_classed_write(self):
-        from mokata import mcp_server  # noqa: F401  (registers every tool)
         self.assertIn("vault_pull", registry.write_tool_names())
         self.assertNotIn("vault_pull", registry.read_tool_names())
 
     def test_mcp_without_dest_returns_the_content_and_writes_nothing(self):
-        from mokata import mcp_server as M
+        from mokata.mcp import tools_write
         d = _repo()
-        r = M.vault_pull(path=d, name="design")
+        r = tools_write.vault_pull(path=d, name="design")
         self.assertEqual(("ok", ARTIFACT), (r["status"], r["content"]))
 
     def test_mcp_with_dest_proposes_then_writes_once_approved(self):
-        from mokata import mcp_server as M
+        from mokata.mcp import tools_write
         d = _repo()
         dest = os.path.join(d, "pulled.md")
-        first = M.vault_pull(path=d, name="design", dest=dest)
+        first = tools_write.vault_pull(path=d, name="design", dest=dest)
         self.assertEqual("proposed", first["status"])
         self.assertFalse(os.path.exists(dest), "nothing is written before a human approves")
-        done = mcp_commit(M.vault_pull, path=d, name="design", dest=dest)
+        done = mcp_commit(tools_write.vault_pull, path=d, name="design", dest=dest)
         self.assertTrue(done["committed"], done)
         with open(dest, encoding="utf-8") as fh:
             self.assertEqual(ARTIFACT, fh.read())
 
     def test_mcp_refuses_a_protected_dest_before_any_proposal(self):
-        from mokata import mcp_server as M
+        from mokata.mcp import tools_write
         from mokata.mcp.validation import ValidationError
         d = _repo()
         before = _manifest_text(d)
         with self.assertRaises(ValidationError):
-            M.vault_pull(path=d, name="design", dest=os.path.join(d, ".mokata", "manifest.json"))
+            tools_write.vault_pull(path=d, name="design", dest=os.path.join(d, ".mokata", "manifest.json"))
         self.assertEqual(before, _manifest_text(d))
 
     def test_cli_refuses_a_protected_dest(self):
@@ -261,13 +260,13 @@ class TheInodeNotTheName(unittest.TestCase):
         self.assertEqual(before, _manifest_text(d))
 
     def test_mcp_vault_pull_onto_a_hard_link_is_refused_before_a_proposal(self):
-        from mokata import mcp_server as M
+        from mokata.mcp import tools_write
         from mokata.mcp.validation import ValidationError
         d = _repo()
         inno = os.path.join(d, "innocent.json")
         os.link(os.path.join(d, ".mokata", "manifest.json"), inno)
         with self.assertRaises(ValidationError):
-            M.vault_pull(path=d, name="design", dest=inno)
+            tools_write.vault_pull(path=d, name="design", dest=inno)
 
     def test_a_second_link_to_any_file_is_refused(self):
         """`st_nlink > 1` alone: a hard link to a slash command is not a protected FILE by name."""

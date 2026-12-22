@@ -484,7 +484,8 @@ def _read_json(path: str) -> Dict[str, Any]:
 def _write_json(path: str, data: Dict[str, Any]) -> None:
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = f"{path}.{os.getpid()}.tmp"
-    with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0), 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:   # mokata's own record: 0o600 on POSIX
         json.dump(data, fh, sort_keys=True)
     os.replace(tmp, path)
 
@@ -530,6 +531,18 @@ def _lock_holder(root: str, now: float) -> Optional[Dict[str, Any]]:
     path = _lock_path(root)
     if not os.path.exists(path):
         return None
+    try:
+        with open(path, "rb"):
+            pass
+    except PermissionError:
+        # Mode 0o600 (0.0.32 CQL) and not ours: another OS user's build holds it. It cannot be read, so it
+        # cannot be proved dead, and a lock we cannot prove dead is never reaped.
+        try:
+            return {"pid": None, "started": os.path.getmtime(path)}
+        except OSError:
+            return None
+    except OSError:
+        pass
     data = _read_json(path)
     if data and _pid_alive(data.get("pid")):
         return data
@@ -597,7 +610,7 @@ def _acquire(root: str, pid: int, now: float) -> bool:
     os.makedirs(_run_dir(root), exist_ok=True)
     _lock_holder(root, now)                          # reap a dead holder first
     try:
-        fd = os.open(_lock_path(root), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
+        fd = os.open(_lock_path(root), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
     except FileExistsError:
         return False
     with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:

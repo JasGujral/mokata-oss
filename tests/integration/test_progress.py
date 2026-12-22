@@ -10,7 +10,8 @@ import unittest
 
 from _support import sample_manifest_data  # noqa: F401  (path-shim side effect)
 
-from mokata import mcp_server as M
+from mokata.mcp import tools_read
+from mokata.mcp import registry as mcp_registry
 from mokata.brainstorm import PIPELINE_PHASES
 from mokata.config import Surface
 from mokata.execmode import SEQUENTIAL, ExecutionChoice
@@ -26,13 +27,13 @@ def _silent(_):
 
 class TestProgressMcpTool(unittest.TestCase):
     def test_progress_tool_registered_and_read_only(self):
-        self.assertIn("progress", M.read_tool_names())
-        self.assertNotIn("progress", M.write_tool_names())
+        self.assertIn("progress", mcp_registry.read_tool_names())
+        self.assertNotIn("progress", mcp_registry.write_tool_names())
 
     def test_progress_tool_no_run(self):
         with tempfile.TemporaryDirectory() as d:
             init_repo(root=d, profile="standard", assume_yes=True, out=_silent)
-            res = M.progress(path=d, response_format="detailed")   # MCP-R.D1b: block is opt-in
+            res = tools_read.progress(path=d, response_format="detailed")   # MCP-R.D1b: block is opt-in
             self.assertFalse(res["active"])
             self.assertIn("no run in progress", res["block"])
 
@@ -60,7 +61,7 @@ class TestProgressMcpTool(unittest.TestCase):
             for phase in PIPELINE_PHASES[:4]:
                 cp.mark_passed(phase)
 
-            res = M.progress(path=d, response_format="detailed")   # active run + block (MCP-R.D1b)
+            res = tools_read.progress(path=d, response_format="detailed")   # active run + block (MCP-R.D1b)
             self.assertTrue(res["active"])
             self.assertEqual(res["run_id"], run_id)
             self.assertEqual(res["done"], 4)
@@ -69,7 +70,7 @@ class TestProgressMcpTool(unittest.TestCase):
             self.assertIn("[4/7 done]", res["block"])
 
             # a fresh session (reloaded Surface) reads the same run-state from disk
-            res2 = M.progress(path=d, run=run_id)
+            res2 = tools_read.progress(path=d, run=run_id)
             self.assertEqual(res2["done"], 4)
 
 

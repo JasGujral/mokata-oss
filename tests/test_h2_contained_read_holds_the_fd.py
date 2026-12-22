@@ -542,7 +542,8 @@ OPEN_ALLOW = {
     ("server.py", "build_app.index"): (1, _STATIC),
     ("server.py", "build_app.feature_static"): (1, _STATIC),
     ("server.py", "build_app._static"): (1, _STATIC),
-    ("server.py", "_frame_scripts"): (1, _STATIC),     # 0.0.31 S4: the frame document's <script src> tags
+    ("server.py", "build_app.module_static"): (1, _STATIC),   # 0.0.32 H5c: a listed ES module
+    ("web.py", "_frame_scripts"): (1, _STATIC),     # 0.0.31 S4: the frame document's <script src> tags
     ("statedir.py", "note_repo"): (1, _STATE + ": writes the user-profile `repo.txt` label"),
     ("handoff.py", "_write"): (1, _STATE + ": writes a job handoff record (temp + replace)"),
     ("handoff.py", "_read"): (1, _STATE + ": a job handoff record"),
@@ -552,11 +553,16 @@ OPEN_ALLOW = {
                                          "`contained_opener` (0.0.29 H2)"),
     ("bus.py", "Tails.timeline_edits"): (1, _STATE + ": the bridge's timeline file"),
     ("launch.py", "_proc_listener_owned"): (1, "/proc/net/tcp — the kernel's socket table"),
+    ("launch.py", "_fault_log"): (1, _STATE + ": writes the detached server's stderr log "
+                                       "(IE-2, 0600, O_NOFOLLOW, truncated per start)"),
     ("search.py", "_read_meta"): (1, _STATE + ": the meaning index's metadata"),
     ("search.py", "_read_vectors"): (1, _STATE + ": the meaning index's vectors"),
     ("search.py", "_write_index"): (2, _STATE + ": writes the meaning index (vectors + metadata)"),
     ("workspace.py", "load"): (1, _STATE + ": the IDE workspace file"),
     ("workspace.py", "save"): (1, _STATE + ": writes the IDE workspace file (temp + replace)"),
+    ("layout.py", "load"): (1, _STATE + ": the IDE layout file (panel sizes, layout, what's new seen)"),
+    ("layout.py", "save"): (1, _STATE + ": writes the IDE layout file (temp + replace)"),
+    ("layout.py", "whats_new"): (1, "the packaged copy of the Releases page (not a repository file)"),
     ("lsp.py", "languages"): (1, "the user's own language-server config under the home directory"),
     ("lsp.py", "_package_bin"): (1, "an installed language server's package.json (not the "
                                     "repository)"),

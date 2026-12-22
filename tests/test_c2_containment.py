@@ -400,7 +400,7 @@ _ALLOW = {
     ("run_record.py", "fold_home", "membership"): (1, "redacts the home directory out of TEXT (a substring "
                                                       "replace), not a decision"),
     ("project.py", "derive_project_id", "membership"): (1, _CACHE),
-    ("mcp/server.py", "_serves", "comparator"): (1, _CMP + " (tree CONTENT keys)"),
+    ("mcp/calls.py", "_serves", "comparator"): (1, _CMP + " (tree CONTENT keys)"),
     ("memory/review.py", "separation_ok", "comparator"): (1, _CMP + " (approver/proposer identities)"),
     ("memory/staleness.py", "is_stale", "comparator"): (1, _CMP + " (handle stamps)"),
     ("knowledge/freshness.py", "fingerprint_forces_refresh", "comparator"): (1, _CMP + " (fingerprints)"),
@@ -421,6 +421,7 @@ _ALLOW = {
     ("ide/context.py", "_store", "key"): (1, _KEY),
     ("ide/statedir.py", "repo_key", "key"): (1, _KEY),
     ("ide/workspace.py", "_memory_key", "key"): (1, _KEY),
+    ("ide/layout.py", "_memory_key", "key"): (1, _KEY),
     ("crg_resolve.py", "_norm", "key"): (1, _LABEL),
     ("crg_resolve.py", "resolve_crg", "membership"): (1, _LABEL + " (is the CRG on PATH outside the "
                                                                   "expected dirs?)"),
@@ -715,12 +716,13 @@ class MovedSitesPolarity(unittest.TestCase):
 
     def test_hook_cli_main_equivalent_keeps_a_path_in_the_same_tree(self):
         from mokata import hook_cli
+        from mokata import hook_gate
         p = os.path.join(self.alias, "src", "a.py")
         with mock.patch("mokata.repo_identity.worktree_toplevel", return_value=self.alias):
-            self.assertEqual(p, hook_cli._main_equivalent(p, self.alias, self.real))
+            self.assertEqual(p, hook_gate._main_equivalent(p, self.alias, self.real))
         with mock.patch("mokata.repo_identity.worktree_toplevel", return_value=self.sib):
             self.assertNotEqual(os.path.join(self.sib, "a.py"),
-                                hook_cli._main_equivalent(os.path.join(self.sib, "a.py"), self.sib,
+                                hook_gate._main_equivalent(os.path.join(self.sib, "a.py"), self.sib,
                                                           self.real))
 
     def test_session_registry_stays_on_the_main_checkout_by_any_spelling(self):

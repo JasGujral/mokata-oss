@@ -40,6 +40,7 @@ import _support  # noqa: F401  (puts src/ on the path)
 import _mcp_sdk  # noqa: E402
 
 from mokata.mcp import server as MS  # noqa: E402
+from mokata.mcp import calls, registration
 from mokata.mcp import status as ST  # noqa: E402
 
 SRC = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "src"))
@@ -81,7 +82,7 @@ class _Stdio:
         e.update(env or {})
         self.p = subprocess.Popen([sys.executable, "-c", _LAUNCHER, "--path", repo], cwd=repo,
                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                  stderr=subprocess.PIPE, env=e)
+                                  stderr=subprocess.PIPE, env=_support.child_env(e))
         self.lock = threading.Lock()
         self.pending, self.results, self.garbage, self.stderr = {}, {}, [], []
         self.nid = 0
@@ -188,7 +189,8 @@ def _spec(n_ac, files, reason=None):
          "scope": {"authorized": list(files), "deferred": []},
          # R2 — the task plan, one task per criterion, each inside the authorized scope
          "tasks": [{"id": f"T{i}", "title": f"implement f{i}", "ac_ids": [f"AC{i}"],
-                    "scope": [files[min(i - 1, len(files) - 1)]]} for i in range(1, n_ac + 1)]}
+                    "scope": [files[min(i - 1, len(files) - 1)]]} for i in range(1, n_ac + 1)],
+         "non_goals": []}
     if reason:
         d["reason"] = reason
     return d
@@ -290,7 +292,7 @@ class TestR_O14_SpecRegistrationUnderStress(unittest.TestCase):
         run = "run-o14-stress"
         srv = _Stdio(repo, run)
         writer = subprocess.Popen([sys.executable, "-c", _WRITER, repo, run, "25"],
-                                  env=dict(os.environ, PYTHONPATH=SRC, MOKATA_SESSION_ID=run),
+                                  env=_support.child_env(dict(os.environ, PYTHONPATH=SRC, MOKATA_SESSION_ID=run)),
                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         reads = ("status", "spec_show", "progress", "audit", "doctor", "rules")
         lat = {}
@@ -412,10 +414,10 @@ class _NoRegistry(unittest.TestCase):
         self.addCleanup(shutil.rmtree, tmp, True)
         self.addCleanup(os.chdir, os.getcwd())
         os.chdir(tmp)
-        p = mock.patch.object(MS, "_register_this_window", lambda path: None)
+        p = mock.patch.object(registration, "_register_this_window", lambda path: None)
         p.start()
         self.addCleanup(p.stop)
-        self.addCleanup(MS._await_registrations, 2.0)
+        self.addCleanup(registration._await_registrations, 2.0)
 
 
 class TestR_O14_RunningIsJoinedNeverRepeated(_NoRegistry):
@@ -431,8 +433,8 @@ class TestR_O14_RunningIsJoinedNeverRepeated(_NoRegistry):
             time.sleep(0.6)
             return {"status": "ok", "n": n}
 
-        served = MS._serve(body, name="slowbody")
-        with mock.patch.object(MS, "MCP_SURFACE_TIMEOUT_SECONDS", 0.15):
+        served = calls._serve(body, name="slowbody")
+        with mock.patch.object(calls, "MCP_SURFACE_TIMEOUT_SECONDS", 0.15):
             first = served(path=".", n=7)
             self.assertEqual(first["status"], ST.RUNNING)
             self.assertIs(first["isError"], False)
@@ -448,7 +450,7 @@ class TestR_O14_RunningIsJoinedNeverRepeated(_NoRegistry):
             time.sleep(0.3)
             return {"status": "ok", "n": n}
 
-        served = MS._serve(body, name="shared")
+        served = calls._serve(body, name="shared")
         out = []
         ts = [threading.Thread(target=lambda: out.append(served(path=".", n=1))) for _ in range(3)]
         for t in ts:
@@ -475,7 +477,7 @@ class TestR_O14_RunningIsJoinedNeverRepeated(_NoRegistry):
                 active[0] -= 1
             return {"status": "committed", "n": n}
 
-        served = MS._serve(write, name="w", kind="write")
+        served = calls._serve(write, name="w", kind="write")
         ts = [threading.Thread(target=served, kwargs={"path": ".", "n": i}) for i in range(4)]
         for t in ts:
             t.start()
@@ -494,7 +496,7 @@ class TestR_O14_LockWaitsAreBoundedAndRetryable(_NoRegistry):
         def busy(path="."):
             raise LockTimeout("timed out after 10s acquiring lock: /secret/path")
 
-        out = MS._serve(busy, name="spec_amend")(path=".")
+        out = calls._serve(busy, name="spec_amend")(path=".")
         self.assertEqual(out["status"], ST.ERROR)
         self.assertIs(out["retryable"], True)
         self.assertEqual(out["reason_code"], "state-busy")

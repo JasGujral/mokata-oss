@@ -28,6 +28,7 @@ from _plan import (call_planned, commit_planned, emit_planned,  # noqa: F401,E40
 
 from mokata import domains as dk
 from mokata import hook_cli
+from mokata import hook_prompt
 from mokata import run_intent as RI
 from mokata.brainstorm_impact import ApproachImpact
 from mokata.config import Surface
@@ -234,6 +235,7 @@ class RoutingIsARecordedFactOfTheApprovedSpec(_Repo):
         self.emit(["web/src/components/SaveButton.tsx"])
         from mokata.cli_commands import spec as CS
         from mokata.mcp import tools_read as T
+        from mokata.mcp import tools_review
         buf = io.StringIO()
         with redirect_stdout(buf):
             CS.cmd_spec_show(types.SimpleNamespace(path=self.root))
@@ -241,7 +243,7 @@ class RoutingIsARecordedFactOfTheApprovedSpec(_Repo):
         self.assertIn("develop loads frontend-a11y, frontend-react", routing)
         self.assertIn("review loads frontend-a11y, frontend-react", routing)
         self.assertIn(routing, buf.getvalue())
-        out = T.spec_show(path=self.root, run=RID, response_format="detailed")
+        out = tools_review.spec_show(path=self.root, run=RID, response_format="detailed")
         self.assertIn("frontend-react", out["domain_skills"]["develop"])
         self.assertIn("frontend-react", out["domain_skills"]["review"])
         self.assertIn(routing, str(out["block"]))
@@ -251,12 +253,12 @@ class RoutingIsARecordedFactOfTheApprovedSpec(_Repo):
         self.emit(["web/src/components/SaveButton.tsx"])
         self.enter("review")
         surface = Surface.load(self.root)
-        self.assertEqual([], [ln for ln in hook_cli._develop_evidence(surface, self.root, "S-x")
+        self.assertEqual([], [ln for ln in hook_prompt._develop_evidence(surface, self.root, "S-x")
                               if "load now" in ln], "an unbound session gets nothing")
         RI.bind_registered(self.root, "S1", RID)
-        lines = hook_cli._develop_evidence(surface, self.root, "S1")
+        lines = hook_prompt._develop_evidence(surface, self.root, "S1")
         self.assertIn("frontend-react", _names(lines))
-        pack = hook_cli._build_injection_for(surface, "review the save button", self.root, "S1")
+        pack = hook_prompt._build_injection_for(surface, "review the save button", self.root, "S1")
         self.assertIn("load now: `frontend-a11y`, `frontend-react`", pack.text)
 
 

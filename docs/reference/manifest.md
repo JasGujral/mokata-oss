@@ -102,22 +102,22 @@ elsewhere; that's the user's explicit choice, overriding the default location.)
 ### Capability fields
 
 - `fallback` — ordered provider ids (most-preferred first); this **is** the precedence the
-  router honors (H6).
+  router honors.
 - `layer` — the owning layer; the capability is routable only while that layer is enabled
-  (K1). If a layer is declared on a capability it must exist in `layers`.
+  If a layer is declared on a capability it must exist in `layers`.
 
 ### Tool fields
 
 - `provides` — the capability id this tool serves.
 - `kind` — one of `mcp`, `cli`, `library`, `builtin`, `external`.
 - `enabled` — per-tool toggle (default `true`); a disabled tool is treated as absent and
-  the router degrades to the next provider (K1).
+  the router degrades to the next provider.
 - `detect` — `{ "type": "command"|"python_module"|"path"|"python_files"|"always", "name": "…" }`
   (`name` required for `command`/`python_module`/`path`; not used by `python_files`/`always`).
   ⚠ The `obsidian` strategy was **removed in 0.0.18** with the backend it detected. A manifest
   written by an older mokata may still declare it; such a manifest **still parses** (so the
   repair commands stay runnable) and the strategy simply detects nothing.
-- `config` — optional per-tool block read by the backend builders (Stage 24A). Defaults are
+- `config` — optional per-tool block read by the backend builders. Defaults are
   unchanged when it's absent:
   | Tool | Key | Effect |
   |---|---|---|
@@ -136,9 +136,9 @@ elsewhere; that's the user's explicit choice, overriding the default location.)
 
 | Key | Shape | Default | Feature |
 |---|---|---|---|
-| `memory` | `{persistent: bool, decision: bool, episodic: bool}` | all on | per-type memory toggles (C9) |
+| `memory` | `{persistent: bool, decision: bool, episodic: bool}` | all on | per-type memory toggles |
 | `ux.progress` | `"terminal"`/`"ide"`/`"both"` | `terminal` | where `mokata watch` shows the run: terminal lanes, the IDE's Sessions screen, or both. Any other value is refused (`config set` rejects it; a stored one makes `mokata watch` refuse with the fix) |
-| `ux.statusline` | bool | `true` | the always-on pipeline-stage badge (Stage 54b) — opt-out |
+| `ux.statusline` | bool | `true` | the always-on pipeline-stage badge — opt-out |
 | `ux.badge_verbosity` | `"full"`/`"minimal"` | `full` | badge detail: `full` (everything on) or `minimal` (just the current stage) — opt-DOWN; any other value reads as `full` |
 | `ux.notify` | bool | `true` | notify you when it is YOUR move (a write waiting for your approval, or a CLI prompt) — opt-out. **The desktop notification itself is macOS and Linux only**: mokata raises it with `osascript` (macOS) or `notify-send` (Linux). **Windows ships no visual arm** — a toast would require handing PowerShell a script string, which mokata's notifier forbids, or a third-party dependency. On Windows this setting still gates the *sound* below |
 | `ux.notify_audio` | bool | `true` | play a sound with the notification; `false` keeps the notification, silent — opt-out. macOS `afplay`, Linux `canberra-gtk-play`/`paplay` (else the terminal bell), **Windows `winsound.MessageBeep`** — stdlib, so no dependency is added. ⚠ On Windows the sound is **the whole channel** (there is no banner), and a successful call means the sound was *queued with the OS*, not that anything was audible — a muted device or a session with no audio endpoint reports nothing back |
@@ -148,11 +148,11 @@ elsewhere; that's the user's explicit choice, overriding the default location.)
 | `review.verdict_max_age_hours` | hours, or `0`/`"off"` | `24` | how old a recorded review PASS may be and still satisfy the ship gate. Past the bound it blocks as stale and names when it was recorded. `0`/`"off"` disables the bound; an unreadable or nonsense value falls back to the default, so a broken setting can never silently switch the freshness check off |
 | `brainstorm.auto` | `"on"`/`"off"`/`"ask"` | `on` | auto-engage brainstorm when exploring: `on` (dive in), `ask` (offer first), `off` (never) |
 | `route.hint` | `"on"`/`"off"` | `on` | one line naming the mokata command a prompt looks like, at a session's first prompt or a stage change — at most once per command per session, never on a `/` command, silent when no command is a confident match; `off` silences it |
-| `governance.output_density` | bool | `false` | output-density compression (F4) |
-| `graph.required` | bool | `true` | REFUSE a degraded (grep-floor) blast radius as decision input in brainstorm Lens-1 / spec-check / domain classification (GR.S3) — opt-out; the escape is a ledgered `--allow-degraded` |
-| `specs.commit` | bool | `false` | opt-in (L7b): on approval, the APPROVED spec (criteria, `tasks[]`, `clarifications[]`, plan hash) is also written to the tracked `.mokata/specs/<run>.json` in the same commit, and amendments update it. `mokata docsync` and `mokata ci-check` read `.mokata/specs/` when present; without it they print "no committed specs — spec drift not checked" (exit 0, never silent). Off by default: specs stay in `.mokata/temp_local/` |
-| `governance.karpathy.<id>` | bool per gate id | all on | Karpathy gate toggles (G3) — ids: `think-first`, `simplicity`, `surgical-scope`, `verify` |
-| `trust.<surface>` | `"read-only"`/`"propose-only"`/`"gated-write"` | `gated-write` | trust dial for a whole write **surface** — `mcp` or `cli` (K3/SI.4) |
+| `governance.output_density` | bool | `false` | output-density compression |
+| `graph.required` | bool | `true` | REFUSE a degraded (grep-floor) blast radius as decision input in brainstorm Lens-1 / spec-check / domain classification — opt-out; the escape is a ledgered `--allow-degraded` |
+| `specs.commit` | bool | `false` | opt-in: on approval, the APPROVED spec (criteria, `tasks[]`, `clarifications[]`, plan hash) is also written to the tracked `.mokata/specs/<run>.json` in the same commit, and amendments update it. `mokata docsync` and `mokata ci-check` read `.mokata/specs/` when present; without it they print "no committed specs — spec drift not checked" (exit 0, never silent). Off by default: specs stay in `.mokata/temp_local/` |
+| `governance.karpathy.<id>` | bool per gate id | all on | Karpathy gate toggles — ids: `think-first`, `simplicity`, `surgical-scope`, `verify` |
+| `trust.<surface>` | `"read-only"`/`"propose-only"`/`"gated-write"` | `gated-write` | trust dial for a whole write **surface** — `mcp` or `cli` |
 | `trust.<tool>` | `"read-only"`/`"propose-only"`/`"gated-write"` | the surface's level | trust dial for ONE tool (e.g. `remember`, `session_push`) — **overrides** the surface default |
 
 `trust` is one flat map; a key is either a surface or a tool name, and the tool wins:

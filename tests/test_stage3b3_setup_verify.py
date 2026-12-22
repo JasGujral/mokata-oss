@@ -24,6 +24,7 @@ import _support  # noqa: F401  (path fix: puts src/ on sys.path)
 from mokata import harness_setup as HS
 from mokata import harness_apply
 from mokata import hook_cli
+from mokata import hook_session
 from mokata import mcp_admin
 from mokata.init import init_repo
 
@@ -171,7 +172,7 @@ class TestSessionStartWarning(unittest.TestCase):
     def _run_session_start(self, root):
         buf = io.StringIO()
         with self._stdin(root), contextlib.redirect_stdout(buf):
-            rc = hook_cli.session_start_main([])
+            rc = hook_session.session_start_main([])
         self.assertEqual(rc, 0)
         payload = json.loads(buf.getvalue().strip().splitlines()[-1])
         return payload["hookSpecificOutput"]["additionalContext"]

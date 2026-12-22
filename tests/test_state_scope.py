@@ -55,6 +55,7 @@ from mokata.govern.resume import PipelineCheckpoint
 from mokata.init import init_repo
 from mokata.knowledge.query import QueryResult, Reference
 from mokata.mcp import tools_read as TR
+from mokata.mcp import tools_review
 from mokata.mcp import tools_spec as TS
 from mokata.mcp.consent import _evidence_store
 from mokata.session_save import register_run
@@ -206,7 +207,7 @@ class TestReproHandoffInvisible(_Base):
     def test_decompose_reads_the_pipelines_spec_after_a_re_entry(self):
         d = _pipeline_repo("runA")
         _re_enter(d, "runB")
-        out = TR.decompose(path=d)
+        out = tools_review.decompose(path=d)
         self.assertTrue(out.get("available"),
                         "decompose derives its split from the run's emitted ACs — a re-entered "
                         "session must see the same spec the gates enforce")
@@ -330,7 +331,7 @@ class TestReproSingleShotKeying(_Base):
         _re_enter(d, "runB")
         self.assertEqual(_commit(d, title="s2", criteria=C2, tests=T2,
                                  approach="a")["status"], "committed")
-        shown = TR.spec_show(path=d)
+        shown = tools_review.spec_show(path=d)
         self.assertTrue(shown["available"])
         self.assertEqual(shown["run"], "runA")
         self.assertEqual(shown["title"], "s2")

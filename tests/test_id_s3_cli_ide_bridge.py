@@ -271,7 +271,8 @@ class TheHookDoorOpensNothingElse(unittest.TestCase):
         _repo(self.d)
         self.rec = B.ensure_bridge(self.d)
         from starlette.testclient import TestClient
-        from mokata.ide.server import AppState, build_app
+        from mokata.ide.server import build_app
+        from mokata.ide.appstate import AppState
         self.state = AppState(self.d, "pagetok", 9999, None, False)
         self.c = TestClient(build_app(self.state), base_url="http://127.0.0.1:9999")
         self.hook = {B.HOOK_HEADER: self.rec["token"]}
@@ -381,7 +382,7 @@ class LiveFollowWithinOneSecond(unittest.TestCase):
                 fh.write(f"g = {i}\n")
             subprocess.run([sys.executable, "-m", "mokata.hook_cli", "dirty-track"],
                            input=json.dumps(_cc_post(self.d, rel)).encode("utf-8"), cwd=self.d,
-                           env=env, capture_output=True, timeout=30, **hidden())
+                           env=_support.child_env(env), capture_output=True, timeout=30, **hidden())
             t0 = time.perf_counter()        # the hook has written its timeline line
             got = self.sse.wait(lambda ev, o, rel=rel: ev == "bus" and o and o.get("path") == rel,
                                 3.0)
@@ -513,7 +514,7 @@ WINDOWS_REFUSED_CONNECT_CEILING_MS = 1500.0
 
 class ThePageFollows(unittest.TestCase):
     def test_the_page_listens_for_bus_edits_and_has_a_follow_toggle(self):
-        from mokata.ide.server import STATIC_DIR
+        from mokata.ide.web import STATIC_DIR
         js = Path(STATIC_DIR, "app.js").read_text(encoding="utf-8")
         html = Path(STATIC_DIR, "index.html").read_text(encoding="utf-8")
         self.assertIn('addEventListener("bus"', js)

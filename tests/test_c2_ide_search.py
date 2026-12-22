@@ -320,7 +320,8 @@ class TheEndpoints(unittest.TestCase):
 
     def _client(self, root):
         from starlette.testclient import TestClient
-        from mokata.ide.server import AppState, build_app
+        from mokata.ide.server import build_app
+        from mokata.ide.appstate import AppState
         c = TestClient(build_app(AppState(root, "tok", 9999, None, False)),
                        base_url="http://127.0.0.1:9999")
         _pair(c)
@@ -355,7 +356,8 @@ class TheEndpoints(unittest.TestCase):
                     self.assertEqual(403, c.post(path, json={"q": "x"},
                                                  headers={"Origin": "https://evil.example"}).status_code)
             from starlette.testclient import TestClient
-            from mokata.ide.server import AppState, build_app
+            from mokata.ide.server import build_app
+            from mokata.ide.appstate import AppState
             raw = TestClient(build_app(AppState(d, "tok", 9999, None, False)),
                              base_url="http://127.0.0.1:9999")
             self.assertEqual(401, raw.post("/api/search", json={"q": "x"}, headers=self.H).status_code)
@@ -363,7 +365,8 @@ class TheEndpoints(unittest.TestCase):
     def test_the_demo_search_is_sample(self):
         c = self._client("")
         from starlette.testclient import TestClient
-        from mokata.ide.server import AppState, build_app
+        from mokata.ide.server import build_app
+        from mokata.ide.appstate import AppState
         c = TestClient(build_app(AppState("", "tok", 9999, None, True)),
                        base_url="http://127.0.0.1:9999")
         _pair(c)

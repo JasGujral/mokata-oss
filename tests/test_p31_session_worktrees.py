@@ -130,7 +130,8 @@ class _Repo(unittest.TestCase):
 
     def ide(self):
         from starlette.testclient import TestClient
-        from mokata.ide.server import AppState, build_app
+        from mokata.ide.server import build_app
+        from mokata.ide.appstate import AppState
         state = AppState(self.main, "tok", 47999, None, False)
         c = TestClient(build_app(state), base_url="http://127.0.0.1:47999", follow_redirects=False)
         _pair(c)
@@ -492,7 +493,8 @@ class TheEmitterSkipsWorktreeBash(_Repo):
         self.assertTrue(E.bash_needs_tracking({"cwd": os.path.join(self.main, "src")}))
         self.assertEqual("MOKATA_HOOK_T_NS", E.HOOK_TIME_ENV)
         from mokata import hook_cli
-        self.assertEqual(hook_cli.HOOK_TIME_ENV, E.HOOK_TIME_ENV)
+        from mokata import hook_io
+        self.assertEqual(hook_io.HOOK_TIME_ENV, E.HOOK_TIME_ENV)
 
 
 # ============================================================================ (1) setup

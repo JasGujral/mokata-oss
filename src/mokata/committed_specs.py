@@ -90,7 +90,7 @@ def write_committed(root: str, run_id: str, data: Dict[str, Any], *, path: str =
     from .atomicfile import atomic_write_text
     path = path or spec_path(root, run_id)
     # newline="\n": a COMMITTED file must be byte-identical on every OS (no CRLF churn on Windows).
-    atomic_write_text(path, render(run_id, data), newline="\n")
+    atomic_write_text(path, render(run_id, data), newline="\n", shared=True)   # committed (ST-13)
     return path
 
 

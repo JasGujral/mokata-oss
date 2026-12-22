@@ -85,6 +85,7 @@ class TestAnUnimportableEngineNeverAllows(unittest.TestCase):
         import contextlib
         import io
         from mokata import hook_cli
+        from mokata import hook_secret
 
         real_import = builtins.__import__
 
@@ -99,7 +100,7 @@ class TestAnUnimportableEngineNeverAllows(unittest.TestCase):
             with contextlib.redirect_stderr(err), mock.patch.dict(
                     os.environ, {"CLAUDE_PLUGIN_DATA": self.data, "MOKATA_HOOK_SPOOL":
                                  os.path.join(self.data, "spool")}):
-                rc = hook_cli.secret_guard_main(["--text", "just some ordinary code"])
+                rc = hook_secret.secret_guard_main(["--text", "just some ordinary code"])
         finally:
             builtins.__import__ = real_import
         self.assertEqual(rc, 2)

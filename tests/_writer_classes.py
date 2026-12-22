@@ -47,6 +47,8 @@ _MARK = "os.open O_EXCL: a once-only notice marker under mokata's own state dir 
 CLASSES: Dict[Site, tuple] = {
     ("human_acts.py", "write_manifest"): (DOOR, "THE manifest door (trusted keys, R-MAN atomic)"),
     ("human_acts.py", "write_caller_path"): (HELPER, "THE caller-path writer (D22)"),
+    ("git_parse.py", "_write"): (FIXED, "the parse door's sanitised git config: a content-hash name in a "
+                                         "private mkdtemp directory the module makes; no caller names it"),
     # ---- CALLER-PATH: the destination is a caller's argument
     ("vault.py", "vault_pull"): (CALLER, "`dest` (MCP vault_pull / CLI vault pull)"),
     ("memory/share.py", "export_memory"): (CALLER, "`dest` (memory export --file); own=backups"),
@@ -101,6 +103,9 @@ CLASSES: Dict[Site, tuple] = {
     ("_updater.py", "write_result"): (FIXED, "update.result_path(home) carried in the job record"),
     ("swallow.py", "_flush"): (FIXED, "os.open O_EXCL: a new count file under <user cache>/mokata/"
                                       "swallowed/ (module constants over the user cache base)"),
+    ("route_ledger.py", "_mark_failure"): (FIXED, "0.0.32 G1: os.open O_EXCL: an empty mark under <user "
+                                                  "cache>/mokata/route-failures/<hashed repo root>/ "
+                                                  "(module constants over the user cache base)"),
     ("agent_skills.py", "write_skill_files"): (FIXED, "setup's own skills dir for a harness target"),
     ("catalog.py", "write.put"): (FIXED, "0.0.31 H3: the maintainer `--write` regenerates the GENERATED files under the checkout given — names from module constants and the catalog's own units, none from a caller"),
     ("atomicfile.py", "_replace"): (FIXED, "the atomic helper's own rename of its temp file"),
@@ -126,8 +131,8 @@ CLASSES: Dict[Site, tuple] = {
     ("ide/handoff.py", "_spawn"): (FIXED, "the handoff log under the IDE state dir"),
     ("ide/handoff.py", "_write"): (FIXED, "the handoff record under the IDE state dir"),
     ("ide/search.py", "_write_index"): (FIXED, _STATE),
-    ("ide/server.py", "_write_record"): (FIXED, _STATE),
-    ("ide/server.py", "write_pair_page"): (FIXED, "0.0.30 F1: the pairing page, a random name in a "
+    ("ide/serving.py", "_write_record"): (FIXED, _STATE),
+    ("ide/pairing.py", "write_pair_page"): (FIXED, "0.0.30 F1: the pairing page, a random name in a "
                                                   "fresh mkdtemp — no caller names it"),
     ("ide/snapshots.py", "_append"): (FIXED, _STATE),
     ("ide/snapshots.py", "_maybe_prune"): (FIXED, _STATE),
@@ -135,8 +140,10 @@ CLASSES: Dict[Site, tuple] = {
     ("ide/snapshots.py", "capture_before_first_write"): (FIXED, "the snapshot store; `path` is the "
                                                                 "SOURCE being snapshotted"),
     ("ide/statedir.py", "note_repo"): (FIXED, "the IDE state dir"),
+    ("ide/launch.py", "_fault_log"): (FIXED, "the server's stderr log under the IDE state dir"),
     ("ide/trust.py", "_write"): (FIXED, _STATE),
     ("ide/workspace.py", "save"): (FIXED, _STATE),
+    ("ide/layout.py", "save"): (FIXED, _STATE),
     ("init.py", "InitPlan.write_files"): (FIXED, "the constitution and .gitignore (its manifest "
                                                  "write is the door)"),
     ("injection_ledger.py", "record_injected"): (FIXED, _STATE),

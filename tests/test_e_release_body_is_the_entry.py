@@ -46,7 +46,7 @@ class ReleaseBodyIsTheEntry(unittest.TestCase):
             env = dict(os.environ, GITHUB_REF_NAME=tag)
             # the step runs from the repo root with `src` beside docs; link ours in
             os.symlink(os.path.join(ROOT, "src"), os.path.join(d, "src"))
-            proc = subprocess.run([shutil.which("bash"), "-ec", self.extract["run"]], cwd=d, env=env,
+            proc = subprocess.run([shutil.which("bash"), "-ec", self.extract["run"]], cwd=d, env=_support.child_env(env),
                                   capture_output=True, text=True, stdin=subprocess.DEVNULL)
             body = None
             path = os.path.join(d, "release-body.md")

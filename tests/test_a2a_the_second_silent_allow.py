@@ -236,9 +236,9 @@ def _hook(path, cwd, tool="Write", session_id="cc-window-1", pin=None, timeout=6
         e[PIN_ENV] = pin
     proc = subprocess.run(
         [sys.executable, "-c",
-         "import sys; from mokata.hook_cli import gate_guard_main; sys.exit(gate_guard_main([]))"],
+         "import sys; from mokata.hook_gate import gate_guard_main; sys.exit(gate_guard_main([]))"],
         input=_envelope(path, cwd, tool, session_id), text=True, capture_output=True,
-        env=e, timeout=timeout, cwd=cwd,
+        env=_support.child_env(e), timeout=timeout, cwd=cwd,
     )
     return proc.returncode, proc.stderr
 

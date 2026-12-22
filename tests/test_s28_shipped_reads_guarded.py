@@ -651,6 +651,49 @@ class TestSyntheticOffender(unittest.TestCase):
             "a helper handed a temp directory builds a fixture; the boundary has no opinion")
 
 
+class TestAPathReaderIsJudgedByItsCall(unittest.TestCase):
+    """The 0.0.32 cut: two shipped tests read `scripts/sync-public.sh` through `_read(*parts)` over
+    `ROOT = _support.REPO`. Neither the helper shape nor the imported root was seen, and the
+    public-subset leg found them 53 minutes in."""
+
+    ROOTS = {"derived": _ROOT_LINE,
+             "support attribute": "import _support\nROOT = _support.REPO\n",
+             "support import": "from _support import REPO as ROOT\n"}
+    HELPERS = {"varargs": "def _read(*parts):\n    return open(os.path.join(ROOT, *parts)).read()\n",
+               "one path": "def _read(rel):\n    return open(os.path.join(ROOT, rel)).read()\n"}
+
+    def _verdict(self, root, helper, call, guard=""):
+        return _one("import os\nimport unittest\n" + root + helper + guard +
+                    "class TestReads(unittest.TestCase):\n"
+                    "    def test_it(self):\n"
+                    "        self.assertTrue(%s)\n" % call)
+
+    def test_every_root_and_helper_shape_REDs_and_names_the_path(self):
+        calls = {"varargs": "_read('scripts', 'release.sh')", "one path": "_read('scripts/release.sh')"}
+        for rn, root in self.ROOTS.items():
+            for hn, helper in self.HELPERS.items():
+                with self.subTest(root=rn, helper=hn):
+                    got = self._verdict(root, helper, calls[hn])
+                    self.assertEqual(sr.RED, got.verdict)
+                    self.assertIn("scripts/release.sh", got.render())
+
+    def test_the_decorator_GREENs_it(self):
+        got = self._verdict(self.ROOTS["support attribute"], self.HELPERS["varargs"],
+                            "_read('scripts', 'release.sh')",
+                            "@unittest.skipUnless(os.path.exists(os.path.join(ROOT, 'scripts', "
+                            "'release.sh')), 'internal')\n")
+        self.assertEqual(sr.BASIS_ALL_READS_GUARDED, got.basis)
+
+    def test_a_shipped_path_a_variable_and_another_base_are_not_reads(self):
+        root, var = self.ROOTS["derived"], self.HELPERS["varargs"]
+        elsewhere = "BASE = '/opt/vendor'\ndef _read(*parts):\n    return open(os.path.join(BASE, *parts)).read()\n"
+        for name, helper, call in (("shipped", var, "_read('scripts', 'gen-pinned-requirements.sh')"),
+                                   ("variable", var, "_read('scripts', NAME)"),
+                                   ("another base", elsewhere, "_read('scripts', 'release.sh')")):
+            with self.subTest(name):
+                self.assertEqual(sr.BASIS_NO_EXCLUDED_READS, self._verdict(root, helper, call).basis)
+
+
 class TestTheCorpusIsSuppliedAndNotDiscovered(unittest.TestCase):
     """The sweep is a pure function over a supplied corpus — a walk that discovers AND judges
     cannot be graded on a defect the tree does not have."""

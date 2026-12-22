@@ -117,7 +117,7 @@
     box.className = "empty big not-set-up";
     box.replaceChildren(el("b", "", "mokata is not set up in this repo"), el("br"),
       document.createTextNode("Run "), el("code", "hp-fix", res.command || "mokata setup claude"),
-      document.createTextNode(" in a terminal here. Navigation, search, outline and blast radius already work; setup adds:"));
+      document.createTextNode(" in a terminal here. Navigation, search, outline and impact already work; setup adds:"));
     const ul = el("ul", "small not-set-up-list");
     for (const f of res.lights_up || []) ul.append(el("li", "", f.what));
     box.append(ul);
@@ -368,7 +368,7 @@
     $("plan-source-badge").textContent = res.sample ? "SAMPLE" : where === "exported" ? "plan file · your repo" : "plan file · mokata";
     if (res.error) { MK.regionSay(box, "error", `could not read this plan: ${res.note || res.error}`, { retry: () => openFile(slug, where), cli: `mokata plan show ${slug}` }); return; }
     section(box, "Saved plan", `${res.path} · ${fmtT(res.updated)}`);
-    const back = el("button", "pill", "← back to the run");
+    const back = el("button", "pill", "← Back to run");
     back.type = "button";
     back.onclick = () => loadPlan();
     box.append(back);

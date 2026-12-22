@@ -175,14 +175,14 @@ class TestPostgresDegradeClean(unittest.TestCase):
                         os.environ[k] = v
 
     def test_mcp_push_postgres_without_dsn_degrades_and_does_not_fall_back_to_local(self):
-        from mokata import mcp_server as M
+        from mokata.mcp import tools_write
         with tempfile.TemporaryDirectory() as d:
             surface = _repo(d)
             _seed_run(surface)
             saved = {k: os.environ.pop(k, None)
                      for k in ("MOKATA_SESSION_PG_DSN", "MOKATA_PG_DSN")}
             try:
-                res = mcp_commit(M.session_push, path=d, tag="auth", transport="postgres")
+                res = mcp_commit(tools_write.session_push, path=d, tag="auth", transport="postgres")
             finally:
                 for k, v in saved.items():
                     if v is not None:
@@ -476,35 +476,36 @@ class TestCliSurfaces(unittest.TestCase):
 
 class TestMcpSurfaces(unittest.TestCase):
     def test_session_name_is_a_gated_write_tool(self):
-        from mokata import mcp_server as M
-        self.assertIn("session_name", M.write_tool_names())
+        from mokata.mcp import tools_write
+        from mokata.mcp import registry as mcp_registry
+        self.assertIn("session_name", mcp_registry.write_tool_names())
         with tempfile.TemporaryDirectory() as d:
             surface = _repo(d)
             _seed_run(surface)
-            mcp_commit(M.session_push, path=d, tag="auth")
+            mcp_commit(tools_write.session_push, path=d, tag="auth")
             # propose-only without approval
-            res = M.session_name(path=d, tag="auth", new="auth-refactor")
+            res = tools_write.session_name(path=d, tag="auth", new="auth-refactor")
             self.assertEqual(res["status"], "proposed")
             self.assertTrue(os.path.exists(SB.bundle_path(d, "auth")))
             # approve → renamed
-            res2 = mcp_commit(M.session_name, path=d, tag="auth", new="auth-refactor")
+            res2 = mcp_commit(tools_write.session_name, path=d, tag="auth", new="auth-refactor")
             self.assertTrue(res2["committed"])
             self.assertFalse(os.path.exists(SB.bundle_path(d, "auth")))
             self.assertTrue(os.path.exists(SB.bundle_path(d, "auth-refactor")))
 
     def test_session_push_routes_transport_arg(self):
-        from mokata import mcp_server as M
+        from mokata.mcp import tools_write
         with tempfile.TemporaryDirectory() as d:
             surface = _repo(d)
             _seed_run(surface)
-            res = mcp_commit(M.session_push, path=d, tag="auth", transport="local")
+            res = mcp_commit(tools_write.session_push, path=d, tag="auth", transport="local")
             self.assertTrue(res["committed"])
             self.assertTrue(os.path.exists(
                 os.path.join(d, ".mokata", ST.LOCAL_DIRNAME, "auth.json")))
             # …and the argument is genuinely ROUTED, not accepted and ignored: an unknown kind has
             # to come back as a refusal. Without this half, re-pointing the test at the DEFAULT
             # transport would have made it pass on a `transport=` parameter that did nothing.
-            bogus = mcp_commit(M.session_push, path=d, tag="auth2", transport="nope")
+            bogus = mcp_commit(tools_write.session_push, path=d, tag="auth2", transport="nope")
             self.assertFalse(bogus.get("committed"), bogus)
 
 

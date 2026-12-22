@@ -26,7 +26,7 @@ from _support import approve_with_lenses, mcp_commit
 from mokata import session as S
 from mokata import session_bundle as SB
 from mokata import session_save as SAVE
-from mokata import mcp_server as M
+from mokata.mcp import tools_write
 from mokata.brainstorm import (
     APPROACH_STATE_KEY,
     BRAINSTORM_PROGRESS_KEY,
@@ -104,14 +104,14 @@ class TestHalfBrainstormHandoff(_Base):
 
             # --- the share is GATED and rides the HUMAN-MINTED approval (SS.S4: in-progress needs
             # explicit consent; SI.3: `approve=true` is not consent — a human approves out-of-band) ---
-            res = mcp_commit(M.session_push, path=a, tag="handoff", allow_in_progress=True)
+            res = mcp_commit(tools_write.session_push, path=a, tag="handoff", allow_in_progress=True)
             self.assertEqual(res["status"], "committed", res)
             self.assertTrue(res["committed"])
 
             # --- receiver: a DIFFERENT window/session pulls into a DIFFERENT repo ---
             _pin("sessB")
             _repo(b)
-            pres = mcp_commit(M.session_pull, path=a, tag="handoff", into=b)
+            pres = mcp_commit(tools_write.session_pull, path=a, tag="handoff", into=b)
             self.assertTrue(pres["committed"], pres)
 
             # the receiver has ALL k answered turns and can continue the brainstorm
@@ -140,7 +140,7 @@ class TestGateHonesty(_Base):
 
             # SS.S4: consent to share the in-progress session is explicit; without approve it's
             # still a proposed-only gate (the tightening only refuses the flag-less case).
-            res = M.session_push(path=a, tag="handoff", allow_in_progress=True)   # NO approve
+            res = tools_write.session_push(path=a, tag="handoff", allow_in_progress=True)   # NO approve
             self.assertEqual(res["status"], "proposed")
             self.assertNotEqual(res.get("committed"), True)
             self.assertFalse(os.path.exists(SB.bundle_path(a, "handoff")),
@@ -157,7 +157,7 @@ class TestGateHonesty(_Base):
             _pin("sessA")
             src = _repo(a)
             SAVE.save_session(src, brainstorm=_approved().to_dict(), passed=["brainstorm"])
-            res = M.session_push(path=a, tag="done")
+            res = tools_write.session_push(path=a, tag="done")
             self.assertEqual(res["status"], "proposed")
             self.assertIs(res["in_progress"]["approved"], True)
 
@@ -175,7 +175,7 @@ class TestSecretScan(_Base):
             SAVE.save_session(src, brainstorm=s.to_dict())
 
             # even WITH a real human approval, the WriteGate hard-blocks the secret
-            res = mcp_commit(M.session_push, path=a, tag="leaky", allow_in_progress=True)
+            res = mcp_commit(tools_write.session_push, path=a, tag="leaky", allow_in_progress=True)
             self.assertEqual(res["status"], "blocked")
             self.assertFalse(res["committed"])
             # the refusal NAMES the offending state key — not the secret content
@@ -201,12 +201,12 @@ class TestApprovalNonTransfer(_Base):
             # locally the approval is real
             self.assertIsNotNone(load_approved_approach(src.state))
 
-            res = mcp_commit(M.session_push, path=a, tag="done")
+            res = mcp_commit(tools_write.session_push, path=a, tag="done")
             self.assertTrue(res["committed"], res)
 
             _pin("sessB")
             _repo(b)
-            pres = mcp_commit(M.session_pull, path=a, tag="done", into=b)
+            pres = mcp_commit(tools_write.session_pull, path=a, tag="done", into=b)
             self.assertTrue(pres["committed"], pres)
 
             _pin("sessB")
@@ -228,7 +228,7 @@ class TestIntegrity(_Base):
             _pin("sessA")
             src = _repo(a)
             SAVE.save_session(src, brainstorm=_in_progress(topic="tamper-target", n=2).to_dict())
-            self.assertTrue(mcp_commit(M.session_push, path=a, tag="t",
+            self.assertTrue(mcp_commit(tools_write.session_push, path=a, tag="t",
                                        allow_in_progress=True)["committed"])
 
             # flip a byte INSIDE the hashed payload (a state value) — the stored hash no longer matches
@@ -241,7 +241,7 @@ class TestIntegrity(_Base):
 
             _pin("sessB")
             _repo(b)
-            res = mcp_commit(M.session_pull, path=a, tag="t", into=b)
+            res = mcp_commit(tools_write.session_pull, path=a, tag="t", into=b)
             self.assertEqual(res["status"], "error")
             self.assertRegex(res["message"].lower(), r"hash|corrupt")
 
@@ -250,7 +250,7 @@ class TestIntegrity(_Base):
             _pin("sessA")
             src = _repo(a)
             SAVE.save_session(src, brainstorm=_in_progress(n=2).to_dict())
-            self.assertTrue(mcp_commit(M.session_push, path=a, tag="fp",
+            self.assertTrue(mcp_commit(tools_write.session_push, path=a, tag="fp",
                                        allow_in_progress=True)["committed"])
 
             _pin("sessB")
@@ -260,7 +260,7 @@ class TestIntegrity(_Base):
             with open(os.path.join(b, "README.md"), "w", encoding="utf-8") as fh:
                 fh.write("# a totally different project\n")
 
-            res = M.session_pull(path=a, tag="fp", into=b)   # mismatch surfaces before any write
+            res = tools_write.session_pull(path=a, tag="fp", into=b)   # mismatch surfaces before any write
             self.assertEqual(res["status"], "mismatch")
             self.assertNotEqual(res["bundle_fingerprint"], res["target_fingerprint"])
 

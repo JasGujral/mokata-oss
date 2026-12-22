@@ -356,17 +356,18 @@ class TestHookCliDegradesClean(unittest.TestCase):
         import sys
 
         from mokata import hook_cli
+        from mokata import hook_secret
         old = sys.stdin
         sys.stdin = io.StringIO(env)
         try:
             with contextlib.redirect_stderr(io.StringIO()), \
                     contextlib.redirect_stdout(io.StringIO()):
-                return hook_cli.secret_guard_main([])
+                return hook_secret.secret_guard_main([])
         finally:
             sys.stdin = old
 
     def test_secret_guard_envelope_fuzz_never_crashes(self):
-        from mokata.hook_cli import _find_path, _from_envelope, _iter_strings
+        from mokata.hook_io import _find_path, _from_envelope, _iter_strings
         payloads = [
             json.dumps({"tool_input": {"a": {"b": {"c": ["x"] * 200}}}}),
             json.dumps({"tool_input": 5}),

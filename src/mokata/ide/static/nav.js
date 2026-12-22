@@ -19,7 +19,7 @@
   // asked at a time (P35 G12/R22: only what is on screen asks the graph).
   const GROUPS = [
     ["refs-group", "References", [["callers", "Callers"], ["defs", "Definitions"], ["refs", "References"], ["implementers", "Implementers"]]],
-    ["impact-group", "Impact", [["blast_radius", "Blast radius"], ["callees", "Callees"]]],
+    ["impact-group", "Impact", [["blast_radius", "Impact"], ["callees", "Callees"]]],
     ["history", "History", []],
   ];
   const groupOf = (kind) => (GROUPS.find((g) => g[0] === kind || g[2].some((k) => k[0] === kind)) || GROUPS[0])[0];
@@ -50,6 +50,8 @@
   const TREE_OVERSCAN = 24;     // rows painted above and below the viewport
 
   function treeUrl(params) {
+    // 0.0.32 H5c RD-9: git-ignored paths are hidden unless the explorer's "ignored" box is ticked
+    if ($("tree-ignored") && $("tree-ignored").checked) params = { ...params, ignored: "1" };
     const qs = Object.entries(params).filter(([, v]) => v !== "" && v !== undefined && v !== null)
       .map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&");
     return "/api/tree" + (qs ? "?" + qs : "");
@@ -100,7 +102,10 @@
                    { retry: () => loadTree(true), cli: "git ls-files" });
       return;
     }
-    $("tree-note").textContent = nav.tree && nav.tree.pruned && nav.tree.pruned !== "SAMPLE" ? "venv/, .venv/, conda envs and vendor dirs are never listed — they are not your code." : "";
+    const ig = nav.tree && nav.tree.ignored;
+    const igNote = !ig ? "" : ig.state === "hidden" && ig.count ? ` ${ig.count} path(s) git ignores are hidden.`
+      : ig.state === "unreadable" ? " Git could not say which paths it ignores, so none are hidden." : "";
+    $("tree-note").textContent = (nav.tree && nav.tree.pruned && nav.tree.pruned !== "SAMPLE" ? "venv/, .venv/, conda envs and vendor dirs are never listed — they are not your code." : "") + igNote;
     renderTree();
   }
   MK.loadTree = loadTree;
@@ -130,7 +135,7 @@
     const f = changed[p];
     const b = el("button", "tree-row file" + (p === nav.path ? " active" : ""));
     b.type = "button";
-    b.style.paddingLeft = `${6 + depth * 14 + 14}px`;
+    b.style.setProperty("--depth", String(depth + 1));
     b.append(el("span", "", label || p.slice(p.lastIndexOf("/") + 1)));
     b.title = p;
     if (f) { const L = MK.ST_LETTER[f.status] || "M"; b.append(el("span", "st st-" + L, L)); }
@@ -140,9 +145,10 @@
   }
 
   function moreRow(depth, shown, total, onMore) {
-    const b = el("button", "tree-row more dim small", `… ${total - shown} more (${shown} of ${total} shown)`);
+    const b = el("button", "tree-row more dim small", `${total - shown} more`);
+    b.title = `${shown} of ${total} shown — show more`;
     b.type = "button";
-    b.style.paddingLeft = `${6 + depth * 14 + 14}px`;
+    b.style.setProperty("--depth", String(depth + 1));
     b.onclick = onMore;
     return MK.wrapLi(b);
   }
@@ -164,7 +170,7 @@
     const dirLi = (full, name, depth, isOpen, extra, onclick) => {
       const b = el("button", "tree-row dir");
       b.type = "button";
-      b.style.paddingLeft = `${6 + depth * 14}px`;
+      b.style.setProperty("--depth", String(depth));
       b.append(el("span", "caret", isOpen ? "▾" : "▸"), el("span", "", name));
       if (extra) b.append(el("span", "dim small", extra));
       if (counts[full]) { b.append(el("span", "chg-dot", "●")); b.append(el("span", "dim small", String(counts[full]))); }
@@ -296,9 +302,10 @@
 
   function failedRow(dir, depth) {
     const cancelled = (nav.dirErr[dir] || {}).error === "cancelled";
-    const b = el("button", "tree-row more dim small", cancelled ? "not refreshed (cancelled) — retry" : "could not list this folder — retry");
+    const b = el("button", "tree-row more dim small", cancelled ? "Retry refresh" : "Retry listing");
+    b.title = cancelled ? "not refreshed (cancelled)" : "could not list this folder";
     b.type = "button";
-    b.style.paddingLeft = `${6 + depth * 14 + 14}px`;
+    b.style.setProperty("--depth", String(depth + 1));
     b.onclick = () => { delete nav.dirErr[dir]; loadDir(dir).then(() => renderTree()); renderTree(); };   // by hand: at once
     return MK.wrapLi(b);
   }
@@ -505,7 +512,7 @@
     if (!msg) { box.replaceChildren(); msg = el("span", ""); box.append(msg); btn = null; }
     msg.textContent = text;
     if (cancel && !btn) {
-      btn = el("button", "btn ghost small", "Cancel");
+      btn = el("button", "btn small", "Cancel");
       btn.type = "button";
       box.prepend(btn);        // first, so the counter growing a digit never moves the button
     }
@@ -865,7 +872,7 @@
       const touched = changes.some((c) => s.line <= c.end && (s.end || s.line) >= c.start);
       const b = el("button", "ol-row" + (touched ? " changed" : ""));
       b.type = "button";
-      b.style.paddingLeft = `${6 + (s.depth || 0) * 12}px`;
+      b.style.setProperty("--depth", String(s.depth || 0));
       b.append(el("span", "kind", s.kind === "class" ? "cls" : s.kind === "method" ? "m" : "fn"), el("span", "mono", s.name));
       if (touched) b.append(el("span", "small chg", "● changed"));
       b.onclick = () => openFile(nav.path, s.line, s.name);
@@ -945,39 +952,55 @@
   MK.goToDefinition = goToDefinition;
 
   function renderTabs() {
+    // 0.0.32 H5c r1: drawn IN PLACE. An answer arriving re-draws the tabs (its count); a rebuild detached the tab the
+    // keyboard was on and dropped focus to <body> mid-use (the Firefox focus-ring probe's "paints no pixel" red).
     const box = $("ref-tabs");
-    box.replaceChildren();
+    // H5b (AX-2): this rebuild runs when an answer lands; a key user's focus on a tab or a kind stays on it
+    const fa = document.activeElement, had = fa && fa.closest && fa.closest("#ref-tabs, #ref-kinds") ? fa : null;
     const cur = groupOf(nav.tab);
-    for (const [g, label, kinds] of GROUPS) {
-      const b = el("button", "pill itab" + (cur === g ? " active" : ""), label);
-      b.type = "button";
-      b.id = "rtab-" + g;
-      b.dataset.rtab = g;
-      b.setAttribute("role", "tab");
+    for (const [g, label] of GROUPS) {
+      let b = box.querySelector(`[data-rtab="${g}"]`);
+      if (!b) {
+        b = el("button", "pill itab", label);
+        b.type = "button";
+        b.id = "rtab-" + g;
+        b.dataset.rtab = g;
+        b.setAttribute("role", "tab");
+        b.setAttribute("aria-controls", "ref-pane");
+        b.onclick = () => pickGroup(g);
+        box.append(b);
+      }
+      b.classList.toggle("active", cur === g);
       b.setAttribute("aria-selected", String(cur === g));
-      b.setAttribute("aria-controls", "ref-pane");
       b.tabIndex = cur === g ? 0 : -1;
-      b.onclick = () => pickGroup(g);
-      box.append(b);
-      void kinds;
     }
     $("ref-pane").setAttribute("aria-labelledby", "rtab-" + cur);
     const g = GROUPS.find((x) => x[0] === cur);
     let kb = $("ref-kinds");
     if (!kb) { kb = el("div", "filters ref-kinds"); kb.id = "ref-kinds"; kb.setAttribute("role", "group"); $("ref-pane").prepend(kb); }
     kb.setAttribute("aria-label", g[1] + ": show");
-    kb.replaceChildren();
     kb.hidden = !g[2].length;
-    for (const [k, label] of g[2]) {
+    // the same kinds as drawn: re-labelled in place (the focused one stays focused); another group's: drawn anew
+    const same = kb.children.length === g[2].length && g[2].every(([k], i) => kb.children[i].dataset.kind === k);
+    if (!same) kb.replaceChildren();
+    g[2].forEach(([k, label], i) => {
       const a = nav.answers[k];
-      const b = el("button", "pill" + (nav.tab === k ? " active" : ""), a && a.references ? `${label} ${a.references.length}` : label);
-      b.type = "button";
-      b.dataset.kind = k;
+      let b = same ? kb.children[i] : null;
+      if (!b) {
+        b = el("button", "pill");
+        b.type = "button";
+        b.dataset.kind = k;
+        b.onclick = () => { nav.tab = k; renderTabs(); loadTab(k); };
+        kb.append(b);
+      }
+      const n = a && a.references ? " " + a.references.length : "";
+      b.textContent = `${label}${n}`;
+      b.classList.toggle("active", nav.tab === k);
       b.setAttribute("aria-pressed", String(nav.tab === k));
-      b.onclick = () => { nav.tab = k; renderTabs(); loadTab(k); };
-      kb.append(b);
-    }
+    });
     $("ref-expand").hidden = cur !== "impact-group" || !nav.sym;
+    const back = had && (had.dataset.rtab ? $("rtab-" + had.dataset.rtab) : kb.querySelector(`[data-kind="${had.dataset.kind}"]`));
+    if (back) back.focus();
   }
   function pickGroup(g) {
     const grp = GROUPS.find((x) => x[0] === g);
@@ -1038,7 +1061,7 @@
       else if (!structural) card.append(el("div", "ref-snip dim", "Matched by name only — the graph has no edge here."));
       list.append(card);
     }
-    if (!res.references.length) list.append(el("li", "dim small", res.basis === "verified_empty" ? "None — verified by the graph (it holds the definition and no edge reaches it)." : "No answer."));
+    if (!res.references.length) list.append(el("li", "dim small", res.basis === "verified_empty" ? "None — verified by the graph (it holds the definition and nothing calls it)." : "No answer."));
     const same = $("ref-same");
     same.replaceChildren(el("span", "", "Same answer as "), el("code", "", `mokata query ${kind} ${nav.sym} --json`), el("span", "", ", byte for byte."));
   }
@@ -1088,6 +1111,7 @@
     if (window.ResizeObserver) new ResizeObserver(repaint).observe($("lt-files"));
     $("tree-compact").checked = nav.compact;
     $("tree-compact").onchange = () => setCompact($("tree-compact").checked);
+    if ($("tree-ignored")) $("tree-ignored").onchange = () => loadTree(true);
     let t = 0;
     $("tree-filter").oninput = () => { clearTimeout(t); t = setTimeout(renderTree, 150); };
     $("nav-back").onclick = () => navHistory(-1);

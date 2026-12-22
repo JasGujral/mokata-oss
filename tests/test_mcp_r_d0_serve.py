@@ -41,6 +41,7 @@ import _mcp_sdk  # noqa: E402 - the MCP SDK disposition gate
 from mokata import baseline as B                       # noqa: E402
 from mokata import degrade as D                         # noqa: E402
 from mokata.mcp import server as MS                      # noqa: E402
+from mokata.mcp import calls, registration
 from mokata.mcp import status as ST                      # noqa: E402
 from mokata.mcp import tools_read as TR                  # noqa: E402
 from mokata.mcp import tools_memory as TM                # noqa: E402
@@ -64,12 +65,12 @@ class _Base(unittest.TestCase):
         self.addCleanup(os.chdir, os.getcwd())
         os.chdir(tmp)
         D.reset_degrade_notices()
-        self._reg_patch = mock.patch.object(MS, "_register_this_window", lambda path: None)
+        self._reg_patch = mock.patch.object(registration, "_register_this_window", lambda path: None)
         self._reg_patch.start()
 
     def tearDown(self):
         self._reg_patch.stop()
-        MS._await_registrations(2.0)          # drain any fire-and-forget registration threads
+        registration._await_registrations(2.0)          # drain any fire-and-forget registration threads
         D.reset_degrade_notices()
 
 
@@ -86,9 +87,9 @@ class TestStatusVocab(_Base):
             {"proposed", "refused", "blocked", "running", "degraded",
              "committed", "error"})
         # (b) every status the wrapper itself can PRODUCE is a member of the vocab
-        for produced in (MS._still_running("op", 1.0, 1.0, "abc"),
-                         MS._as_error("op", RuntimeError("x")),
-                         MS._coerce("op", None)):
+        for produced in (calls._still_running("op", 1.0, 1.0, "abc"),
+                         calls._as_error("op", RuntimeError("x")),
+                         calls._coerce("op", None)):
             self.assertIn(produced["status"], ST.STATUS_VOCAB)
 
     def test_real_tool_status_is_in_the_vocab_and_proposed_is_immediate(self):
@@ -98,7 +99,7 @@ class TestStatusVocab(_Base):
         with tempfile.TemporaryDirectory() as d:
             _repo(d)
             started = time.monotonic()
-            res = MS._serve(TM.remember, name="remember")(path=d, subject="s", value="v")
+            res = calls._serve(TM.remember, name="remember")(path=d, subject="s", value="v")
             elapsed = time.monotonic() - started
         self.assertEqual(res["status"], "proposed")
         self.assertIn(res["status"], ST.STATUS_VOCAB)
@@ -117,9 +118,9 @@ class TestNeverHang(_Base):
             time.sleep(5)
             return {"ok": True}
 
-        with mock.patch.object(MS, "MCP_SURFACE_TIMEOUT_SECONDS", 0.3):
+        with mock.patch.object(calls, "MCP_SURFACE_TIMEOUT_SECONDS", 0.3):
             started = time.monotonic()
-            res = MS._serve(slow, name="slowtool")(path=".")
+            res = calls._serve(slow, name="slowtool")(path=".")
             elapsed = time.monotonic() - started
 
         self.assertEqual(res["status"], "running")          # O14 — disclosed, never cut
@@ -140,7 +141,7 @@ class TestExceptionBecomesIsError(_Base):
         def boom(path="."):
             raise ValueError("internal detail that must not surface verbatim")
 
-        res = MS._serve(boom, name="boomtool")(path=".")
+        res = calls._serve(boom, name="boomtool")(path=".")
 
         self.assertEqual(res["status"], "error")
         self.assertIs(res["isError"], True)
@@ -159,7 +160,7 @@ class TestNeverNone(_Base):
     def test_mcp_r_d0_none_coerced(self):
         for bad in (None, "just a string", 42, ["a", "list"], (1, 2)):
             with self.subTest(bad=bad):
-                res = MS._serve(lambda path=".", _b=bad: _b, name="badtool")(path=".")
+                res = calls._serve(lambda path=".", _b=bad: _b, name="badtool")(path=".")
                 self.assertEqual(res["status"], "error")
                 self.assertIs(res["isError"], True)
                 self.assertEqual(res["operation"], "badtool")
@@ -177,15 +178,15 @@ class TestPrehookNonBlocking(_Base):
         def blocking_register(path):
             gate.wait(10)          # simulates the up-to-10s cross-process lock wait (root cause 4)
 
-        with mock.patch.object(MS, "_register_this_window", blocking_register):
+        with mock.patch.object(registration, "_register_this_window", blocking_register):
             started = time.monotonic()
-            res = MS._serve(lambda path=".": {"ok": True}, name="fast")(path=".")
+            res = calls._serve(lambda path=".": {"ok": True}, name="fast")(path=".")
             elapsed = time.monotonic() - started
             self.assertEqual(res, {"ok": True})
             self.assertLess(elapsed, 2.0,
                             "a blocking self-registration delayed the served call")
             gate.set()             # release the stuck registration before restoring the patch
-        MS._await_registrations(2.0)
+        registration._await_registrations(2.0)
 
 
 # ======================================================================================
@@ -196,7 +197,7 @@ class TestPrehookNonBlocking(_Base):
 class TestBaselinePosterChild(_Base):
 
     def test_mcp_r_d0_baseline_reply_budget_is_the_surfaces(self):
-        self.assertEqual(MS._mcp_timeout_for("baseline"), MS.MCP_SURFACE_TIMEOUT_SECONDS)
+        self.assertEqual(calls._mcp_timeout_for("baseline"), calls.MCP_SURFACE_TIMEOUT_SECONDS)
 
         # the MCP baseline TOOL hands the run NO clock: `baseline_status` has no `timeout` at all
         captured = {}
@@ -227,7 +228,7 @@ class TestSchemaParity(_Base):
                         if s.name in {"baseline", "status", "remember", "query", "audit"}]
         self.assertTrue(sample_specs)
         for spec in sample_specs:
-            self.assertIs(MS._serve(spec.fn, name=spec.name, kind=spec.kind).__wrapped__, spec.fn)
+            self.assertIs(calls._serve(spec.fn, name=spec.name, kind=spec.kind).__wrapped__, spec.fn)
 
     @_mcp_sdk.requires_mcp_sdk
     def test_mcp_r_d0_schema_unchanged_via_fastmcp(self):
@@ -245,7 +246,7 @@ class TestSchemaParity(_Base):
                      if s.name in {"baseline", "status", "remember", "query", "audit"}]:
             with self.subTest(tool=spec.name):
                 raw = _schema(spec.fn, spec.name)
-                wrapped = _schema(MS._serve(spec.fn, name=spec.name, kind=spec.kind), spec.name)
+                wrapped = _schema(calls._serve(spec.fn, name=spec.name, kind=spec.kind), spec.name)
                 self.assertEqual(wrapped, raw,
                                  f"{spec.name}: _serve changed the FastMCP input schema")
 
@@ -258,7 +259,7 @@ class TestHappyPathInvisible(_Base):
 
     def test_mcp_r_d0_happy_path_byte_identical(self):
         payload = {"ok": True, "report": "baseline: GREEN", "nested": {"a": [1, 2]}}
-        out = MS._serve(lambda path=".": payload, name="baseline")(path=".")
+        out = calls._serve(lambda path=".": payload, name="baseline")(path=".")
         self.assertIs(out, payload)                         # same object — no copy, no wrap
         self.assertEqual(set(out), {"ok", "report", "nested"})   # no injected keys
 
@@ -275,8 +276,8 @@ class TestSecretSafety(_Base):
         secret_path = "/etc/mokata/" + secret_pw
 
         # running: the stalled body carried the DSN as an arg; the render must not echo it
-        with mock.patch.object(MS, "MCP_SURFACE_TIMEOUT_SECONDS", 0.2):
-            res_t = MS._serve(lambda path=".", dsn="": time.sleep(3),
+        with mock.patch.object(calls, "MCP_SURFACE_TIMEOUT_SECONDS", 0.2):
+            res_t = calls._serve(lambda path=".", dsn="": time.sleep(3),
                               name="op")(path=secret_path, dsn=dsn)
         blob_t = json.dumps(res_t)
         self.assertNotIn(secret_pw, blob_t)
@@ -288,7 +289,7 @@ class TestSecretSafety(_Base):
         def boom(path=".", dsn=""):
             raise RuntimeError(dsn)
 
-        res_e = MS._serve(boom, name="op")(path=secret_path, dsn=dsn)
+        res_e = calls._serve(boom, name="op")(path=secret_path, dsn=dsn)
         blob_e = json.dumps(res_e)
         self.assertNotIn(secret_pw, blob_e)
         self.assertNotIn(dsn, blob_e)
@@ -305,8 +306,8 @@ class TestR4DocumentedNoop(_Base):
     def test_mcp_r_d0_r4_progress_is_documented_noop(self):
         # R4 must NOT be faked: there is no live progress-emit seam that alters a tool schema this
         # stage. The contract is stated in module scope so the degrade is legible, not silent.
-        self.assertTrue(getattr(MS, "R4_PROGRESS_NOOP", False))
-        self.assertIn("no-op", (MS._serve.__doc__ or "").lower())
+        self.assertTrue(getattr(calls, "R4_PROGRESS_NOOP", False))
+        self.assertIn("no-op", (calls._serve.__doc__ or "").lower())
 
 
 if __name__ == "__main__":

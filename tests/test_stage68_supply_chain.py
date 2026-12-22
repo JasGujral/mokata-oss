@@ -237,7 +237,7 @@ class TestPyPIPublishJob(unittest.TestCase):
     # 1 job of 1 of the 9 workflows, and it skipTest'd itself away without PyYAML. That coverage
     # is now `tests/test_s10_workflow_pins.py`, which sweeps all nine, walks job-level `uses:`
     # as well as steps, and RAISES rather than skips when the parser is absent.
-    # Subsumption was PROVEN before deletion, not assumed: mutant T06 in `_stage10_mutants.sh`
+    # Subsumption was PROVEN before deletion, not assumed: mutant T06 in its mutant driver (deleted at 0.0.32 M0)
     # drops this exact pypi step from its SHA pin to the matching `@v<tag>` pin, and the new
     # sweep goes RED on it. The version is deliberately NOT named here — this comment used to
     # say `@v1.14.1`, dependabot moved the action to v1.14.2 mid-release, and prose that quotes

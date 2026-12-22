@@ -50,7 +50,7 @@ needs_sh = unittest.skipUnless(SH, "POSIX sh not available (e.g. Windows without
 
 # A real, scannable secret shape — the ONLY way to prove the gate actually ran end to end.
 FAKE_SECRET = "AKIAIOSFODNN7EXAMPLE"
-BLOCK_EXIT = 2          # hook_cli.BLOCK_EXIT — security block, reserved
+BLOCK_EXIT = 2          # hook_io.BLOCK_EXIT — security block, reserved
 MISCONFIG_EXIT = 1      # hook_cli's misconfiguration convention
 
 # The hook subcommands `mokata setup claude` wires, read from the ONE declaration that writes
@@ -91,7 +91,7 @@ def _stripped_env(**extra):
 def _run_wired(command, env, extra=""):
     """Run a wired hook command exactly as a shell-launched hook would."""
     return subprocess.run([SH, "-c", f"{command} {extra}"], capture_output=True, text=True,
-                          env=env, stdin=subprocess.DEVNULL, cwd=str(ROOT))
+                          env=_support.child_env(env), stdin=subprocess.DEVNULL, cwd=str(ROOT))
 
 
 def _fake_console_script(d, *, exit_code=0):

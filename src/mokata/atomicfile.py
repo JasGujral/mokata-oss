@@ -155,9 +155,56 @@ def _exclusive_temp(parent: str, prefix: str, suffix: str, private: bool = False
     raise FileExistsError(f"no free temporary name in {parent}")
 
 
+_UMASK: list = []
+
+
+def _umask() -> int:
+    """The process umask, read once (Python has no getter: set and restore, at first use)."""
+    if not _UMASK:
+        old = os.umask(0o022)
+        os.umask(old)
+        _UMASK.append(old)
+    return _UMASK[0]
+
+
+def _keep_mode(fd: int, path: str, shared: bool) -> None:
+    """0.0.32 H7b (ST-13) — the temp file takes the mode the target HAS, so a rewrite keeps its
+    permissions (`os.replace` carries the temp's mode onto `path`: a committed spec a teammate or CI
+    account could read must stay readable). A NEW file stays 0600 unless the caller says it is
+    `shared` (committed, meant to be read by others): then it gets what an ordinary `open` gives
+    (0666 less the umask). POSIX only. The private door never comes here."""
+    if os.name == "nt":
+        return
+    try:
+        mode = os.stat(path).st_mode & 0o7777
+    except FileNotFoundError:
+        if not shared:
+            return
+        mode = 0o666 & ~_umask()
+    os.fchmod(fd, mode)
+
+
+def _sync_dir(parent: str) -> None:
+    """0.0.32 H7b (ST-13) — fsync the directory after the replace, so the rename itself survives a
+    crash (POSIX). A filesystem that cannot fsync a directory (EINVAL on some mounts) is not a
+    failed write: the data is already synced and the replace is done."""
+    if os.name == "nt":
+        return
+    try:
+        dfd = os.open(parent, os.O_RDONLY)
+    except OSError:
+        return
+    try:
+        os.fsync(dfd)
+    except OSError:
+        pass
+    finally:
+        os.close(dfd)
+
+
 def atomic_write_text(path: str, text: str, *, tmp_prefix: str = ".tmp-",
                       tmp_suffix: str = ".tmp", newline: Optional[str] = None,
-                      private: bool = False) -> None:
+                      private: bool = False, shared: bool = False) -> None:
     """Replace `path` with `text` atomically — a reader sees the whole old file or the whole new
     one, never a fragment, and a crash at any point leaves the previous content intact.
 
@@ -179,11 +226,14 @@ def atomic_write_text(path: str, text: str, *, tmp_prefix: str = ".tmp-",
         os.makedirs(parent, exist_ok=True)
     fd, tmp = _exclusive_temp(parent or ".", tmp_prefix, tmp_suffix, private=private)
     try:
+        if not private:
+            _keep_mode(fd, path, shared)
         with os.fdopen(fd, "w", encoding="utf-8", newline=newline) as fh:
             fh.write(text)
             fh.flush()
             os.fsync(fh.fileno())
         _replace(tmp, path)
+        _sync_dir(parent or ".")
     except BaseException:
         # D5 type-(iv) LEGITIMATE-SUPPRESS — and the one place `BaseException` is the RIGHT width:
         # a KeyboardInterrupt/SystemExit mid-write must still remove the temp file, or a Ctrl-C

@@ -14,6 +14,7 @@ from unittest import mock
 
 import _internal_scope
 import _support
+import _split_family as _F
 
 from mokata import claude_code_version as CC
 from mokata import harness_setup as HS
@@ -123,7 +124,7 @@ class EverySurfaceMokataWiresIsListed(unittest.TestCase):
             self.assertIn(f"hook.{event}", self._ids(), event)
 
     def test_every_payload_field_the_hooks_depend_on(self):
-        src = (PKG / "hook_cli.py").read_text(encoding="utf-8")
+        src = _F.family_source("hook_cli.py")
         for field, sid in (("agent_id", "field.tool-hook.agent_id"),
                            ("last_assistant_message", "field.last_assistant_message"),
                            ("source", "hook.SessionStart"), ("cwd", "field.cwd")):

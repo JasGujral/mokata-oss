@@ -9651,7 +9651,7 @@
   "decompose": {
    "group": "pipeline",
    "kind": "read",
-   "tier": "core",
+   "tier": "on-request",
    "unit": "decompose"
   },
   "doctor": {
@@ -9681,7 +9681,7 @@
   "explain_commit": {
    "group": "pipeline",
    "kind": "write",
-   "tier": "core",
+   "tier": "on-request",
    "unit": "explain-commit"
   },
   "explain_save": {
@@ -9717,7 +9717,7 @@
   "ide_sessions": {
    "group": "sessions",
    "kind": "read",
-   "tier": "core",
+   "tier": "on-request",
    "unit": "ide-sessions"
   },
   "ide_status": {
@@ -9741,13 +9741,13 @@
   "init": {
    "group": "setup",
    "kind": "write",
-   "tier": "core",
+   "tier": "on-request",
    "unit": "init"
   },
   "lanes": {
    "group": "sessions",
    "kind": "read",
-   "tier": "core",
+   "tier": "on-request",
    "unit": "lanes"
   },
   "lat_check": {
@@ -9813,7 +9813,7 @@
   "reconfigure": {
    "group": "setup",
    "kind": "write",
-   "tier": "core",
+   "tier": "on-request",
    "unit": "reconfigure"
   },
   "remember": {
@@ -9891,7 +9891,7 @@
   "sessions": {
    "group": "sessions",
    "kind": "read",
-   "tier": "core",
+   "tier": "on-request",
    "unit": "sessions"
   },
   "skills": {
@@ -9927,25 +9927,25 @@
   "stacks_install": {
    "group": "team",
    "kind": "write",
-   "tier": "core",
+   "tier": "on-request",
    "unit": "stacks-install"
   },
   "stacks_list": {
    "group": "team",
    "kind": "read",
-   "tier": "core",
+   "tier": "on-request",
    "unit": "stacks-list"
   },
   "stacks_search": {
    "group": "team",
    "kind": "read",
-   "tier": "core",
+   "tier": "on-request",
    "unit": "stacks-search"
   },
   "stacks_show": {
    "group": "team",
    "kind": "read",
-   "tier": "core",
+   "tier": "on-request",
    "unit": "stacks-show"
   },
   "status": {
@@ -10535,7 +10535,7 @@
    "routable": false,
    "signals": {},
    "source": [
-    "mokata.mcp.tools_read"
+    "mokata.mcp.tools_sessions"
    ],
    "tier": "on-request"
   },
@@ -10610,7 +10610,7 @@
    "routable": false,
    "signals": {},
    "source": [
-    "mokata.mcp.tools_read"
+    "mokata.mcp.tools_runs"
    ],
    "tier": "on-request"
   },
@@ -10680,7 +10680,7 @@
    "for": "Split the approved spec into independent subtasks + a dependency plan, then confirm to run.",
    "gate": null,
    "group": "pipeline",
-   "help": "propose an independent-subtask split of the emitted spec's ACs; --run asks you to confirm, then feeds the existing exec flow (Stage 54f)",
+   "help": "propose an independent-subtask split of the emitted spec's ACs; --run asks you to confirm, then feeds the existing exec flow",
    "invocations": {
     "cli": "mokata decompose",
     "mcp": "decompose",
@@ -10699,10 +10699,10 @@
    "signals": {},
    "source": [
     "mokata.cli_commands.pipeline",
-    "mokata.mcp.tools_read",
+    "mokata.mcp.tools_review",
     "templates/commands/decompose.md"
    ],
-   "tier": "core"
+   "tier": "on-request"
   },
   "deprecation": {
    "aliases": [],
@@ -11132,7 +11132,7 @@
    "source": [
     "mokata.mcp.tools_explain"
    ],
-   "tier": "core"
+   "tier": "on-request"
   },
   "explain-save": {
    "aliases": [],
@@ -11204,7 +11204,7 @@
    "routable": false,
    "signals": {},
    "source": [
-    "mokata.mcp.tools_read"
+    "mokata.mcp.tools_sessions"
    ],
    "tier": "on-request"
   },
@@ -11492,7 +11492,7 @@
    "source": [
     "mokata.mcp.tools_ide"
    ],
-   "tier": "core"
+   "tier": "on-request"
   },
   "ide-status": {
    "aliases": [],
@@ -11646,7 +11646,7 @@
     "mokata.mcp.tools_config",
     "templates/commands/init.md"
    ],
-   "tier": "core"
+   "tier": "on-request"
   },
   "lanes": {
    "aliases": [],
@@ -11671,7 +11671,7 @@
    "source": [
     "mokata.mcp.tools_read"
    ],
-   "tier": "core"
+   "tier": "on-request"
   },
   "lat-check": {
    "aliases": [],
@@ -12031,7 +12031,7 @@
    "routable": false,
    "signals": {},
    "source": [
-    "mokata.mcp.tools_read"
+    "mokata.mcp.tools_sessions"
    ],
    "tier": "on-request"
   },
@@ -12056,7 +12056,7 @@
    "routable": false,
    "signals": {},
    "source": [
-    "mokata.mcp.tools_read"
+    "mokata.mcp.tools_sessions"
    ],
    "tier": "on-request"
   },
@@ -12169,7 +12169,7 @@
    "routable": false,
    "signals": {},
    "source": [
-    "mokata.mcp.tools_read"
+    "mokata.mcp.tools_runs"
    ],
    "tier": "core"
   },
@@ -12255,7 +12255,7 @@
     "mokata.mcp.tools_config",
     "templates/commands/reconfigure.md"
    ],
-   "tier": "core"
+   "tier": "on-request"
   },
   "refine": {
    "aliases": [],
@@ -12465,7 +12465,7 @@
    "routable": false,
    "signals": {},
    "source": [
-    "mokata.mcp.tools_read"
+    "mokata.mcp.tools_review"
    ],
    "tier": "core"
   },
@@ -12490,7 +12490,7 @@
    "routable": false,
    "signals": {},
    "source": [
-    "mokata.mcp.tools_read"
+    "mokata.mcp.tools_review"
    ],
    "tier": "core"
   },
@@ -12615,7 +12615,7 @@
    "routable": false,
    "signals": {},
    "source": [
-    "mokata.mcp.tools_read"
+    "mokata.mcp.tools_runs"
    ],
    "tier": "core"
   },
@@ -12719,7 +12719,7 @@
    "routable": false,
    "signals": {},
    "source": [
-    "mokata.mcp.tools_read"
+    "mokata.mcp.tools_sessions"
    ],
    "tier": "on-request"
   },
@@ -12819,7 +12819,7 @@
    "routable": false,
    "signals": {},
    "source": [
-    "mokata.mcp.tools_read"
+    "mokata.mcp.tools_sessions"
    ],
    "tier": "core"
   },
@@ -12844,7 +12844,7 @@
    "routable": false,
    "signals": {},
    "source": [
-    "mokata.mcp.tools_read"
+    "mokata.mcp.tools_sessions"
    ],
    "tier": "on-request"
   },
@@ -12872,9 +12872,9 @@
    "signals": {},
    "source": [
     "mokata.cli_commands.runviews",
-    "mokata.mcp.tools_read"
+    "mokata.mcp.tools_sessions"
    ],
-   "tier": "core"
+   "tier": "on-request"
   },
   "setup": {
    "aliases": [],
@@ -13144,7 +13144,7 @@
    "routable": false,
    "signals": {},
    "source": [
-    "mokata.mcp.tools_read"
+    "mokata.mcp.tools_review"
    ],
    "tier": "core"
   },
@@ -13198,7 +13198,7 @@
    "source": [
     "mokata.mcp.tools_config"
    ],
-   "tier": "core"
+   "tier": "on-request"
   },
   "stacks-list": {
    "aliases": [],
@@ -13221,9 +13221,9 @@
    "routable": false,
    "signals": {},
    "source": [
-    "mokata.mcp.tools_read"
+    "mokata.mcp.tools_runs"
    ],
-   "tier": "core"
+   "tier": "on-request"
   },
   "stacks-search": {
    "aliases": [],
@@ -13246,9 +13246,9 @@
    "routable": false,
    "signals": {},
    "source": [
-    "mokata.mcp.tools_read"
+    "mokata.mcp.tools_runs"
    ],
-   "tier": "core"
+   "tier": "on-request"
   },
   "stacks-show": {
    "aliases": [],
@@ -13271,9 +13271,9 @@
    "routable": false,
    "signals": {},
    "source": [
-    "mokata.mcp.tools_read"
+    "mokata.mcp.tools_runs"
    ],
-   "tier": "core"
+   "tier": "on-request"
   },
   "status": {
    "aliases": [],
@@ -13594,7 +13594,7 @@
    "routable": false,
    "signals": {},
    "source": [
-    "mokata.mcp.tools_read"
+    "mokata.mcp.tools_runs"
    ],
    "tier": "on-request"
   },
@@ -13669,7 +13669,7 @@
    "routable": false,
    "signals": {},
    "source": [
-    "mokata.mcp.tools_read"
+    "mokata.mcp.tools_runs"
    ],
    "tier": "on-request"
   },
@@ -13772,7 +13772,7 @@
    "routable": false,
    "signals": {},
    "source": [
-    "mokata.mcp.tools_read"
+    "mokata.mcp.tools_runs"
    ],
    "tier": "core"
   },
@@ -13846,7 +13846,7 @@
    "routable": false,
    "signals": {},
    "source": [
-    "mokata.mcp.tools_read"
+    "mokata.mcp.tools_sessions"
    ],
    "tier": "on-request"
   },

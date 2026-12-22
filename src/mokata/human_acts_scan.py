@@ -6,9 +6,11 @@ from .swallow import swallowed
 import os
 import posixpath
 import re
+import sys
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 from .errors import MokataError
 from mokata.human_acts import GATE_HUMAN_ACT, PASSPHRASE_FILENAME, _MINT_RE, _real_home, _win_known_folder, is_trusted_key, passphrase_path
+from . import human_acts_parse as _P
 
 
 class ScanError(MokataError):
@@ -38,7 +40,7 @@ _RUNNER_PREFIX = {("uv", "run"), ("pipx", "run"), ("poetry", "run"), ("pdm", "ru
                   ("hatch", "run"), ("rye", "run"), ("pixi", "run")}
 
 
-_MAX_DEPTH = 6
+_MAX_DEPTH = _P.WRAP_DEPTH
 
 
 def _base(word: str) -> str:
@@ -354,25 +356,17 @@ def is_host_tool(tool_name: str) -> bool:
     return bool(_HOST_TOOL_RE.match(tool_name or ""))
 
 
-def _secret_names() -> Tuple[str, ...]:
-    """The spellings that name the passphrase file or its directory in a command: the file's name,
-    and the directory's absolute path plus its `~`, `$HOME` and `${HOME}` forms."""
-    try:
-        p = passphrase_path()
-        home = _real_home()
-    except Exception:  # noqa: BLE001 — no account home: only the file's name is looked for
-        swallowed()
-        return ("/" + PASSPHRASE_FILENAME,)
-    d = os.path.dirname(p)
-    # the file's name only as a path's last component (round 4: a commit message that mentions it
-    # names no file); the directory only as a whole component (`~/.config/mokata.toml` is another)
-    names = ["/" + PASSPHRASE_FILENAME, d, os.path.realpath(d)]
+def _home_names(home: str, record: str) -> Tuple[str, ...]:
+    """The spellings that name the record or its folder in a POSIX command: the file's name (only as
+    a path's last component — round 4: a commit message that mentions it names no file), the folder's
+    absolute path, and its `~`, `$HOME` and `${HOME}` forms when it sits under the home."""
+    d = os.path.dirname(record)
+    names = ["/" + PASSPHRASE_FILENAME, d]
+    from . import fs_identity as FI
     from .repo_paths import name_of
-    for base in {home, os.path.realpath(home)}:
-        from . import fs_identity as FI
-        if FI.require_inside(d, base) and not FI.same_entry(d, base):
-            rel = "/" + name_of(d, base)
-            names += ["~" + rel, "$HOME" + rel, "${HOME}" + rel]
+    if home and FI.require_inside(d, home) and not FI.same_entry(d, home):
+        rel = "/" + name_of(d, home)
+        names += ["~" + rel, "$HOME" + rel, "${HOME}" + rel]
     return tuple(dict.fromkeys(n for n in names if n))
 
 
@@ -426,8 +420,24 @@ _CONSUMERS = frozenset(("while", "xargs", "read", "parallel", "source", ".", "sh
 
 
 #: Round 2 (M-1): on Windows `cat` and `type` ARE Get-Content, and the copiers read what they are fed.
-_WIN_CONSUMERS = frozenset(("cat", "type", "more", "copy", "cp", "cpi", "copy-item", "foreach",
+#: 0.0.32 W5: `more` is not one — it pages TEXT and never opens a name it is fed.
+_WIN_CONSUMERS = frozenset(("cat", "type", "copy", "cp", "cpi", "copy-item", "foreach",
                             "findstr", "move", "mi", "move-item"))
+
+
+#: 0.0.32 W5: the Get-Content family opens exactly the items it is fed and does not recurse, so a
+#: listing piped to it reaches the record only when the listing is recursive or names the folder
+#: itself (`dir C:\ | type`, `ls ~ | cat` read no record).
+_CONTENT_READERS = frozenset(("cat", "type", "gc", "get-content"))
+
+
+#: Listers that walk a tree whatever their switches say.
+_ALWAYS_RECURSIVE = frozenset(("find", "fd", "fdfind", "tree"))
+
+
+#: 0.0.32 W5: movers and linkers — their DESTINATION is written, not read: an ancestor named as the
+#: destination (`move x C:\Users\<u>`, `mv x ~`) is no tree read; the folder or file itself still is.
+_MOVERS = frozenset(("mv", "gmv", "move", "mi", "move-item", "ln"))
 
 
 _SUBST_RE = re.compile(r"\$\(([^()]*)\)|`([^`]*)`")
@@ -471,14 +481,6 @@ _SEGMENT_RE = re.compile(r"\|\||&&|[;|&\n]")
 
 
 _TOKEN_RE = re.compile(r"[\s;|&<>()=,]+")
-
-
-def _secret_targets() -> Tuple[List[str], List[str]]:
-    """(the passphrase file's absolute spellings, its directory's) — the path and its realpath."""
-    p = passphrase_path()
-    files = list(dict.fromkeys((p, os.path.realpath(p))))
-    dirs = list(dict.fromkeys(os.path.dirname(f) for f in files))
-    return files, dirs
 
 
 def _normalise(text: str, home: str, config: str) -> str:
@@ -572,12 +574,13 @@ def _tree_reader(words: List[str], whole: str, win: bool = False) -> bool:
         head = _win_head(words[k])
     if head in _TREE_READERS:
         return True
-    if win:
-        if head in _WIN_TREE_READERS or (head in _WIN_RECURSE_COPIERS
-                                         and any(_win_recurses(w) for w in rest)):
-            return True
-        if head == "for" and rest and rest[0].lower() == "/r":     # cmd `for /r <dir> %f in (…)`
-            return True
+    # 0.0.32 W5: the Windows heads on EVERY platform — PowerShell runs on POSIX too
+    # (`Copy-Item -Recurse ~/.config x`, `Compress-Archive -Path ~/.config`)
+    wh = _win_head(words[k])
+    if wh in _WIN_TREE_READERS or (wh in _WIN_RECURSE_COPIERS and any(_win_recurses(w) for w in rest)):
+        return True
+    if wh == "for" and rest and rest[0].lower() == "/r":           # cmd `for /r <dir> %f in (…)`
+        return True
     if head == "find":
         return any(w in _FIND_RUNS for w in rest) or "xargs" in whole
     if head in _FD_HEADS:                   # round 5 (D22): `fd … -x/--exec <reader>` runs it per file
@@ -620,17 +623,67 @@ def _consumed(norm: str, dirs: Sequence[str], win: bool = False) -> bool:
             if not nxt:
                 continue
             head = _win_head(nxt[0]) if win else os.path.basename(nxt[0])
-            if (head in _CONSUMERS or (win and head in _WIN_CONSUMERS)) and _names_dir(here, dirs):
+            if not (head in _CONSUMERS or (win and head in _WIN_CONSUMERS)):
+                continue
+            if _win_head(nxt[0]) in _CONTENT_READERS:
+                if _lists_recursively(_words(here), norm) and _names_dir(here, dirs) or \
+                        any(_names_path(w, d, ancestor=False) for w in _words(here) for d in dirs):
+                    return True
+            elif _names_dir(here, dirs):
                 return True
     return False
 
 
-def _mentions(text: str, names: Optional[Sequence[str]] = None) -> bool:
-    """One of `_secret_names()` (or the `names` given) in `text` as whole path components —
-    `~/.config/mokata` but not `~/.config/mokata.toml` or `~/.config/mokata-other` (round 4)."""
+def _lists_recursively(words: List[str], whole: str) -> bool:
+    """Does this listing stage walk below the folder it names (`-r`, `-Recurse`, `/s`, `-R`,
+    `--recursive`, `-Depth`, `find`, a tree reader)?"""
+    k = _head_index(words)
+    if k >= len(words):
+        return False
+    if _win_head(words[k]) in _ALWAYS_RECURSIVE or _tree_reader(words, whole, True):
+        return True
+    return any(_win_recurses(w) or w in ("-R", "--recursive") or w.lower().startswith("-depth")
+               or (w.startswith("-") and not w.startswith("--") and "R" in w[1:])
+               for w in words[k + 1:])
+
+
+def _head_index(words: List[str]) -> int:
+    k = 0
+    while k < len(words) and (words[k] in _PREFIX_WORDS or re.match(r"^[A-Za-z_]\w*=", words[k])):
+        k += 1
+    return k
+
+
+def _mover_destinations(words: List[str]) -> set:
+    """The indices of a mover's DESTINATION words: the value of `-Destination` (any prefix from
+    `-des`, `-Destination:<v>` too), `-t` / `--target-directory`; else the last of two or more
+    positionals."""
+    k = _head_index(words)
+    if k >= len(words) or _win_head(words[k]) not in _MOVERS:
+        return set()
+    named: set = set()
+    positional: List[int] = []
+    j = k + 1
+    while j < len(words):
+        w = words[j].lower()
+        name = w.split(":", 1)[0]
+        if (len(name) >= 4 and "-destination".startswith(name)) or name in ("-t", "--target-directory"):
+            named.add(j + 1)
+            j += 2
+            continue
+        if not w.startswith("-"):
+            positional.append(j)
+        j += 1
+    if named:
+        return named
+    return {positional[-1]} if len(positional) >= 2 else set()
+
+
+def _mentions(text: str, names: Sequence[str]) -> bool:
+    """One of `names` in `text` as whole path components — `~/.config/mokata` but not
+    `~/.config/mokata.toml` or `~/.config/mokata-other` (round 4)."""
     return bool(_FILE_ARG_RE.search(text)) or \
-        any(re.search(re.escape(n) + r"(?![\w.-])", text)
-            for n in (_secret_names() if names is None else names))
+        any(re.search(re.escape(n) + r"(?![\w.-])", text) for n in names)
 
 
 #: The file's bare name as a path PIECE — after `/`, `,`, `{` or `(` (a join, a brace list, a call's
@@ -638,30 +691,97 @@ def _mentions(text: str, names: Optional[Sequence[str]] = None) -> bool:
 _FILE_ARG_RE = re.compile(r"[,{(]\s*['\"]?" + re.escape(PASSPHRASE_FILENAME) + r"(?![\w.-])")
 
 
-def names_the_secret(text: str) -> bool:
-    """Does a command reach the approval passphrase file? Round 2 (D19 a) refused every command that
-    NAMES it; round 3 (D20) normalises first (quotes, `$HOME`, `${XDG_CONFIG_HOME…}`, `~user`, `//`,
-    `/./`, `..`, joined string literals), matches glob tokens against the real file and directory
-    (`~/.config/mok*/app*`), and refuses a recursive or archive reader (`grep -r`, `find … -exec`,
-    `tar`, `zip`, `cp -r`, `rsync`) aimed at the directory or an ancestor of it.
+def secret_act(text: str) -> str:
+    """The secret act a command would run: "secret-read" when it reaches the approval passphrase's
+    record, "secret-unjudged" when the decision itself failed (fail CLOSED, 0.0.32 W5: an account
+    folder that cannot be resolved, a wrapper past the bound, an -EncodedCommand that does not
+    decode, any error in the matcher), "" otherwise.
 
-    A text match can never be complete — a path built in a variable, or reached relative to a `cd`,
-    is not seen (`B-LANE0-TEXT-MATCH-LIMITS`); the passphrase's strength and scrypt's cost stand
-    behind it."""
+    Round 2 (D19 a) refused every command that NAMES the record; round 3 (D20) normalises (quotes,
+    `$HOME`, `${XDG_CONFIG_HOME…}`, `~user`, `//`, `/./`, `..`, joined literals), matches globs and
+    refuses a recursive or archive reader aimed at the folder or an ancestor; 0.0.32 W5 PARSES the
+    command (`human_acts_parse`): wrappers, escapes and bound values are read as the shells read
+    them, and every reading is judged.
+
+    It reads the command's words: a path built in a variable, reached relative to a `cd`, or spelled
+    as an 8.3 short name is not seen (`B-LANE0-TEXT-MATCH-LIMITS`); the passphrase's strength and
+    scrypt's cost stand behind it."""
     if not text:
-        return False
-    if _mentions(text):
-        return True
+        return ""
     try:
-        home = _real_home()
-        files, dirs = _secret_targets()
-    except Exception:  # noqa: BLE001 — no account home: the name check above is all there is
+        return "secret-read" if _judge(text) else ""
+    except Exception:  # noqa: BLE001 — fail CLOSED: a decision that failed refuses, by name
         swallowed()
-        return False
-    norm = _normalise(text, home, os.path.dirname(dirs[0]))
-    if _scan_normalised(norm, files, dirs, None):
-        return True
+        return "secret-unjudged"
+
+
+def names_the_secret(text: str) -> bool:
+    """Does a command reach the record, or fail to be judged (which refuses too)?"""
+    return bool(secret_act(text))
+
+
+def _readings(text: str, dialects: Sequence[str]) -> List[str]:
+    """The original text, then every parsed reading of it (`human_acts_parse.readings`). The text
+    reading stays: the parsed ones only ADD refusals."""
+    return list(dict.fromkeys([text] + _P.readings(text, dialects)))
+
+
+def _judge(text: str) -> bool:
+    readings = _readings(text, ("posix",))
+    home = _real_home()
+    record = passphrase_path()
+    for h in dict.fromkeys((home, os.path.realpath(home))):
+        for r in dict.fromkeys((record, os.path.realpath(record))):
+            if _home_judge(readings, h, r):
+                return True
     return _is_windows() and windows_names_the_secret(text, **_win_account_kwargs())
+
+
+def home_names_the_secret(text: str, *, home: str, record: str) -> bool:
+    """Does `text` reach the record at `record` of the account whose home is `home`, read as a POSIX
+    shell reads it (wrappers included)? A pure function of the two paths, testable on every OS."""
+    return bool(text) and _home_judge(_readings(text, ("posix",)), home, record)
+
+
+def _folds_case() -> bool:
+    """Fix round 1 (L2): does this host's file system fold case? macOS (APFS, HFS+) does by
+    default, so an upper-cased spelling of the record's path opens the record; Linux does not.
+    Windows folds in `windows_names_the_secret` already."""
+    return sys.platform == "darwin"
+
+
+_WORD_RE = re.compile(r"\S+")
+_RECORD_NAME = PASSPHRASE_FILENAME.lower()
+
+
+def _fold_word(m: "re.Match[str]") -> str:
+    w = m.group(0)
+    low = w.lower()
+    return low if ("/" in w or _RECORD_NAME in low) else w
+
+
+def _fold_paths(text: str) -> str:
+    """Every PATH word of `text` in lower case (a word with `/`, or the record's name); the other
+    words keep theirs, because a switch's case is its meaning (`ls -R` walks, `ls -r` reverses).
+    One pass over whitespace-split words: linear, never a backtracking pattern (a long word with no
+    `/` made `\\S*(?:/|name)\\S*` quadratic and hung the hook)."""
+    return _WORD_RE.sub(_fold_word, text)
+
+
+def _home_judge(readings: Sequence[str], home: str, record: str) -> bool:
+    fold = _folds_case()
+    names = _home_names(home, record)
+    d = os.path.dirname(record)
+    rec, dd = record, d
+    if fold:
+        names, rec, dd = tuple(n.lower() for n in names), record.lower(), d.lower()
+    for r in readings:
+        if _mentions(_fold_paths(r) if fold else r, names):
+            return True
+        norm = _normalise(r, home, os.path.dirname(d))
+        if _scan_normalised(_fold_paths(norm) if fold else norm, [rec], [dd], names):
+            return True
+    return False
 
 
 def _scan_normalised(norm: str, files: Sequence[str], dirs: Sequence[str],
@@ -674,10 +794,11 @@ def _scan_normalised(norm: str, files: Sequence[str], dirs: Sequence[str],
     for seg in _SEGMENT_RE.split(norm):
         words = [w for w in _TOKEN_RE.split(seg) if w]
         tree = _tree_reader(words, norm, win)
-        for w in words:
+        dest = _mover_destinations(words) if tree else set()
+        for i, w in enumerate(words):
             if any(_names_path(w, f, ancestor=False) for f in files):
                 return True
-            if any(_names_path(w, d, ancestor=tree) for d in dirs):
+            if any(_names_path(w, d, ancestor=tree and i not in dest) for d in dirs):
                 return True
     return False
 
@@ -762,7 +883,6 @@ def windows_names_the_secret(text: str, *, profile: str, appdata: str, record: s
     (`B-LANE0-TEXT-MATCH-LIMITS`); the passphrase's strength and scrypt's cost stand behind it."""
     if not text:
         return False
-    norm = _win_canon(_win_strip_switches(_win_expand(text, profile, appdata)))
     file_c = _win_canon(record)
     # a rooted path with no drive (`\\Users\\x`) is on the profile's drive: match the record's
     # path with and without its drive component
@@ -770,7 +890,12 @@ def windows_names_the_secret(text: str, *, profile: str, appdata: str, record: s
     files = list(dict.fromkeys((file_c, bare)))
     dirs = list(dict.fromkeys((posixpath.dirname(file_c), posixpath.dirname(bare))))
     names = ["/" + PASSPHRASE_FILENAME.lower(), dirs[0]]
-    return _scan_normalised(norm, files, dirs, names, win=True)
+    # 0.0.32 W5: every reading — the text, then as cmd, PowerShell and Git Bash parse it
+    for reading in _readings(text, ("ps", "cmd", "posix")):
+        norm = _win_canon(_win_strip_switches(_win_expand(reading, profile, appdata)))
+        if _scan_normalised(norm, files, dirs, names, win=True):
+            return True
+    return False
 
 
 def _win_strip_switches(text: str) -> str:
@@ -790,22 +915,41 @@ def tool_acts(tool_name: str, tool_input: Any, command: str = "") -> List[str]:
     host-terminal tool. `command` (test mode) is scanned as a Bash command. Raises ScanError."""
     acts: List[str] = []
     if command:
-        acts += command_acts(command)
-        if names_the_secret(command):
-            acts.append("secret-read")
+        acts += _shell_acts(command)
     if tool_name in SHELL_TOOLS and isinstance(tool_input, dict):
         c = tool_input.get("command")
         if isinstance(c, str) and c != command:
-            acts += command_acts(c)
-            if names_the_secret(c):
-                acts.append("secret-read")
+            acts += _shell_acts(c)
     elif is_host_tool(tool_name) and isinstance(tool_input, (dict, list)):
         for s in _strings(tool_input):
-            if names_the_secret(s):
-                acts.append("secret-read")
-            for line in s.splitlines() or [s]:
-                acts += command_acts(line)
+            acts += _acts_and_verdict(s, s.splitlines() or [s])
     return acts
+
+
+def _shell_acts(command: str) -> List[str]:
+    """A shell command's acts. The secret verdict is taken FIRST (0.0.32 W5): a command
+    `command_acts` cannot split — or fails on in any way (fix round 1, L3) — still gets refused
+    when it reaches the record or could not be judged."""
+    return _acts_and_verdict(command, [command])
+
+
+def _acts_and_verdict(text: str, lines: List[str]) -> List[str]:
+    """`command_acts` of each line, then the secret verdict on the whole `text`. With no verdict a
+    failure propagates (ScanError refuses upstream); with one, the verdict survives any failure
+    (round 1, L3) and the acts already split are kept."""
+    secret = secret_act(text)
+    acts: List[str] = []
+    if not secret:
+        for line in lines:
+            acts += command_acts(line)
+        return acts
+    try:
+        for line in lines:
+            acts += command_acts(line)
+    except Exception:  # noqa: BLE001 — a verdict taken survives any failure (round 1, L3)
+        swallowed()
+        return acts + [secret]
+    return acts + [secret]
 
 
 def refusal(acts: Sequence[str]) -> str:
@@ -816,10 +960,21 @@ def refusal(acts: Sequence[str]) -> str:
             "config-wizard": "run the config wizard",
             "mint": "mint a decision or a test result in code",
             "secret-read": "read your approval passphrase's record (its hash)"}.get(acts[0], acts[0])
+    limits = ("mokata reads the command's words, wrappers, escapes, brace lists and `$'…'` "
+              "included. What exists only when the command runs is not seen: a path built in a "
+              "variable (`$d=$env:APPDATA; gc $d\\…`), text decoded at run time (`base64 -d | sh`, "
+              "`[Convert]::FromBase64String(…)`), a script file (`-File x.ps1`); nor is an 8.3 "
+              "short name. The passphrase's strength stands behind that.")
     if acts[0] == "secret-read":
         return (f"BLOCKED [{GATE_HUMAN_ACT}] this command names your approval passphrase's record "
                 f"(`{PASSPHRASE_FILENAME}` or its directory). No agent tool may read, copy, move or "
-                f"change it: its hash is what an offline guess would start from.")
+                f"change it: its hash is what an offline guess would start from.") + " " + limits
+    if acts[0] == "secret-unjudged":
+        return (f"BLOCKED [{GATE_HUMAN_ACT}] mokata could not decide whether this command reads your "
+                f"approval passphrase's record (`{PASSPHRASE_FILENAME}`) — a wrapper nested more than "
+                f"{_P.WRAP_DEPTH} deep, an -EncodedCommand that does not decode, a brace list naming "
+                f"a path that expands past {_P.BRACE_LIMIT} words, or a failure in the "
+                f"check itself — so it is refused. Re-phrase it without the extra wrapping. {limits}")
     return (f"BLOCKED [{GATE_HUMAN_ACT}] this would {what} — a human act. It needs the person's approval "
             f"passphrase, typed in their own terminal or in the review window, which an agent does not "
             f"have. Ask the person to run it; for a test result use the MCP tool "

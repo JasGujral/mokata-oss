@@ -21,6 +21,7 @@ from _plan import (call_planned, commit_planned, emit_planned,  # noqa: F401,E40
 
 from mokata import gate_hook
 from mokata import hook_cli
+from mokata import hook_events, hook_gate, hook_io
 from mokata import loop_guard as LG
 from mokata import progress_events as PE
 from mokata import run_intent as RI
@@ -49,7 +50,7 @@ def _silent(_):
 
 def _hook(fn, payload):
     out, err = io.StringIO(), io.StringIO()
-    with mock.patch.object(hook_cli, "_read_stdin_bounded", return_value=json.dumps(payload)), \
+    with mock.patch.object(hook_io, "_read_stdin_bounded", return_value=json.dumps(payload)), \
             redirect_stdout(out), redirect_stderr(err):
         code = fn([])
     return code, out.getvalue(), err.getvalue()
@@ -100,7 +101,7 @@ class _Run(unittest.TestCase):
                            tests=tests, ac_map={a: [t] for a, t in zip(acs, tests)})
 
     def stop(self, message=DONE, active=False, sid="S1"):
-        return _hook(hook_cli.stop_gate_main,
+        return _hook(hook_events.stop_gate_main,
                      {"cwd": self.d, "session_id": sid, "hook_event_name": "Stop",
                       "stop_hook_active": active, "last_assistant_message": message})
 
@@ -326,7 +327,7 @@ class R1StopEvidenceGate(_Run):
                 "'mokata.engine' in sys.modules, 'mokata.progress' in sys.modules]))")
         out = subprocess.run([sys.executable, "-c", code], stdin=subprocess.DEVNULL,
                              capture_output=True, text=True,
-                             env=dict(os.environ, PYTHONPATH=src), timeout=120, **hidden())
+                             env=_support.child_env(dict(os.environ, PYTHONPATH=src)), timeout=120, **hidden())
         self.assertEqual([True, False, False], json.loads(out.stdout.strip() or "null"),
                          out.stderr)
 
@@ -343,12 +344,12 @@ class R1StopEvidenceGate(_Run):
 class R1SubagentStopEvidence(_Run):
 
     def _contract(self, aid="A1"):
-        _hook(hook_cli.subagent_start_main, {"cwd": self.d, "session_id": "S1", "agent_id": aid,
+        _hook(hook_events.subagent_start_main, {"cwd": self.d, "session_id": "S1", "agent_id": aid,
                                              "agent_type": "general-purpose",
                                              "hook_event_name": "SubagentStart"})
 
     def _sstop(self, message, active=False, aid="A1"):
-        return _hook(hook_cli.subagent_stop_main,
+        return _hook(hook_events.subagent_stop_main,
                      {"cwd": self.d, "session_id": "S1", "agent_id": aid,
                       "stop_hook_active": active, "last_assistant_message": message,
                       "hook_event_name": "SubagentStop"})
@@ -391,7 +392,7 @@ class R1SubagentStopEvidence(_Run):
 class R4FixBreaker(_Run):
 
     def _impl_write(self):
-        return _hook(hook_cli.gate_guard_main,
+        return _hook(hook_gate.gate_guard_main,
                      {"cwd": self.d, "session_id": "S1", "tool_name": "Write",
                       "hook_event_name": "PreToolUse",
                       "tool_input": {"file_path": os.path.join(self.d, "src", "parser.py"),
@@ -483,7 +484,7 @@ class R4ReviewLoopCap(_Run):
                          "--path", self.d, "--run", "r1")
         self.assertEqual(3, code)
         self.assertIn("ESCALATE", out)
-        from mokata.mcp.tools_read import review_record
+        from mokata.mcp.tools_review import review_record
         # 0.0.28 I2: `passed=True` -> `outcome="passed"`
         res = review_record(path=self.d, outcome="passed", independent=False, blocking=0,
                             run="r1")

@@ -280,8 +280,12 @@ class TestReleaseShHardening(unittest.TestCase):
         # last occurrence of the name is not the last CALL of it, so a comment mentioning the
         # preflight moved this assertion's idea of the call site past the push and reddened a
         # correct tree (0.0.18 stage 7). The call sites are now derived from the LIVE shell.
-        calls = live_calls(self.sh, "run_test_preflight")
-        self.assertTrue(calls, "release.sh never CALLS run_test_preflight")
+        # 0.0.32 M0: the preflight runs as legs — `run_leg` dispatches run_test_preflight for the
+        # present and absent legs, and the leg loop is the one live call of run_leg.
+        self.assertIn("present) run_test_preflight present ;;", self.sh)
+        self.assertIn("absent)  run_test_preflight absent ;;", self.sh)
+        calls = live_calls(self.sh, "run_leg")
+        self.assertTrue(calls, "release.sh never CALLS run_leg")
         call_pos = len("\n".join(self.sh.splitlines()[:max(n for n, _a in calls) - 1]))
         push_pos = self.sh.find("git push origin master")
         self.assertNotEqual(call_pos, -1)

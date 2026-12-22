@@ -8,6 +8,8 @@ group: setup
 
 # mokata · init (set up the project / choose a profile)
 
+Before the first MCP call below, call `tools_load("setup")`: those tools are listed on request, not in the first listing.
+
 You are setting up mokata in this project, or switching its profile, from inside Claude Code.
 Writing `.mokata/manifest.json` changes the project,
 so do it in order: preview → ask the user for an explicit yes → apply. Do not write before

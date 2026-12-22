@@ -758,7 +758,7 @@ def statusline_badge(surface: Any, *, session_name: Optional[str] = None,
     `build_stage_badge` so the stage strip is resolved for THIS session; absent it, unchanged.
 
     ⭐ LANE F — THE WAIT LEADS. `awaiting.statusline_segment` was composed into the shipped
-    statusline (in `hook_cli._mokata_segment`) and NOT into this function, which is the one named
+    statusline (in `hook_statusline._mokata_segment`) and NOT into this function, which is the one named
     "the full statusline segment" and the one anything reusing mokata's statusline calls. Two
     things followed, and the second is the one that mattered:
 

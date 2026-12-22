@@ -270,9 +270,16 @@ jobs:
         # of it; the four shards together are that selection exactly (`-s`/`-t` are passed
         # through, and `tests/_invocation_parity.py` reads them). `--record` keeps the shard's unit
         # seconds for the tag-ceiling job below.
+        #
+        # SUITE-TRIM (0.0.32 M0): the TIER is chosen by the trigger alone. A pull request runs the
+        # PRODUCT tier (`tests/_suite_tiers.tsv`); every other event — the release PR (`release/*`
+        # head), a push to main/master, a `probe/matrix/**` push, any trigger added later — runs
+        # BOTH tiers, so every module still runs on every OS once per cut.
+        # `tests/test_suite_tiers.py` pins this expression.
         env:
           MOKATA_REQUIRE_MCP_SDK: ${{ matrix.jsonschema == 'present' && '1' || '' }}
-        run: python scripts/shard_tests.py run --shard ${{ matrix.shard }} --of 4 -s tests -t tests --record ci-clock/unit.json
+          MOKATA_SUITE_TIER: ${{ (github.event_name == 'pull_request' && !startsWith(github.head_ref, 'release/')) && 'product' || 'all' }}
+        run: python scripts/shard_tests.py run --shard ${{ matrix.shard }} --of 4 --tier "$MOKATA_SUITE_TIER" -s tests -t tests --record ci-clock/unit.json
       - name: Run integration suite (the release gate)
         # Shard 1 only (0.0.26 O6) — once per leg; its time preloads shard 1 in the balancer.
         if: matrix.shard == 1
@@ -376,6 +383,11 @@ jobs:
         # Google Chrome), and `--with-deps` spent the job's whole 10 minutes pulling CJK fonts from
         # a slow apt mirror on the 0.0.26 cut (run 40529842184) before a single test ran.
         run: python -m playwright install chromium
+      - name: Install the pinned axe-core, hash-checked (requirements/axe/package-lock.json)
+        # 0.0.32 H5b (AX-6): the accessibility gate the suite runs (tests/e2e_ide/_axe.py). CI-only, like the
+        # tsc job's TypeScript: never shipped, never a runtime dependency; `npm ci` refuses a tarball whose
+        # sha512 differs. Node is the runner image's own.
+        run: node --version && npm ci --ignore-scripts --no-audit --no-fund --prefix requirements/axe
       - name: IDE end-to-end in a real browser
         env:
           MOKATA_REQUIRE_E2E: '1'
@@ -436,6 +448,11 @@ jobs:
         # No `--with-deps`, as for Chromium (a slow apt mirror ate a whole 0.0.26 job). If the
         # runner image lacks a Firefox library the launch reds by name (MOKATA_REQUIRE_E2E=1).
         run: python -m playwright install firefox
+      - name: Install the pinned axe-core, hash-checked (requirements/axe/package-lock.json)
+        # 0.0.32 H5b (AX-6): the accessibility gate the suite runs (tests/e2e_ide/_axe.py). CI-only, like the
+        # tsc job's TypeScript: never shipped, never a runtime dependency; `npm ci` refuses a tarball whose
+        # sha512 differs. Node is the runner image's own.
+        run: node --version && npm ci --ignore-scripts --no-audit --no-fund --prefix requirements/axe
       - name: IDE end-to-end in a real browser
         env:
           MOKATA_REQUIRE_E2E: '1'
@@ -504,6 +521,34 @@ jobs:
           python-version: "3.12"
       - name: Security lints (exit 1 on a finding, 2 when a lint cannot run)
         run: python scripts/security_lint.py
+
+  tsc:
+    # 0.0.32 P0I (doc 115 §4.2, §7 item 1) — A TYPE ERROR AT A FRONT-END SEAM REDS THE BUILD. The IDE's
+    # front end ships as source (no bundler, no build step): `scripts/tsc_check.py` derives the checked set
+    # (every first-party `ide/static/**/*.js` whose first line is `// @ts-check`, plus `ide/static/types/*.d.ts`)
+    # and runs the pinned TypeScript with `--noEmit --checkJs`. The checker is CI-only: users never need Node,
+    # and `pip install mokata[ide]` is unchanged. `npm ci` installs exactly the lock's tarball and refuses one
+    # whose sha512 differs (hash-checked like the e2e set), with no install scripts, outside the package tree.
+    name: tsc --checkJs (IDE front-end types)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    # Measured locally (0.0.32 P0I, laptop): median of 3 = 1.9 s for `npm ci` + the check + the red proof.
+    # x100 for a cold runner -> 5 (the floor every small job here uses). Node is the runner image's own;
+    # TypeScript 6.0.3 needs node >= 14.17.
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+      - name: Install the pinned TypeScript, hash-checked (requirements/tsc/package-lock.json)
+        run: node --version && npm ci --ignore-scripts --no-audit --no-fund --prefix requirements/tsc
+      - name: Type-check the derived set (exit 1 on a type error, 2 when nothing could be checked)
+        run: python scripts/tsc_check.py
+      - name: Prove the check reds on a planted type error in every checked file
+        # Every run, not once: a config that stopped checking JS would pass the step above and fail here.
+        run: python scripts/tsc_check.py --prove-red
 
   spec-drift:
     # SD.S1 (0.0.26 L7) — DRIFT BETWEEN THE SPEC/ACs, THE DOCS AND THE CODE REDS THE BUILD. `mokata
@@ -608,7 +653,7 @@ jobs:
     # provisions, runtime verifies, and a genuinely unprovisioned DB SHOULD be red here.
     services:
       postgres:
-        image: pgvector/pgvector:pg16    # ships the pgvector extension (init still CREATEs it)
+        image: pgvector/pgvector:pg17   # ships the pgvector extension (init still CREATEs it)
         env:
           POSTGRES_USER: mokata
           POSTGRES_PASSWORD: mokata

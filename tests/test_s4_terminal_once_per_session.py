@@ -41,6 +41,7 @@ import test_f_terminal_passphrase as F
 from mokata import claims as C
 from mokata import human_acts as H
 from mokata.ide import server as S
+from mokata.ide import appstate, pairing
 from mokata.ide import terminal as TM
 
 ORIGIN = F.ORIGIN
@@ -112,7 +113,7 @@ class OncePerWindowSession(_Clocked):
         token = raw.split("=", 1)[1].split(";", 1)[0]
         self.assertNotIn(token, r.text, "the unlock token is in the body")
         self.assertIs(True, r.json()["unlocked"])
-        self.assertEqual(self.now[0] + S.UNLOCK_IDLE_S, r.json()["relocks_at"])
+        self.assertEqual(self.now[0] + pairing.UNLOCK_IDLE_S, r.json()["relocks_at"])
 
     def test_T1_a_second_open_needs_no_passphrase(self):
         self.unlocked()
@@ -141,9 +142,9 @@ class OncePerWindowSession(_Clocked):
         r = self.open(passphrase=None, c=tab2)
         self.assertEqual(200, r.status_code, r.text)
         h2 = r.json()["handle"]
-        self.later(S.UNLOCK_IDLE_S - 1)
+        self.later(pairing.UNLOCK_IDLE_S - 1)
         self.assertEqual(200, self.send(h2, "from tab two\r", c=tab2).status_code)
-        self.later(S.UNLOCK_IDLE_S - 1)                  # past the first tab's own last key
+        self.later(pairing.UNLOCK_IDLE_S - 1)                  # past the first tab's own last key
         self.assertEqual(200, self.send(h, "from tab one\r").status_code,
                          "input in the second tab did not move the shared clock")
 
@@ -213,7 +214,7 @@ class IdleRelock(_Clocked):
         h, tid = self.unlocked()
         self.later(5)
         self.assertEqual(200, self.send(h, "k\r").status_code)
-        self.later(S.UNLOCK_IDLE_S - 1)
+        self.later(pairing.UNLOCK_IDLE_S - 1)
         self.assertEqual(200, self.open(passphrase=None).status_code, "locked before the limit")
         self.later(1)
         r = self.open(passphrase=None)
@@ -235,14 +236,14 @@ class IdleRelock(_Clocked):
             self.resize(h)
             self.c.get("/api/term/caps")
             self.c.get("/")
-            if self.now[0] - 1_900_000_000.0 < S.UNLOCK_IDLE_S:
+            if self.now[0] - 1_900_000_000.0 < pairing.UNLOCK_IDLE_S:
                 self.assertEqual(200, self.open(passphrase=None, attach=tid).status_code)
         r = self.open(passphrase=None, attach=tid)
         self.assertEqual(403, r.status_code, "a poll, resize, caps, page load or open moved it")
 
     def test_T5a_an_empty_input_does_not_move_the_clock(self):
         h, _tid = self.unlocked()
-        self.later(S.UNLOCK_IDLE_S - 1)
+        self.later(pairing.UNLOCK_IDLE_S - 1)
         self.assertEqual(200, self.send(h, "").status_code)
         self.later(1)
         self.assertEqual(403, self.send(h, "x").status_code)
@@ -254,7 +255,7 @@ class IdleRelock(_Clocked):
         thief = TestClient(self.app, base_url=BASE, follow_redirects=False)
         thief.cookies = self.c.cookies                    # sid + unlock cookie
         thief.headers[IP.SESSION_HEADER] = self.c.headers[IP.SESSION_HEADER]
-        self.later(S.UNLOCK_IDLE_S + 1)
+        self.later(pairing.UNLOCK_IDLE_S + 1)
         self.assertEqual(403, self.open(passphrase=None, c=thief).status_code)
         self.assertEqual(403, self.send(h, "x\r", c=thief).status_code)
         self.assertEqual(403, self.open(passphrase=None, c=thief, attach=tid).status_code)
@@ -262,7 +263,7 @@ class IdleRelock(_Clocked):
     def test_T5c_after_a_relock_the_same_handle_types_again_once_the_passphrase_is_typed(self):
         h, tid = self.unlocked()
         self.read_until(h, "argv")
-        self.later(S.UNLOCK_IDLE_S)
+        self.later(pairing.UNLOCK_IDLE_S)
         self.assertEqual(403, self.send(h, "blocked\r").status_code)
         self.assertEqual(403, self.resize(h).status_code)
         self.assertEqual(403, self.close_term(h).status_code)
@@ -293,15 +294,15 @@ class IdleRelock(_Clocked):
         h, _ = self.unlocked()
         self.later(30)
         r = self.send(h, "k\r")
-        self.assertEqual(self.now[0] + S.UNLOCK_IDLE_S, r.json()["relocks_at"])
+        self.assertEqual(self.now[0] + pairing.UNLOCK_IDLE_S, r.json()["relocks_at"])
         self.later(10)
         o = self.out(h).json()
         self.assertIs(True, o["unlocked"])
-        self.assertEqual(self.now[0] - 10 + S.UNLOCK_IDLE_S, o["relocks_at"])
+        self.assertEqual(self.now[0] - 10 + pairing.UNLOCK_IDLE_S, o["relocks_at"])
         caps = self.c.get("/api/term/caps").json()
         self.assertIs(True, caps["unlocked"])
         self.assertEqual(o["relocks_at"], caps["relocks_at"])
-        self.later(S.UNLOCK_IDLE_S)
+        self.later(pairing.UNLOCK_IDLE_S)
         caps = self.c.get("/api/term/caps").json()
         self.assertIs(False, caps["unlocked"])
         self.assertIsNone(caps["relocks_at"])
@@ -355,7 +356,7 @@ class OtherRelocks(_Clocked):
     def test_T8_the_budget_spent_by_another_session_kills_every_grant_for_good(self):
         h, _ = self.unlocked()
         viewer = self.other()
-        for i in range(S.TERM_TRIES):
+        for i in range(appstate.TERM_TRIES):
             self.assertEqual(403, self.open(passphrase=f"guess {i}", c=viewer).status_code)
         self.assertEqual(429, self.open(passphrase=None).status_code)
         self.assertEqual(403, self.send(h, "x\r").status_code)
@@ -369,7 +370,7 @@ class OtherRelocks(_Clocked):
         pid = approval.propose(self.d, tool="remember", args={"n": 1}, run_id="R-1",
                                target="memory:s4", summary="s4", preview="s4").proposal_id
         viewer = self.other()
-        for i in range(S.TERM_TRIES):
+        for i in range(appstate.TERM_TRIES):
             viewer.post("/api/approvals/decide", headers=ORIGIN,
                         json={"id": pid, "decision": "reject", "passphrase": f"nope {i}"})
         self.state.passphrase_door.restore()
@@ -378,7 +379,7 @@ class OtherRelocks(_Clocked):
 
     def test_T8_a_new_server_does_not_know_the_old_cookie(self):
         self.unlocked()
-        st2 = S.AppState(self.d, F.CONTROL, F.PORT, None, False, terminal=True)
+        st2 = appstate.AppState(self.d, F.CONTROL, F.PORT, None, False, terminal=True)
         st2.terminals = TM.TerminalHost(self.d, programs=F._programs(self.d), enabled=TM.available())
         self.addCleanup(st2.terminals.close_all)
         self.addCleanup(st2.close)
@@ -393,10 +394,10 @@ class OtherRelocks(_Clocked):
     def test_a_session_evicted_from_the_pairing_table_loses_its_grant(self):
         self.unlocked()
         sid = self.c.cookies.get(self.state.cookie)
-        with mock.patch.object(S, "SESSION_MAX", 1):
+        with mock.patch.object(pairing, "SESSION_MAX", 1):
             self.other()                                  # the oldest pairing is dropped
         self.assertFalse(self.state.pairing.known(sid))
-        self.assertNotIn(S._digest(sid), self.state.pairing.grants)
+        self.assertNotIn(pairing._digest(sid), self.state.pairing.grants)
 
     def test_server_exit_clears_every_grant(self):
         self.unlocked()
@@ -412,7 +413,7 @@ class TheLockIsDerivedFromTheRouteKind(_Clocked):
 
     def test_every_human_action_route_refuses_without_a_grant(self):
         h, tid = self.unlocked()
-        self.later(S.UNLOCK_IDLE_S)
+        self.later(pairing.UNLOCK_IDLE_S)
         specs = [s for s in self.app.state.registry.specs() if s.tier == "human" and not s.door]
         actions = [s for s in specs if s.kind == "action"]
         self.assertGreaterEqual(len(actions), 3, [s.path for s in specs])
@@ -490,7 +491,7 @@ class ThePageNeverAnswersAQuery(unittest.TestCase):
 class TheNumberHasOneHome(unittest.TestCase):
 
     def test_the_idle_period_is_claims_number(self):
-        self.assertEqual(C.TERMINAL_UNLOCK_IDLE_MIN * 60, S.UNLOCK_IDLE_S)
+        self.assertEqual(C.TERMINAL_UNLOCK_IDLE_MIN * 60, pairing.UNLOCK_IDLE_S)
         self.assertEqual(10, C.TERMINAL_UNLOCK_IDLE_MIN)
 
 

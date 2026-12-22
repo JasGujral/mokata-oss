@@ -448,14 +448,17 @@ class TestEagerRegistration(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             _repo(d)
             probe = (
-                "import sys, mokata.mcp.server as S;"
+                "import sys, mokata.mcp.server as S, mokata.mcp.sdk as K;"
                 # The SDK is irrelevant to WHEN registration happens, and requiring it would make
                 # this an environment test. Stub the availability check and `.run()` — the latter
                 # stands in for serving, so registration is proved to have happened by the time the
                 # server would start, without blocking this process on stdio.
-                "S.sdk_state = lambda: S.SdkDisposition(S.SDK_SUPPORTED, '1.x');"
-                "S.build_server = lambda: type('X',(),{'run':lambda s: None})();"
+                "K.sdk_state = lambda: K.SdkDisposition(K.SDK_SUPPORTED, '1.x');"
+                "K.build_server = lambda: type('X',(),{'run':lambda s: None})();"
                 f"S.main(['--path', {d!r}]);"
+                # Startup only STARTS the registration (0.0.28 I1, off the startup path). Nothing
+                # was served, so a row here can only be the one startup asked for: wait for it.
+                "from mokata.mcp import registration; registration._await_registrations(60);"
                 "import json, os;"
                 "from mokata.tdd_state import state_dir;"
                 "from mokata import session_registry as SR;"
@@ -466,7 +469,7 @@ class TestEagerRegistration(unittest.TestCase):
             env["PYTHONPATH"] = os.path.join(
                 os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src")
             proc = subprocess.run([sys.executable, "-c", probe], capture_output=True,
-                                  text=True, env=env, timeout=120)
+                                  text=True, env=_support.child_env(env), timeout=120)
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertEqual(proc.stdout.strip(), "1",
                              "the MCP server did not register its window before serving")

@@ -3,7 +3,7 @@ wired in 0.0.16 is closed.
 
 THE SHAPE OF THE DEFECT, because it is the one stage 00 found fifteen times. R11 built the
 calibration record, the margin constant, and `doctor`'s `calibration-drift` finding. Its ONE
-production caller — `hook_cli.session_start_main` — passes `actual=None`, and its own comment
+production caller — `hook_session.session_start_main` — passes `actual=None`, and its own comment
 says why: *"Claude Code reports no real token count at inject time"*. That sentence is TRUE
 about the envelope and FALSE about what the envelope points at. So a finding shipped that could
 not fire outside a test, and every budget in the tree (the 2000-token bootstrap, the handback
@@ -899,7 +899,7 @@ class AndThePostToolUseHookIsTheProductionCALLER(unittest.TestCase):
     def _run_hook(self, root, payload):
         import io as _io
         import sys
-        from mokata.hook_cli import dirty_track_main
+        from mokata.hook_events import dirty_track_main
         saved = sys.stdin
         sys.stdin = _io.StringIO(json.dumps(payload))
         try:

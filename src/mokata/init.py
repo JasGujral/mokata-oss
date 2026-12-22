@@ -117,13 +117,13 @@ class InitPlan:
 
         # Never overwrite a hand-edited constitution; only scaffold if absent.
         if not os.path.exists(self.constitution_path):
-            atomic_write_text(self.constitution_path, DEFAULT_CONSTITUTION)
+            atomic_write_text(self.constitution_path, DEFAULT_CONSTITUTION, shared=True)
             written.append(self.constitution_path)
 
         # The committed ignore rule that keeps temp_local/ out of version control (24D).
         # Only scaffold if absent so a hand-edited ignore is never clobbered.
         if not os.path.exists(self.gitignore_path):
-            atomic_write_text(self.gitignore_path, DEFAULT_GITIGNORE)
+            atomic_write_text(self.gitignore_path, DEFAULT_GITIGNORE, shared=True)
             written.append(self.gitignore_path)
 
         # KB.S1 — leave an audit-ledger record of the bootstrap write (P7: every durable write

@@ -34,7 +34,7 @@
 # EXIT CODES ARE THE HOOK'S OWN. Every success path `exec`s, so the subcommand's exit code
 # reaches Claude Code untouched — secret-guard's exit 2 still BLOCKS. Exit 1 here is the
 # reserved MISCONFIGURATION code (`hook_cli.main`'s convention); exit 2 is reserved for a
-# real security BLOCK (`hook_cli.BLOCK_EXIT`) and this shim never invents one.
+# real security BLOCK (`hook_io.BLOCK_EXIT`) and this shim never invents one.
 #
 # WHICH SHELL RUNS THIS (HOOK-SHELL-AGNOSTIC — read out of Claude Code 2.1.220, not assumed).
 # A hook `command` is spawned by exactly one of three routes:

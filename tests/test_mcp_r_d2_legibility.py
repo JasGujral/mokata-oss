@@ -391,7 +391,7 @@ class TestDoctorPending(unittest.TestCase):
         """UX-STUCK's never-hang half shipped in D0. This line REFERENCES those budgets — reading
         the constants, so a retune moves the line and cannot drift — and probes nothing."""
         from mokata.baseline import BASELINE_SILENCE_SECONDS
-        from mokata.mcp.server import MCP_SURFACE_TIMEOUT_SECONDS
+        from mokata.mcp.calls import MCP_SURFACE_TIMEOUT_SECONDS
         text = "\n".join(A.liveness_lines())
         self.assertIn(f"{MCP_SURFACE_TIMEOUT_SECONDS:g}s", text)
         # 0.0.29 lane G: `baseline` has no wall clock; the line names its silence default instead.

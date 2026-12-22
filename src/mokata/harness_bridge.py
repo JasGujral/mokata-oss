@@ -45,7 +45,7 @@ IDE_BRIDGE_MODULE = "mokata.ide.bridge_client"
 # U8 (0.0.25 Lane HB, ruling U8) — OPT-IN http GATE hooks: `mokata setup claude --http-gates`. OFF by
 # default; the `mokata-hook` command gates stay wired either way and stay the default.
 #   * ONE PreToolUse matcher group posting to the IDE's `/api/gate`, whose verdict is
-#     `hook_cli.pretooluse_verdict` — the SAME secret-guard + gate-guard code, under the same matchers
+#     `hook_gate.pretooluse_verdict` — the SAME secret-guard + gate-guard code, under the same matchers
 #     (the group's matcher is their union; the verdict applies each hook's own).
 #   * `onFailure: "block"` (Claude Code ≥ 2.1.295, verified against code.claude.com/docs/en/hooks
 #     2026-10-19): a refused connection, a non-2xx or a timeout BLOCKS the tool call. So the flag

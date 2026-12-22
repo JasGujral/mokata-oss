@@ -22,7 +22,7 @@ from contextlib import redirect_stdout
 import _support  # noqa: F401  (puts src/ on the path)
 
 from mokata import domains as dk
-from mokata import mcp_server as M
+from mokata.mcp import tools_runs
 from mokata import stacks as ST
 from mokata.schema import validate_manifest
 
@@ -169,7 +169,7 @@ class DetectionSuggestsPerPackage(unittest.TestCase):
             self.assertIn("detected in this repo (suggestion only", out)
             self.assertIn("react-web (frontend) at apps/web · test: vitest · lint: eslint · "
                           "types: tsc", out)
-            res = M.stacks_list(path=d)
+            res = tools_runs.stacks_list(path=d)
             self.assertEqual({"react-web", "nestjs-api"}, {x["stack"] for x in res["detected"]})
             self.assertEqual(before, sorted(os.walk(_support.fixture_root(d))),"detection is read-only")
 

@@ -29,6 +29,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 
 from __future__ import annotations
 
+from .. import git_parse
 import array
 import atexit
 import csv
@@ -1046,7 +1047,8 @@ def spool_revision(root: str, rev: str, rel: str, into: str) -> Optional[str]:
     fh = tempfile.NamedTemporaryFile(dir=into, delete=False, prefix="side-")
     try:
         try:
-            p = subprocess.Popen(["git", "-C", root, "show", "--end-of-options", f"{rev}:{rel}"],
+            p = subprocess.Popen(git_parse.argv(root, "show", "--end-of-options", f"{rev}:{rel}"),
+                                 env=git_parse.env(root), 
                                  stdout=fh, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
                                  **hidden())
         except (FileNotFoundError, OSError):

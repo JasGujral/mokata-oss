@@ -93,7 +93,8 @@ class R16_NoHardStop(unittest.TestCase):
 
     def test_R16_the_route_pages_and_refuses_a_bad_offset(self):
         from starlette.testclient import TestClient
-        from mokata.ide.server import AppState, build_app
+        from mokata.ide.server import build_app
+        from mokata.ide.appstate import AppState
         with tempfile.TemporaryDirectory() as d:
             _many_hits(d)
             c = TestClient(build_app(AppState(d, "tok", 9999, None, False)),
@@ -136,7 +137,8 @@ class R18_MeaningNeverA500(unittest.TestCase):
 
     def test_R18_a_failing_meaning_search_is_a_stated_failure_not_a_500(self):
         from starlette.testclient import TestClient
-        from mokata.ide.server import AppState, build_app
+        from mokata.ide.server import build_app
+        from mokata.ide.appstate import AppState
         with tempfile.TemporaryDirectory() as d:
             _write(d, "src/a.py", "def a():\n    return 1\n")
             st = AppState(d, "tok", 9999, None, False)

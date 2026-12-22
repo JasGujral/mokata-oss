@@ -125,14 +125,15 @@ class TheTerminalAsks(unittest.TestCase):
 
     def test_a_stop_with_no_terminal_is_background(self):
         from mokata.ide import server as S
+        from mokata.ide import serving
         state = mock.Mock(root="/r")
         state.jobs.running_kept.return_value = [mock.Mock()]
         with mock.patch.object(H, "stop") as stop, mock.patch.object(H, "ask") as ask:
-            self.assertEqual(H.BACKGROUND, S._on_stop(state, signal.SIGTERM, interactive=False))
+            self.assertEqual(H.BACKGROUND, serving._on_stop(state, signal.SIGTERM, interactive=False))
         ask.assert_not_called()
         stop.assert_called_once_with(state.jobs, "/r", H.BACKGROUND)
         with mock.patch.object(H, "stop"), mock.patch.object(H, "ask", return_value=H.WAIT):
-            self.assertEqual(H.WAIT, S._on_stop(state, signal.SIGINT, interactive=True))
+            self.assertEqual(H.WAIT, serving._on_stop(state, signal.SIGINT, interactive=True))
 
 
 @unittest.skipUnless(POSIX, "the stand-in code-review-graph is a POSIX script")
@@ -141,7 +142,7 @@ class StoppingWithABuildRunning(unittest.TestCase):
     def setUp(self):
         self.root = _repo()
         self.reg = J.JobRegistry()
-        env = dict(_fake_crg_env(), PYTHONPATH=SRC)
+        env = _support.child_env(dict(os.environ, **_fake_crg_env(), PYTHONPATH=SRC))
         self.env = mock.patch.dict(os.environ, env)
         self.env.start()
 
@@ -241,8 +242,8 @@ class StoppingWithABuildRunning(unittest.TestCase):
 DRIVER = r'''
 import sys, time
 sys.path.insert(0, {src!r})
-from mokata.ide import server as S
-orig = S.build_app
+from mokata.ide import server as S, serving
+orig = serving.build_app
 def build_app(state, features=None):
     app = orig(state, features)
     def work():
@@ -253,11 +254,11 @@ def build_app(state, features=None):
                      label="rebuild the code graph", keep=True)
     print("JOB-STARTED", flush=True)
     return app
-S.build_app = build_app
+serving.build_app = build_app
 # 0.0.30 F1: `serve` takes no credential (it mints its own control token), so the old `token=`
 # argument is gone. `say=True` prints "serving at" the moment uvicorn is LISTENING — after its
 # signal handlers are in — which is the event the test waits on before it sends SIGTERM.
-sys.exit(S.serve({root!r}, port=0, idle_secs=None, say=True))
+sys.exit(serving.serve({root!r}, port=0, idle_secs=None, say=True))
 '''
 
 
@@ -272,7 +273,7 @@ class SigtermContinuesInTheBackground(unittest.TestCase):
         root = _repo()
         env = dict(os.environ, **_fake_crg_env(), PYTHONPATH=SRC, PYTHONUNBUFFERED="1")
         p = subprocess.Popen([sys.executable, "-c", DRIVER.format(src=SRC, root=root)],
-                             env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                             env=_support.child_env(env), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                              stderr=subprocess.STDOUT, text=True)
         # The driver's output is read on a thread, so a server that never says "serving at" is a
         # LACK OF PROGRESS (no line for NO_PROGRESS_S) the test reports, never a blocked readline.

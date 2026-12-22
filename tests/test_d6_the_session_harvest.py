@@ -17,6 +17,7 @@ import _support  # noqa: F401  (puts src/ on the path)
 
 from mokata import harvest as H
 from mokata import hook_cli
+from mokata import hook_events, hook_io, hook_session
 from mokata import run_intent as RI
 from mokata import working_set as WS
 from mokata.cli import main
@@ -39,7 +40,7 @@ def _repo(d, *runs):
 
 def _hook(fn, payload):
     out = io.StringIO()
-    with mock.patch.object(hook_cli, "_read_stdin_bounded", return_value=json.dumps(payload)), \
+    with mock.patch.object(hook_io, "_read_stdin_bounded", return_value=json.dumps(payload)), \
             redirect_stdout(out):
         code = fn([])
     return code, out.getvalue()
@@ -63,7 +64,7 @@ class TheDraftIsBuiltFromTheRecord(unittest.TestCase):
             RI.bind_registered(d, "S1", "rA")
             WS.record_touched(d, "rA", "src/app.py")
             WS.add_note(d, "rA", "parser next")
-            code, out = _hook(hook_cli.stop_main, {
+            code, out = _hook(hook_events.stop_main, {
                 "cwd": d, "session_id": "S1", "hook_event_name": "Stop",
                 "last_assistant_message": "Done: the parser handles empty input now."})
             self.assertEqual((0, ""), (code, out), "a Stop hook must be silent and exit 0")
@@ -87,20 +88,20 @@ class TheDraftIsBuiltFromTheRecord(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             _repo(d, "rA")
             RI.bind_registered(d, "S1", "rA")
-            _hook(hook_cli.stop_main, {"cwd": d, "session_id": "S1",
+            _hook(hook_events.stop_main, {"cwd": d, "session_id": "S1",
                                        "last_assistant_message": "Halfway through."})
             WS.record_touched(d, "rA", "src/b.py")
-            _hook(hook_cli.session_end_main, {"cwd": d, "session_id": "S1", "reason": "clear"})
+            _hook(hook_events.session_end_main, {"cwd": d, "session_id": "S1", "reason": "clear"})
             [draft] = H.drafts(d)
             self.assertIn("src/b.py", draft.value)
             self.assertIn("Halfway through.", draft.value, "SessionEnd carries no message")
-            _hook(hook_cli.pre_compact_main, {"cwd": d, "session_id": "S1"})
+            _hook(hook_events.pre_compact_main, {"cwd": d, "session_id": "S1"})
             self.assertEqual(1, len(H.drafts(d)), "one draft per session, rewritten")
 
     def test_a_session_in_no_pipeline_is_not_harvested(self):
         with tempfile.TemporaryDirectory() as d:
             _repo(d, "rA")
-            _hook(hook_cli.stop_main, {"cwd": d, "session_id": "S9"})
+            _hook(hook_events.stop_main, {"cwd": d, "session_id": "S9"})
             self.assertEqual([], H.drafts(d))
 
     def test_parallel_sessions_each_draft_their_own_run(self):
@@ -111,7 +112,7 @@ class TheDraftIsBuiltFromTheRecord(unittest.TestCase):
             WS.record_touched(d, "rA", "src/a.py")
             WS.record_touched(d, "rB", "src/b.py")
             for sid in ("S1", "S2"):
-                _hook(hook_cli.stop_main, {"cwd": d, "session_id": sid})
+                _hook(hook_events.stop_main, {"cwd": d, "session_id": sid})
             by = {x.id: x for x in H.drafts(d)}
             self.assertIn("src/a.py", by["S1"].value)
             self.assertNotIn("src/b.py", by["S1"].value)
@@ -127,7 +128,7 @@ class APersonDecides(unittest.TestCase):
         _repo(d, "rA")
         RI.bind_registered(d, "S1", "rA")
         WS.record_touched(d, "rA", "src/app.py")
-        _hook(hook_cli.stop_main, {"cwd": d, "session_id": "S1"})
+        _hook(hook_events.stop_main, {"cwd": d, "session_id": "S1"})
 
     def test_accept_saves_an_episodic_memory_through_the_human_gate(self):
         with tempfile.TemporaryDirectory() as d:
@@ -146,10 +147,10 @@ class APersonDecides(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             self._draft(d)
             H.decide(d, "S1", False)
-            _hook(hook_cli.stop_main, {"cwd": d, "session_id": "S1"})
+            _hook(hook_events.stop_main, {"cwd": d, "session_id": "S1"})
             self.assertEqual([], H.drafts(d), "same content, already decided")
             WS.record_touched(d, "rA", "src/more.py")
-            _hook(hook_cli.stop_main, {"cwd": d, "session_id": "S1"})
+            _hook(hook_events.stop_main, {"cwd": d, "session_id": "S1"})
             self.assertEqual(1, len(H.drafts(d)), "new work is a new proposal")
 
     def test_a_new_chat_message_alone_is_not_new_work(self):
@@ -158,7 +159,7 @@ class APersonDecides(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             self._draft(d)
             H.decide(d, "S1", False)
-            _hook(hook_cli.stop_main, {"cwd": d, "session_id": "S1",
+            _hook(hook_events.stop_main, {"cwd": d, "session_id": "S1",
                                        "last_assistant_message": "Thanks, anything else?"})
             self.assertEqual([], H.drafts(d), "a chat turn is not new work")
 
@@ -189,10 +190,10 @@ class APersonDecides(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             self._draft(d)
             buf = io.StringIO()
-            with mock.patch.object(hook_cli, "_payload_from_stdin",
+            with mock.patch.object(hook_io, "_payload_from_stdin",
                                    return_value={"cwd": d, "session_id": "S2"}), \
                     redirect_stdout(buf):
-                hook_cli.session_start_main([])
+                hook_session.session_start_main([])
             ctx = json.loads(buf.getvalue())["hookSpecificOutput"]["additionalContext"]
             self.assertIn("1 session note(s)", ctx)
             self.assertLessEqual(estimate_tokens(ctx), ContextBudget().briefing_tokens)

@@ -22,6 +22,7 @@ import _support  # noqa: F401  (puts src/ on the path)
 
 from mokata import gate_hook as G
 from mokata import hook_cli
+from mokata import hook_events, hook_gate, hook_io, hook_prompt
 from mokata import run_intent as RI
 from mokata.govern.resume import PipelineCheckpoint
 from mokata.init import init_repo
@@ -51,7 +52,7 @@ def _approve(d, rid):
 
 
 def _stdin(payload):
-    return mock.patch.object(hook_cli, "_read_stdin_bounded", return_value=json.dumps(payload))
+    return mock.patch.object(hook_io, "_read_stdin_bounded", return_value=json.dumps(payload))
 
 
 def _bind_via_hook(d, sid, rid, tool="mcp__mokata__session_save"):
@@ -59,7 +60,7 @@ def _bind_via_hook(d, sid, rid, tool="mcp__mokata__session_save"):
     resp = [{"type": "text", "text": json.dumps({"ok": True, "registered": rid})}]
     with _stdin({"session_id": sid, "cwd": d, "tool_name": tool,
                  "tool_input": {"register": True}, "tool_response": resp}):
-        return hook_cli.run_bind_main([])
+        return hook_events.run_bind_main([])
 
 
 class RunRegStructuralAnAskedForPipelineWaitsForItsRun(unittest.TestCase):
@@ -125,7 +126,7 @@ class TheSessionIsBoundToTheRunItsOwnRegistrationReturned(unittest.TestCase):
 
     def test_one_identity_the_bound_id_is_the_one_the_mcp_registered(self):
         """The real `session_save` answer, fed back as the PostToolUse `tool_response`."""
-        from mokata.mcp.tools_read import session_save
+        from mokata.mcp.tools_sessions import session_save
         from mokata.session import current_run_id
         with tempfile.TemporaryDirectory() as d:
             _repo(d)
@@ -134,7 +135,7 @@ class TheSessionIsBoundToTheRunItsOwnRegistrationReturned(unittest.TestCase):
             resp = [{"type": "text", "text": json.dumps(out, default=str)}]
             with _stdin({"session_id": "S1", "cwd": d, "tool_name": "mcp__mokata__session_save",
                          "tool_response": resp}):
-                hook_cli.run_bind_main([])
+                hook_events.run_bind_main([])
             self.assertEqual((RI.CLAIM_BOUND, current_run_id()), RI.session_claim(d, "S1"))
 
     def test_both_server_names_bind_and_nothing_else_does(self):
@@ -228,7 +229,7 @@ class TheIntentIsRecordedOnBothWaysToAskForAPipeline(unittest.TestCase):
             _repo(d)
             with _stdin({"session_id": "S1", "cwd": d, "prompt": "/mokata:brainstorm x"}), \
                     redirect_stdout(io.StringIO()):
-                self.assertEqual(0, hook_cli.user_prompt_submit_main([]))
+                self.assertEqual(0, hook_prompt.user_prompt_submit_main([]))
             self.assertEqual(RI.CLAIM_OPEN, RI.session_claim(d, "S1")[0])
 
     def test_the_model_invoking_the_skill_records_it_and_writes_nothing(self):
@@ -236,11 +237,11 @@ class TheIntentIsRecordedOnBothWaysToAskForAPipeline(unittest.TestCase):
             _repo(d)
             with _stdin({"session_id": "S1", "cwd": d, "tool_name": "Skill",
                          "tool_input": {"skill": "mokata:brainstorm"}}):
-                self.assertEqual(0, hook_cli.gate_guard_main([]))
+                self.assertEqual(0, hook_gate.gate_guard_main([]))
             self.assertEqual(RI.CLAIM_OPEN, RI.session_claim(d, "S1")[0])
             with _stdin({"session_id": "S2", "cwd": d, "tool_name": "Skill",
                          "tool_input": {"skill": "mokata:review"}}):
-                self.assertEqual(0, hook_cli.gate_guard_main([]))
+                self.assertEqual(0, hook_gate.gate_guard_main([]))
             self.assertEqual(RI.CLAIM_NONE, RI.session_claim(d, "S2")[0])
 
     def test_the_gate_hook_passes_the_session_through(self):
@@ -250,7 +251,7 @@ class TheIntentIsRecordedOnBothWaysToAskForAPipeline(unittest.TestCase):
             with _stdin({"session_id": "S1", "cwd": d, "tool_name": "Write",
                          "tool_input": {"file_path": os.path.join(d, IMPL), "content": "x"}}), \
                     mock.patch("sys.stderr", new_callable=io.StringIO) as err:
-                self.assertEqual(G.BLOCK_EXIT, hook_cli.gate_guard_main([]))
+                self.assertEqual(G.BLOCK_EXIT, hook_gate.gate_guard_main([]))
             self.assertIn(G.GATE_RUN_REG, err.getvalue())
 
 

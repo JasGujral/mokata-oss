@@ -20,15 +20,15 @@ hints.py	_derive_batch	hint	2
 hints.py	_ladder	hint	15
 hints.py	_resolve	hint	4
 hints.py	_tier_b	hint	3
-hook_cli.py	_human_act_refusal	note_degraded	2
-hook_cli.py	_intentions_due	note_degraded	1
+hook_gate.py	_human_act_refusal	note_degraded	2
+hook_session.py	_intentions_due	note_degraded	1
 ide/firstrun.py	_row	dict	1
 ide/health.py	_graph_rows	kw	1
 ide/health.py	_row	dict	1
 ide/lsp.py	_watch_say	note_degraded	1
 ide/source.py	DemoSource.hints	hint	1
 knowledge/freshness.py	FreshnessController.ensure_fresh	note_degraded	1
-mcp/server.py	_registry_degraded	note_degraded	1
+mcp/registration.py	_registry_degraded	note_degraded	1
 memory/backends_postgres.py	PostgresBackend._read_edges_present	note_degraded	1
 memory/consolidation.py	_note_drafter_degraded	note_degraded	1
 memory/embed.py	measure_noise_floor	note_degraded	1
@@ -62,10 +62,9 @@ team_journal.py	_edges_present	note_degraded	1
 teamdb.py	ensure_schema	attr	3
 vault.py	_record_integrity_failure	note_degraded	1
 # 0.0.30 D r2 (M2) — ide/static/*.js CODE lines that type a backticked `mokata` command or a
-# `pip install` line (shape `static`, scope `<page>`): 14 lines in 8 files. Shrink-only.
+# `pip install` line (shape `static`, scope `<page>`): 13 lines in 7 files (H5a: palette.js to 0). Shrink-only.
 ide/static/app.js	<page>	static	1
 ide/static/features/explain.js	<page>	static	1
-ide/static/features/palette.js	<page>	static	1
 ide/static/graph.js	<page>	static	2
 ide/static/health.js	<page>	static	2
 ide/static/nav.js	<page>	static	2

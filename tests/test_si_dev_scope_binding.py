@@ -349,7 +349,7 @@ class TestTheHookReadsTheContent(unittest.TestCase):
         """Through `gate_guard_main` — the real stdin envelope, the real exit code."""
         import io
         import json
-        from mokata.hook_cli import gate_guard_main
+        from mokata.hook_gate import gate_guard_main
 
         with _Repo() as repo:
             _setup_run(repo)
@@ -525,10 +525,11 @@ class TestNoBehaviourChange(unittest.TestCase):
             _approve_an_approach(repo)
             mcp_commit(TW.spec_emit, **_emit_args(repo.path, scope=None))
             data = _emitted(repo)
-            # R2/R3 (0.0.26) — the plan, its hash and the clarify record are always persisted.
+            # R2/R3 (0.0.26) — the plan, its hash and the clarify record are always persisted;
+            # 0.0.32 G1 — so are the stated non-goals (`[]` here: a stated "none").
             self.assertEqual(set(data) - {"version"},
                              {"title", "criteria", "approach", "domains", "tasks",
-                              "clarifications", "assumptions", "plan_hash"},
+                              "clarifications", "assumptions", "plan_hash", "non_goals"},
                              "a scope-less emit must persist exactly what it always did")
 
 

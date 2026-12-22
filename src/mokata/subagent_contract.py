@@ -360,7 +360,7 @@ def finish_contract(root: str, payload: Dict[str, Any]) -> StopVerdict:
     # R1 (0.0.26) — a `done` handback must be backed: implementation changed ⇒ a test was run and
     # passed. Sent back ONCE with the reason; on re-entry let go and ledgered — never a loop.
     from .stop_gate import GATE_STOP_EVIDENCE, remedy, subagent_untested
-    untested = subagent_untested(report)
+    untested = subagent_untested(report, root)
     if untested and contract.get("run_id"):
         from .gate_hook import read_override
         if GATE_STOP_EVIDENCE in read_override(root, contract["run_id"]):

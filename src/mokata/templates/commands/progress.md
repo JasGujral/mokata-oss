@@ -8,6 +8,8 @@ group: sessions
 
 # mokata · progress (where is the run, and what are the agents doing?)
 
+Before the first MCP call below, call `tools_load("sessions")`: those tools are listed on request, not in the first listing.
+
 A **read-only** glance at the active run — never mutates anything. The MAX-detail view:
 
 1. **Phase tracker** — the ordered 7 pipeline phases marked done / current / pending, with the

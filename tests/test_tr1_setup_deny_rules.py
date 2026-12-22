@@ -58,10 +58,10 @@ class SetupDenyRules(unittest.TestCase):
         harness_merge._merge_grant(p)
         data = json.loads(p.read_text(encoding="utf-8"))
         self.assertNotIn("ask", data["permissions"])
-        from mokata import mcp_server
-        names = [t.name for t in mcp_server.TOOLS]
+        from mokata.mcp import registry as mcp_registry
+        names = [t.name for t in mcp_registry.TOOLS]
         self.assertNotIn("approve", names)
-        self.assertFalse(any(t.kind == "approve" for t in mcp_server.TOOLS))
+        self.assertFalse(any(t.kind == "approve" for t in mcp_registry.TOOLS))
 
     def test_strip_is_byte_clean(self):
         d = T.private_dir()

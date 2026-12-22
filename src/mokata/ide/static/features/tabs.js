@@ -193,6 +193,33 @@
   menu.setAttribute("role", "menu");
   menu.hidden = true;
 
+  // 0.0.32 H5a (IDE-FOCUS-RING-UA-AUTO): the tabs are ONE roving group — ←/→ (and Home/End) move the
+  // keyboard between tabs, Enter or Space opens the focused one; Tab leaves the strip.
+  list.addEventListener("keydown", (ev) => {
+    const tabs = [...list.querySelectorAll('[role="tab"]')];
+    const at = tabs.indexOf(/** @type {any} */ (document.activeElement));
+    if (at < 0) return;
+    let to = -1;
+    if (ev.key === "ArrowRight" || ev.key === "ArrowDown") to = (at + 1) % tabs.length;
+    else if (ev.key === "ArrowLeft" || ev.key === "ArrowUp") to = (at - 1 + tabs.length) % tabs.length;
+    else if (ev.key === "Home") to = 0;
+    else if (ev.key === "End") to = tabs.length - 1;
+    else if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); tabs[at].click(); return; }
+    else if (ev.key === "Delete") {
+      ev.preventDefault();
+      const key = model.tabs[at] && model.tabs[at].key;
+      if (key) { doClose(key, "one"); const left = [...list.querySelectorAll('[role="tab"]')]; const n = left[Math.min(at, left.length - 1)]; if (n) n.focus(); }
+      return;
+    }
+    if (to < 0) return;
+    ev.preventDefault();
+    tabs.forEach((t, i) => { t.tabIndex = i === to ? 0 : -1; });
+    tabs[to].focus();
+  });
+
+  // 0.0.32 H5b (AX-6): a tab is ONE control; its Δ and × are pointer-only (keys: Delete, Alt+W, the palette).
+  function pointerOnly(e) { e.setAttribute("aria-hidden", "true"); }
+
   function activeTab() { return model.tabs.find((t) => t.key === model.active) || null; }
 
   // ---------------------------------------------------------------------------- render
@@ -211,19 +238,16 @@
       b.append(el("span", "tab-name mono", p.slice(p.lastIndexOf("/") + 1)));
       if (t.kind === "file") {
         // Δ: this file's change (Review) ⇄ the file (Code) — one tab, two views (G20).
-        const dl = el("button", "tab-delta" + (t.view === "diff" ? " on" : ""), "Δ");
-        dl.type = "button";
+        const dl = el("span", "tab-delta" + (t.view === "diff" ? " on" : ""), "Δ");
         dl.title = t.view === "diff" ? "showing the change — click for the file" : "showing the file — click for its change";
-        dl.setAttribute("aria-pressed", String(t.view === "diff"));
-        dl.setAttribute("aria-label", "toggle change view for " + p);
         dl.onclick = (ev) => { ev.stopPropagation(); flip(t.key); };
+        pointerOnly(dl);
         b.append(dl);
       }
-      const x = el("button", "tab-x", "×");
-      x.type = "button";
-      x.title = "Close (Alt+W)";
-      x.setAttribute("aria-label", "close " + p);
+      const x = el("span", "tab-x", "×");
+      x.title = "Close (Delete or Alt+W)";
       x.onclick = (ev) => { ev.stopPropagation(); doClose(t.key, "one"); };
+      pointerOnly(x);
       b.append(x);
       b.onclick = () => activate(t.key);
       b.ondblclick = () => { model = M.keep(model, t.key); render(); save(); };
@@ -401,7 +425,20 @@
         body: JSON.stringify(payload()) }).catch(() => {});
     }, now ? 0 : 500);
   }
-  MK.saveView = () => save();                                     // setMode / openFile
+  MK.saveView = () => { save(); showTheActiveFile(); };           // setMode / openFile
+
+  // 0.0.32 H5a RD-11: an open tab always shows its file. Code entered from another screen (a saved
+  // view restored onto Sessions, then `g c`) used to show "Open a file…" under the active file's
+  // tab: nothing had opened it. setMode calls saveView on every screen change, so the file is
+  // opened here. openFile calls setMode BEFORE it sets nav.path, so `opening` stops the re-entry.
+  let opening = false;
+  function showTheActiveFile() {
+    if (opening || ui.mode !== "navigate" || ui.restoring || !MK.nav || MK.nav.path || !MK.openFile) return;
+    const t = activeTab();
+    if (!t || t.kind !== "file") return;
+    opening = true;
+    try { MK.openFile(t.path, t.line || 1, null, { tab: true }); } finally { opening = false; }
+  }
 
   function since(w) {
     const parts = [];

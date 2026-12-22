@@ -116,16 +116,65 @@ class _DirIndex:
             self.direct[parent].append(p)
 
 
-_DIR_INDEX: Dict[str, Tuple[int, _DirIndex]] = {}
+_DIR_INDEX: Dict[Tuple[str, bool], Tuple[int, _DirIndex]] = {}
+
+# 0.0.32 H5c RD-9 — the explorer shows YOUR code: a path git ignores (`.DS_Store`, `build/`, `site/`) is hidden by
+# default, with a toggle. Git's own answer decides (`ls-files --others --ignored --exclude-standard --directory`: an
+# ignored directory is one entry, never walked), never a typed list. Four states, each said in the answer's `ignored`:
+IGNORED_HIDDEN = "hidden"            # git answered; `count` paths are hidden
+IGNORED_SHOWN = "shown"              # the person asked to see them (`ignored=1`); `count` of them are listed
+IGNORED_NOT_A_REPO = "not_a_repo"    # no git repository here: nothing is ignored, nothing hidden
+IGNORED_UNREADABLE = "unreadable"    # git could not answer: NOTHING is hidden (never a guess), and the note says why
+_KEPT: Dict[str, Tuple[int, Tuple[str, List[str], int, str]]] = {}
 
 
-def _dir_index(root: str) -> _DirIndex:
-    files = files_of(root)
+def _git_read(root: str, *args: str) -> Tuple[int, str]:
+    """RD-9's ONE git door: `git_safe.Git` (every `GIT_*` variable dropped, so a `GIT_DIR`/`GIT_WORK_TREE`/
+    `GIT_INDEX_FILE` naming another repo cannot decide this tree; no hooks; the `OVERRIDES` `-c` flags). (code, text)."""
+    from ..git_safe import Git, GitSafeError
+    try:
+        with Git(root) as g:
+            code, out, err = g.run(root, *args, read=True, cancellable=False)
+    except (GitSafeError, OSError) as exc:
+        return 127, str(exc)
+    return code, out.decode("utf-8", "replace") if code == 0 else (err or out.decode("utf-8", "replace"))
+
+
+def _ignored_split(root: str, files: List[str]) -> Tuple[str, List[str], int, str]:
+    """(state, the files git does not ignore, how many it does, note). Cached per file list (a change signal re-walks
+    the list, and with it this answer)."""
     key = os.path.abspath(root)
-    hit = _DIR_INDEX.get(key)
-    if hit is not None and hit[0] == id(files) and hit[1].files is files:
+    hit = _KEPT.get(key)
+    if hit is not None and hit[0] == id(files):
         return hit[1]
-    idx = _DirIndex(files)
+    code, out = _git_read(root, "rev-parse", "--is-inside-work-tree")
+    if code != 127 and (code != 0 or out.strip() != "true"):     # 127: git itself could not run → unreadable
+        got: Tuple[str, List[str], int, str] = (IGNORED_NOT_A_REPO, files, 0, "not a git repository")
+    else:
+        if code == 0:
+            code, out = _git_read(root, "ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z")
+        if code != 0:
+            got = (IGNORED_UNREADABLE, files, 0, (out or "git did not answer").strip()[:200])
+        else:
+            entries = [e for e in out.split("\0") if e]
+            dirs = tuple(e for e in entries if e.endswith("/"))
+            exact = {e for e in entries if not e.endswith("/")}
+            kept = [p for p in files if p not in exact and not p.startswith(dirs)]
+            got = (IGNORED_HIDDEN, kept, len(files) - len(kept), "")
+    if len(_KEPT) > MAX_ROOTS:
+        _KEPT.clear()
+    _KEPT[key] = (id(files), got)
+    return got
+
+
+def _dir_index(root: str, show_ignored: bool = True) -> _DirIndex:
+    files = files_of(root)
+    shown = files if show_ignored else _ignored_split(root, files)[1]
+    key = (os.path.abspath(root), bool(show_ignored))
+    hit = _DIR_INDEX.get(key)
+    if hit is not None and hit[0] == id(files) and hit[1].files is shown:
+        return hit[1]
+    idx = _DirIndex(shown)
     if len(_DIR_INDEX) > MAX_ROOTS:
         _DIR_INDEX.clear()
     _DIR_INDEX[key] = (id(files), idx)
@@ -164,7 +213,7 @@ def _sole_chain(idx: "_DirIndex", d: str) -> str:
 
 
 def tree(root: str, dir: str = "", filter: str = "", offset: int = 0,
-         limit: int = TREE_PAGE) -> Dict[str, Any]:
+         limit: int = TREE_PAGE, ignored: bool = False) -> Dict[str, Any]:
     """The explorer, LAZY (0.0.26 P35, G13/R19). It used to send every path (TypeScript: 50,000
     of 67,887, 4.2 MB, `truncated`) and filter in the page, so 17.9k files could not be found
     from Files. Now one call answers ONE of:
@@ -175,9 +224,13 @@ def tree(root: str, dir: str = "", filter: str = "", offset: int = 0,
         hits first) — paged the same way, with the true `total`.
 
     The list is the same kept walk ⌘P reads (re-walked on a change signal)."""
-    idx = _dir_index(root)
+    idx = _dir_index(root, show_ignored=ignored)
     limit = max(1, min(int(limit or TREE_PAGE), TREE_PAGE))
-    out: Dict[str, Any] = {"sample": False, "count": len(idx.files), "pruned": TREE_PRUNED}
+    state, _kept, hidden, note = _ignored_split(root, files_of(root))
+    if ignored and state == IGNORED_HIDDEN:
+        state = IGNORED_SHOWN
+    out: Dict[str, Any] = {"sample": False, "count": len(idx.files), "pruned": TREE_PRUNED,
+                           "ignored": {"state": state, "count": hidden, "note": note}}
     flt = (filter or "").strip().lower()
     if flt:
         base_hits, path_hits = [], []

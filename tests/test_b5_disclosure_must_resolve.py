@@ -536,7 +536,7 @@ class TestTheWiring(unittest.TestCase):
         proc = subprocess.run(
             [sys.executable, "-m", "mokata", "release-notes-check", "--root", _REPO],
             cwd=_REPO, capture_output=True, text=True, stdin=subprocess.DEVNULL,
-            env=dict(os.environ, PYTHONPATH=os.path.join(_REPO, "src")))
+            env=_support.child_env(dict(os.environ, PYTHONPATH=os.path.join(_REPO, "src"))))
         self.assertEqual(proc.returncode, 2 if undecided else 0,
                          "exit must be NOT CHECKABLE (2) exactly when a claim is undecided\n%s\n%s"
                          % (proc.stdout[-2000:], proc.stderr[-2000:]))

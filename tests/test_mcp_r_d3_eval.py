@@ -80,6 +80,7 @@ from mokata.config import Surface
 from mokata.govern import AuditLedger
 from mokata.init import init_repo
 from mokata.mcp import server as MS
+from mokata.mcp import calls, registration, sdk
 from mokata.mcp import status as ST
 from mokata.mcp import tool_annotations as TA
 from mokata.mcp.pagination import DEFAULT_PAGE_LIMIT
@@ -137,7 +138,7 @@ class Fixture:
         # write and the cleanup fails on the still-open lock file (Windows cannot unlink an open
         # file) — a fixture race, not a product fault. `_await_registrations` is the documented
         # test seam for exactly this.
-        MS._await_registrations(5.0)
+        registration._await_registrations(5.0)
         self._dir.cleanup()
 
     def __enter__(self) -> "Fixture":
@@ -164,7 +165,7 @@ def _call(name: str, kind: str, fn: Callable[..., Any], /, **kwargs: Any) -> Dic
     The three registry fields are POSITIONAL-ONLY on purpose: several tools take their own `kind`
     argument (`query`, `remember`, `vault_push`), and `**kwargs` must carry those to the TOOL, not
     bind them to the dispatch metadata."""
-    return MS._serve(fn, name=name, kind=kind)(**kwargs)
+    return calls._serve(fn, name=name, kind=kind)(**kwargs)
 
 
 def _bytes(payload: Any, root: str = "") -> int:
@@ -330,7 +331,7 @@ def q04_bad_enum(fx: Fixture, specs: List[Tuple[str, str, Callable[..., Any]]]) 
         "D1d input validation · D0 R6 status vocab",
         f"status={res.get('status')!r} field={res.get('field')!r} "
         f"allowed={len(res.get('allowed') or [])} values · {elapsed * 1000:.0f}ms "
-        f"(budget {MS.MCP_SURFACE_TIMEOUT_SECONDS:.0f}s) · offending value not echoed",
+        f"(budget {calls.MCP_SURFACE_TIMEOUT_SECONDS:.0f}s) · offending value not echoed",
         ok, {"elapsed_ms": round(elapsed * 1000, 1), "status": res.get("status")})
 
 
@@ -386,12 +387,12 @@ def q07_read_surface_bounded(fx: Fixture,
             slowest, slowest_tool = took, name
         if not isinstance(res, dict) or res.get("status") == ST.RUNNING:
             bad.append(name)
-    ok = not bad and slowest < MS.MCP_SURFACE_TIMEOUT_SECONDS
+    ok = not bad and slowest < calls.MCP_SURFACE_TIMEOUT_SECONDS
     return EvalResult(
         "Q07", "Does EVERY read tool return a structured dict inside the MCP-surface budget?",
         "D0 R1 never-hang · R3 never-None (the doc 88 exit criterion, swept across the surface)",
         f"{len(reads)}/{len(reads)} read tools returned a dict · slowest {slowest_tool} "
-        f"{slowest * 1000:.0f}ms vs the {MS.MCP_SURFACE_TIMEOUT_SECONDS:.0f}s budget · "
+        f"{slowest * 1000:.0f}ms vs the {calls.MCP_SURFACE_TIMEOUT_SECONDS:.0f}s budget · "
         f"0 None returns · 0 timeouts",
         ok, {"read_tools": len(reads), "slowest_ms": round(slowest * 1000, 1),
              "slowest_tool": slowest_tool, "bad": bad})
@@ -426,7 +427,7 @@ def q09_hung_body(fx: Fixture, specs: List[Tuple[str, str, Callable[..., Any]]])
         return {"never": "reached"}
 
     budget = 0.3
-    with mock.patch.object(MS, "MCP_SURFACE_TIMEOUT_SECONDS", budget):
+    with mock.patch.object(calls, "MCP_SURFACE_TIMEOUT_SECONDS", budget):
         started = time.time()
         res = _call("eval_hang", "read", hangs, path=fx.path)
         elapsed = time.time() - started
@@ -732,8 +733,8 @@ class TestExitCriteriaSweep(unittest.TestCase):
     def test_exit_baseline_never_blocks_stdio_past_the_reply_budget(self):
         # 0.0.29 lane G (#82-1b): `baseline` answers within the ONE reply budget every tool has
         # (a longer suite answers `running` and runs on); it has no budget of its own.
-        self.assertEqual(MS._mcp_timeout_for("baseline"), MS.MCP_SURFACE_TIMEOUT_SECONDS)
-        self.assertLessEqual(MS._mcp_timeout_for("baseline"), 120)
+        self.assertEqual(calls._mcp_timeout_for("baseline"), calls.MCP_SURFACE_TIMEOUT_SECONDS)
+        self.assertLessEqual(calls._mcp_timeout_for("baseline"), 120)
 
     def test_exit_list_tools_have_bounded_defaults(self):
         """No list tool may DEFAULT to unbounded — the `audit limit=0` default was the bug."""
@@ -791,7 +792,7 @@ class TestFastMcpStartupSmoke(unittest.TestCase):
     def test_build_server_evaluates_every_tool_signature(self):
         import asyncio
 
-        server = MS.build_server()                         # the 0.0.14 crash was HERE
+        server = sdk.build_server()                         # the 0.0.14 crash was HERE
         tools = asyncio.run(server.list_tools())           # ...or here, per-tool
         self.assertEqual(len(tools), len(TOOLS))
         self.assertEqual({t.name for t in tools}, {t.name for t in TOOLS})
@@ -811,7 +812,7 @@ class TestFastMcpStartupSmoke(unittest.TestCase):
             with self.subTest(tool=spec.name):
                 srv = FastMCP("smoke")
                 try:
-                    srv.add_tool(MS._serve(spec.fn, name=spec.name, kind=spec.kind),
+                    srv.add_tool(calls._serve(spec.fn, name=spec.name, kind=spec.kind),
                                  name=spec.name)
                     got = asyncio.run(srv.list_tools())
                 except Exception as exc:                   # noqa: BLE001 - the smoke IS the catch

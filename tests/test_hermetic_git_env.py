@@ -53,7 +53,7 @@ def _child(code, extra_env, cwd=None):
     env = dict(os.environ)
     env.update(extra_env)
     env["PYTHONPATH"] = TESTS
-    return subprocess.run([sys.executable, "-c", textwrap.dedent(code)], env=env, cwd=cwd or TESTS,
+    return subprocess.run([sys.executable, "-c", textwrap.dedent(code)], env=_support.child_env(env), cwd=cwd or TESTS,
                           capture_output=True, text=True, stdin=subprocess.DEVNULL)
 
 

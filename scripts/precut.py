@@ -244,7 +244,7 @@ def touched_modules():
     stems.discard("")
     _report_skipped([p for p in elsewhere if not is_integration_module(p)])
     _LAST_TOUCHED_INTEGRATION[:] = sorted(p for p in elsewhere if is_integration_module(p))
-    # A changed `src/` module, a test HELPER (`_mutant_sweep.py`), a workflow or a tracker has no
+    # A changed `src/` module, a test HELPER (the mutant sweep (deleted at 0.0.32 M0)), a workflow or a tracker has no
     # test of its own name. Find its readers by the thing that cannot hide: they name it.
     if stems or exact:
         bodies = {}

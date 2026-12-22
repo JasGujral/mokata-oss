@@ -354,7 +354,7 @@ class TheRefusalSendsYouToTheRightPlace(unittest.TestCase):
 
 
 class TheFourPinsTheREVIEWMUTANTSExposedAsMissing(unittest.TestCase):
-    """🔴 Four mutants in `tests/_stage14_review_mutants.sh` SURVIVED this file on their first run —
+    """🔴 Four mutants in its mutant driver (deleted at 0.0.32 M0) SURVIVED this file on their first run —
     B1, B2, B4 and B7 — each a review finding whose FIX was in place and whose fix nothing graded.
     Which is the same mistake as the thing being fixed, one level up (§7i)."""
 

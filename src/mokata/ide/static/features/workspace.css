@@ -1,0 +1,61 @@
+/* mokata ide — the workspace (0.0.32 H5c): splitters, the two groups, the Full file view, "what's new".
+   H5c's own stylesheet (app.css and its tokens are H5a's; the narrow-width routes are H5b's). Only tokens are used. */
+
+/* ------------------------------------------------------------------ splitters (static/modules/splitter.js) */
+.shell { position: relative; }
+.ws-split { position: absolute; z-index: 4; background: transparent; touch-action: none; }
+.ws-split-x { top: 0; bottom: 0; width: 6px; cursor: ew-resize; }
+.ws-split:hover, .ws-split:focus-visible { background: var(--line2); }
+.ws-split:focus-visible, .term-split:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.ws-split-left { left: calc(var(--ws-left, 300px) - 3px); }
+.ws-split-insp { right: calc(var(--ws-insp, 320px) - 3px); }
+body[data-side="0"] .ws-split-left, body[data-insp="0"] .ws-split-insp { display: none; }
+.ws-split-claude { display: none; left: 0; }
+
+@media (min-width: 1101px) {
+  body[data-side="1"][data-insp="1"] .shell { grid-template-columns: var(--ws-left, 300px) minmax(0, 1fr) var(--ws-insp, 320px); }
+  body[data-side="1"][data-insp="0"] .shell { grid-template-columns: var(--ws-left, 300px) minmax(0, 1fr); }
+  body[data-side="0"][data-insp="1"] .shell { grid-template-columns: minmax(0, 1fr) var(--ws-insp, 320px); }
+}
+@media (min-width: 761px) and (max-width: 1100px) {
+  body[data-side="1"] .shell, body[data-side="1"][data-insp="0"] .shell { grid-template-columns: var(--ws-left, 260px) minmax(0, 1fr); }
+  .ws-split-insp { display: none; }
+}
+@media (max-width: 760px) {
+  .ws-split-x { display: none; }
+}
+
+/* ------------------------------------------------------------------ the Claude group (static/modules/workspace.js) */
+@media (min-width: 761px) {
+  body[data-ws-layout="side"][data-ws-claude="1"] .shell { margin-right: var(--ws-claude, 40vw); }
+  body[data-ws-layout="side"] #term-drawer:not([hidden]) {
+    position: fixed; top: var(--ws-top, 48px); right: 0; bottom: 0; width: var(--ws-claude, 40vw);
+    height: auto !important; min-height: 0; border-top: 0; border-left: 1px solid var(--line); z-index: 5;
+  }
+  body[data-ws-layout="side"] #term-drawer .term-split { display: none; }
+  body[data-ws-layout="side"] #term-drawer .ws-split-claude { display: block; }
+  body[data-ws-layout="side"] #term-drawer { padding-left: var(--sp-2); }
+}
+body[data-ws-layout="claude"][data-ws-claude="1"] .shell { display: none; }
+body[data-ws-layout="claude"] #term-drawer:not([hidden]) { flex: 1; height: auto !important; }
+body[data-ws-layout="claude"] #term-drawer .term-split { display: none; }
+
+/* ------------------------------------------------------------------ the Full file view (static/modules/fullfile.js) */
+.ff-bar { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; }
+.ff-title { margin: 0; font-size: var(--fs-3); font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ff-scroll { flex: 1; min-height: 0; overflow: auto; }
+.ff-body { font-size: var(--fs-2); line-height: 1.45; padding: var(--sp-1) 0; }
+.ff-line { display: grid; grid-template-columns: 48px 48px 16px minmax(0, 1fr); white-space: pre; }
+.ff-no { color: var(--muted); text-align: right; padding-right: var(--sp-2); user-select: none; }
+.ff-sign { color: var(--muted); user-select: none; }
+.ff-add { background: var(--add-bg, rgba(46, 160, 67, .15)); }
+.ff-del { background: var(--del-bg, rgba(248, 81, 73, .15)); }
+.ff-change:focus { outline: 2px solid var(--focus); outline-offset: -2px; }
+.ff-body[data-show="old"] .ff-add, .ff-body[data-show="new"] .ff-del { display: none; }
+.ff-body[data-show="old"] .ff-new, .ff-body[data-show="new"] .ff-old { visibility: hidden; }
+.ff-pick[aria-checked="true"] { border-color: var(--accent-ink); color: var(--text); font-weight: 600; }
+
+/* ------------------------------------------------------------------ what's new (static/modules/whatsnew.js) */
+.ws-new { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2); padding: var(--sp-1) var(--sp-3);
+  border-bottom: 1px solid var(--line); background: var(--panel2); font-size: var(--fs-2); }
+.ws-new-body { flex-basis: 100%; max-height: 40vh; overflow: auto; }

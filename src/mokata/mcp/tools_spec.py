@@ -276,8 +276,11 @@ def _prior_art_emit_refusal(store: Any) -> Optional[Dict[str, Any]]:
 EMIT_ARGS_PREFIX = "spec_emit_args__"
 
 #: The four spec fields a call needs unless it redeems a saved proposal by id.
-EMIT_REQUIRED = ("title", "criteria", "tests", "tasks")
+EMIT_REQUIRED = ("title", "criteria", "tests", "tasks", "non_goals")
 _EMIT_SAVED = EMIT_REQUIRED + ("approach", "domains", "scope", "clarifications", "assumptions")
+#: 0.0.32 G1 — the `non_goals` argument, shared by emit and amend.
+_NON_GOALS = ("What this change will NOT do, one item each; [] states there are none. Required. "
+              "Put the enforceable ones in `scope.deferred` too.")
 
 
 def _save_emit_args(surface: Any, proposal_id: Any, args: Dict[str, Any]) -> None:
@@ -409,22 +412,24 @@ def spec_emit(
             description="At most 5 recorded clarifying questions with their answers.")] = None,
         assumptions: Annotated[Optional[List[Assumption]], Field(
             description="Assumptions covering any unanswered clarification.")] = None,
+        non_goals: Annotated[Optional[List[str]], Field(description=_NON_GOALS)] = None,
         route: Annotated[str, Field(description=_ROUTE)] = "",
         proposal_id: Annotated[str, Field(description=_PROPOSAL)] = "") -> Dict[str, Any]:
     """Emit the spec for this run: record acceptance criteria, their tests and the task plan as one human-approved write.
 
-    Call it once the approach is agreed and before any implementation. Every criterion needs a test (`tests[].ac_ids`) and a task (`tasks[].ac_ids`); each task scope must sit inside `scope.authorized`. A `ui` criterion also needs all five `states`. Re-emitting supersedes the earlier version, unless work is already in flight; then use `spec_amend`. To commit after a human approves, call again with `proposal_id` ALONE: the approved payload is committed exactly as approved (re-sending it is optional; a payload that differs is refused as `content-changed`).
+    Call it once the approach is agreed and before any implementation. State `non_goals` (what this change will not do; [] for none). Every criterion needs a test (`tests[].ac_ids`) and a task (`tasks[].ac_ids`); each task scope must sit inside `scope.authorized`. A `ui` criterion also needs all five `states`. Re-emitting supersedes the earlier version, unless work is already in flight; then use `spec_amend`. To commit after a human approves, call again with `proposal_id` ALONE: the approved payload is committed exactly as approved (re-sending it is optional; a payload that differs is refused as `content-changed`).
 
     Returns: `proposed` with a `proposal_id` (the spec itself is not written yet), then `committed` with `version` and `ac_count`; or `blocked` naming the gate that refused.
     Errors: refused (invalid_input) when the payload is malformed, a required field is missing with no `proposal_id`, or a bare `proposal_id` has no saved payload.
     """
-    from ..engine.emit import (EMIT_KIND, EMIT_TARGET, EMIT_TOOL, REEMIT_GATE, note_supersede,
-                               preview_content, reemit_verdict, replacement_preview, spec_commit,
-                               spec_for_emit)
+    from ..engine.emit import (EMIT_KIND, EMIT_TARGET, EMIT_TOOL, REEMIT_GATE, emit_door,
+                               note_supersede, preview_content, reemit_verdict, replacement_preview,
+                               spec_commit)
     from ..engine.completeness import run_completeness_gate, standalone_note
 
     surface = _surface(path)
-    given: Dict[str, Any] = {"title": title, "criteria": criteria, "tests": tests, "tasks": tasks}
+    given: Dict[str, Any] = {"title": title, "criteria": criteria, "tests": tests, "tasks": tasks,
+                             "non_goals": non_goals}
     absent = [k for k in EMIT_REQUIRED if given[k] is None or given[k] == ""]
     if proposal_id and len(absent) == len(EMIT_REQUIRED):
         # OSS #82 item 4 — the bare id redeems: reload exactly the args that proposal hashed.
@@ -437,6 +442,7 @@ def spec_emit(
         approach, domains = saved.get("approach") or "", saved.get("domains") or []
         scope = saved.get("scope") or None
         clarifications, assumptions = saved.get("clarifications"), saved.get("assumptions")
+        non_goals = saved.get("non_goals")      # as saved: a stated [] stays [] (G1)
         route = saved.get("route") or ""
     else:
         # Absent, not empty: an explicit `tests=[]` is a GIVEN (wrong) answer, and the completeness
@@ -450,8 +456,10 @@ def spec_emit(
     payload = {"title": title, "criteria": criteria or [], "tests": tests or [],
                "approach": approach, "domains": domains or [], "scope": scope,
                "tasks": tasks, "clarifications": clarifications, "assumptions": assumptions}
+    if non_goals is not None:
+        payload["non_goals"] = non_goals
     try:
-        spec, test_refs = spec_for_emit(payload, surface.root)
+        spec, test_refs = emit_door(payload, surface.root)
     except ValueError as exc:
         # A spec the engine cannot parse is the caller's fault; its message says which part.
         raise ValidationError("spec", str(exc)) from exc
@@ -466,7 +474,7 @@ def spec_emit(
     args = {"path": path, "title": title, "criteria": criteria or [], "tests": tests or [],
             "approach": approach, "domains": domains or [], "scope": scope or {},
             "tasks": tasks or [], "clarifications": clarifications or [],
-            "assumptions": assumptions or []}
+            "assumptions": assumptions or [], "non_goals": list(spec.non_goals or [])}
     if route:
         args["route"] = route            # 0.0.31 X1 — only when sent: every other hash is unchanged
     # O14 — a retried redeem is answered from the record, before any gate runs or counts a cycle.
@@ -706,25 +714,28 @@ def spec_amend(
             description="At most 5 recorded clarifying questions with their answers.")] = None,
         assumptions: Annotated[Optional[List[Assumption]], Field(
             description="Assumptions covering any unanswered clarification.")] = None,
+        non_goals: Annotated[Optional[List[str]], Field(description=_NON_GOALS)] = None,
         route: Annotated[str, Field(description=_AMEND_ROUTE)] = "",
         proposal_id: Annotated[str, Field(description=_PROPOSAL)] = "") -> Dict[str, Any]:
     """Amend the emitted spec when work needs to change what was approved; the run drops back to the spec phase until a human approves.
 
-    Calling it blocks development writes at once. Send the WHOLE amended spec (title, criteria, tests, tasks, scope) plus `reason`; `item` names a deferred item being released. The amendment must re-pass completeness and, if scope widens, the blast radius. It lands as the next version with the diff recorded; new criteria then owe a failing test. A request for deferred work is permission to ask, never to build.
+    Calling it blocks development writes at once. Send the WHOLE amended spec (title, criteria, tests, tasks, scope, non_goals) plus `reason`; `item` names a deferred item being released. The amendment must re-pass completeness and, if scope widens, the blast radius. It lands as the next version with the diff recorded; new criteria then owe a failing test. A request for deferred work is permission to ask, never to build.
 
     Returns: `proposed` with a `proposal_id` and the diff, then `committed` with `version`; or `blocked` naming the gate and how to abort.
     Errors: refused (invalid_input) when the amended spec is malformed.
     """
     from ..committed_specs import resolution_lines
     from ..engine.amend import AMEND_TOOL, begin_amend, finish_amend
-    from ..engine.emit import spec_for_emit
+    from ..engine.emit import emit_door
 
     surface = _surface(path)
     payload = {"title": title, "criteria": criteria or [], "tests": tests or [],
                "approach": approach, "domains": domains or [], "scope": scope,
                "tasks": tasks, "clarifications": clarifications, "assumptions": assumptions}
+    if non_goals is not None:
+        payload["non_goals"] = non_goals
     try:
-        spec, test_refs = spec_for_emit(payload, surface.root)
+        spec, test_refs = emit_door(payload, surface.root)
     except ValueError as exc:
         raise ValidationError("spec", str(exc)) from exc
 
@@ -740,7 +751,8 @@ def spec_amend(
     args = {"path": path, "title": title, "criteria": criteria or [], "tests": tests or [],
             "approach": approach, "domains": domains or [], "scope": scope or {},
             "tasks": tasks or [], "clarifications": clarifications or [],
-            "assumptions": assumptions or [], "reason": reason, "item": item}
+            "assumptions": assumptions or [], "non_goals": list(spec.non_goals or []),
+            "reason": reason, "item": item}
     if route:
         args["route"] = route            # 0.0.31 X1 — only when sent: every other hash is unchanged
     # O14 — a retried redeem is answered BEFORE the regression below, never re-run through it.

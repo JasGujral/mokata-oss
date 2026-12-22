@@ -1,6 +1,6 @@
 """F10 — where a `--wrap` command comes from, and who approved it running through a shell.
 
-`hook_cli._run_wrapped` ends in `subprocess.run(command, shell=True)` under a `# nosec B602`
+`hook_statusline._run_wrapped` ends in `subprocess.run(command, shell=True)` under a `# nosec B602`
 whose written justification says the string is *"the user's OWN pre-existing statusLine
 command"* and *"Not attacker input."* That is a claim about the CALLER GRAPH, asserted in a
 comment, unchanged since `9684b62` (0.0.5) — and nothing in the tree would have noticed it
@@ -52,8 +52,10 @@ import unittest
 from pathlib import Path
 
 import _support  # noqa: F401  (puts src/ on the path)
+import _split_family as _F
 
-from mokata import harness_setup, hook_cli, onboarding
+from mokata import harness_setup, onboarding
+from mokata import hook_statusline
 from mokata import harness_merge
 from mokata import harness_apply
 from mokata.harness_setup import SetupError
@@ -195,7 +197,7 @@ class TestNosecJustificationIsDerivable(unittest.TestCase):
                                                             # pinned in test_b29's
                                                             # RefusedLinesAreNeverSilent)
              ("harness_setup.py", "_statusline_command"),      # writes it
-             ("hook_cli.py", "statusline_main")],              # reads it
+             ("hook_statusline.py", "statusline_main")],              # reads it
             "a second writer or reader of `--wrap` means the nosec's caller-graph claim "
             f"covers a path nobody checked: {sorted(sites)}")
 
@@ -228,7 +230,7 @@ class TestNosecJustificationIsDerivable(unittest.TestCase):
         self.assertEqual(writes, ["path"])
 
     def test_run_wrapped_has_exactly_one_caller_and_it_is_fed_from_argv(self):
-        sites = call_sites(_src(hook_cli), "_run_wrapped")
+        sites = call_sites(_F.source_of_file(hook_statusline.__file__), "_run_wrapped")
         self.assertEqual([fn for fn, _ in sites], ["statusline_main"])
         first = sites[0][1].args[0]
         self.assertIsInstance(first, ast.Attribute)
@@ -537,7 +539,7 @@ class TestShellSemanticsSurvive(unittest.TestCase):
     them is worse than the row, so each is a real shell, not a mock."""
 
     def test_a_pipe_still_works(self):
-        self.assertEqual(hook_cli._run_wrapped("echo hello | tr a-z A-Z", ""), "HELLO")
+        self.assertEqual(hook_statusline._run_wrapped("echo hello | tr a-z A-Z", ""), "HELLO")
 
     @unittest.skipIf(os.name == "nt", _NT_SHELL_REASON)
     def test_a_shell_variable_still_expands(self):
@@ -556,12 +558,12 @@ class TestShellSemanticsSurvive(unittest.TestCase):
         claim the product is right."""
         os.environ["MOKATA_F10_PROBE"] = "expanded"
         try:
-            self.assertEqual(hook_cli._run_wrapped("echo $MOKATA_F10_PROBE", ""), "expanded")
+            self.assertEqual(hook_statusline._run_wrapped("echo $MOKATA_F10_PROBE", ""), "expanded")
         finally:
             os.environ.pop("MOKATA_F10_PROBE", None)
 
     def test_the_payload_still_reaches_the_wrapped_command_on_stdin(self):
-        self.assertEqual(hook_cli._run_wrapped("cat | head -1", "payload-line\nsecond"),
+        self.assertEqual(hook_statusline._run_wrapped("cat | head -1", "payload-line\nsecond"),
                          "payload-line")
 
     def test_a_pipe_survives_the_round_trip_through_settings_json(self):
@@ -576,7 +578,7 @@ class TestShellSemanticsSurvive(unittest.TestCase):
             self.assertIn("--wrap", argv)
             recovered = argv[argv.index("--wrap") + 1]
             self.assertEqual(recovered, "echo hello | tr a-z A-Z")
-            self.assertEqual(hook_cli._run_wrapped(recovered, ""), "HELLO")
+            self.assertEqual(hook_statusline._run_wrapped(recovered, ""), "HELLO")
 
     def test_statusline_main_prints_the_wrapped_output(self):
         """The test OWNS the directory the badge is asked about (0.0.28 W5, `LOCAL-FULL-VENV`).
@@ -589,7 +591,7 @@ class TestShellSemanticsSurvive(unittest.TestCase):
             payload = json.dumps({"workspace": {"current_dir": d}, "session_id": "S1"})
             buf = io.StringIO()
             with _support.stdin_is(io.StringIO(payload)), contextlib.redirect_stdout(buf):
-                rc = hook_cli.statusline_main(["--wrap", "echo hi | tr a-z A-Z"])
+                rc = hook_statusline.statusline_main(["--wrap", "echo hi | tr a-z A-Z"])
         self.assertEqual(rc, 0)
         self.assertEqual(buf.getvalue().strip(), "HI")
 

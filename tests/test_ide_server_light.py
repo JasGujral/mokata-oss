@@ -83,7 +83,8 @@ class OneLayerPerRepo(unittest.TestCase):
     def test_the_server_closes_layers_on_the_way_out(self):
         import inspect
         from mokata.ide import server
-        src = inspect.getsource(server.serve)
+        from mokata.ide import serving
+        src = inspect.getsource(serving.serve)
         self.assertIn("nav.close_layers()", src.split("finally:", 1)[1])
 
 

@@ -93,16 +93,44 @@
              ambiguous: "only an ambiguous test id — not proven" }[a.status] || a.status) + (a.note ? ` (${a.note})` : "");
   }
   function covWord(c) {
-    return { covered: "covered", untested: "untested — no test reaches it",
+    return { covered: "covered", untested: "untested — no test covers it",
              unknown: "coverage unknown (lexical answer or a cut radius)",
-             pending: "blast radius on request", test: "a test" }[c.coverage] || c.coverage;
+             pending: "impact on request", test: "a test" }[c.coverage] || c.coverage;
   }
   function when(ts) {
     if (!ts) return "—";
     try { return new Date(ts * 1000).toISOString().replace("T", " ").slice(0, 19); } catch (_e) { return String(ts); }
   }
 
-  MK.proof = { layout, riskClass, tddWord, acWord, covWord, ambiguousWord };
+  // ------------------------------------------------------------------------ the proof sentence
+  // 0.0.32 H5a (IDE-10, RD-6): ONE line — "N of M acceptance criteria proven · K untested · gates
+  // passed|failed|not run", each part a link to its detail. It leads the Proof view and sits above
+  // the diff in Review; one wording, built here. Four states, never collapsed (doc 85 §7g): no spec ·
+  // could not read · a spec with no criteria · the sentence; "Checking proof…" (never a number) while
+  // the answer is on its way. The count is of the WHOLE spec: every page of ACs is read.
+  function gatesWord(gates) {
+    const g = gates || [];
+    if (g.some((x) => x.verdict === "red")) return "failed";
+    if (g.length && g.every((x) => x.verdict === "passed")) return "passed";
+    return "not run";
+  }
+  function sentence(t, why) {
+    if (why && why.error) return { state: "error", parts: [{ text: "Could not read proof", part: "proof" }] };
+    if (why && why.noSpec) return { state: "none", parts: [{ text: "No spec for this change", part: "proof" }] };
+    if (!t) return { state: "loading", parts: [{ text: "Checking proof…", part: "" }] };
+    const acs = (t.nodes && t.nodes.acs) || [];
+    const total = t.page && typeof t.page.total_acs === "number" ? t.page.total_acs : acs.length;
+    if (!total) return { state: "empty", parts: [{ text: "The spec has no acceptance criteria", part: "proof" }] };
+    const proven = acs.filter((a) => a.status === "proven").length;
+    const untested = ((t.risk && t.risk.untested_acs) || []).length;
+    return { state: "sentence", parts: [
+      { text: `${proven} of ${total} acceptance criteria proven`, part: "proven" },
+      { text: `${untested} untested`, part: "untested" },
+      { text: `gates ${gatesWord(t.gates)}`, part: "gates" },
+    ] };
+  }
+
+  MK.proof = { layout, riskClass, tddWord, acWord, covWord, ambiguousWord, sentence, gatesWord };
   if (typeof document === "undefined" || typeof document.createElementNS !== "function") return;
 
   // ------------------------------------------------------------------------ the view
@@ -126,6 +154,42 @@
     b.type = "button"; b.title = title || label;
     b.addEventListener("click", fn);
     return b;
+  }
+
+  function drawSentence(host, s, open) {
+    host.replaceChildren();
+    host.dataset.state = s.state;
+    s.parts.forEach((p, i) => {
+      if (i) host.append(document.createTextNode(" · "));
+      if (!p.part) { host.append(document.createTextNode(p.text)); return; }
+      const a = el("a", "proof-part", p.text);
+      a.href = "#proof";
+      a.dataset.part = p.part;
+      a.addEventListener("click", (e) => { e.preventDefault(); open(p.part); });
+      host.append(a);
+    });
+  }
+  // every page of the trace for `q`, its ACs merged (null on a failed read)
+  async function wholeTrace(q, signal) {
+    const first = await MK.api("/api/proof?" + qs(q), undefined, { signal });
+    if (!first || first.error) return null;
+    const acs = [...((first.nodes && first.nodes.acs) || [])];
+    let next = first.page ? first.page.next : null;
+    while (next !== null && next !== undefined) {
+      const more = await MK.api("/api/proof?" + qs(Object.assign({}, q, { page: next })), undefined, { signal });
+      if (!more || more.error) return null;
+      acs.push(...((more.nodes && more.nodes.acs) || []));
+      next = more.page ? more.page.next : null;
+    }
+    return Object.assign({}, first, { nodes: Object.assign({}, first.nodes, { acs }) });
+  }
+  // the sentence for target `q` (null = no target): settled, never partial
+  async function sentenceFor(q, signal, known) {
+    if (!q) return sentence(null, { noSpec: true });
+    const t = known && known.page && (known.page.next === null || known.page.next === undefined) ? known : await wholeTrace(q, signal);
+    if (!t) return sentence(null, { error: true });
+    if (!q.run && !(t.page && t.page.total_acs)) return sentence(null, { noSpec: true });
+    return sentence(t);
   }
 
   async function loadTargets() {
@@ -219,12 +283,20 @@
     const t = trace, r = t.risk;
     summaryEl.replaceChildren();
     const title = el("h2", "", `Proof · ${t.target.title}`);
-    summaryEl.append(title);
+    const line = el("p", "proof-line pf-line");
+    line.setAttribute("aria-live", "polite");
+    drawSentence(line, sentence(null), () => {});
+    const mine = abort;
+    sentenceFor(query, mine ? mine.signal : undefined, t).then((s) => { if (trace === t) drawSentence(line, s, focusPart); })
+      .catch(() => { if (trace === t) drawSentence(line, sentence(null, { error: true }), focusPart); });
+    const details = el("details", "pf-details");
+    details.append(el("summary", "", "Details"));
+    summaryEl.append(title, line, details);
     const facts = el("p", "pf-facts",
       `${t.page.total_acs} AC(s) · ${t.page.total_tests} test(s) · ${t.page.total_code} changed definition(s) · ` +
-      `${t.files.length} file(s) · graph: ${t.graph.basis}${t.graph.backend ? " (" + t.graph.backend + ")" : ""}` +
+      `${t.files.length} file(s) · graph: ${t.graph.basis}` +
       (t.record.last_suite ? ` · ${t.record.last_suite.said || "the last test run cannot be read — re-run the tests"} (${t.record.last_suite.command || "?"})` : " · no suite run recorded"));
-    summaryEl.append(facts);
+    details.append(facts);
     const chips = el("div", "pf-chips");
     chip(chips, `${r.untested_acs.length} untested AC`, r.untested_acs.length ? "bad" : "ok");
     chip(chips, `${r.red_acs.length} red AC`, r.red_acs.length ? "bad" : "ok");
@@ -239,11 +311,11 @@
     chip(chips, `${r.gates_skipped.length} gate(s) skipped`, r.gates_skipped.length ? "warn" : "ok");
     chip(chips, `blast fan-in ${r.blast.fan_in_total}` + (r.blast.cut ? ` (${r.blast.cut} cut)` : ""), "info");
     chip(chips, `risk score ${r.score}`, r.score ? "warn" : "ok");
-    summaryEl.append(chips);
+    details.append(chips);
     if (t.note) summaryEl.append(el("p", "pf-note", t.note));
 
     riskEl.replaceChildren(el("span", "pf-lbl", "risk overlay:"));
-    for (const [k, label] of [["untested", "untested"], ["tdd", "not TDD-proven"], ["blast", "blast radius"], ["gates", "gates"]]) {
+    for (const [k, label] of [["untested", "untested"], ["tdd", "not TDD-proven"], ["blast", "impact"], ["gates", "gates"]]) {
       const lab = el("label", "pf-toggle");
       const cb = el("input"); cb.type = "checkbox"; cb.checked = over[k];
       cb.addEventListener("change", () => { over[k] = cb.checked; drawFlow(); drawTable(); });
@@ -253,6 +325,12 @@
     drawFlow();
     drawTable();
     drawPager();
+  }
+
+  function focusPart(part) {
+    if (part === "untested") { over.untested = true; over.tdd = false; over.blast = false; over.gates = false; render(); }
+    const at = part === "gates" ? tableHost : svgHost;
+    if (at && at.scrollIntoView) at.scrollIntoView({ block: "start" });
   }
 
   function chip(host, text, cls) { host.append(el("span", "pf-chip pf-" + cls, text)); }
@@ -282,7 +360,7 @@
     const width = Math.max(600, svgHost.clientWidth || 900);
     const L = layout(trace, width, 200);
     const s = svg("svg", { width, height: L.height, viewBox: `0 0 ${width} ${L.height}`, class: "pf-svg", role: "img" });
-    s.setAttribute("aria-label", "AC to test to code trace");
+    s.setAttribute("aria-label", "Proof trace");
     const heads = ["acceptance criteria", "tests", "changed code"];
     const colW = L.nodes.length ? L.nodes[0].w : Math.floor((width - 64) / 3);
     heads.forEach((h, i) => {
@@ -394,6 +472,27 @@
     pagerEl.append(button("Refresh", "Re-build the trace", load));
   }
 
+  // The review line's refresher: one in-flight fetch at a time; stop() aborts it and silences a late answer.
+  function reviewLineFor(host) {
+    let ctl = null, dead = false;
+    async function update() {
+      if (dead) return;
+      if (ctl) ctl.abort();
+      const mine = (ctl = new AbortController());
+      drawSentence(host, sentence(null), () => {});
+      let s;
+      try {
+        const tg = await MK.api("/api/proof/targets", undefined, { signal: mine.signal });
+        s = !tg || tg.error ? sentence(null, { error: true }) : await sentenceFor(tg.default || null, mine.signal);
+      } catch (e) {
+        if (e && e.name === "AbortError") return;
+        s = sentence(null, { error: true });
+      }
+      if (mine === ctl && !dead) drawSentence(host, s, () => MK.setMode("proof"));
+    }
+    return { update, stop() { dead = true; if (ctl) ctl.abort(); ctl = null; } };
+  }
+
   window.mokataIDE.register({
     id: "proof",
     commands: [{ id: "proof.open", title: "Proof: AC → test → code trace", run: () => window.mokataIDE.show("proof"),
@@ -402,8 +501,13 @@
     // a disclosure at its top, Tests by AC (§5 #35, review.js) sits under the trace.
     panels: typeof document.createElement !== "function" ? [] : [{
       id: "proof", title: "Proof", tab: "review", full: true, order: 10,
-      mount(_sec, view) {
+      // The line above the diff in Review (core markup #proof-line): the default target's sentence. Proof is its one
+      // writer; it refreshes through the registry's tab-shown service (ctx.core), not a listener on the core tab.
+      slots: ["proof-line"],
+      mount(view, ctx) {
         viewEl = view;
+        const reviewLine = reviewLineFor(ctx.slots["proof-line"]);
+        const unwatch = ctx.core.onTabShown ? ctx.core.onTabShown("review", reviewLine.update) : () => {};
         const pick = document.createElement("details");
         pick.className = "pf-pickbox";
         const sum = el("summary", "small", "What to prove — a run, a session, the working tree or a commit range");
@@ -432,12 +536,18 @@
         tests.append(th, testsHost);
         view.append(summaryEl, riskEl, svgHost, legendEl, pagerEl, tableHost, tests);
         if (MK.testsByAC) MK.testsByAC.mount(testsHost);
-      },
-      onShow() {
-        if (!targets) loadTargets(); else if (trace) render();
-        // review.js may load after this file: mount (idempotent) on first show, then read
-        if (MK.testsByAC) { MK.testsByAC.mount(testsHost); MK.testsByAC.load(); }
+        return {
+          update() {
+            if (!targets) loadTargets(); else if (trace) render();
+            // review.js may load after this file: mount (idempotent) on first show, then read
+            if (MK.testsByAC) { MK.testsByAC.mount(testsHost); MK.testsByAC.load(); }
+          },
+          // Proof holds nothing outside its host: no listener, timer or observer on the page. Its nodes go with
+          // the host; the next mount builds them again and re-reads.
+          dispose() { unwatch(); reviewLine.stop(); if (abort) abort.abort(); abort = null; targets = null; trace = null; },
+        };
       },
     }],
   });
+
 })();

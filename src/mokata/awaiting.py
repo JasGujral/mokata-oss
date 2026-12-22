@@ -299,7 +299,7 @@ def liveness_lines() -> List[str]:
     ever retuned, this line moves with it. Informational; never raises, never affects doctor's exit."""
     try:
         from .baseline import BASELINE_SILENCE_SECONDS
-        from .mcp.server import MCP_SURFACE_TIMEOUT_SECONDS
+        from .mcp.calls import MCP_SURFACE_TIMEOUT_SECONDS
         return [
             f"mokata liveness: every MCP call answers within {MCP_SURFACE_TIMEOUT_SECONDS:g}s; work "
             "still going answers `running` with its progress and continues — re-call it with the "

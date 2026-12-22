@@ -4,7 +4,7 @@ mokata treats **wall-clock latency as a measured, gated constraint** — the hot
 every turn or session must feel instant, so each has a budget and the test suite asserts it stays
 under that budget on a realistic fixture.
 
-> This is **wall-clock latency** — distinct from the **token** budget (`mokata budget`, the F5
+> This is **wall-clock latency** — distinct from the **token** budget (`mokata budget`, the
 > savings readout), which is about tokens, not milliseconds.
 
 ## The budget table

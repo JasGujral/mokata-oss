@@ -30,6 +30,7 @@ from unittest import mock
 
 from mokata import adoption_modes as AM
 from mokata import hook_cli
+from mokata import hook_io
 from mokata.init import init_repo
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -72,7 +73,7 @@ def _briefing(d, *, presence, mokata_on_path):
 
     buf = io.StringIO()
     with mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": d}), \
-            mock.patch.object(hook_cli, "_payload_from_stdin",
+            mock.patch.object(hook_io, "_payload_from_stdin",
                               return_value={"cwd": d, "session_id": "S-i04",
                                             "source": "startup"}), \
             mock.patch.object(AM, "first_session_check", side_effect=check), \

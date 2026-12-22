@@ -469,7 +469,7 @@ def _release(d: str) -> None:
 def compute(root: str, surface, route: str) -> dict:
     """Every producer's answer, computed the slow way (here, off the hook)."""
     from .bootstrap import _wiring_drift_line
-    from .hook_cli import _intentions_due, _mcp_reachability_warning, _mode_dependencies_missing
+    from .hook_session import _intentions_due, _mcp_reachability_warning, _mode_dependencies_missing
     from .live_context import git_line
     from .skills_visibility import briefing_offer
     return {GIT: git_line(root),

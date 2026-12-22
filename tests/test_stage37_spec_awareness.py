@@ -296,32 +296,32 @@ class TestMcpSpecCheck(unittest.TestCase):
             SPEC_STATE_KEY, _spec("Payments", "process_payment idempotent").to_dict())
 
     def test_blocked_without_confirm_then_confirmed(self):
-        from mokata import mcp_server as M
+        from mokata.mcp import tools_write
         with tempfile.TemporaryDirectory() as d:
             self._repo_with_spec(d)
-            res = M.spec_check(path=d, symbols="process_payment")
+            res = tools_write.spec_check(path=d, symbols="process_payment")
             self.assertEqual(res["status"], "blocked")
             self.assertTrue(res["conflicts"])
 
             # SI.3: a `confirm=True` the MODEL types is not consent. The deviation is only
             # recorded once a HUMAN mints the approval (`mokata approve <id>`) and the model
             # redeems it by id — which is exactly what mcp_commit drives.
-            res = mcp_commit(M.spec_check, path=d, symbols="process_payment")
+            res = mcp_commit(tools_write.spec_check, path=d, symbols="process_payment")
             self.assertEqual(res["status"], "confirmed")
             self.assertTrue(res["committed"])
 
     def test_ok_when_unrelated(self):
-        from mokata import mcp_server as M
+        from mokata.mcp import tools_write
         with tempfile.TemporaryDirectory() as d:
             self._repo_with_spec(d)
-            res = M.spec_check(path=d, symbols="unrelated_fn")
+            res = tools_write.spec_check(path=d, symbols="unrelated_fn")
             self.assertEqual(res["status"], "ok")
 
     def test_skipped_when_no_corpus(self):
-        from mokata import mcp_server as M
+        from mokata.mcp import tools_write
         with tempfile.TemporaryDirectory() as d:
             init_repo(root=d, profile="full", assume_yes=True, out=_silent)
-            res = M.spec_check(path=d, symbols="anything")
+            res = tools_write.spec_check(path=d, symbols="anything")
             self.assertEqual(res["status"], "skipped")
 
 

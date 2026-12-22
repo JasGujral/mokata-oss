@@ -344,11 +344,16 @@ class TheHostilePathLegExistsAndItsScopeIsDERIVED(unittest.TestCase):
 
     def test_the_leg_exists_and_the_cut_actually_calls_it(self):
         self.assertIn("run_hostile_path_preflight() {", self.release)
-        calls = [ln for ln in self.release.splitlines()
-                 if ln.strip() == "run_hostile_path_preflight"]
-        self.assertEqual(1, len(calls),
+        # 0.0.32 M0: the legs run through `run_leg`, which the leg loop calls once for every leg
+        # `shard_tests.py legs` orders — so "the cut calls it" is: run_leg dispatches it, and the
+        # loop calls run_leg.
+        arms = [ln for ln in self.release.splitlines()
+                if ln.strip() == "hostile) run_hostile_path_preflight ;;"]
+        self.assertEqual(1, len(arms),
                          "§7i: a leg the cut never invokes grades nothing. Defining it is not "
                          "running it.")
+        loop = [ln for ln in self.release.splitlines() if ln.strip() == 'run_leg "$LEG"']
+        self.assertEqual(1, len(loop), "the leg loop no longer calls run_leg")
 
     def test_the_declared_module_list_IS_the_derived_one(self):
         """⭐ THE ANTI-ROT ASSERTION. The row's own evidence was a by-hand run whose answer was

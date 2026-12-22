@@ -61,7 +61,8 @@ THREE = {
 def boot(root, demo=False, focus=None):
     """A fresh server app — what a restart (or a relaunch) builds."""
     from starlette.testclient import TestClient
-    from mokata.ide.server import AppState, build_app
+    from mokata.ide.server import build_app
+    from mokata.ide.appstate import AppState
     state = AppState(root, TOKEN, PORT, focus, demo)
     c = TestClient(build_app(state), base_url=BASE, follow_redirects=False)
     _pair(c)

@@ -75,7 +75,7 @@ _NEXT_FREE = re.compile(r"Next\s+free\s+number:\s*\*\*(?P<value>[^*]*)\*\*", re.
 #: A numbered document: the run of digits before the first hyphen. ⛔ THE ANCHORING LIVES IN
 #: `.match()` AND NOWHERE ELSE — deliberately not `^` as well. A property defended twice is a
 #: property no single mutation can break, and therefore one no mutant can GRADE; the redundancy
-#: would read as care and function as a blind spot. `_a15_docs_index_mutants.sh` D03 flips this
+#: would read as care and function as a blind spot. its mutant driver (deleted at 0.0.32 M0) D03 flips this
 #: one seam, and it must go RED.
 _NUMBERED = re.compile(r"(?P<number>\d+)-")
 

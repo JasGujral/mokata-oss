@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mokata"
-version = "0.0.31"
+version = "0.0.32"
 description = "The memory + seatbelt for your AI coding agent. Spec-driven TDD for Claude Code with a codebase knowledge graph and persistent memory."
 readme = "README.md"
 # PY-FLOOR-3.12 (0.0.26 L12, Jas 2026-10-22: "we can force mokata to support 3.12 and onwards").
@@ -177,6 +177,13 @@ mokata = [
     # 0.0.26 P0 — the IDE's HTTP contract (core + one file per feature) and the feature frontends
     # the page loads by listing static/features/.
     "ide/*.json",
+    # 0.0.32 H5c REL-6: the shipped copy of the Releases page the window's "what's new" note reads (byte-equal to docs/releases.md).
+    "ide/releases.md",
     "ide/features/*.json",
     "ide/static/features/*",
+    # 0.0.32 H5c (doc 115): the ES modules, each loaded as <script type="module"> by listing static/modules/.
+    "ide/static/modules/*",
+    # 0.0.32 P0I (doc 115 §4.2) — the front end's typed seams (`*.d.ts`), checked by `tsc` in CI only; the browser
+    # never loads them.
+    "ide/static/types/*",
 ]

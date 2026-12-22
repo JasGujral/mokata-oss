@@ -32,7 +32,8 @@ sys.path.insert(0, src)
 from mokata import human_acts
 human_acts._config_home = lambda: home
 from mokata.ide import server as S
-_init = S.Pairing.__init__
+from mokata.ide import pairing, serving
+_init = pairing.Pairing.__init__
 def _skewed(self, clock=None):
     def now():
         try:
@@ -41,8 +42,8 @@ def _skewed(self, clock=None):
         except (OSError, ValueError):
             return time.time()
     _init(self, clock=now)
-S.Pairing.__init__ = _skewed
-sys.exit(S.serve(repo, int(port), idle_secs=None, terminal=True, say=True))
+pairing.Pairing.__init__ = _skewed
+sys.exit(serving.serve(repo, int(port), idle_secs=None, terminal=True, say=True))
 '''
 
 _SET = r'''
@@ -144,6 +145,21 @@ class TerminalFeelsNatural(H.IdeFlow):
         p.wait_for_selector("#term-drawer", state="hidden")
         self.assertEqual("qo-open", p.evaluate("document.activeElement.id"), "focus did not come back")
 
+    def test_01b_with_nothing_to_go_back_to_the_key_still_leaves_and_never_to_body(self):
+        # H5b (AX-1): the terminal is reached with no element focused before it (the page's <body>); its one
+        # leave key, said beside it, still takes focus out — to a control a person can see, never <body>.
+        p = self.page
+        p.evaluate("() => document.activeElement && document.activeElement.blur()")
+        self.press("Control+Backquote")
+        p.wait_for_selector("#term-drawer:not([hidden])")
+        self.assertTrue(p.is_visible("#term-leave"), "the leave key is not said beside the terminal")
+        self.assertEqual("term-leave", p.get_attribute("#term-screen", "aria-describedby"))
+        self.until("document.getElementById('term-drawer').contains(document.activeElement)", "focus in the terminal")
+        self.press("Control+Backquote")
+        p.wait_for_selector("#term-drawer", state="hidden")
+        got = p.evaluate("document.activeElement === document.body ? 'body' : document.activeElement.id")
+        self.assertIn(got, ("term-toggle", "tab-review", "tab-sessions", "tab-navigate"), got)
+
     def test_02_the_passphrase_once_unlocks_and_the_top_bar_says_so(self):
         p = self.page
         self.press("Control+Backquote")
@@ -152,8 +168,10 @@ class TerminalFeelsNatural(H.IdeFlow):
         why = p.text_content("#term-pass-why")
         self.assertIn("once per window session", why)
         self.until("!document.getElementById('term-unlocked').hidden", "the unlocked control")
-        name = p.get_attribute("#term-unlocked", "aria-label")
-        self.assertTrue(re.match(r"^Terminal unlocked until \d\d:\d\d\. Lock it now$", name), name)
+        # H5a (RD-3): the control's NAME is its action in <= 3 words; the "until when" is its tooltip
+        self.assertEqual("Lock terminal", p.get_attribute("#term-unlocked", "aria-label"))
+        tip = p.get_attribute("#term-unlocked", "title")
+        self.assertTrue(re.match(r"^Terminal unlocked until \d\d:\d\d\. Lock it now$", tip), tip)
         self.assertIn("Terminal unlocked", p.text_content("#term-unlocked"))
         self.assertEqual(1, self.tabs())
         self.assertNotIn("mokata_ide_unlock_", p.evaluate("document.cookie"), "the unlock is readable by script")

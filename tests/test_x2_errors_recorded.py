@@ -490,7 +490,7 @@ def _env(cache):
 
 
 def _py(code, env, **kw):
-    return subprocess.run([sys.executable, "-c", code], env=env, capture_output=True,
+    return subprocess.run([sys.executable, "-c", code], env=_support.child_env(env), capture_output=True,
                           stdin=subprocess.DEVNULL, timeout=600, **hidden(), **kw)
 
 
@@ -662,13 +662,13 @@ def _plant(tree_src, rel, func):
 #: hook → (file, function made to raise, stdin payload). Each plant sits under a broad handler on
 #: that hook's path; the cell proves it did by the door's file.
 HOOK_PLANTS = {
-    "secret-guard": ("mokata/hook_cli.py", "_secret_verdict",
+    "secret-guard": ("mokata/hook_secret.py", "_secret_verdict",
                      '{"tool_name":"Write","tool_input":{"file_path":"a.txt","content":"x"},'
                      '"permission_mode":"default"}'),
     "gate-guard": ("mokata/selfprotect.py", "check_target",
                    '{"tool_name":"Write","tool_input":{"file_path":"a.txt","content":"x"}}'),
-    "session-start": ("mokata/hook_cli.py", "_payload_from_stdin", '{"source":"startup"}'),
-    "user-prompt-submit": ("mokata/hook_cli.py", "_prompt_envelope", '{"prompt":"hello"}'),
+    "session-start": ("mokata/hook_io.py", "_payload_from_stdin", '{"source":"startup"}'),
+    "user-prompt-submit": ("mokata/hook_prompt.py", "_prompt_envelope", '{"prompt":"hello"}'),
     "dirty-track": ("mokata_emit/__init__.py", "emit",
                     '{"tool_name":"Write","tool_input":{"file_path":"a.txt"}}'),
 }
@@ -730,7 +730,7 @@ class E8_HooksAreUnchangedByTheDoor(unittest.TestCase):
         env.update(PYTHONPATH=self.trees[kind], HOME=home, USERPROFILE=home, XDG_CACHE_HOME=cache,
                    PYTHONDONTWRITEBYTECODE="1")
         r = subprocess.run([sys.executable, "-m", "mokata_emit", sub], input=payload.encode(),
-                           cwd=cwd, env=env, capture_output=True, timeout=600, **hidden())
+                           cwd=cwd, env=_support.child_env(env), capture_output=True, timeout=600, **hidden())
         # session-start's down line names the minute it is said in; two runs may straddle one
         stamp = lambda b: re.sub(rb"\d{4}-\d\d-\d\d \d\d:\d\d", b"<when>", b)  # noqa: E731
         return (r.returncode, stamp(r.stdout), stamp(r.stderr)), _logs(cache)
@@ -761,7 +761,7 @@ class E8k_AKilledHookLeavesNoPartialFile(_Cache):
              "import sys\nfrom mokata.swallow import swallowed\n"
              "try:\n    raise ValueError('x')\nexcept Exception:\n    swallowed()\n"
              "print('ready', flush=True)\nsys.stdin.read()\n"],
-            env=_env(self.cache), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            env=_support.child_env(_env(self.cache)), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             stderr=subprocess.PIPE, **hidden())
         try:
             self.assertEqual(p.stdout.readline().strip(), b"ready")
@@ -798,7 +798,7 @@ class E10_ConcurrencyAndBounds(_Cache):
                 "for i in range(50):\n"
                 "    try:\n        raise LookupError(i)\n    except Exception:\n        swallowed()\n"
                 "print('ready', flush=True)\nsys.stdin.read()\n")
-        procs = [subprocess.Popen([sys.executable, "-c", code], env=_env(self.cache),
+        procs = [subprocess.Popen([sys.executable, "-c", code], env=_support.child_env(_env(self.cache)),
                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                   stderr=subprocess.PIPE, **hidden()) for _ in range(8)]
         try:

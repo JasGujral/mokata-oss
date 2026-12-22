@@ -25,6 +25,7 @@ from unittest import mock
 import _support  # noqa: F401  (puts src/ on the path)
 
 from mokata import hook_cli, packaging
+from mokata import hook_io
 from mokata.harness_setup import CLAUDE_CODE_BUILTIN_COMMANDS
 from mokata.harness_merge import _command_target_name
 
@@ -64,7 +65,7 @@ class EachHookFiresOnce(unittest.TestCase):
         cmds = [h["command"] for blocks in data["hooks"].values() for b in blocks for h in b["hooks"]]
         self.assertTrue(cmds)
         for c in cmds:
-            self.assertTrue(c.rstrip().endswith(hook_cli.VIA_PLUGIN_FLAG), c)
+            self.assertTrue(c.rstrip().endswith(hook_io.VIA_PLUGIN_FLAG), c)
 
     def test_the_plugin_route_stands_down_when_settings_wire_the_same_hook(self):
         calls = []

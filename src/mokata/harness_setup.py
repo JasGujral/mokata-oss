@@ -98,7 +98,7 @@ HOOK_COMMAND = "mokata-hook"
 # PreToolUse matchers (mirror hooks/hooks.json). TWO independent hooks share this event:
 #   secret-guard — the SECURITY block (G4/I1). Also matches Bash: a secret can leak through a
 #                  shell command (`echo $KEY >> ...`, a curl with a token), not just a file write.
-#   gate-guard   — TWO decisions on one event (see `hook_cli.gate_guard_main`): SELF-PROTECT (the
+#   gate-guard   — TWO decisions on one event (see `hook_gate.gate_guard_main`): SELF-PROTECT (the
 #                  0.0.16 non-overridable block on writes to installed / out-of-workspace code) and
 #                  then the SI.1 RUN-STATE GATES.
 #                  It now matches Bash TOO — SELF-PROTECT's doing. The run-state gates still decide
@@ -211,11 +211,13 @@ def local_settings_ignored(root: str) -> Optional[bool]:
     """Is `.claude/settings.local.json` git-ignored in `root`? None when git cannot say (no git,
     not a repo). Claude Code only ignores that file when IT creates it; mokata writing it first
     must not leave a hook token one `git add .` away from a commit."""
+    from . import git_parse
     import subprocess
     from .quiet_spawn import hidden
     try:
-        r = subprocess.run(["git", "-C", str(root), "check-ignore", "-q",
-                            ".claude/" + LOCAL_SETTINGS], stdin=subprocess.DEVNULL,
+        r = subprocess.run(git_parse.argv(str(root), "check-ignore", "-q",
+                                          ".claude/" + LOCAL_SETTINGS),
+                           env=git_parse.env(str(root)), stdin=subprocess.DEVNULL,
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5,
                            **hidden())
     except (OSError, subprocess.SubprocessError):
@@ -420,7 +422,7 @@ def _hook_command(script: str) -> str:
 
 # ---------------------------------------------------------------------------------------
 # F10 — the statusLine composition is the one thing mokata writes into a user's harness
-# config that later reaches a SHELL. `hook_cli._run_wrapped` runs it with `shell=True`, and
+# config that later reaches a SHELL. `hook_statusline._run_wrapped` runs it with `shell=True`, and
 # `shell=True` is CORRECT there: it is the user's own statusLine and it has to keep working,
 # pipes and `$VARS` and all. What was NOT correct was the reason written beside it.
 #
@@ -480,7 +482,7 @@ def _statusline_command(destination: Path, wrap: Optional[WrapOrigin] = None) ->
     appends mokata's) instead of clobbering.
 
     F10 — REFUSES a `wrap` that came from any file other than `destination`. This is the
-    property `hook_cli._run_wrapped`'s `# nosec B602` reasons from; enforcing it here is what
+    property `hook_statusline._run_wrapped`'s `# nosec B602` reasons from; enforcing it here is what
     turns that comment from a promise into a consequence."""
     from .fs_identity import same_entry
     if wrap is not None and not same_entry(str(wrap.origin), str(destination)):

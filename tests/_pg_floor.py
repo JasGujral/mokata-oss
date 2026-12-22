@@ -35,7 +35,7 @@ THREE DESIGN CONSTRAINTS, each from something that already went wrong in this re
    the memory package. A guard carrying its own copy of `15` would be the eleventh site.
 
 2. **IT TAKES A CORPUS, it does not go and find the repo** (doc 85 §7i, following
-   `tests/_mutant_driver_contract.py` rather than re-deriving it). `claims()` is pure over a
+   the driver contract (deleted at 0.0.32 M0) rather than re-deriving it). `claims()` is pure over a
    supplied string, so the tests hand it synthetic offenders — and synthetic NON-offenders, which
    matter more here: the two near-misses in this tree are `mutate.sh`'s *"14 characters -> 14
    characters"* beside a `_pg.` symbol and `test_db_s0_dsn_inspect.py`'s `len(value) > 12` beside

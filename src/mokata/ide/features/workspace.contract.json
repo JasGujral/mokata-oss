@@ -1,0 +1,264 @@
+{
+ "routes": [
+  {
+   "path": "/api/layout",
+   "method": "GET",
+   "kind": "json",
+   "params": {},
+   "responses": {
+    "200": {
+     "media": "json",
+     "schema": {
+      "type": "object",
+      "required": [
+       "state",
+       "persisted",
+       "note",
+       "sizes",
+       "layout"
+      ],
+      "properties": {
+       "state": {
+        "type": "string",
+        "enum": [
+         "saved",
+         "absent",
+         "refused"
+        ]
+       },
+       "persisted": {
+        "type": "boolean"
+       },
+       "note": {
+        "type": "string"
+       },
+       "sizes": {
+        "type": "object",
+        "additionalProperties": {
+         "type": "integer"
+        }
+       },
+       "layout": {
+        "type": "string",
+        "enum": [
+         "files",
+         "side",
+         "stacked",
+         "claude"
+        ]
+       }
+      }
+     }
+    }
+   },
+   "probes": [
+    {
+     "status": 200
+    },
+    {
+     "status": 200,
+     "demo": true
+    }
+   ]
+  },
+  {
+   "path": "/api/layout",
+   "method": "POST",
+   "kind": "action",
+   "params": {
+    "body": {
+     "sizes": "{left|insp|claude|term: px} \u2014 each clamped to 120..4000; other keys dropped",
+     "layout": "files | side | stacked | claude"
+    }
+   },
+   "responses": {
+    "200": {
+     "media": "json",
+     "schema": {
+      "type": "object",
+      "required": [
+       "saved",
+       "persisted",
+       "sizes",
+       "layout"
+      ],
+      "properties": {
+       "saved": {
+        "enum": [
+         true
+        ]
+       },
+       "persisted": {
+        "type": "boolean"
+       },
+       "sizes": {
+        "type": "object",
+        "additionalProperties": {
+         "type": "integer"
+        }
+       },
+       "layout": {
+        "type": "string",
+        "enum": [
+         "files",
+         "side",
+         "stacked",
+         "claude"
+        ]
+       }
+      }
+     }
+    },
+    "400": {
+     "media": "json",
+     "schema": {
+      "$ref": "#/schemas/Error"
+     }
+    }
+   },
+   "probes": [
+    {
+     "body": {
+      "sizes": {
+       "left": 280
+      }
+     },
+     "status": 200
+    },
+    {
+     "body": {
+      "layout": "side"
+     },
+     "status": 200
+    },
+    {
+     "body": {
+      "layout": "sideways"
+     },
+     "status": 400
+    },
+    {
+     "body": {
+      "other": 1
+     },
+     "status": 400
+    }
+   ]
+  },
+  {
+   "path": "/api/whats-new",
+   "method": "GET",
+   "kind": "json",
+   "params": {},
+   "responses": {
+    "200": {
+     "media": "json",
+     "schema": {
+      "type": "object",
+      "required": [
+       "state",
+       "version",
+       "entry"
+      ],
+      "properties": {
+       "state": {
+        "type": "string",
+        "enum": [
+         "show",
+         "seen",
+         "none",
+         "unreadable",
+         "not_saved"
+        ]
+       },
+       "version": {
+        "type": "string"
+       },
+       "entry": {
+        "type": [
+         "object",
+         "null"
+        ],
+        "required": [
+         "version",
+         "date",
+         "markdown"
+        ],
+        "properties": {
+         "version": {
+          "type": "string"
+         },
+         "date": {
+          "type": "string"
+         },
+         "markdown": {
+          "type": "string"
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   "probes": [
+    {
+     "status": 200
+    },
+    {
+     "status": 200,
+     "demo": true
+    }
+   ]
+  },
+  {
+   "path": "/api/whats-new",
+   "method": "POST",
+   "kind": "action",
+   "params": {
+    "body": {
+     "seen": "true: the running version's note was read"
+    }
+   },
+   "responses": {
+    "200": {
+     "media": "json",
+     "schema": {
+      "type": "object",
+      "required": [
+       "saved",
+       "state"
+      ],
+      "properties": {
+       "saved": {
+        "type": "boolean"
+       },
+       "state": {
+        "type": "string"
+       }
+      }
+     }
+    },
+    "400": {
+     "media": "json",
+     "schema": {
+      "$ref": "#/schemas/Error"
+     }
+    }
+   },
+   "probes": [
+    {
+     "body": {
+      "seen": true
+     },
+     "status": 200
+    },
+    {
+     "body": {
+      "seen": "0.0.1"
+     },
+     "status": 400
+    }
+   ]
+  }
+ ]
+}

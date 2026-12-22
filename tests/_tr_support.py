@@ -94,7 +94,7 @@ def boot(home: str, argv: List[str]) -> str:
 def run_piped(home: str, argv: List[str], cwd: str, stdin: str = "",
               env: Optional[Dict[str, str]] = None) -> Tuple[int, str]:
     p = subprocess.run([sys.executable, "-c", boot(home, argv)], input=stdin, text=True,
-                       encoding="utf-8", capture_output=True, env=child_env(env), cwd=cwd,
+                       encoding="utf-8", capture_output=True, env=_support.child_env(child_env(env)), cwd=cwd,
                        timeout=600)
     return p.returncode, p.stdout + p.stderr
 
@@ -202,9 +202,9 @@ def hook(cwd: str, tool: str, tool_input: dict, env: Optional[Dict[str, str]] = 
         payload["agent_id"] = agent_id
     p = subprocess.run(
         [sys.executable, "-c",
-         "import sys; from mokata.hook_cli import gate_guard_main; sys.exit(gate_guard_main([]))"],
+         "import sys; from mokata.hook_gate import gate_guard_main; sys.exit(gate_guard_main([]))"],
         input=json.dumps(payload), text=True, encoding="utf-8", capture_output=True,
-        env=child_env(env), timeout=120, cwd=cwd)
+        env=_support.child_env(child_env(env)), timeout=120, cwd=cwd)
     return p.returncode, p.stderr
 
 

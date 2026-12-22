@@ -86,7 +86,7 @@ ARRANGEMENTS: Tuple[Arrangement, ...] = (
         evidence=(
             "0.0.20: the mutant-pattern stub died this way on both Windows 3.12 legs. "
             "`PYTHONIOENCODING=cp1252` on POSIX gave THE SAME THREE NUMBERS — see "
-            "`tests/_mutant_pattern_stub.py` and `test_a9_mutant_batches_are_swept`."
+            "the pattern stub (deleted at 0.0.32 M0) and the sweep's test (deleted at 0.0.32 M0)."
         ),
         why_posix=(
             "`PYTHONIOENCODING` sets the stdio codec on every platform, so the refusal is the "

@@ -18,6 +18,7 @@ import unittest
 import _support  # noqa: F401  (puts src/ on the path, and runs the stage-05 provisioning preflight)
 
 from mokata import hook_cli
+from mokata import hook_events, hook_io
 from mokata.knowledge import freshness as F
 
 
@@ -49,7 +50,7 @@ class TestDirtyTrackHook(unittest.TestCase):
     def test_appends_touched_path_to_dirty_set(self):
         target = os.path.join(self.root, "pkg", "m.py")
         with _stdin(_envelope(self.root, target)):
-            rc = hook_cli.dirty_track_main([])
+            rc = hook_events.dirty_track_main([])
         self.assertEqual(rc, 0)
         got = F.drain_dirty(self.root, session_id="sess-1")
         self.assertTrue(any("m.py" in p for p in got), got)
@@ -58,9 +59,9 @@ class TestDirtyTrackHook(unittest.TestCase):
         # garbage stdin, no tool_input, empty — the async lane never fails a tool call.
         for payload in ("", "not json", "{}", json.dumps({"tool_input": {}})):
             with _stdin(payload):
-                rc = hook_cli.dirty_track_main([])
+                rc = hook_events.dirty_track_main([])
             self.assertEqual(rc, 0, f"dirty-track must exit 0 (payload={payload!r})")
-            self.assertNotEqual(rc, hook_cli.BLOCK_EXIT)   # never the security-block code
+            self.assertNotEqual(rc, hook_io.BLOCK_EXIT)   # never the security-block code
 
     def test_dispatcher_routes_dirty_track(self):
         with _stdin("{}"):

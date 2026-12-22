@@ -10,7 +10,7 @@ How each word of that is kept:
     (an authenticated, Origin-checked POST). Nothing here runs on its own, and the agent has no
     door that writes this record.
   * NO SECOND CHANNEL (doc 85 §6) — the record is delivered by the EXISTING per-turn injection
-    (`hook_cli.user_prompt_submit_main` → `_emit`), costed against the SAME turn budget
+    (`hook_prompt.user_prompt_submit_main` → `_emit`), costed against the SAME turn budget
     (`context_budget().turn_tokens`) as the recall pack it rides with; a non-Claude harness pulls
     it through the pure `read()` (the `ide_context` MCP tool is the neutral twin's door).
   * BOUNDED — at most `MAX_ITEMS` pending, each item's text at most `MAX_ITEM_CHARS`; the rendered

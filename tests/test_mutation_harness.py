@@ -1130,7 +1130,7 @@ class TestEveryHasherAgreesWithHashlib(unittest.TestCase):
 
 
 class TestTheExitContract(_Fixture):
-    """0.0.17 stage 18b — the contract `tests/_run_mutants.sh` is written against.
+    """0.0.17 stage 18b — the contract the batch runner (deleted at 0.0.32 M0) is written against.
 
     Stage 18 added two hard failures (4 refused-restore, 5 lock-busy) to a script whose only
     production consumer inspected no status at all. Fixing the consumer meant first asking what
@@ -1195,7 +1195,7 @@ class TestTheExitContract(_Fixture):
                 self.assertEqual(want_rc, rc,
                                  f"{why!r} exited {rc}, not the documented {want_rc}. The "
                                  f"contract in scripts/mutate.sh's header is what "
-                                 f"tests/_run_mutants.sh dispatches on. Said: {line!r}")
+                                 f"the batch runner (deleted at 0.0.32 M0) dispatches on. Said: {line!r}")
                 spoke = line.startswith("RED") or line.startswith("GREEN")
                 self.assertEqual(is_verdict, spoke,
                                  f"{why!r} {'produced no' if is_verdict else 'produced a'} "
@@ -1230,7 +1230,7 @@ class TestTheExitContract(_Fixture):
             "EXIT CONTRACT" in src,
             "scripts/mutate.sh documents no EXIT CONTRACT section. Before stage 18b "
             '`grep -i "exit code" scripts/mutate.sh` returned nothing, and '
-            "tests/_run_mutants.sh now dispatches on these codes.")
+            "the batch runner (deleted at 0.0.32 M0) now dispatches on these codes.")
         contract = src[src.index("EXIT CONTRACT"):]
         body = src[src.index("set -euo pipefail"):]
         codes = set(re.findall(r'^\s*(?:if .*; then )?exit (\d+)', body, re.M))
@@ -1241,7 +1241,7 @@ class TestTheExitContract(_Fixture):
             # be satisfied by the digit appearing anywhere in the prose above it.
             self.assertRegex(contract, re.compile(rf'^\s*#\s*{code}\s', re.M),
                              f"scripts/mutate.sh can exit {code} but its EXIT CONTRACT does not "
-                             f"document it, so tests/_run_mutants.sh cannot handle it and will "
+                             f"document it, so the batch runner (deleted at 0.0.32 M0) cannot handle it and will "
                              f"report it as an unknown failure")
 
 

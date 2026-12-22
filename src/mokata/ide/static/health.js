@@ -14,14 +14,20 @@
   const H = { data: null, update: null, jobId: null, strip: null };
   const STATE_CLS = { checking: "", ok: "ok", missing: "bad", broken: "bad", degraded: "warn", "out of sync": "warn", "not set up": "warn" };
 
-  function chip(data) {
-    const n = (data && data.problems) || 0;
+  // 0.0.32 H5a (RD-7): the badge says WHAT it counts ("2 to fix") and only from a SETTLED answer —
+  // the checking shape never sets a number, so the count cannot jump on load without a cause.
+  // Three states, never two: checking (no number) · could not check ("Health unknown") · settled.
+  function chip(data, failed) {
+    const n = (data && !data.checking && data.problems) || 0;
     const b = $("health-chip");
     // a first run (mokata not set up here) is a start, not a fault: the chip says "Get started"
     const first = !!(data && data.initialized === false);
-    $("health-label").textContent = first ? "Get started" : "health";
-    $("health-n").hidden = first;                // Get started lists what each capability needs
-    $("health-n").textContent = data && !data.checking ? String(n) : (data ? "…" : "?");
+    const settled = !!(data && !data.checking);
+    $("health-label").textContent = first ? "Get started" : failed ? "Health unknown"
+      : !settled ? "Health" : n ? "to fix" : "Health";
+    $("health-n").hidden = first || failed || !settled || !n;
+    $("health-n").textContent = settled && n ? String(n) : "";
+    b.dataset.state = failed ? "unknown" : !settled ? "checking" : n ? "fix" : "ok";
     b.classList.toggle("has-problems", n > 0);
     b.title = data && data.initialized === false ? `mokata is not set up in this repo — open Get started to see what \`mokata setup claude\` adds${n ? ` (${n} thing(s) need attention)` : ""}`
       : n ? `${n} thing(s) missing, degraded or out of sync — open for details`
@@ -37,15 +43,17 @@
     // show the checking rows now, then follow the job to its finished rows.
     if (res && res.checking && res.pending && MK.jobs) {
       H.data = res;
-      chip(res);
+      if (!H.settled) chip(res);                 // never over a settled number
       if (full) render(res);
       res = await MK.jobs.follow(res.pending, path, undefined, opts).catch(() => null);
     }
     if (!res || res.error) {
       if (full) $("hp-sub").textContent = res ? `checks failed: ${res.note || res.error}` : "checks failed";
+      if (!H.settled) chip(null, true);
       return;
     }
     H.data = res;
+    H.settled = true;
     chip(res);
     if (full) render(res);
   }
@@ -78,7 +86,7 @@
         acts.append(el("span", "small dim", "fix:"), c);
       }
       if (r.retry) {      // P39 (R35): failing AT USE — re-run the job that failed, same question
-        const b = el("button", "btn ghost small hp-retry", "Retry");
+        const b = el("button", "btn small hp-retry", "Retry");
         b.type = "button";
         b.title = `run ${r.retry.kind} again`;
         b.onclick = async () => {
@@ -97,7 +105,7 @@
         acts.append(b);
       }
       if (r.action) {
-        const b = el("button", "btn ghost small", r.action_label || r.action);
+        const b = el("button", "btn small", r.action_label || r.action);
         b.type = "button";
         b.onclick = () => act(r.action);
         acts.append(b);
@@ -200,10 +208,9 @@
 
   // Health holds four things (UX-SIMPLIFY §5 #11/#9/#24): Get started (features/welcome.js), what
   // is missing or degraded, the language servers (features/lsp.js), and About (the engines, and
-  // "read-only · no API key" — what the status footer said).
-  let opener = null;
+  // "read-only · no API key" — what the status footer said). Focus: the ONE modal trap (app.js, H5b AX-2)
+  // holds focus while it is open and hands it back on close.
   function open(section) {
-    opener = document.activeElement;
     $("hp").hidden = false;
     $("hp-sub").textContent = "checking…";
     load(true);
@@ -218,8 +225,6 @@
   }
   function close() {
     $("hp").hidden = true;
-    if (opener && opener.focus && document.contains(opener)) opener.focus();
-    opener = null;
   }
 
   MK.wireHealth = function wireHealth() {
@@ -238,7 +243,11 @@
       catch (_e) { $("hp-copy").textContent = "Select the line above and copy it"; }
       setTimeout(() => { $("hp-copy").textContent = "Copy"; }, 2000);
     };
-    document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && !$("hp").hidden) close(); });
+    document.addEventListener("keydown", (ev) => {
+      if (ev.key !== "Escape" || ev.defaultPrevented || $("hp").dataset.modal !== "top") return;
+      ev.preventDefault();
+      close();
+    });
     if (MK.jobs) MK.jobs.onUpdate(onJob);
     load(false);                                 // the cheap pass: fills the chip, no spawn, no network
   };

@@ -127,7 +127,8 @@ class _OnWindows(unittest.TestCase):
             p.start()
             self.addCleanup(p.stop)
         from starlette.testclient import TestClient
-        from mokata.ide.server import AppState, build_app
+        from mokata.ide.server import build_app
+        from mokata.ide.appstate import AppState
         self.state = AppState(self.d, "tok", 9999, None, False, terminal=True)
         self.state.terminals.programs = {"shell": lambda _r: ["cmd.exe"],
                                          "claude": lambda r: ["claude.exe"] + (

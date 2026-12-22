@@ -16,6 +16,7 @@ from unittest import mock
 import _support  # noqa: F401  (puts src/ on the path)
 
 from mokata import hook_cli
+from mokata import hook_prompt
 from mokata import run_intent as RI
 from mokata import working_set as WS
 from mokata.bootstrap import build_injection
@@ -235,11 +236,11 @@ class TheOneChannelAndTheOneBudget(_Home):
             surface = self.repo(d)
             with mock.patch("mokata.engine.live_evidence.develop_turn_lines",
                             return_value=["- live-evidence: hit"]) as dtl:
-                self.assertEqual([], hook_cli._develop_evidence(surface, d, "S-unbound"))
+                self.assertEqual([], hook_prompt._develop_evidence(surface, d, "S-unbound"))
                 dtl.assert_not_called()
                 RI.bind_registered(d, "S1", "rA")
                 self.assertEqual(["- live-evidence: hit"],
-                                 hook_cli._develop_evidence(surface, d, "S1"))
+                                 hook_prompt._develop_evidence(surface, d, "S1"))
                 self.assertEqual("rA", dtl.call_args[0][1])
 
     def test_the_hook_injects_the_evidence_end_to_end(self):
@@ -248,7 +249,7 @@ class TheOneChannelAndTheOneBudget(_Home):
             RI.bind_registered(d, "S1", "rA")
             with mock.patch("mokata.engine.live_evidence.develop_turn_lines",
                             return_value=["- live-evidence: hit"]):
-                pack = hook_cli._build_injection_for(surface, "edit the limits", d, "S1")
+                pack = hook_prompt._build_injection_for(surface, "edit the limits", d, "S1")
             self.assertIn("- live-evidence: hit", pack.text)
 
 

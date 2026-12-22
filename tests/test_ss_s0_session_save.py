@@ -238,14 +238,15 @@ class TestUngated(_Base):
             self.assertEqual(called, [])
 
     def test_mcp_tool_is_a_registered_read_tool(self):
-        from mokata import mcp_server as M
-        self.assertIn("session_save", M.tool_names())
-        self.assertIn("session_save", M.read_tool_names())
-        self.assertNotIn("session_save", M.write_tool_names())
+        from mokata.mcp import registry as mcp_registry
+        self.assertIn("session_save", mcp_registry.tool_names())
+        self.assertIn("session_save", mcp_registry.read_tool_names())
+        self.assertNotIn("session_save", mcp_registry.write_tool_names())
 
     def test_mcp_tool_signature_is_ungated(self):
         from mokata.mcp import tools_read as TR
-        sig = inspect.signature(TR.session_save)
+        from mokata.mcp import tools_sessions
+        sig = inspect.signature(tools_sessions.session_save)
         for banned in ("approve", "confirm", "assume_yes", "yes"):
             self.assertNotIn(banned, sig.parameters)
 
@@ -318,11 +319,12 @@ class TestSecretSafety(_Base):
 # ===================================================================== MCP + CLI surfaces
 class TestSurfaces(_Base):
     def test_mcp_tool_saves_and_reports(self):
+        from mokata.mcp import tools_sessions
         from mokata.mcp import tools_read as TR
         with tempfile.TemporaryDirectory() as d:
             _pin("sessM")
             _repo(d)
-            out = TR.session_save(path=d, brainstorm=_mid_brainstorm().to_dict(),
+            out = tools_sessions.session_save(path=d, brainstorm=_mid_brainstorm().to_dict(),
                                   passed=["brainstorm"])
             self.assertFalse(out["empty"])
             self.assertIn(BRAINSTORM_PROGRESS_KEY, out["saved"])

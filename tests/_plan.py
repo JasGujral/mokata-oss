@@ -1,4 +1,5 @@
-"""R2 (0.0.26) — the task plan every spec now carries, for test fixtures.
+"""R2 (0.0.26) — the task plan every spec now carries, for test fixtures (and, 0.0.32 G1, its
+stated non-goals: `[]` unless the fixture states its own).
 
 A spec without `tasks[]` and a plan hash is not the 0.0.26 shape: the wire refuses it and the gates
 refuse it loudly when they find one persisted. Tests that are about something ELSE (scope, TDD,
@@ -35,10 +36,13 @@ def one_task(criteria: Any, scope: Any = None) -> List[Dict[str, Any]]:
 
 
 def planned(payload: Dict[str, Any]) -> Dict[str, Any]:
-    """`payload` (a spec_emit / spec amend wire dict) with the one-task plan, unless it has one."""
-    if isinstance(payload, dict) and TASKS_KEY not in payload and "criteria" in payload:
+    """`payload` (a spec_emit / spec amend wire dict) with the one-task plan, unless it has one, and
+    a stated "no non-goals" (`[]`, 0.0.32 G1) unless it states its own."""
+    if isinstance(payload, dict) and "criteria" in payload:
         payload = dict(payload)
-        payload[TASKS_KEY] = one_task(payload.get("criteria"), payload.get("scope"))
+        if TASKS_KEY not in payload:
+            payload[TASKS_KEY] = one_task(payload.get("criteria"), payload.get("scope"))
+        payload.setdefault("non_goals", [])
     return payload
 
 
@@ -63,6 +67,8 @@ def with_tasks(spec: Any) -> Any:
         authorized = tuple(spec.scope.authorized) if spec.scope is not None else ()
         spec.tasks = [Task(id="T1", title="the change", ac_ids=tuple(spec.ac_ids),
                            scope=authorized or ("*",))]
+    if spec.non_goals is None:
+        spec.non_goals = []             # 0.0.32 G1 — a stated "none"
     return spec
 
 

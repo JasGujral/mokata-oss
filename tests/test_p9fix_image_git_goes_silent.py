@@ -249,7 +249,8 @@ class TheRouteAnswers(Quiet):
     def setUp(self):
         super().setUp()
         from starlette.testclient import TestClient
-        from mokata.ide.server import AppState, build_app
+        from mokata.ide.server import build_app
+        from mokata.ide.appstate import AppState
         self.c = TestClient(build_app(AppState(self.d, TOKEN, PORT, None, False)), base_url=BASE,
                             follow_redirects=False)
         _pair(self.c)
@@ -300,7 +301,8 @@ class TheClientLeaves(Quiet):
     def drive(self, path, query):
         import anyio
         from starlette.testclient import TestClient
-        from mokata.ide.server import AppState, build_app
+        from mokata.ide.server import build_app
+        from mokata.ide.appstate import AppState
         app = build_app(AppState(self.d, TOKEN, PORT, None, False))
         c = TestClient(app, base_url=BASE, follow_redirects=False)
         _pair(c)

@@ -180,14 +180,14 @@ class S2Surface(unittest.TestCase):
                           "test `tests/test_limits.py`"], SA.ac_anchor_lines(self._spec()))
 
     def test_spec_show_carries_anchors_and_the_line(self):
-        from mokata.mcp import tools_read as T
+        from mokata.mcp import tools_review
         from unittest import mock
         spec = self._spec()
         with mock.patch("mokata.cli_commands.spec._run_scoped_store",
                         return_value=(object(), "r1", "")), \
                 mock.patch("mokata.engine.spec_gate.read_emitted_spec",
-                           return_value=(spec, False)), mock.patch.object(T, "_surface"):
-            out = T.spec_show(response_format="detailed")
+                           return_value=(spec, False)), mock.patch.object(tools_review, "_surface"):
+            out = tools_review.spec_show(response_format="detailed")
         self.assertEqual("src/limits.py", out["criteria"][0]["anchors"][0]["file"])
         self.assertNotIn("anchors", out["criteria"][1], "an anchorless AC is unchanged")
         self.assertIn("→ AC-1 (limits reject over max) → implement", out["block"])

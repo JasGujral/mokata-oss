@@ -24,7 +24,7 @@ model's text"; never a repo walk, so the cost does not grow with a multi-million
   (d) once the run is in review, a review verdict is recorded (`review_record`).
 
 FAIL-CLOSED, NEVER A TRAP. A missing piece of evidence BLOCKS, and so does a check that could not
-finish (an unreadable record; a crash — `hook_cli.stop_gate_main` blocks on any exception). But a
+finish (an unreadable record; a crash — `hook_events.stop_gate_main` blocks on any exception). But a
 human must never be held in a loop by a hook, so the gate uses mokata's existing exits:
   * the P14 override — `mokata gate override stop-evidence --reason "…"` (explicit, re-confirmed,
     session-scoped, ledgered) — is the human's way to let an unverified stop through;
@@ -294,7 +294,7 @@ def block_or_release(root: str, session_id: str, run_id: str, what: str,
 # ------------------------------------------------------------------------------------ the decision
 
 def decide(root: str, payload: Dict[str, Any]) -> Decision:
-    """The Stop decision for one hook payload. May raise — `hook_cli.stop_gate_main` fails closed."""
+    """The Stop decision for one hook payload. May raise — `hook_events.stop_gate_main` fails closed."""
     sid = payload.get("session_id")
     if not isinstance(sid, str) or not sid.strip():
         return ALLOW
@@ -333,15 +333,15 @@ def decide(root: str, payload: Dict[str, Any]) -> Decision:
 
 # ------------------------------------------------------------------------------------ subagents
 
-def subagent_untested(report: Any) -> str:
+def subagent_untested(report: Any, root: str = os.curdir) -> str:
     """Why a subagent's `done` HandbackReport is not backed — "" when it is (or claims nothing).
 
     A subagent that hands back `status: done` having changed IMPLEMENTATION files must say which
     test it ran, and that test must not have failed."""
     if report is None or getattr(report, "status", "") not in ("done", "done-with-concerns"):
         return ""
-    from .gate_hook import is_implementation_path
-    impl = [f for f in (getattr(report, "files", ()) or ()) if is_implementation_path(f)]
+    from .gate_hook import is_implementation_file   # 0.0.32 G1: where a file is (under `root`)
+    impl = [f for f in (getattr(report, "files", ()) or ()) if is_implementation_file(root, f)]
     if not impl:
         return ""
     tests = getattr(report, "tests", "") or ""

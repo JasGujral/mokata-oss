@@ -361,9 +361,10 @@ def big_spellings() -> Tuple[Tuple[str, str], ...]:
 
 
 def _hook_refuses() -> bool:
-    """(H) `hook_cli.pretooluse_verdict` refuses every spelling in `AGENT_SPELLINGS` (and lets an ordinary
+    """(H) `hook_gate.pretooluse_verdict` refuses every spelling in `AGENT_SPELLINGS` (and lets an ordinary
     command through), as Claude Code would run it."""
     from . import hook_cli
+    from . import hook_gate
     from .human_acts import AGENT_ENV_MARKERS
     marker = AGENT_ENV_MARKERS[0]
     old = os.environ.get(marker)
@@ -371,12 +372,12 @@ def _hook_refuses() -> bool:
     try:
         with _scratch() as d:
             for tool, command in AGENT_SPELLINGS + big_spellings():
-                code = hook_cli.pretooluse_verdict(
+                code = hook_gate.pretooluse_verdict(
                     {"tool_name": tool, "tool_input": {"command": command}, "cwd": d})[0]
                 if code != 2:
                     return False
             tool, command = ALLOWED_CONTROL
-            return hook_cli.pretooluse_verdict(
+            return hook_gate.pretooluse_verdict(
                 {"tool_name": tool, "tool_input": {"command": command}, "cwd": d})[0] == 0
     finally:
         if old is None:
@@ -506,6 +507,7 @@ def probe_code_writes() -> bool:
 def probe_secret_guard() -> bool:
     """True iff `mokata setup` wires the secret guard on PreToolUse AND the guard refuses a native write that
     carries a key (HAR-1: "run the secret guard"). The key is built at runtime, never written here."""
+    from . import hook_gate
     from . import hook_cli
     from . import harness_bridge
     pre = harness_bridge.expected_hook_wiring().get("PreToolUse", [])
@@ -513,7 +515,7 @@ def probe_secret_guard() -> bool:
         return False
     key = "AKIA" + "QWERTYUIOPASDFGH"
     with _scratch() as d:
-        return hook_cli.pretooluse_verdict(
+        return hook_gate.pretooluse_verdict(
             {"tool_name": "Write", "tool_input": {"file_path": os.path.join(d, "a.py"),
                                                   "content": "key = '" + key + "'\n"},
              "cwd": d})[0] == 2
@@ -1050,6 +1052,7 @@ IDE_WRITE_CATEGORIES: Dict[str, Tuple[str, ...]] = {
     "POST /api/jobs/leave": ("own-state",),
     "POST /api/jobs/{id}/cancel": ("own-state",),
     "POST /api/jobs/{id}/leave": ("own-state",),
+    "POST /api/layout": ("own-state",),
     "POST /api/locate": (IDE_READ,),
     "POST /api/lsp/start": ("run",),
     "POST /api/lsp/stop": ("run",),
@@ -1063,6 +1066,7 @@ IDE_WRITE_CATEGORIES: Dict[str, Tuple[str, ...]] = {
     "POST /api/usages": ("own-state",),
     "POST /api/usages/discard": ("own-state",),
     "POST /api/welcome/run": ("setup", "rebuild"),
+    "POST /api/whats-new": ("own-state",),
     "POST /api/worktree/clean": ("worktree",),
     "POST /api/worktree/delete": ("worktree",),
     "POST /api/worktree/merge": ("worktree",),

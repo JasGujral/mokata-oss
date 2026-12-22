@@ -1151,7 +1151,9 @@ for _fn in (iter_files, files, listdir, corpus_snapshot, _corpus_rels, _door_git
 if not getattr(sys, "_mokata_corpus_audit", False):
     sys._mokata_corpus_audit = True
     sys.addaudithook(_audit)
-    __import__("_store_door").install(globals())   # 0.0.31 X1: no test writes a real store
+    for _door in ("_child_census", "_store_door"): __import__(_door).install(globals())  # T1 children; X1 no real store
+
+child_env = __import__("_child_census").with_site   # 0.0.32 T1: a copy of an env that still loads the child-site
 
 
 # --- H-1a: the BEHAVIOURAL read-only pin ------------------------------------------------

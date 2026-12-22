@@ -57,6 +57,7 @@ from mokata.govern.resume import PipelineCheckpoint
 from mokata.mcp import registry as REG
 from mokata.mcp import tool_annotations as TA
 from mokata.mcp import tools_read as TR
+from mokata.mcp import tools_review
 from mokata.progress_events import (
     ENVELOPE_KEYS,
     REVIEW_VERDICT,
@@ -176,16 +177,16 @@ class TestReviewFixR3Regression(_NoPinnedSession):
             surface = _repo(d)
             _persist_run(d, "solo")
             # BLOCKED before any review — the honest starting state on both surfaces.
-            self.assertTrue(TR.review_status(path=d)["blocks"])
+            self.assertTrue(tools_review.review_status(path=d)["blocks"])
             self.assertTrue(ship_review_gate(surface, run_id="solo").blocks)
 
             observe_review_subagent(d)  # D4 ruling
-            rec = TR.review_record(path=d, outcome="passed", independent=True)
+            rec = tools_review.review_record(path=d, outcome="passed", independent=True)
             self.assertTrue(rec["recorded"])
             self.assertEqual(rec["run"], "solo")
 
             # the MCP read agrees…
-            st = TR.review_status(path=d)
+            st = tools_review.review_status(path=d)
             self.assertFalse(st["blocks"])
             self.assertTrue(st["present"] and st["passed"] and st["independent"])
             # …and the SAME gate ship itself reads is satisfied, off the SAME record…
@@ -272,8 +273,8 @@ class TestMcpReviewStatus(_NoPinnedSession):
             _repo(d)
             _persist_run(d, "solo")
             observe_review_subagent(d)  # D4 ruling
-            TR.review_record(path=d, outcome="passed", independent=True)
-            st = TR.review_status(path=d)
+            tools_review.review_record(path=d, outcome="passed", independent=True)
+            st = tools_review.review_status(path=d)
             self.assertEqual(st["run"], "solo")
             self.assertTrue(st["present"])
             self.assertTrue(st["passed"])
@@ -287,7 +288,7 @@ class TestMcpReviewStatus(_NoPinnedSession):
         with tempfile.TemporaryDirectory() as d:
             _repo(d)
             _persist_run(d, "solo")
-            st = TR.review_status(path=d)
+            st = tools_review.review_status(path=d)
             rc, out = _cli(["progress", "review-status", "--path", d], d)
             self.assertTrue(st["blocks"])
             self.assertFalse(st["present"])
@@ -303,7 +304,7 @@ class TestMcpReviewStatus(_NoPinnedSession):
             _repo(d)
             _persist_run(d, "runA")
             _persist_run(d, "runB")
-            st = TR.review_status(path=d)
+            st = tools_review.review_status(path=d)
             rc, out = _cli(["progress", "review-status", "--path", d], d)
             self.assertIsNone(st["run"])
             self.assertTrue(st["blocks"])
@@ -317,9 +318,9 @@ class TestMcpReviewStatus(_NoPinnedSession):
         with tempfile.TemporaryDirectory() as d:
             surface = _repo(d)
             _persist_run(d, "solo")
-            TR.review_record(path=d, outcome="passed", independent=True)
+            tools_review.review_record(path=d, outcome="passed", independent=True)
             _age_verdicts(surface, hours_ago=48)        # past the 24h default bound (R2)
-            st = TR.review_status(path=d)
+            st = tools_review.review_status(path=d)
             rc, out = _cli(["progress", "review-status", "--path", d], d)
             self.assertTrue(st["blocks"])
             self.assertTrue(st["present"])              # the verdict IS there…
@@ -332,8 +333,8 @@ class TestMcpReviewStatus(_NoPinnedSession):
         with tempfile.TemporaryDirectory() as d:
             _repo(d)
             _persist_run(d, "solo")
-            TR.review_record(path=d, outcome="failed", independent=True)
-            st = TR.review_status(path=d)
+            tools_review.review_record(path=d, outcome="failed", independent=True)
+            st = tools_review.review_status(path=d)
             rc, out = _cli(["progress", "review-status", "--path", d], d)
             self.assertTrue(st["blocks"])
             self.assertTrue(st["present"])
@@ -345,8 +346,8 @@ class TestMcpReviewStatus(_NoPinnedSession):
         with tempfile.TemporaryDirectory() as d:
             _repo(d)
             _persist_run(d, "solo")
-            TR.review_record(path=d, outcome="passed")       # independent omitted -> inline
-            st = TR.review_status(path=d)
+            tools_review.review_record(path=d, outcome="passed")       # independent omitted -> inline
+            st = tools_review.review_status(path=d)
             self.assertFalse(st["blocks"])
             self.assertFalse(st["independent"])
             self.assertIn("inline", st["message"])
@@ -356,9 +357,9 @@ class TestMcpReviewStatus(_NoPinnedSession):
             _repo(d)
             _persist_run(d, "runA")
             _persist_run(d, "runB")
-            TR.review_record(path=d, outcome="passed", independent=True, run="runA")
-            a = TR.review_status(path=d, run="runA")
-            b = TR.review_status(path=d, run="runB")
+            tools_review.review_record(path=d, outcome="passed", independent=True, run="runA")
+            a = tools_review.review_status(path=d, run="runA")
+            b = tools_review.review_status(path=d, run="runB")
             self.assertEqual(a["run"], "runA")
             self.assertFalse(a["blocks"])
             self.assertEqual(b["run"], "runB")
@@ -371,20 +372,20 @@ class TestMcpReviewStatus(_NoPinnedSession):
         with tempfile.TemporaryDirectory() as d:
             surface = _repo(d)
             _persist_run(d, "solo")
-            TR.review_record(path=d, outcome="failed", findings=secret)
+            tools_review.review_record(path=d, outcome="failed", findings=secret)
             for kw in ({}, {"response_format": "detailed"}, {"run": "solo"}):
                 with self.subTest(call=kw):
-                    st = TR.review_status(path=d, **kw)
+                    st = tools_review.review_status(path=d, **kw)
                     self.assertNotIn("findings", st)
                     self.assertNotIn(secret, json.dumps(st))
             # …and on the STALE block, which quotes the verdict's timestamp
             _age_verdicts(surface, hours_ago=48)
-            st = TR.review_status(path=d, response_format="detailed")
+            st = tools_review.review_status(path=d, response_format="detailed")
             self.assertNotIn(secret, json.dumps(st))
             # …and on the degrade answer, where a naive implementation might dump what it had
             with mock.patch("mokata.progress_events.ship_review_gate",
                             side_effect=OSError("boom")):
-                st = TR.review_status(path=d)
+                st = tools_review.review_status(path=d)
             self.assertTrue(st["blocks"])
             self.assertNotIn(secret, json.dumps(st))
             # the findings ARE on disk — this is a non-disclosure, not a non-record
@@ -396,7 +397,7 @@ class TestMcpReviewStatus(_NoPinnedSession):
             _persist_run(d, "solo")
             with mock.patch("mokata.progress_events.ship_review_gate",
                             side_effect=OSError("boom")):
-                st = TR.review_status(path=d)
+                st = tools_review.review_status(path=d)
             self.assertTrue(st["blocks"])               # fail-CLOSED, never a traceback
             self.assertFalse(st["present"])
 
@@ -404,9 +405,9 @@ class TestMcpReviewStatus(_NoPinnedSession):
         with tempfile.TemporaryDirectory() as d:
             _repo(d)
             _persist_run(d, "solo")
-            TR.review_record(path=d, outcome="passed", independent=True)
-            self.assertNotIn("block", TR.review_status(path=d))
-            detailed = TR.review_status(path=d, response_format="detailed")
+            tools_review.review_record(path=d, outcome="passed", independent=True)
+            self.assertNotIn("block", tools_review.review_status(path=d))
+            detailed = tools_review.review_status(path=d, response_format="detailed")
             self.assertIn("block", detailed)
             # the render is the ONE line the CLI prints
             rc, out = _cli(["progress", "review-status", "--path", d], d)
@@ -417,7 +418,7 @@ class TestMcpReviewStatus(_NoPinnedSession):
         with tempfile.TemporaryDirectory() as d:
             _repo(d)
             _persist_run(d, "solo")
-            detailed = TR.review_status(path=d, response_format="detailed")
+            detailed = tools_review.review_status(path=d, response_format="detailed")
             rc, out = _cli(["progress", "review-status", "--path", d], d)
             self.assertEqual(rc, 2)
             self.assertEqual(detailed["block"], out.strip())
@@ -434,7 +435,7 @@ class TestMcpReviewRecord(_NoPinnedSession):
             _persist_run(d, "solo")
             _cli(["progress", "record-review", "--passed", "--independent",
                   "--findings", "2 nits", "--path", d], d)
-            TR.review_record(path=d, outcome="passed", independent=True, findings="2 nits")
+            tools_review.review_record(path=d, outcome="passed", independent=True, findings="2 nits")
             events = _verdict_events(surface)
             self.assertEqual(len(events), 2)
             cli_ev, mcp_ev = events
@@ -452,7 +453,7 @@ class TestMcpReviewRecord(_NoPinnedSession):
             _repo(d)
             _persist_run(d, "solo")
             observe_review_subagent(d)  # D4 ruling
-            TR.review_record(path=d, outcome="passed", independent=True)
+            tools_review.review_record(path=d, outcome="passed", independent=True)
             rc, out = _cli(["progress", "review-status", "--path", d], d)
             self.assertEqual(rc, 0, out)
             self.assertIn("review passed (independent ✓)", out)
@@ -465,7 +466,7 @@ class TestMcpReviewRecord(_NoPinnedSession):
             rc, _ = _cli(["progress", "record-review", "--passed", "--independent",
                           "--path", d], d)
             self.assertEqual(rc, 0)
-            st = TR.review_status(path=d)
+            st = tools_review.review_status(path=d)
             self.assertFalse(st["blocks"])
             self.assertTrue(st["passed"] and st["independent"])
 
@@ -476,14 +477,14 @@ class TestMcpReviewRecord(_NoPinnedSession):
             surface = _repo(d)
             _persist_run(d, "runA")
             _persist_run(d, "runB")
-            TR.review_record(path=d, outcome="passed", independent=True, run="runA")
+            tools_review.review_record(path=d, outcome="passed", independent=True, run="runA")
 
-            self.assertFalse(TR.review_status(path=d, run="runA")["blocks"])
-            self.assertTrue(TR.review_status(path=d, run="runB")["blocks"],
+            self.assertFalse(tools_review.review_status(path=d, run="runA")["blocks"])
+            self.assertTrue(tools_review.review_status(path=d, run="runB")["blocks"],
                             "runB shipped on runA's verdict — R1's leak, through MCP")
             self.assertTrue(ship_review_gate(surface, run_id="runB").blocks)
             # and with no run named, the ambiguity refuses rather than picking a winner
-            unresolved = TR.review_status(path=d)
+            unresolved = tools_review.review_status(path=d)
             self.assertIsNone(unresolved["run"])
             self.assertTrue(unresolved["blocks"])
 
@@ -493,8 +494,8 @@ class TestMcpReviewRecord(_NoPinnedSession):
         with tempfile.TemporaryDirectory() as d:
             _repo(d)
             _persist_run(d, "solo")
-            rec = TR.review_record(path=d, outcome="passed", independent=True)
-            st = TR.review_status(path=d)
+            rec = tools_review.review_record(path=d, outcome="passed", independent=True)
+            st = tools_review.review_status(path=d)
             self.assertEqual(rec["run"], st["run"])
             self.assertFalse(st["blocks"])
 
@@ -507,19 +508,19 @@ class TestMcpReviewRecord(_NoPinnedSession):
             _persist_run(d, "runB")
             bind_session_run(d, "sessB", "runB")
             with mock.patch.dict(os.environ, {"MOKATA_SESSION_ID": "runB"}):
-                rec = TR.review_record(path=d, outcome="passed", independent=True)
-                st = TR.review_status(path=d)
+                rec = tools_review.review_record(path=d, outcome="passed", independent=True)
+                st = tools_review.review_status(path=d)
             self.assertEqual(rec["run"], "runB")
             self.assertEqual(st["run"], "runB")
             self.assertFalse(st["blocks"])
-            self.assertTrue(TR.review_status(path=d, run="runA")["blocks"])
+            self.assertTrue(tools_review.review_status(path=d, run="runA")["blocks"])
 
     def test_a_run_less_verdict_is_recorded_but_satisfies_nothing_and_says_so(self):
         with tempfile.TemporaryDirectory() as d:
             surface = _repo(d)
             _persist_run(d, "runA")
             _persist_run(d, "runB")               # ambiguous => no run resolves
-            rec = TR.review_record(path=d, outcome="passed", independent=True)
+            rec = tools_review.review_record(path=d, outcome="passed", independent=True)
             self.assertTrue(rec["recorded"])      # honest observability: the event lands
             self.assertIsNone(rec["run"])
             self.assertFalse(rec["satisfies_gate"])
@@ -527,9 +528,9 @@ class TestMcpReviewRecord(_NoPinnedSession):
             self.assertIn("--run <run id>", rec["message"])
             self.assertEqual(len(_verdict_events(surface)), 1)
             # and it satisfies no gate — neither run's, nor the unresolved read's
-            self.assertTrue(TR.review_status(path=d, run="runA")["blocks"])
-            self.assertTrue(TR.review_status(path=d, run="runB")["blocks"])
-            self.assertTrue(TR.review_status(path=d)["blocks"])
+            self.assertTrue(tools_review.review_status(path=d, run="runA")["blocks"])
+            self.assertTrue(tools_review.review_status(path=d, run="runB")["blocks"])
+            self.assertTrue(tools_review.review_status(path=d)["blocks"])
 
     def test_the_recorded_message_is_the_cli_line_verbatim(self):
         """One truth source, one wording — the pre-R3 f-strings, reconstructed, must still be what
@@ -546,7 +547,7 @@ class TestMcpReviewRecord(_NoPinnedSession):
         with tempfile.TemporaryDirectory() as d:
             _repo(d)
             _persist_run(d, "solo")
-            rec = TR.review_record(path=d, outcome="passed", independent=True)
+            rec = tools_review.review_record(path=d, outcome="passed", independent=True)
             rc, out = _cli(["progress", "record-review", "--passed", "--independent",
                             "--path", d], d)
             self.assertEqual(rc, 0)
@@ -563,11 +564,11 @@ class TestMcpReviewRecord(_NoPinnedSession):
             # one outcome" is structural: omitting it is a TypeError (a direct call), and a value
             # outside {passed, failed} (incl. the old both/neither shapes) is a ValidationError.
             with self.assertRaises(TypeError):
-                TR.review_record(path=d)
+                tools_review.review_record(path=d)
             for kw in ({"outcome": ""}, {"outcome": "passed,failed"}, {"outcome": "maybe"}):
                 with self.subTest(call=kw):
                     with self.assertRaises(ValidationError) as cm:
-                        TR.review_record(path=d, **kw)
+                        tools_review.review_record(path=d, **kw)
                     self.assertEqual(cm.exception.field, "outcome")
                     self.assertEqual(set(cm.exception.allowed), {"passed", "failed"})
             self.assertEqual(_verdict_events(surface), [])   # and nothing was written
@@ -576,7 +577,7 @@ class TestMcpReviewRecord(_NoPinnedSession):
         with tempfile.TemporaryDirectory() as d:
             surface = _repo(d)
             _persist_run(d, "solo")
-            TR.review_record(path=d, outcome="failed", findings="3 findings: A, B, C")
+            tools_review.review_record(path=d, outcome="failed", findings="3 findings: A, B, C")
             self.assertEqual(_verdict_events(surface)[0]["data"]["findings"],
                              "3 findings: A, B, C")
 
@@ -585,7 +586,7 @@ class TestMcpReviewRecord(_NoPinnedSession):
         with tempfile.TemporaryDirectory() as d:
             surface = _repo(d)
             _persist_run(d, "solo")
-            TR.review_record(path=d, outcome="passed")
+            tools_review.review_record(path=d, outcome="passed")
             self.assertNotIn("findings", _verdict_events(surface)[0]["data"])
 
     def test_the_latest_verdict_wins_across_surfaces(self):
@@ -594,17 +595,17 @@ class TestMcpReviewRecord(_NoPinnedSession):
         with tempfile.TemporaryDirectory() as d:
             surface = _repo(d)
             _persist_run(d, "solo")
-            TR.review_record(path=d, outcome="failed")
-            self.assertTrue(TR.review_status(path=d)["blocks"])
+            tools_review.review_record(path=d, outcome="failed")
+            self.assertTrue(tools_review.review_status(path=d)["blocks"])
             _cli(["progress", "record-review", "--passed", "--independent", "--path", d], d)
-            self.assertFalse(TR.review_status(path=d)["blocks"])
+            self.assertFalse(tools_review.review_status(path=d)["blocks"])
             self.assertFalse(ship_review_gate(surface, run_id="solo").blocks)
 
     def test_recording_is_ungated_no_proposal_no_approval(self):
         """The grounded trust posture, asserted: recording mirrors the CLI's UNGATED append. There
         is no `approve`/`confirm`/`proposal_id` parameter to type, nothing is 'proposed', and the
         event lands on the first call."""
-        sig = set(inspect.signature(TR.review_record).parameters)
+        sig = set(inspect.signature(tools_review.review_record).parameters)
         # 0.0.22 C2 (SL.S3) adds `blocking` — a COUNT, not a consent: the posture is unchanged.
         # 0.0.28 I2: `passed`/`failed` -> one required `outcome`
         self.assertEqual(sig, {"path", "outcome", "independent", "findings", "run",
@@ -614,7 +615,7 @@ class TestMcpReviewRecord(_NoPinnedSession):
         with tempfile.TemporaryDirectory() as d:
             surface = _repo(d)
             _persist_run(d, "solo")
-            res = TR.review_record(path=d, outcome="passed", independent=True)
+            res = tools_review.review_record(path=d, outcome="passed", independent=True)
             self.assertNotEqual(res.get("status"), "proposed")
             self.assertNotIn("proposal_id", res)
             self.assertEqual(len(_verdict_events(surface)), 1)   # committed on call ONE
@@ -628,7 +629,7 @@ class TestMcpReviewRecord(_NoPinnedSession):
             _persist_run(d, "solo")
             with mock.patch("mokata.progress_events.record_review_verdict",
                             side_effect=OSError("disk full")):
-                res = TR.review_record(path=d, outcome="passed")
+                res = tools_review.review_record(path=d, outcome="passed")
             self.assertFalse(res["recorded"])
             self.assertEqual(res["status"], "error")
             self.assertIn("disk full", res["reason"])
@@ -758,7 +759,7 @@ class TestParityAndRegistry(unittest.TestCase):
         registered `read` and not `write`."""
         writes = {s.name for s in REG.TOOLS if s.kind == "write"}
         self.assertNotIn("review_record", writes)
-        params = set(inspect.signature(TR.review_record).parameters)
+        params = set(inspect.signature(tools_review.review_record).parameters)
         self.assertFalse(params & {"approve", "confirm", "proposal_id"})
 
 
@@ -822,7 +823,7 @@ class TestNothingElseMoved(_NoPinnedSession):
         with tempfile.TemporaryDirectory() as d:
             surface = _repo(d)
             _persist_run(d, "solo")
-            TR.review_record(path=d, outcome="passed", independent=True)
+            tools_review.review_record(path=d, outcome="passed", independent=True)
             ev = _verdict_events(surface)[0]
             self.assertEqual(tuple(ev), ENVELOPE_KEYS)      # same keys, same ORDER
             self.assertEqual(ev["schema_version"], 1)
@@ -834,7 +835,7 @@ class TestNothingElseMoved(_NoPinnedSession):
         with tempfile.TemporaryDirectory() as d:
             surface = _repo(d)
             _persist_run(d, "solo")
-            TR.review_record(path=d, outcome="passed", independent=True)
+            tools_review.review_record(path=d, outcome="passed", independent=True)
             # R1: a run-less READ still refuses outright
             self.assertIsNone(latest_review_verdict(surface, run_id=None))
             # R2: the freshness bound still governs, whoever recorded the verdict
@@ -856,11 +857,11 @@ class TestNothingElseMoved(_NoPinnedSession):
         with tempfile.TemporaryDirectory() as d:
             surface = _repo(d)
             _persist_run(d, "solo")
-            TR.review_record(path=d, outcome="passed", independent=True)
+            tools_review.review_record(path=d, outcome="passed", independent=True)
             path = ProgressLog.from_surface(surface).path
             before = os.stat(path).st_size
             for _ in range(3):
-                TR.review_status(path=d, response_format="detailed")
+                tools_review.review_status(path=d, response_format="detailed")
             self.assertEqual(os.stat(path).st_size, before)
 
 

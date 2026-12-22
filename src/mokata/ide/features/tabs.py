@@ -77,7 +77,7 @@ def _pending(state: Any, run: Optional[str], notes: List[str]) -> List[Dict[str,
 def routes(reg, ctx) -> None:
     import hmac
     from .. import workspace as W
-    from ..server import LANDING_COOKIE
+    from ..web import LANDING_COOKIE
     from starlette.responses import JSONResponse
 
     state = ctx.state

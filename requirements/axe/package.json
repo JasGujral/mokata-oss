@@ -1,0 +1,9 @@
+{
+  "name": "mokata-axe",
+  "private": true,
+  "description": "CI-only: the pinned axe-core the IDE e2e suite runs as its accessibility gate (0.0.32 H5b, AX-6). Never a runtime dependency and never shipped in the package; users never need Node.",
+  "license": "Apache-2.0",
+  "devDependencies": {
+    "axe-core": "4.14.1"
+  }
+}

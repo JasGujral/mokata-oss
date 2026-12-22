@@ -40,7 +40,8 @@ try:
     from mokata.ide import contract as C
     from mokata.ide import imagediff as IM
     from mokata.ide.features import image as IMAGE_ROUTES
-    from mokata.ide.server import AppState, build_app
+    from mokata.ide.server import build_app
+    from mokata.ide.appstate import AppState
     NO_IDE = None
 except ImportError as exc:                       # pragma: no cover - depends on the extras
     NO_IDE = f"the [ide] extra is not installed ({exc})"

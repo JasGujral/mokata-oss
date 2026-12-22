@@ -39,12 +39,8 @@ import _support  # noqa: F401 - puts src/ on the path
 # once, at import — which is the very late-vs-early distinction this gate exists to fix, and it
 # would make the gate unpatchable (and so ungradable) by a test.
 from mokata.mcp import server as _server                     # noqa: E402
-from mokata.mcp.server import (  # noqa: E402
-    SDK_ABSENT,
-    SDK_BROKEN,
-    SDK_INCOMPATIBLE,
-    SDK_SUPPORTED,
-)
+from mokata.mcp import sdk
+from mokata.mcp.sdk import SDK_ABSENT, SDK_BROKEN, SDK_INCOMPATIBLE, SDK_SUPPORTED
 
 #: Set to a truthy value on any CI leg that installs the MCP SDK. Turns a skip into a failure, so
 #: an absent/broken SDK on a leg that is supposed to have one cannot pass as coverage.
@@ -66,7 +62,7 @@ def check_sdk_or_raise(state=None, require=None) -> None:
     Pure over its arguments so the gate itself is gradable (§7i) — a test can hand it a synthetic
     disposition instead of waiting for a machine that happens to have the wrong SDK installed.
     """
-    state = _server.sdk_state() if state is None else state
+    state = sdk.sdk_state() if state is None else state
     require = required() if require is None else require
     if state.state == SDK_SUPPORTED:
         return

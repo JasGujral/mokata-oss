@@ -137,7 +137,7 @@ class TheProductionSurfacesReachIt(unittest.TestCase):
         `_announce_deprecated_graph_chain` directly and a mutant that DELETED THE CALL TO IT
         survived — the test proved the arm worked and said nothing about whether anything reached
         it, which is `WARN-DEPRECATED-HAS-NO-CALLERS` reproduced inside the test written to close
-        it. The mutant is `_a11_deprecation_arm_mutants.sh` K02 and it is why this line is here."""
+        it. The mutant is its mutant driver (deleted at 0.0.32 M0) K02 and it is why this line is here."""
         from mokata.knowledge import layer
         root = self._repo()
         router = _Router(_Manifest("code_graph", [CHANNEL, "grep"]))

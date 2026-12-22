@@ -22,7 +22,8 @@ import unittest
 import _support  # noqa: F401  (puts src/ on the path)
 from _support import mcp_commit   # SI.3: propose -> a HUMAN approves out-of-band -> redeem by id
 
-from mokata import mcp_server as M
+from mokata.mcp import tools_read, tools_sessions, tools_write
+from mokata.mcp import registry as mcp_registry
 from mokata import parity
 from mokata.config import Surface
 
@@ -165,28 +166,28 @@ class TestParityGuard(unittest.TestCase):
 class TestMatrixMatchesReality(unittest.TestCase):
     def test_declared_mcp_tools_all_exist(self):
         declared = parity.declared_mcp_tools()
-        registered = set(M.tool_names())
+        registered = set(mcp_registry.tool_names())
         missing = sorted(declared - registered)
         self.assertEqual(missing, [],
                          f"matrix references MCP tools that aren't registered: {missing}")
 
     def test_declared_read_tools_are_registered_read(self):
-        reads = set(M.read_tool_names())
+        reads = set(mcp_registry.read_tool_names())
         for s in parity.SURFACE_MATRIX.values():
             for t in s.mcp_read:
                 self.assertIn(t, reads, f"{t} declared read but not a registered read tool")
 
     def test_declared_write_tools_are_registered_write(self):
-        writes = set(M.write_tool_names())
+        writes = set(mcp_registry.write_tool_names())
         for s in parity.SURFACE_MATRIX.values():
             for t in s.mcp_write:
                 self.assertIn(t, writes, f"{t} declared write but not a registered write tool")
 
     def test_new_surfaces_are_present(self):
         for t in NEW_READ_TOOLS:
-            self.assertIn(t, M.read_tool_names())
+            self.assertIn(t, mcp_registry.read_tool_names())
         for t in NEW_WRITE_TOOLS:
-            self.assertIn(t, M.write_tool_names())
+            self.assertIn(t, mcp_registry.write_tool_names())
 
 
 # ===================================================================== new READ tools
@@ -194,36 +195,36 @@ class TestNewReadTools(unittest.TestCase):
     def test_rules(self):
         with tempfile.TemporaryDirectory() as d:
             _repo(d)
-            res = M.rules(path=d)
+            res = tools_read.rules(path=d)
             self.assertIn("tiers", res)
             self.assertIsInstance(res["proposals"], list)
 
     def test_skills_catalog_and_detail(self):
         with tempfile.TemporaryDirectory() as d:
             _repo(d)
-            cat = M.skills(path=d)
+            cat = tools_read.skills(path=d)
             self.assertTrue(cat["skills"])
-            detail = M.skills(path=d, name="spec")
+            detail = tools_read.skills(path=d, name="spec")
             self.assertEqual(detail["name"], "spec")
             self.assertIn("gate", detail)
 
     def test_suggest_never_runs(self):
         with tempfile.TemporaryDirectory() as d:
             _repo(d)
-            res = M.suggest(path=d, fresh=True)
+            res = tools_read.suggest(path=d, fresh=True)
             self.assertIn("suggestions", res)
 
     def test_lat_check(self):
         with tempfile.TemporaryDirectory() as d:
             _repo(d)
-            res = M.lat_check(path=d)
+            res = tools_read.lat_check(path=d)
             self.assertIn("has_drift", res)
 
     def test_index_status_read_only(self):
         with tempfile.TemporaryDirectory() as d:
             surface = _repo(d)
             before = _state_snapshot(surface)
-            res = M.index_status(path=d)
+            res = tools_read.index_status(path=d)
             self.assertIn("built", res)
             self.assertIn("uses_graph", res)
             # read-only: status (a diff) must NOT create/refresh the persisted index
@@ -232,13 +233,13 @@ class TestNewReadTools(unittest.TestCase):
     def test_baseline_degrades_clean(self):
         with tempfile.TemporaryDirectory() as d:
             _repo(d)
-            res = M.baseline(path=d)
+            res = tools_read.baseline(path=d)
             self.assertIn("ok", res)     # MCP-R.D1b: concise default answers with `ok` (report opt-in)
 
     def test_sessions_empty_state(self):
         with tempfile.TemporaryDirectory() as d:
             _repo(d)
-            res = M.sessions(path=d)
+            res = tools_sessions.sessions(path=d)
             self.assertEqual(res["count"], 0)
             self.assertEqual(res["sessions"], [])
 
@@ -248,7 +249,7 @@ class TestNewReadTools(unittest.TestCase):
             from mokata.share import SHARE_FILENAME
             _repo(d)
             dest = os.path.join(d, MOKATA_DIR, SHARE_FILENAME)
-            res = M.export_preview(path=d)
+            res = tools_sessions.export_preview(path=d)
             self.assertEqual(res["dest"], dest)
             self.assertIn("preview", res)
             self.assertFalse(os.path.exists(dest), "preview must not write the stack file")
@@ -256,7 +257,7 @@ class TestNewReadTools(unittest.TestCase):
     def test_config_get(self):
         with tempfile.TemporaryDirectory() as d:
             _repo(d)
-            res = M.config_get(path=d, key="profile")
+            res = tools_sessions.config_get(path=d, key="profile")
             self.assertTrue(res["found"])
             self.assertEqual(res["value"], "standard")
 
@@ -266,21 +267,21 @@ class TestConfigSetGated(unittest.TestCase):
     def test_propose_only_without_approval(self):
         with tempfile.TemporaryDirectory() as d:
             _repo(d)
-            res = M.config_set(path=d, key="settings.ux.progress", value="ide")
+            res = tools_write.config_set(path=d, key="settings.ux.progress", value="ide")
             self.assertEqual(res["status"], "proposed")
             self.assertNotEqual(res.get("committed"), True)
             # nothing was written
-            self.assertFalse(M.config_get(path=d, key="settings.ux.progress")["found"])
+            self.assertFalse(tools_sessions.config_get(path=d, key="settings.ux.progress")["found"])
 
     def test_approve_commits(self):
         # SI.3: only a HUMAN-minted approval commits — mcp_commit drives the real round-trip
         # (propose -> `mokata approve <id>` -> redeem by id).
         with tempfile.TemporaryDirectory() as d:
             _repo(d)
-            res = mcp_commit(M.config_set, path=d, key="settings.ux.progress",
+            res = mcp_commit(tools_write.config_set, path=d, key="settings.ux.progress",
                              value="ide")
             self.assertTrue(res["committed"])
-            got = M.config_get(path=d, key="settings.ux.progress")
+            got = tools_sessions.config_get(path=d, key="settings.ux.progress")
             self.assertEqual(got["value"], "ide")
 
     def test_secret_is_hard_blocked_even_when_approved(self):
@@ -288,13 +289,13 @@ class TestConfigSetGated(unittest.TestCase):
         # security block is not a methodology gate.
         with tempfile.TemporaryDirectory() as d:
             _repo(d)
-            res = mcp_commit(M.config_set, path=d, key="tools.pg.config.dsn",
+            res = mcp_commit(tools_write.config_set, path=d, key="tools.pg.config.dsn",
                              value=_SECRET_DSN)
             self.assertFalse(res.get("committed", False))
             self.assertEqual(res["status"], "blocked")
             self.assertTrue(res["findings"])
             # the secret never reached the manifest
-            self.assertFalse(M.config_get(path=d, key="tools.pg.config.dsn")["found"])
+            self.assertFalse(tools_sessions.config_get(path=d, key="tools.pg.config.dsn")["found"])
 
 
 class TestExportStackGated(unittest.TestCase):
@@ -306,7 +307,7 @@ class TestExportStackGated(unittest.TestCase):
     def test_propose_only_without_approval(self):
         with tempfile.TemporaryDirectory() as d:
             _repo(d)
-            res = M.export_stack(path=d)
+            res = tools_write.export_stack(path=d)
             self.assertEqual(res["status"], "proposed")
             self.assertFalse(os.path.exists(self._dest(d)))
 
@@ -314,7 +315,7 @@ class TestExportStackGated(unittest.TestCase):
         # SI.3: the write lands only under a HUMAN-minted approval (mcp_commit round-trip).
         with tempfile.TemporaryDirectory() as d:
             _repo(d)
-            res = mcp_commit(M.export_stack, path=d)
+            res = mcp_commit(tools_write.export_stack, path=d)
             self.assertTrue(res["committed"])
             self.assertTrue(os.path.exists(self._dest(d)))
 

@@ -11,7 +11,7 @@ exempt: a surface the *model* can call is not a gate the model is under.
 > supported route today), they render **bare** — `/<name>` (drop the `mokata:` prefix). This
 > reference uses the namespaced form throughout.
 
-**Beyond Claude Code (Stage 63):** the same `/mokata:` command set is materialized into each
+**Beyond Claude Code:** the same `/mokata:` command set is materialized into each
 supported agent's **native** surface — Cursor `.cursor/commands/*.md`, Copilot
 `.github/prompts/*.prompt.md`, Windsurf `.windsurf/workflows/*.md`, Gemini
 `.gemini/commands/*.toml`, Codex `.codex/prompts/*.md`, and Aider reference prompts — via
@@ -66,7 +66,7 @@ for your approval and what writes directly is on
 | `doctor` | — | `doctor` | — |
 | `coverage` | — | `coverage` | — |
 | `budget` | — | `budget` | — |
-| `audit` | — | `audit` (`team=true` → team-wide who-did-what over the **shared** log) | `audit_share` — publish your new local entries to the team's **own** shared log (Stage 71): append-only + per-actor + namespaced (conflict-free), secret-scanned egress; opt-in; the DSN secret is never stored |
+| `audit` | — | `audit` (`team=true` → team-wide who-did-what over the **shared** log) | `audit_share` — publish your new local entries to the team's **own** shared log: append-only + per-actor + namespaced (conflict-free), secret-scanned egress; opt-in; the DSN secret is never stored |
 | `preview` | — | `preview` | — |
 | `progress` | `/mokata:progress` | `progress`, `lanes` | — |
 | `watch` | `/mokata:watch` (runs `mokata watch --open`: the IDE's Sessions screen) | `lanes`, `ide_sessions` (the data; an MCP call starts no server) | — |
@@ -104,7 +104,7 @@ and the id changes). What each approval covers, which tools stage and which writ
 `approve=true` / `confirm=true` are not parameters of a write tool: a call that carries one is refused
 as an invalid argument, and an approval is only ever a `proposal_id` the person minted. See [`mokata approve`](cli.md#mokata-approve-proposal-id-yes-actor-who).
 
-**Project scoping of the shared backends (Stage 71a).** The `memory`, `session`, and `audit --team`
+**Project scoping of the shared backends.** The `memory`, `session`, and `audit --team`
 review surfaces are scoped by a stable **project key** (`settings.project.id`, else derived from the
 git remote / repo path) so one shared Postgres DSN safely hosts many projects. Each defaults to the
 **current project**, with `--all` / `--project <id>` / `--list-projects` escapes on the CLI; the MCP

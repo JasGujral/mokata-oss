@@ -26,6 +26,7 @@ import unittest
 import _support  # noqa: F401  (puts src/ on the path)
 
 from mokata import hook_cli
+from mokata import hook_io, hook_statusline
 from mokata.harness_apply import setup_harness, unsetup_harness
 
 
@@ -74,44 +75,44 @@ class TestBug5cStdinNeverHangs(unittest.TestCase):
     def setUp(self):
         self._real_stdin = sys.stdin
         # Shrink the production timeout so the bounded-timeout path resolves quickly.
-        self._real_timeout = hook_cli._STDIN_READ_TIMEOUT_SECS
-        hook_cli._STDIN_READ_TIMEOUT_SECS = 0.3
+        self._real_timeout = hook_io._STDIN_READ_TIMEOUT_SECS
+        hook_io._STDIN_READ_TIMEOUT_SECS = 0.3
         self._blocking = None
 
     def tearDown(self):
         if self._blocking is not None:
             self._blocking.release()   # let the daemon reader thread finish
         sys.stdin = self._real_stdin
-        hook_cli._STDIN_READ_TIMEOUT_SECS = self._real_timeout
+        hook_io._STDIN_READ_TIMEOUT_SECS = self._real_timeout
 
     # --- the hang cases (FAIL today: the reader never returns) ------------------------
     def test_statusline_reader_defaults_on_open_pipe(self):
         self._blocking = _BlockingStdin()
         sys.stdin = self._blocking
-        finished, value = _run_bounded(hook_cli._read_statusline_stdin)
+        finished, value = _run_bounded(hook_statusline._read_statusline_stdin)
         self.assertTrue(finished, "statusline stdin read hung on an open writer-less pipe")
         self.assertEqual(value, "")   # its default
 
     def test_cwd_reader_defaults_on_open_pipe(self):
         self._blocking = _BlockingStdin()
         sys.stdin = self._blocking
-        finished, value = _run_bounded(hook_cli._read_cwd_from_stdin)
+        finished, value = _run_bounded(hook_io._read_cwd_from_stdin)
         self.assertTrue(finished, "session-start cwd read hung on an open writer-less pipe")
         self.assertEqual(value, os.getcwd())   # its default
 
     # --- the normal Claude Code path (JSON payload + EOF) is unchanged -----------------
     def test_cwd_reader_still_honors_payload_cwd(self):
         sys.stdin = io.StringIO(json.dumps({"cwd": "/tmp/some/project"}))
-        self.assertEqual(hook_cli._read_cwd_from_stdin(), "/tmp/some/project")
+        self.assertEqual(hook_io._read_cwd_from_stdin(), "/tmp/some/project")
 
     def test_cwd_reader_defaults_on_empty_payload(self):
         sys.stdin = io.StringIO("")
-        self.assertEqual(hook_cli._read_cwd_from_stdin(), os.getcwd())
+        self.assertEqual(hook_io._read_cwd_from_stdin(), os.getcwd())
 
     def test_statusline_reader_still_returns_raw_payload(self):
         raw = json.dumps({"workspace": {"current_dir": "/w"}, "session_name": "s"})
         sys.stdin = io.StringIO(raw)
-        self.assertEqual(hook_cli._read_statusline_stdin(), raw)
+        self.assertEqual(hook_statusline._read_statusline_stdin(), raw)
 
 
 class TestBug5cBoundedReader(unittest.TestCase):
@@ -128,12 +129,12 @@ class TestBug5cBoundedReader(unittest.TestCase):
 
     def test_returns_content_at_eof(self):
         sys.stdin = io.StringIO("payload")
-        self.assertEqual(hook_cli._read_stdin_bounded(1.0), "payload")
+        self.assertEqual(hook_io._read_stdin_bounded(1.0), "payload")
 
     def test_returns_none_on_timeout(self):
         self._blocking = _BlockingStdin()
         sys.stdin = self._blocking
-        finished, value = _run_bounded(lambda: hook_cli._read_stdin_bounded(0.3))
+        finished, value = _run_bounded(lambda: hook_io._read_stdin_bounded(0.3))
         self.assertTrue(finished, "bounded reader hung instead of timing out")
         self.assertIsNone(value)
 

@@ -60,7 +60,6 @@
   "test_a40_the_shared_stream_and_the_per_call_store": 32.85,
   "test_a41_the_retry_reads_the_head": 0.01,
   "test_a7_run_state_prefixes_derived": 0.17,
-  "test_a9_mutant_batches_are_swept": 6.3,
   "test_acmapper": 0.01,
   "test_adapter_contract": 0.0,
   "test_agent_skills": 11.45,
@@ -458,8 +457,6 @@
   "test_ms_s6_rmw_toctou": 6.64,
   "test_ms_s7_stress": 94.39,
   "test_ms_s8_journal_append_lock": 7.87,
-  "test_mutant_batch_driver": 0.01,
-  "test_mutant_driver_contract": 1.66,
   "test_mutation_harness": 3.49,
   "test_nested_checkout_boundary": 2.05,
   "test_nested_checkout_walkers": 6.82,
@@ -820,5 +817,5 @@
   "test_x2_errors_recorded": 89.2,
   "test_x2_size_limits": 8.45
  },
- "total_seconds": 10283.4
+ "total_seconds": 10275.5
 }

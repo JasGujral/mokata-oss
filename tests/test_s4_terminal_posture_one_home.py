@@ -22,6 +22,7 @@ import _support  # noqa: F401  (puts src/ on the path)
 
 from mokata import claims as C
 from mokata.ide import server as S
+from mokata.ide import pairing
 from mokata.ide import terminal as TM
 
 ROOT = _support.REPO
@@ -44,7 +45,7 @@ class OneHome(unittest.TestCase):
 
     def test_D1_the_sentence_is_made_from_the_code_numbers(self):
         self.assertIn(f"after {C.TERMINAL_UNLOCK_IDLE_MIN} minutes without typing", C.TERM_1)
-        self.assertEqual(C.TERMINAL_UNLOCK_IDLE_MIN * 60, S.UNLOCK_IDLE_S)
+        self.assertEqual(C.TERMINAL_UNLOCK_IDLE_MIN * 60, pairing.UNLOCK_IDLE_S)
         self.assertEqual(float(C.TERMINAL_REAP_S), TM.IDLE_SECS)
         self.assertIn(f"after {C.TERMINAL_REAP_S} seconds", C.TERM_1)
         for residual in ("an agent driving your browser", "another process running as you",

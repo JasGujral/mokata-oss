@@ -869,10 +869,13 @@ GATED = {
 
 # ---- register 2: UNGATED BY DESIGN. Not a governed durable write. Each carries its reason.
 UNGATED_BY_DESIGN = {
+    ("route_ledger.py", "_mark_failure"): "0.0.32 G1 (ROUTE-REPORT-READS-USER-WIDE-COUNTS) — one EMPTY marker file per failed route-telemetry write, in the USER cache under a folder keyed by the hashed repo root, exclusive create, pruned to the newest 64 (the unlink). A diagnostic `audit --routes` counts to say \"not certain\": it holds no content, touches no repo or committed file, is never read back as an instruction, and gating it would put an approval on a failed telemetry write.",
     ("catalog.py", "write.put"): "0.0.31 H3 — `python -m mokata.catalog --write`, a MAINTAINER build step run by hand in a checkout: it regenerates DERIVED files (the generated command templates and curated SKILL.md, `catalog.json`, and the marked blocks of README.md / docs/reference/cli.md) from their sources, byte-identically. No hook, MCP tool or user command reaches it; its output is reviewed and committed through git, which is its gate, and `--check` (T1) reds any hand edit.",
     ("tour.py", "_recall"): "0.0.30 D (FR-2) — NOT a write: the tour's recall, one SELECT of the newest `decision` row on the repo's memory.db through `connect_sqlite_readonly` (`mode=ro`/immutable URI, no pragmas), which cannot create or modify the file. The detector matches `.execute`.",
     ("explain/safedir.py", "SafeDir.write"): "0.0.27 P46 CHANGE-EXPLAINER — the explainer STORE under gitignored temp_local/reviews/ (pages, their sidecars, the fact-bundle cache, hand-off requests, MCP job status files), written through a directory opened component-by-component with no link followed (O_NOFOLLOW, fstat-matched). The PAGE is model-authored content: Claude Code writes the narrative, mokata grounds every claim, drops the uncited, renders it with zero scripts and validates it against a positive allowlist before this write. Ungated by design (ruled D3, the review_record precedent): an OBSERVATION of a review, never read back as an instruction, touching no committed file — with TWO NARROWING READS, each a read of DATA, never of an instruction: (1) 0.0.31 S2, at approval `brainstorm.persist_approach` copies the run's latest PROPOSAL page's sidecar `items` (ids + labels: the derived half mokata computed from HEAD, the proposed half grounded and capped at save) into `Handoff.page` — the human's approval of that page is the gate on what it carries, the gate itself reads run state (the hand-off), never the sidecar, and the copied set can only grow (a different approach replaces it, ledgered `change_page_replaced`); (2) 0.0.31 S3, `review_record` reads a review page's sidecar grades into the review record it already writes; gating it would put an approval on every explanation. Committing a page INTO the repo is the separate, gated `explain_commit` (_gated_write). Bounded by count (KEEP_PAGES/KEEP_BUNDLES/KEEP_REQUESTS/KEEP_JOBS); losing it loses a page, not code. ⚠ The primitive has a SECOND user whose write is NOT by-design-ungated: 0.0.27 G3-EVIDENCE round 3 routes the committed run record `.mokata/runs/<run>/` through it from `run_record.commit_run_record._commit`, a closure handed to WriteGate.submit (pinned in CALLER_PINS) — that write is GATED by its caller, and this entry's by-design reason covers only the explainer store's calls.",
     ("explain/safedir.py", "SafeDir.unlink"): "0.0.27 P46 CHANGE-EXPLAINER — the explainer store's VISIBLE count-based prune under gitignored temp_local/reviews/: removes one exact generated file name (never a directory, never through a link) through the verified directory descriptor, and every answer that prunes says how many it removed. Committed pages are never touched (they are outside temp_local). Ungated by design for the reason SafeDir.write is: store maintenance of derived, gitignored runtime state.",
+    ("git_parse.py", "_write"): "0.0.32 H7b r2 — the git PARSE door's sanitised global config: the user's meaning-bearing git keys (safe.directory, core.autocrlf/eol, core.excludesFile, filter.*, lfs.*) written as a 0600 file into a private `tempfile.mkdtemp` directory (0700, OS temp dir), named by its content hash, pointed at by `GIT_CONFIG_GLOBAL` on mokata's own read-only git calls, and removed with the directory at process exit. mokata's own scratch, derived from the user's config on every stamp change; never the repo, never the user's HOME config, nothing approved lives in it.",
+    ("git_parse.py", "_private_dir"): "0.0.32 H7b r2 — the git PARSE door's sanitised global config: the user's meaning-bearing git keys (safe.directory, core.autocrlf/eol, core.excludesFile, filter.*, lfs.*) written as a 0600 file into a private `tempfile.mkdtemp` directory (0700, OS temp dir), named by its content hash, pointed at by `GIT_CONFIG_GLOBAL` on mokata's own read-only git calls, and removed with the directory at process exit. mokata's own scratch, derived from the user's config on every stamp change; never the repo, never the user's HOME config, nothing approved lives in it. The `shutil.rmtree` is the atexit cleanup of that private directory, run only by the process that made it.",
     ('git_safe.py', 'Git.close'): "0.0.27 P21 — removes the private, empty `core.hooksPath` directory this `Git` made for one job (`tempfile.mkdtemp`, 0700, under the OS temp dir). mokata's own scratch; never the repo, nothing approved lives in it.",
     ('merge_lock.py', 'IndexLock.release'): "0.0.27 P21 — gives back `.git/index.lock` that THIS process created moments earlier (O_EXCL, our owner record inside) when the merge stops BEFORE its commit point (dirty, base moved, cancelled): the unlink returns git's lock exactly as it was. No index, ref or file the human approved is touched.",
     ("harness_cert.py", "StdioMcpClient._pump"): "0.0.23 D12 — NOT a durable write: `self._q` is an in-process `queue.Queue` carrying the MCP server's stdout lines from the reader thread to the request loop of the certification client. `.put` is the queue's, the detector matches the method name. Nothing reaches disk.",
@@ -900,6 +903,8 @@ UNGATED_BY_DESIGN = {
     ("knowledge/crg_build.py", "swap_in"): "0.0.26 O13 (CRG-AUTO-BUILD) — code-review-graph's index build RUN-STATE under gitignored temp_local/crg-build/ (the per-repo build lock, the last outcome + back-off, the background builder's log) and the tool's own derived index cache `.code-review-graph/` (which it gitignores itself). Approving setup is the consent for the build (ruling R-c); first use builds by ruling R-a. No committed file, nothing approved, losing it costs one rebuild. 0.0.26 P32 (R39): a FULL rebuild of a built index is written beside it (`.code-review-graph/next-build/`, code-review-graph's own CRG_DATA_DIR) and this site replaces the index in use with it in ONE `os.replace` only once code-review-graph records it complete — then drops the old file's WAL/SHM and the empty side directory. The human's Rebuild click in the paired IDE (or `mokata graph build --full`) is the consent; a cancel or failure leaves the old index COMPLETE.",
     ("knowledge/crg_build.py", "had_complete_build"): "0.0.26 P35 — NOT a write: a SELECT of `metadata.last_updated` on code-review-graph's graph.db through a READ-ONLY sqlite URI (`mode=ro`), which cannot create or modify the file. It decides that an index which EVER completed is never discarded (the kubernetes data-loss incident). The detector matches `.execute`.",
     ("knowledge/crg_nodes.py", "_select"): "0.0.26 P35 (NAV-AT-SCALE) — NOT a write: the ONE read of code-review-graph's node table (symbols, outline, definitions; P37: also its CALLS edges, for the graph views' index-first rings and call path) — a SELECT (refused otherwise, in code) on a connection opened by `connect_sqlite_readonly` (`mode=ro` URI, no pragmas), which cannot create or modify the file. The detector matches `.execute`.",
+    ("memory/backends.py", "_refuse_open_store"): "0.0.32 H7b — NOT a write: `PRAGMA user_version` and a SELECT of `sqlite_master` on a connection opened by `connect_sqlite_readonly` (`mode=ro` URI, no pragmas), asked BEFORE the store's own door opens it, so a refused foreign store is left byte-identical. The detector matches `.execute`.",
+    ("ide/launch.py", "_fault_log"): "0.0.32 H7b (IE-2) — the detached review window's stderr LOG beside its server record under the IDE state dir (temp_local/ide/ or the user-profile IDE dir), opened 0600 with O_NOFOLLOW and truncated per start. A diagnostic of mokata's own process: no repo file, nothing approved, losing it costs one start's log.",
     ("knowledge/crg_build.py", "probe_db"): "0.0.26 O13 (P32 moved it from `probe_index` into `probe_db`, which also probes the side-built rebuild) — NOT a write: a SELECT on code-review-graph's metadata table through a READ-ONLY sqlite URI (`mode=ro`), which cannot create or modify the file. The detector matches `.execute`.",
     ("ide/health.py", "_rebuild_ast"): "0.0.25 — the health panel's FORCE RE-PARSE: deletes mokata's own AST edge cache under gitignored temp_local/knowledge_ast/ and re-parses the source into it. A derived cache of code the user already wrote, rebuilt on a human's click in the paired IDE (token + Origin guarded); no committed file, nothing approved, losing it costs one re-parse.",
     ("ide/health.py", "_rebuild_search"): "0.0.25 — the health panel's FORCE REBUILD of the IDE's local semantic index (the same derived cache `ide/search.py:build_index` writes, under gitignored temp_local/ide/semantic/): deleted and re-embedded on a human's click in the paired IDE. No committed file, nothing approved, losing it costs one re-embed.",
@@ -907,14 +912,15 @@ UNGATED_BY_DESIGN = {
     ("ide/handoff.py", "_write"): "0.0.26 P37 (close-confirms-background) — the IDE's job HANDOFF records under gitignored temp_local/ide/jobs/ (or ~/.mokata/ide-repos/<hash>/ide/jobs/ on an un-set-up repo, P29): which kept job (an index build/update, the meaning index, mokata update) the closing IDE handed to a detached worker or cancelled, its progress and its outcome, and the worker's log. Run-state, not the repo: no committed file, nothing approved; bounded (KEEP_RECORDS, pruned). The worker runs only the work its record's KIND maps to (`handoff.WORK`). This site writes one record atomically (temp + os.replace).",
     ("ide/handoff.py", "_prune"): "0.0.26 P37 (close-confirms-background) — the IDE's job HANDOFF records under gitignored temp_local/ide/jobs/ (or ~/.mokata/ide-repos/<hash>/ide/jobs/ on an un-set-up repo, P29): which kept job (an index build/update, the meaning index, mokata update) the closing IDE handed to a detached worker or cancelled, its progress and its outcome, and the worker's log. Run-state, not the repo: no committed file, nothing approved; bounded (KEEP_RECORDS, pruned). The worker runs only the work its record's KIND maps to (`handoff.WORK`). This site removes the records (and logs) past KEEP_RECORDS — never a live worker's.",
     ("ide/handoff.py", "_spawn"): "0.0.26 P37 (close-confirms-background) — the IDE's job HANDOFF records under gitignored temp_local/ide/jobs/ (or ~/.mokata/ide-repos/<hash>/ide/jobs/ on an un-set-up repo, P29): which kept job (an index build/update, the meaning index, mokata update) the closing IDE handed to a detached worker or cancelled, its progress and its outcome, and the worker's log. Run-state, not the repo: no committed file, nothing approved; bounded (KEEP_RECORDS, pruned). The worker runs only the work its record's KIND maps to (`handoff.WORK`). This site opens the worker's own log beside its record (append).",
+    ("ide/layout.py", "save"): '0.0.32 H5c (IDE-RESIZABLE-PANELS, IDE-SPLIT-WORKSPACE, REL-6) — the IDE LAYOUT (panel sizes, which groups show, the release note dismissed) under gitignored temp_local/ide/, beside workspace.json. UI state, not the repo: it touches no committed file and approves nothing. Bounded (MAX_BYTES, allowlisted keys, clamped sizes). `load` only MOVES a corrupt file aside, never deletes or overwrites it.',
     ("ide/workspace.py", "save"): '0.0.26 P2 (ID-TABS) — the IDE WORKSPACE (open tabs, scroll, explorer dirs, mode/panel, focused session) under gitignored temp_local/ide/, beside the server record. UI state, not the repo: it touches no committed file and approves nothing. Bounded (MAX_BYTES, every list capped). `load` only MOVES a corrupt file aside (never deletes or overwrites it — the user-owned-data rule).',
     ("ide/firstrun.py", "_move_record"): '0.0.26 P39 (FIRST-RUN) — after the human ran `mokata init` from the Welcome screen\'s consent (a gated job), the IDE\'s own SERVER RECORD moves from the user profile into the now-governed repo\'s gitignored temp_local/ide/ (via `_write_record`) and the profile copy is removed, so `mokata ide` / `/mokata:review-window` find the open window where they now look. Only this process\'s own record (pid-checked); no repo file.',
     ("ide/statedir.py", "note_repo"): '0.0.26 P29 (IDE-UNINITIALIZED-REPO) — a one-line `repo.txt` label in the USER profile (~/.mokata/ide-repos/<key>/) naming which repo an un-set-up repo\'s IDE scratch state belongs to. Written once, beside the server record; touches no repo file and approves nothing.',
     ("ide/usages.py", "_unlink"): "0.0.27 P4 (ID-COPY-CONTEXT) — removes a Find Usages / Copy with Context SPILL file (owner-only, under gitignored temp_local/ide/spill/, or the user-profile IDE dir on an un-set-up repo) that this IDE wrote: on replace, discard, Cancel, failure and IDE stop, and a dead process's leftovers at the next start (pid in the name, `sweep`). Scratch for one answer — no committed file, nothing approved; losing it costs one re-run.",
-    ("ide/server.py", "_write_record"): '0.0.22 E2 — the review-window SERVER RECORD (port, pid, token) under gitignored temp_local/ide/, mode 0600, removed on exit. Transient run-state: it says whether a window is open so `/mokata:review-window` re-focuses it instead of starting another.',
-    ("ide/server.py", "_remove_record"): '0.0.22 E2 — the review-window SERVER RECORD (port, pid, token) under gitignored temp_local/ide/, mode 0600, removed on exit. Transient run-state: it says whether a window is open so `/mokata:review-window` re-focuses it instead of starting another.',
-    ("ide/server.py", "write_pair_page"): "0.0.30 F1 (IDE pairing) — the one-time PAIRING PAGE the browser launcher is handed instead of a URL holding a secret: one private (0600) file under a random name in a fresh `mkdtemp` (`mokata-pair-*`, the per-user temp dir), never the repo. Transient: removed when its nonce is redeemed, expires (15 min) or is evicted. It touches no committed file and approves nothing. This site writes the page.",
-    ("ide/server.py", "_remove_page_dir"): "0.0.30 F1 (IDE pairing) — the one-time PAIRING PAGE the browser launcher is handed instead of a URL holding a secret: one private (0600) file under a random name in a fresh `mkdtemp` (`mokata-pair-*`, the per-user temp dir), never the repo. Transient: removed when its nonce is redeemed, expires (15 min) or is evicted. It touches no committed file and approves nothing. This site removes the page's own dir — only a `mokata-pair-*` dir directly under the temp dir.",
+    ("ide/serving.py", "_write_record"): '0.0.22 E2 — the review-window SERVER RECORD (port, pid, token) under gitignored temp_local/ide/, mode 0600, removed on exit. Transient run-state: it says whether a window is open so `/mokata:review-window` re-focuses it instead of starting another.',
+    ("ide/serving.py", "_remove_record"): '0.0.22 E2 — the review-window SERVER RECORD (port, pid, token) under gitignored temp_local/ide/, mode 0600, removed on exit. Transient run-state: it says whether a window is open so `/mokata:review-window` re-focuses it instead of starting another.',
+    ("ide/pairing.py", "write_pair_page"): "0.0.30 F1 (IDE pairing) — the one-time PAIRING PAGE the browser launcher is handed instead of a URL holding a secret: one private (0600) file under a random name in a fresh `mkdtemp` (`mokata-pair-*`, the per-user temp dir), never the repo. Transient: removed when its nonce is redeemed, expires (15 min) or is evicted. It touches no committed file and approves nothing. This site writes the page.",
+    ("ide/pairing.py", "_remove_page_dir"): "0.0.30 F1 (IDE pairing) — the one-time PAIRING PAGE the browser launcher is handed instead of a URL holding a secret: one private (0600) file under a random name in a fresh `mkdtemp` (`mokata-pair-*`, the per-user temp dir), never the repo. Transient: removed when its nonce is redeemed, expires (15 min) or is evicted. It touches no committed file and approves nothing. This site removes the page's own dir — only a `mokata-pair-*` dir directly under the temp dir.",
     ("notify.py", "_debounced"): "Lane F — the notification RATE LIMITER's stamp, under gitignored "
         "temp_local/. It DOES write (it creates the inode and stamps its mtime — see REFUSED in "
         "test_si_6_behavioural_write_freedom); what it does not write is CONTENT. Transient "
@@ -1783,6 +1789,14 @@ GATED_CALLER_EXCEPTIONS = {
 # covers those is `DECLARED_CALLERS` above, checked by `gate_enclosure` instead of by the graph.
 # The 77 are counted and printed every run rather than left as an impression of completeness.
 CALLER_PINS = {
+    # 0.0.32 H7b r2 — the parse door's sanitised config: written by its one cache, in a directory
+    # its one writer makes.
+    ("git_parse.py", "_write"): (("git_parse.py", "global_file"),),
+    ("git_parse.py", "_private_dir"): (("git_parse.py", "_write"),),
+    # 0.0.32 H7b — the foreign-store check's one caller (before the store's own door opens it), and
+    # the server's stderr log, opened once per start by the one starter.
+    ("memory/backends.py", "_refuse_open_store"): (("memory/backends.py", "refuse_foreign_store"),),
+    ("ide/launch.py", "_fault_log"): (("ide/launch.py", "_open_or_focus"),),
     # 0.0.30 A — `python -m mokata.claims --apply`: its one caller is the module's own `main`.
     ("claims.py", "apply"): (("claims.py", "main"),),
     # 0.0.31 H3 — `python -m mokata.catalog --write`: `put` is the closure `write` defines and calls.
@@ -1893,7 +1907,7 @@ CALLER_PINS = {
                                    ("cli_commands/core.py", "cmd_update"),
                                    ("ide/health.py", "_mokata_row")),
     # 0.0.26 P2 — the IDE workspace file (derived the same way).
-    ("ide/server.py", "_remove_record"): (("ide/server.py", "serve"),),
+    ("ide/serving.py", "_remove_record"): (("ide/serving.py", "serve"),),
     # 0.0.27 P4 — the spill remover, derived from `_writegraph.derive_callers`. Its entry is about
     # WHAT it removes (this IDE's own spill files), not who calls it.
     # 0.0.27 P46 r5 — `explain/spill.py:BundleSpill.drop` removes the oversize-bundle spill it
@@ -1901,18 +1915,18 @@ CALLER_PINS = {
     ("ide/usages.py", "_unlink"): (("explain/spill.py", "BundleSpill.drop"),
                                    ("ide/usages.py", "SpillWriter.discard"),
                                    ("ide/usages.py", "_drop_files"), ("ide/usages.py", "sweep")),
-    ("ide/server.py", "_write_record"): (("ide/firstrun.py", "_move_record"),
-                                         ("ide/server.py", "serve"),),
+    ("ide/serving.py", "_write_record"): (("ide/firstrun.py", "_move_record"),
+                                         ("ide/serving.py", "serve"),),
     # 0.0.30 F1 — the pairing page's dir is removed by the nonce's own lifecycle (redeemed, expired,
     # evicted, re-pointed, server close) and the startup sweep of dead servers' pages. Derived.
-    ("ide/server.py", "_remove_page_dir"): (("ide/server.py", "Pairing._expire_nonces"),
-                                            ("ide/server.py", "Pairing.attach_page"),
-                                            ("ide/server.py", "Pairing.close"),
-                                            ("ide/server.py", "Pairing.mint"),
-                                            ("ide/server.py", "Pairing.redeem"),
-                                            ("ide/server.py", "sweep_pair_pages"),),
+    ("ide/pairing.py", "_remove_page_dir"): (("ide/pairing.py", "Pairing._expire_nonces"),
+                                            ("ide/pairing.py", "Pairing.attach_page"),
+                                            ("ide/pairing.py", "Pairing.close"),
+                                            ("ide/pairing.py", "Pairing.mint"),
+                                            ("ide/pairing.py", "Pairing.redeem"),
+                                            ("ide/pairing.py", "sweep_pair_pages"),),
     # 0.0.26 P29 — the user-level state dir's `repo.txt` label (derived the same way).
-    ("ide/statedir.py", "note_repo"): (("ide/server.py", "_write_record"),
+    ("ide/statedir.py", "note_repo"): (("ide/serving.py", "_write_record"),
                                        ("ide/trust.py", "_write"),),
     # 0.0.27 P24 — the workspace-trust record (LEDGERED): written only by `trust.decide`.
     ("ide/trust.py", "_write"): (("ide/trust.py", "decide"),),
@@ -1922,10 +1936,11 @@ CALLER_PINS = {
     ("cli_commands/diagnostics.py", "_unlink"): (("cli_commands/diagnostics.py", "apply_fix"),),
     # 0.0.26 P33 — the session index row (derived the same way).
     ("session_index.py", "_write_file"): (("session_index.py", "_update"),),
+    ("route_ledger.py", "_mark_failure"): (("route_ledger.py", "_emit"),),
     ("ide/snapshots.py", "_append"): (("ide/snapshots.py", "capture"),),
     ("ide/snapshots.py", "_maybe_prune"): (("ide/snapshots.py", "_append"),),
     ("ide/snapshots.py", "_write_object"): (("ide/snapshots.py", "capture"),),
-    ("ide/snapshots.py", "capture_before_first_write"): (("hook_cli.py", "_snapshot_before"),),
+    ("ide/snapshots.py", "capture_before_first_write"): (("hook_events.py", "_snapshot_before"),),
     # Lane F — derived from `_writegraph.derive_callers`, not typed. The register entry for
     # `_debounced` justifies itself on WHAT it writes (zero bytes, run-state, nothing approved),
     # not on who calls it, so this single caller does not disturb that reasoning — but the pin is
@@ -1998,8 +2013,8 @@ CALLER_PINS = {
         ("human_acts.py", "_write"),
         ("human_acts.py", "write_manifest"),
         ("ide/bus.py", "write_bridge"),
-        ("ide/server.py", "_write_record"),
-        ("ide/server.py", "write_pair_page"),
+        ("ide/pairing.py", "write_pair_page"),
+        ("ide/serving.py", "_write_record"),
         ("ide/trust.py", "_write"),
         ("init.py", "InitPlan.write_files"),
         ("knowledge/anchor_fingerprints.py", "_write_record"),
@@ -2067,7 +2082,7 @@ CALLER_PINS = {
         ("govern/cache.py", "observe_prefix"),
     ),
     ("injection_ledger.py", "record_injected"): (
-        ("hook_cli.py", "user_prompt_submit_main"),
+        ("hook_prompt.py", "user_prompt_submit_main"),
     ),
     # 0.0.26 O12 — the recall-graph run-state, derived from `_writegraph.derive_callers`.
     ("briefing_cache.py", "store"): (
@@ -2099,7 +2114,7 @@ CALLER_PINS = {
         ("knowledge/structure_cache.py", "warm_main"),
     ),
     ("memory/graph_anchors.py", "CachedGraphScorer.request_warm"): (
-        ("hook_cli.py", "user_prompt_submit_main"),
+        ("hook_prompt.py", "user_prompt_submit_main"),
     ),
     ("memory/graph_anchors.py", "_acquire"): (
         ("memory/graph_anchors.py", "warm_main"),
@@ -2126,7 +2141,7 @@ CALLER_PINS = {
         ("knowledge/freshness.py", "FreshnessController._reconcile"),
     ),
     ("knowledge/freshness.py", "mark_dirty"): (
-        ("hook_cli.py", "dirty_track_main"),
+        ("hook_events.py", "dirty_track_main"),
     ),
     ("knowledge/user_prefs.py", "record_graph_decline"): (
         ("knowledge/graph_adopt.py", "offer_graph_at_setup"),
@@ -2200,7 +2215,7 @@ CALLER_PINS = {
         ("tour.py", "run_tour"),
     ),
     ("plugin_cache.py", "record_plugin_root"): (
-        ("hook_cli.py", "_record_plugin_root"),
+        ("hook_session.py", "_record_plugin_root"),
         ("plugin_runtime.py", "record_runtime"),
     ),
     ("plugin_runtime.py", "_write"): (
@@ -2212,7 +2227,7 @@ CALLER_PINS = {
     ),
     ("share.py", "export_manifest"): (
         ("mcp/tools_config.py", "export_stack"),
-        ("mcp/tools_read.py", "export_preview"),
+        ("mcp/tools_sessions.py", "export_preview"),
     ),
     # 0.0.26 R1 — the Stop evidence gate's per-session block counter is cleared through a LOCAL
     # `StateStore` (rule e), the first caller of `delete` the graph can resolve. The entry's
@@ -2264,9 +2279,14 @@ CALLER_PINS = {
         ("session_index.py", "_update"),
         ("team_events.py", "save_mark"),
     ),
+    ("ide/layout.py", "save"): (
+        ("ide/features/workspace.py", "routes.layout_write._save"),
+        ("ide/features/workspace.py", "routes.whats_new_seen._save"),
+    ),
     ("state.py", "set_aside"): (
         ("cli_commands/diagnostics.py", "apply_fix"),
         ("govern/doctor.py", "apply_state_fix"),
+        ("ide/layout.py", "load"),
         ("ide/workspace.py", "load"),
     ),
     ("team_health.py", "store"): (
@@ -2352,8 +2372,8 @@ CALLER_PINS = {
         ('memory/selection.py', '_refuse_removed_memory_chain'),
     ),
     ('gate_hook.py', 'notice_once'): (
-        ('hook_cli.py', '_bash_lane_refusal'),
-        ('hook_cli.py', 'gate_guard_main'),
+        ('hook_gate.py', '_bash_lane_refusal'),
+        ('hook_gate.py', 'gate_guard_main'),
     ),
     ('govern/graph_required.py', 'fire_upgrade_notice_once'): (
         ('cli_commands/knowledge.py', 'cmd_spec_check'),
@@ -2388,7 +2408,7 @@ CALLER_PINS = {
     ),
     ("visibility.py", "capture_session_snapshot"): (
         ("briefing_cache.py", "refresh_main"),
-        ("hook_cli.py", "session_start_main"),
+        ("hook_session.py", "session_start_main"),
     ),
 }
 
@@ -2898,7 +2918,7 @@ class TestZeroBypass(unittest.TestCase):
         resolutions, two sites.
         104 -> 106 AT 0.0.26 O12 (merged after P33; +2 from O12's own base) (USER-PROMPT-SUBMIT-6S), re-derived from `_write_closure()`'s
         receiver-edge list: `bootstrap.build_injection` calls its local `CachedGraphScorer.note`
-        (builds a string, writes nothing) and `hook_cli.user_prompt_submit_main` its local
+        (builds a string, writes nothing) and `hook_prompt.user_prompt_submit_main` its local
         `CachedGraphScorer.request_warm` (the queue append registered above), which makes
         `user_prompt_submit_main` a PRODUCTIVE resolution (it also reaches `record_injected`
         directly, so the derived set gains no site). +2 resolutions, +1 productive caller.
@@ -3186,7 +3206,13 @@ class TestZeroBypass(unittest.TestCase):
         # StateStore.read` (a binding's run id).
         # 211 AT the 0.0.31 X1 final merge onto c92862e (S0S1, S4 b, S1b in), re-derived the same way
         # against c92862e's export: the tip is still 206 and the diff is the same five X1 edges.
-        self.assertEqual(graph.receiver_calls, 211,
+        # 212 AT 0.0.32 G1: +1 `gate_hook._owned_by_others -> StateStore.read` (one intent record
+        # per session, the unbound-session owner scan that replaced `run_claimants` per run).
+        # +1 AT 0.0.32 H7b (213 with G1's edge, int-4), re-derived from `build_call_graph`'s receiver-edge list diffed
+        # against cbf2990's (not summed): +1 `BaselineResult.render -> BaselineResult._render` (the
+        # display door renders a sanitized copy, `shown = replace(self, ...)`; rule (e) binds it).
+        # A pure render of strings: no target writes, `productive` is unchanged.
+        self.assertEqual(graph.receiver_calls, 213,
                          "rule (e)'s resolution count moved; re-derive its yield before trusting "
                          "any number in the audit report that depends on it")
         productive = sorted({caller for caller, _ln, target in graph.receiver_edges
@@ -3202,11 +3228,11 @@ class TestZeroBypass(unittest.TestCase):
              ("govern/calibration.py", "observe"),
              ("harness_apply.py", "_unwire"),   # 0.0.30 D: -> _Unwiring.flush / .remove_emptied_dirs
              ("harvest.py", "decide"),
-             ("harvest.py", "harvest"), ("hook_cli.py", "user_prompt_submit_main"),
+             ("harvest.py", "harvest"), ("hook_prompt.py", "user_prompt_submit_main"),
              ("ide/features/usages.py", "routes.store.close"),
              ("ide/features/usages.py", "routes.usages.make.work"),
              ("ide/usages.py", "copy_context"),
-             ("mcp/tools_read.py", "session_save"),
+             ("mcp/tools_sessions.py", "session_save"),
              ("merge_run.py", "_execute"), ("merge_run.py", "_recover"),
              # 0.0.30 C: `bind_registered` left — it reaches the door through `_store(root)`'s
              # return, which rule (e) does not type

@@ -19,6 +19,7 @@ from unittest import mock
 import _support  # noqa: F401  (puts src/ on the path)
 
 from mokata import hook_cli
+from mokata import hook_events, hook_gate, hook_io
 from mokata import progress_events as PE
 from mokata import run_intent as RI
 from mokata import subagent_contract as SC
@@ -55,14 +56,14 @@ def _repo(d, *runs, subagents=None):
 
 def _hook(fn, payload):
     out, err = io.StringIO(), io.StringIO()
-    with mock.patch.object(hook_cli, "_read_stdin_bounded", return_value=json.dumps(payload)), \
+    with mock.patch.object(hook_io, "_read_stdin_bounded", return_value=json.dumps(payload)), \
             redirect_stdout(out), redirect_stderr(err):
         code = fn([])
     return code, out.getvalue(), err.getvalue()
 
 
 def _start(d, sid, aid, atype):
-    return _hook(hook_cli.subagent_start_main,
+    return _hook(hook_events.subagent_start_main,
                  {"cwd": d, "session_id": sid, "agent_id": aid, "agent_type": atype,
                   "hook_event_name": "SubagentStart"})
 
@@ -71,11 +72,11 @@ def _tool(d, sid, tool, tool_input, aid=None):
     payload = {"cwd": d, "session_id": sid, "tool_name": tool, "tool_input": tool_input}
     if aid:
         payload["agent_id"] = aid
-    return _hook(hook_cli.gate_guard_main, payload)
+    return _hook(hook_gate.gate_guard_main, payload)
 
 
 def _stop(d, sid, aid, message, active=False):
-    return _hook(hook_cli.subagent_stop_main,
+    return _hook(hook_events.subagent_stop_main,
                  {"cwd": d, "session_id": sid, "agent_id": aid, "stop_hook_active": active,
                   "last_assistant_message": message, "hook_event_name": "SubagentStop"})
 
@@ -165,12 +166,12 @@ class HpS3TheContractIsEnforcedOnTheSubagentsOwnCalls(unittest.TestCase):
             _start(d, "S1", "g1", "general-purpose")
             target = {"file_path": os.path.join(d, "notes.md"), "content": "x"}
             code, _, err = _tool(d, "S1", "Write", target, aid="a1")
-            self.assertEqual(hook_cli.BLOCK_EXIT, code)
+            self.assertEqual(hook_io.BLOCK_EXIT, code)
             self.assertIn(f"BLOCKED [{SC.GATE_READ_ONLY}]", err)
             self.assertIn(SC.LEDGER_KIND, _kinds(d))
             self.assertEqual(0, _tool(d, "S1", "Write", target, aid="g1")[0],
                              "a writer subagent is not read-only")
-            self.assertEqual(hook_cli.BLOCK_EXIT,
+            self.assertEqual(hook_io.BLOCK_EXIT,
                              _tool(d, "S1", "Bash", {"command": "sed -i s/a/b/ ./notes.md"},
                                    aid="a1")[0], "a shell write is a write")
             # ⚠ BOUNDED BY THE PARSER: a BARE operand (`notes.md`, no separator) is not one
@@ -190,7 +191,7 @@ class HpS3TheContractIsEnforcedOnTheSubagentsOwnCalls(unittest.TestCase):
             _start(d, "S1", "g1", "general-purpose")
             code, _, err = _tool(d, "S1", "Agent", {"prompt": "go", "subagent_type": "Explore"},
                                  aid="g1")
-            self.assertEqual(hook_cli.BLOCK_EXIT, code)
+            self.assertEqual(hook_io.BLOCK_EXIT, code)
             self.assertIn(SC.GATE_DEPTH, err)
             self.assertEqual(0, _tool(d, "S1", "Agent", {"prompt": "go"})[0],
                              "the main conversation may start one")
@@ -199,7 +200,7 @@ class HpS3TheContractIsEnforcedOnTheSubagentsOwnCalls(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             _repo(d, "rA", subagents={"max_recursion_depth": 0})
             RI.bind_registered(d, "S1", "rA")
-            self.assertEqual(hook_cli.BLOCK_EXIT, _tool(d, "S1", "Task", {"prompt": "go"})[0])
+            self.assertEqual(hook_io.BLOCK_EXIT, _tool(d, "S1", "Task", {"prompt": "go"})[0])
             self.assertEqual(0, _tool(d, "S9", "Task", {"prompt": "go"})[0],
                              "a session in no run is never policed")
 
@@ -213,7 +214,7 @@ class HpS3TheContractIsEnforcedOnTheSubagentsOwnCalls(unittest.TestCase):
             self.assertEqual(3, len(cfg.problems), cfg.problems)
 
     def test_the_hot_path_spawn_list_is_the_contracts(self):
-        self.assertEqual(SC.SPAWN_TOOLS, hook_cli._SPAWN_TOOLS)
+        self.assertEqual(SC.SPAWN_TOOLS, hook_gate._SPAWN_TOOLS)
 
 
 class H3TheStopReadsTheHandback(unittest.TestCase):
@@ -256,7 +257,7 @@ class H3TheStopReadsTheHandback(unittest.TestCase):
             _repo(d, "rA")
             RI.bind_registered(d, "S1", "rA")
             _start(d, "S1", "g1", "general-purpose")
-            code, out, _ = _hook(hook_cli.subagent_stop_main,
+            code, out, _ = _hook(hook_events.subagent_stop_main,
                                  {"cwd": d, "session_id": "S1", "agent_id": "g1",
                                   "hook_event_name": "SubagentStop"})
             self.assertEqual((0, ""), (code, out))

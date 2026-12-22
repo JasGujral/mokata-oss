@@ -182,8 +182,9 @@ class TheIdeOffersTheFullWalkOnACappedImpact(unittest.TestCase):
         import time
         from starlette.testclient import TestClient
         from mokata.ide import server
+        from mokata.ide import appstate
         _hub_files(self.root)
-        raw = TestClient(server.build_app(server.AppState(self.root, "tok", 9999, None, False)),
+        raw = TestClient(server.build_app(appstate.AppState(self.root, "tok", 9999, None, False)),
                          base_url="http://127.0.0.1:9999")
         _pair(raw)
         from _ide_follow import Following
@@ -220,7 +221,7 @@ class TheIdeOffersTheFullWalkOnACappedImpact(unittest.TestCase):
         with open(os.path.join(STATIC, "app.js"), encoding="utf-8") as fh:
             js = fh.read()
         self.assertIn("cur.blast.full_available", js)
-        self.assertIn("Calculate the full blast radius", js)
+        self.assertIn("Full impact", js)  # 0.0.32 H5a (RD-4): one name per concept
         self.assertIn("&budget=full", js)
 
 

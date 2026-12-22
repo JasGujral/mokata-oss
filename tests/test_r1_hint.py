@@ -109,19 +109,22 @@ class T15_WhenTheHintSpeaks(unittest.TestCase):
 class T15_OnTheHook(unittest.TestCase):
     def test_the_hook_carries_the_line_exits_0_and_never_derives(self):
         from mokata import hints, hook_cli
+        from mokata import hook_io, hook_prompt
         d = _repo(self)
         said = []
-        with mock.patch.object(hook_cli, "_prompt_envelope", lambda args: (HIT, d, SID)), \
-                mock.patch.object(hook_cli, "_emit", lambda text, event=None: said.append(text)), \
+        with mock.patch.object(hook_prompt, "_prompt_envelope", lambda args: (HIT, d, SID)), \
+                mock.patch.object(hook_io, "_emit", lambda text, event=None: said.append(text)), \
                 mock.patch.object(hints, "derive", side_effect=AssertionError("derive on the prompt path")), \
                 mock.patch.object(hints, "derive_batch", side_effect=AssertionError("derive_batch")):
             buf = io.StringIO()
             with redirect_stdout(buf):
-                rc = hook_cli.user_prompt_submit_main([])
+                rc = hook_prompt.user_prompt_submit_main([])
         self.assertEqual(0, rc)
         self.assertTrue([t for t in said if "mokata: this looks like /mokata:review" in t], said)
 
     def test_a_slow_router_says_nothing(self):
+        from mokata import hook_io
+        from mokata import hook_prompt
         from mokata import hook_cli
         d = _repo(self)
         said = []
@@ -130,10 +133,10 @@ class T15_OnTheHook(unittest.TestCase):
             import time
             time.sleep(route_hint.ROUTE_HINT_BUDGET_SECS * 4)
             return "mokata: this looks like late", None
-        with mock.patch.object(hook_cli, "_prompt_envelope", lambda args: (HIT, d, SID)), \
-                mock.patch.object(hook_cli, "_emit", lambda text, event=None: said.append(text)), \
+        with mock.patch.object(hook_prompt, "_prompt_envelope", lambda args: (HIT, d, SID)), \
+                mock.patch.object(hook_io, "_emit", lambda text, event=None: said.append(text)), \
                 mock.patch.object(route_hint, "hint_for", slow):
-            rc = hook_cli.user_prompt_submit_main([])
+            rc = hook_prompt.user_prompt_submit_main([])
         self.assertEqual(0, rc)
         self.assertFalse([t for t in said if "late" in t])
 

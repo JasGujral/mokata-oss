@@ -8,6 +8,8 @@ group: setup
 
 # mokata · reconfigure (update your setup any time — you're never locked in)
 
+Before the first MCP call below, call `tools_load("setup")`: those tools are listed on request, not in the first listing.
+
 You are changing what mokata has wired in an **already-initialized** repo: add or remove an
 integration, switch a backend, change the profile, or pick up a newly-installed tool. It's the
 same guided Q&A as first-run setup, re-runnable any time — **idempotent** (no changes → nothing

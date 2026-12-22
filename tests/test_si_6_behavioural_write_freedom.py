@@ -93,7 +93,7 @@ import test_si_6_writegate_side_doors as sweep
 
 from mokata.events.store import EventStore
 from mokata.harness_cert import StdioMcpClient
-from mokata.memory import _sqlite
+from mokata.memory import _sqlite, backends
 from mokata.memory.backends import SQLiteBackend
 from mokata.memory.item import MemoryItem
 
@@ -175,6 +175,12 @@ class _Fixture:
         self.events = EventStore(os.path.join(root, "events.db"))
         self.events.emit(GateDecision(gate="tdd", decision="blocked", subject="a.py"),
                          session_id="S-p14", run_id="R-p14")
+        # 0.0.32 H7b — a memory.db from a NEWER schema, for the read-only foreign-store check (so it
+        # has a real refusal to make, over a file it must leave byte-identical).
+        self.foreign = os.path.join(root, "foreign.db")
+        with closing(_sqlite.connect_sqlite(self.foreign)) as fdb:
+            fdb.execute("PRAGMA user_version = 99")
+            fdb.commit()
 
     def connect(self):
         """A connection through the ONE factory, for the two subjects that take a `conn`."""
@@ -340,6 +346,14 @@ def _bindings():
             # it really ran iff the server's line came through the queue, followed by the EOF mark
             evidence=lambda fx, r: r == [b'{"jsonrpc": "2.0"}\n', None],
             neuter=(StdioMcpClient, "_pump")),
+        # ---- memory/backends.py (0.0.32 H7b) — the foreign-store check, asked over the factory's
+        #      read-only door before the store's own door opens the file.
+        Binding(
+            ("memory/backends.py", "_refuse_open_store"),
+            run=_run_refuse_foreign,
+            # it really ran iff it read the newer generation and refused it by name
+            evidence=lambda fx, r: r is not None and "schema version 99" in r,
+            neuter=(backends, "_refuse_open_store")),
         # ---- knowledge/crg_build.py (0.0.26 O13) — read on every query against the graph.
         # 0.0.26 P32 — the read moved into `probe_db` (it also probes a side-built rebuild).
         Binding(
@@ -402,6 +416,14 @@ def _run_crg_select(fx):
         conn.close()
 
 
+def _run_refuse_foreign(fx):
+    try:
+        backends.refuse_foreign_store(fx.foreign)
+    except backends.StoreSchemaRefused as exc:
+        return str(exc)
+    return None
+
+
 def _run_cert_pump(fx):
     """Drive `_pump` over a fake server stdout; return what it queued. Touches no file."""
     import io
@@ -459,6 +481,10 @@ REFUSED = {
         "writes — 0.0.26 L2: it stages the updater script and its job file under ~/.mokata/update/ by purpose (the click/confirm is the consent); cannot be bound as write-free",
     ("update.py", "take_result"):
         "writes — 0.0.26 L2: the update result is reported ONCE, so reading it removes it; cannot be bound as write-free",
+    ("git_parse.py", "_write"):
+        "writes — 0.0.32 H7b r2: writing the parse door's sanitised git config into its private OS-temp directory is its whole purpose (outside the repo tree, so a tree snapshot would bind it vacuously)",
+    ("git_parse.py", "_private_dir"):
+        "writes — 0.0.32 H7b r2: makes the private OS-temp directory and registers its removal at exit; that is its whole purpose (outside the repo tree)",
     ("git_safe.py", "Git.close"):
         "writes — 0.0.27 P21: removing the private, empty hooks directory it made under the OS temp dir is its whole purpose (outside the repo tree, so a tree snapshot would bind it vacuously)",
     ("merge_lock.py", "IndexLock.release"):
@@ -471,6 +497,8 @@ REFUSED = {
         "writes — 0.0.26 P37: removing handoff records past KEEP_RECORDS is its purpose, so it cannot be bound as write-free",
     ("ide/handoff.py", "_spawn"):
         "writes — 0.0.26 P37: it opens the detached worker's log beside its record, so it cannot be bound as write-free",
+    ("ide/layout.py", "save"):
+        "writes — 0.0.32 H5c: the IDE's panel sizes and layout record under temp_local/ide/ is its whole purpose, so it cannot be bound as write-free",
     ("ide/workspace.py", "save"):
         "writes — 0.0.26 P2: the IDE's tab/scroll/focus restore record under temp_local/ide/ is its whole purpose, so it cannot be bound as write-free",
     ("ide/health.py", "_rebuild_ast"):
@@ -492,17 +520,19 @@ REFUSED = {
         "writes — 0.0.23 D12: the owner's `record` action writes the certification matrix doc by purpose (atomic tmp + replace), so it cannot be bound as write-free",
     ("ide/bus.py", "write_bridge"):
         "writes — 0.0.25 ID.S3 / 0.0.29 H4: it creates the IDE live-bridge record (port + hook token) under temp_local/ide/ by purpose, so it cannot be bound as write-free",
-    ("ide/server.py", "_remove_record"):
+    ("ide/serving.py", "_remove_record"):
         "writes — 0.0.22 E2's review window: it is a writer by purpose (the snapshot store / the server record under temp_local/), so it cannot be bound as write-free",
+    ("ide/launch.py", "_fault_log"):
+        "writes — 0.0.32 H7b (IE-2): it opens the detached review window's stderr log under the IDE state dir by purpose, so it cannot be bound as write-free",
     ("ide/statedir.py", "note_repo"):
         "writes — 0.0.26 P29: it writes the `repo.txt` label of an un-set-up repo's user-level IDE state dir by purpose, so it cannot be bound as write-free",
     ("ide/firstrun.py", "_move_record"):
         "writes — 0.0.26 P39: after a consented `mokata init` it moves this IDE's own server record into the now-governed repo by purpose, so it cannot be bound as write-free",
-    ("ide/server.py", "_write_record"):
+    ("ide/serving.py", "_write_record"):
         "writes — 0.0.22 E2's review window: it is a writer by purpose (the snapshot store / the server record under temp_local/), so it cannot be bound as write-free",
-    ("ide/server.py", "write_pair_page"):
+    ("ide/pairing.py", "write_pair_page"):
         "writes — 0.0.30 F1: it writes the private (0600) pairing page into a fresh mkdtemp dir by purpose, so it cannot be bound as write-free",
-    ("ide/server.py", "_remove_page_dir"):
+    ("ide/pairing.py", "_remove_page_dir"):
         "writes — 0.0.30 F1: it removes a spent mokata-pair-* page dir under the temp dir by purpose, so it cannot be bound as write-free",
     ("ide/snapshots.py", "_append"):
         "writes — 0.0.22 E2's review window: it is a writer by purpose (the snapshot store / the server record under temp_local/), so it cannot be bound as write-free",
@@ -510,6 +540,8 @@ REFUSED = {
         "writes — 0.0.22 E2's review window: it is a writer by purpose (the snapshot store / the server record under temp_local/), so it cannot be bound as write-free",
     ("session_index.py", "_write_file"):
         "writes — 0.0.26 P33's session index: a writer by purpose (one row per session under temp_local/sessions/), so it cannot be bound as write-free",
+    ("route_ledger.py", "_mark_failure"):
+        "writes — 0.0.32 G1: one empty failure marker per failed route write in the user cache (and the prune of old ones), a writer by purpose, so it cannot be bound as write-free",
     ("ide/snapshots.py", "_write_object"):
         "writes — 0.0.22 E2's review window: it is a writer by purpose (the snapshot store / the server record under temp_local/), so it cannot be bound as write-free",
     ("ide/snapshots.py", "capture_before_first_write"):

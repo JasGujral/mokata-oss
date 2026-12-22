@@ -80,7 +80,8 @@ def _fixture(d, git=True):
 
 def _client(root, demo=False):
     from starlette.testclient import TestClient
-    from mokata.ide.server import AppState, build_app
+    from mokata.ide.server import build_app
+    from mokata.ide.appstate import AppState
     state = AppState(root, "tok", 9999, None, demo)
     c = TestClient(build_app(state), base_url="http://127.0.0.1:9999")
     _pair(c)
@@ -380,7 +381,8 @@ class PathEndpointsAreContained(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             _fixture(d)
             from starlette.testclient import TestClient
-            from mokata.ide.server import AppState, build_app
+            from mokata.ide.server import build_app
+            from mokata.ide.appstate import AppState
             raw = TestClient(build_app(AppState(d, "tok", 9999, None, False)),
                              base_url="http://127.0.0.1:9999")
             for path in ("/api/tree", "/api/file?path=src/app/core.py", "/api/query?kind=defs&target=x",
@@ -451,7 +453,7 @@ class ThePage(unittest.TestCase):
                 self.assertNotIn(bad, js, f"{name}: {bad}")
 
     def test_every_served_script_is_whitelisted_and_loaded(self):
-        from mokata.ide.server import STATIC_FILES
+        from mokata.ide.web import STATIC_FILES
         with open(os.path.join(STATIC, "index.html"), encoding="utf-8") as fh:
             html = fh.read()
         # 0.0.26 P7: a script a FRAME document loads (the Mermaid layout frame) is loaded there,
@@ -464,7 +466,7 @@ class ThePage(unittest.TestCase):
         feature_js = "".join(open(os.path.join(feat, n), encoding="utf-8").read()
                              for n in _support.listdir(feat, _support.SHIPS) if n.endswith(".js"))
         # 0.0.30 F1: the pairing answer's page loads `/pair.js` (served before any session exists)
-        from mokata.ide.server import paired_html
+        from mokata.ide.pairing import paired_html
         paired = paired_html("s", "/")
         for name in self._js():
             self.assertIn(name, STATIC_FILES)

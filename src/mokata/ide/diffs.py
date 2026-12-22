@@ -25,6 +25,7 @@ import subprocess
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
+from .. import git_parse
 from ..quiet_spawn import hidden
 from . import snapshots as S
 from ..repo_paths import is_private_name
@@ -105,16 +106,73 @@ class DiffSet:
 
 # ------------------------------------------------------------------------------------------ git
 
-def _git(root: str, *args: str, timeout: float = GIT_TIMEOUT) -> Tuple[int, str]:
+#: 0.0.32 H7b — the config that shapes the text `parse_unified` reads, pinned on EVERY call through
+#: this door. Command-line `-c` beats every config file, so a user's `diff.noprefix`,
+#: `diff.mnemonicPrefix` or `diff.srcPrefix`/`dstPrefix` can no longer rename every file
+#: (`a.txt a.txt`, `c/a.txt w/a.txt`); colour and relative paths are pinned for the same reason.
+OUTPUT_PINS: Tuple[Tuple[str, str], ...] = (
+    ("diff.noprefix", "false"),
+    ("diff.mnemonicPrefix", "false"),
+    ("diff.srcPrefix", "a/"),
+    ("diff.dstPrefix", "b/"),
+    ("diff.relative", "false"),
+    ("color.ui", "never"),
+    ("core.quotePath", "true"),
+)
+
+
+def pinned_argv(root: str, *args: str) -> List[str]:
+    """`git -C <root> -c k=v ... <args>`: the one argv shape every parse call in this module uses —
+    the parse door's argv (`git_parse`: the user's and system config are not read at all, r1 F1),
+    plus `OUTPUT_PINS` against the same keys in the REPO's own config."""
+    pins: List[str] = []
+    for key, value in OUTPUT_PINS:
+        pins += ["-c", f"{key}={value}"]
+    return git_parse.argv(root, *pins, *args)
+
+
+def _run(argv: List[str], timeout: float, env: Optional[Dict[str, str]]) -> Tuple[int, str]:
     try:
-        p = subprocess.run(["git", "-C", root, *args], capture_output=True, text=True,
-                           encoding="utf-8", errors="replace", timeout=timeout,
-                           stdin=subprocess.DEVNULL, **hidden())
+        p = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", timeout=timeout, stdin=subprocess.DEVNULL, env=env,
+                           **hidden())
     except FileNotFoundError:
         return 127, "git is not installed"
     except (OSError, subprocess.SubprocessError) as exc:
         return 1, str(exc)
     return p.returncode, p.stdout if p.returncode == 0 else (p.stderr or p.stdout)
+
+
+def _git(root: str, *args: str, timeout: float = GIT_TIMEOUT) -> Tuple[int, str]:
+    """A parse call: through the parse door (`git_parse.env`)."""
+    return _run(pinned_argv(root, *args), timeout, git_parse.env(root))
+
+
+def _git_user(root: str, *args: str, timeout: float = GIT_TIMEOUT) -> Tuple[int, str]:
+    """A call made AS the user (a PR fetch, the `origin` URL): their config, login and rewrites
+    (`git_parse.USER_FACING`)."""
+    return _run(["git", "-C", root, *args], timeout, None)
+
+
+def blob_size(root: str, rev: str, rel: str) -> Optional[int]:
+    """The size in bytes of `rel` AT `rev` (`git cat-file -s`), None when it is not there. Asks
+    git for a number, never for the content (0.0.32 H7b, ST-11: existence at a revision)."""
+    code, out = _git(root, "cat-file", "-s", f"{rev}:{rel}")
+    try:
+        return int(out.strip()) if code == 0 else None
+    except ValueError:
+        return None
+
+
+def show_text(root: str, rev: str, rel: str) -> Optional[str]:
+    """`rel` as it is AT `rev`, or None when it is not there OR is over the snapshot cap
+    (`S.MAX_FILE_BYTES`): the size is asked first, so a too-large blob never reaches `git show`
+    (0.0.32 H7b, ST-11). Callers that must tell "absent" from "too large" ask `blob_size`."""
+    size = blob_size(root, rev, rel)
+    if size is None or size > S.MAX_FILE_BYTES:
+        return None
+    code, out = _git(root, "show", "--end-of-options", f"{rev}:{rel}")
+    return out if code == 0 else None
 
 
 def is_git(root: str) -> bool:
@@ -182,7 +240,7 @@ def parse_unified(text: str) -> List[FileDiff]:
     files: List[FileDiff] = []
     cur: Optional[FileDiff] = None
     hunk: Optional[Hunk] = None
-    old_no = new_no = 0
+    old_no = new_no = left = 0           # left: lines the current hunk's header still owes
     raws = text.split("\n")
     if raws and raws[-1] == "":
         raws.pop()
@@ -192,7 +250,7 @@ def parse_unified(text: str) -> List[FileDiff]:
             path = got[1][2:] if got and got[1].startswith("b/") else raw[11:]
             cur = FileDiff(path=path, status="modified")
             files.append(cur)
-            hunk = None
+            hunk, left = None, 0
             continue
         if cur is None:
             continue
@@ -204,11 +262,12 @@ def parse_unified(text: str) -> List[FileDiff]:
             cur.old_path, cur.status = _unquote_c(raw[12:]), "renamed"
         elif raw.startswith("Binary files ") or raw.startswith("GIT binary patch"):
             cur.binary = True
-        elif raw.startswith("@@"):
+        elif raw.startswith("@@") and left <= 0:
             m = _HUNK.match(raw)
             if not m:
                 continue
             old_no, new_no = int(m.group(1)), int(m.group(3))
+            left = int(m.group(2) or 1) + int(m.group(4) or 1)
             hunk = Hunk(header=raw)
             cur.hunks.append(hunk)
         elif hunk is not None and raw.startswith("\\") and hunk.lines:
@@ -217,18 +276,24 @@ def parse_unified(text: str) -> List[FileDiff]:
                 hunk.noeol[0] = last.old
             if last.op in (" ", "+"):
                 hunk.noeol[1] = last.new
-        elif hunk is not None and raw[:1] in (" ", "+", "-") and not raw.startswith(("+++", "---")):
-            op, body = raw[0], raw[1:]
+        elif hunk is not None and left > 0 and raw[:1] in ("", " ", "+", "-"):
+            # Inside a hunk its header's counts decide what a line is (r1 F1): a BARE empty line
+            # is a blank context line (`diff.suppressBlankEmpty`, in any config scope), and a
+            # removed `-- x` or added `++ x` line is a hunk line, not a `---`/`+++` header.
+            op, body = (raw[0], raw[1:]) if raw else (" ", "")
             if op == " ":
                 hunk.lines.append(Line(" ", old_no, new_no, body))
                 old_no += 1
                 new_no += 1
+                left -= 2
             elif op == "-":
                 hunk.lines.append(Line("-", old_no, None, body))
                 old_no += 1
+                left -= 1
             else:
                 hunk.lines.append(Line("+", None, new_no, body))
                 new_no += 1
+                left -= 1
     return files
 
 
@@ -677,8 +742,11 @@ def session_regions(root: str, session: str, rel: str, text: str,
         b = SW.binding(root, sid)
         if b and os.path.isdir(str(b["path"])):
             tree = str(b["path"])
-            code, out = _git(tree, "show", f"{b.get('base') or 'HEAD'}:{rel}")
-            if code != 0:
+            rev = b.get('base') or 'HEAD'
+            if (blob_size(tree, rev, rel) or 0) > S.MAX_FILE_BYTES:
+                return None                       # too large to diff by region (ST-11)
+            out = show_text(tree, rev, rel)
+            if out is None:
                 code2, untracked = _git(tree, "ls-files", "--others", "--exclude-standard",
                                         "--", rel)
                 return [{"start": 1, "end": 10 ** 9, "kind": "add"}] \
@@ -781,11 +849,11 @@ def pr(root: str, url: str) -> DiffSet:
     owner, repo, num = parsed
     if not is_git(root):
         return DiffSet(f"PR #{num}", note="not a git repository")
-    code, remote = _git(root, "remote", "get-url", "origin")
+    code, remote = _git_user(root, "remote", "get-url", "origin")
     if code != 0 or _origin_slug(remote) != f"{owner}/{repo}".lower():
         return DiffSet(f"PR #{num}", note=f"this repo's `origin` is not {owner}/{repo} — open the "
                                           f"window in a checkout of that repo")
-    code, out = _git(root, "fetch", "--no-tags", "origin", f"pull/{num}/head",
+    code, out = _git_user(root, "fetch", "--no-tags", "origin", f"pull/{num}/head",
                      timeout=FETCH_TIMEOUT)
     if code != 0:
         return DiffSet(f"PR #{num}", note=f"git fetch failed (your git login is used; mokata "

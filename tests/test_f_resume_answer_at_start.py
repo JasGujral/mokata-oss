@@ -493,7 +493,7 @@ class TheHitPathImportsNothingItNeedNot(unittest.TestCase):
                 "print(json.dumps([line, 'mokata.hints' in sys.modules, "
                 "'mokata.session_registry' in sys.modules]))" % (SRC, d, SID))
         p = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
-                           stdin=subprocess.DEVNULL, env=dict(os.environ, PYTHONPATH=SRC))
+                           stdin=subprocess.DEVNULL, env=_support.child_env(dict(os.environ, PYTHONPATH=SRC)))
         self.assertEqual(0, p.returncode, p.stderr[-2000:])
         return json.loads(p.stdout.strip().splitlines()[-1])
 

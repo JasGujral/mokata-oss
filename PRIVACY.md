@@ -38,6 +38,16 @@ long-running process (the review window, the MCP server) also adds them when its
 it catches another error a minute or more after its last file. A process that is killed first, such as a hook stopped at its timeout,
 loses its counts.
 
+When mokata fails to record which command a prompt was routed to, it leaves one empty file in the same cache
+directory, under `mokata/route-failures/`, in a folder named by a hash of the repository's path; the file's
+name is the time it failed, and the folder keeps the newest 64. `mokata audit --routes` counts them for that
+repository only.
+
+When mokata reads git output, it sets your global and system git config aside. If that config holds keys
+that say what your files mean (`safe.directory`, line endings, excludes and attributes files, filter drivers,
+`lfs.*`), mokata copies only those keys into a file readable by you alone, in a private folder in your
+system's temporary directory, and removes it when the process exits.
+
 <!-- mokata:claim:LOC-2:start -->
 ## When you ask it to
 

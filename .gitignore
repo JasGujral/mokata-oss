@@ -63,6 +63,8 @@ docs/launch/assets/
 # VS Code extension build artifacts (editors/vscode — future 0.8.0/0.9.0 work)
 editors/vscode/node_modules/
 editors/vscode/out/
+requirements/tsc/node_modules/
+requirements/axe/node_modules/
 .mokata_probe_test/
 
 # Client technical-review deck — GENERATED render output only; the source beside it

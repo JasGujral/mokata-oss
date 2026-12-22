@@ -83,13 +83,12 @@ NOT_GIT = ("not a git repository — sessions share this directory (mokata runs 
 
 
 # ================================================================================ git, quietly
-def _git(cwd: str, *args: str, timeout: float = GIT_TIMEOUT) -> Tuple[int, str]:
-    """`git -C cwd …` with no console window on Windows, never raising: (code, stdout|stderr)."""
+def _run(argv: List[str], timeout: float, env: Optional[Dict[str, str]]) -> Tuple[int, str]:
     from .quiet_spawn import hidden
     try:
-        p = subprocess.run(["git", "-C", cwd, *args], capture_output=True, text=True,
-                           encoding="utf-8", errors="replace", timeout=timeout,
-                           stdin=subprocess.DEVNULL, **hidden())
+        p = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", timeout=timeout, stdin=subprocess.DEVNULL, env=env,
+                           **hidden())
     except FileNotFoundError:
         return 127, "git is not installed"
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
@@ -97,11 +96,25 @@ def _git(cwd: str, *args: str, timeout: float = GIT_TIMEOUT) -> Tuple[int, str]:
     return p.returncode, p.stdout if p.returncode == 0 else (p.stderr or p.stdout)
 
 
+def _git(cwd: str, *args: str, timeout: float = GIT_TIMEOUT) -> Tuple[int, str]:
+    """`git -C cwd …` READ through the parse door (`git_parse`): no console window on Windows,
+    never raising: (code, stdout|stderr)."""
+    from . import git_parse
+    return _run(git_parse.argv(cwd, *args), timeout, git_parse.env(cwd))
+
+
+def _git_user(cwd: str, *args: str, timeout: float = GIT_TIMEOUT) -> Tuple[int, str]:
+    """`git -C cwd …` that WRITES the user's repo (a rebase, a worktree or branch removal): their
+    own config — identity, hooks (`git_parse.USER_FACING`)."""
+    return _run(["git", "-C", cwd, *args], timeout, None)
+
+
 def _git_bytes(cwd: str, *args: str, timeout: float = GIT_TIMEOUT) -> Tuple[int, bytes]:
+    from . import git_parse
     from .quiet_spawn import hidden
     try:
-        p = subprocess.run(["git", "-C", cwd, *args], capture_output=True, timeout=timeout,
-                           stdin=subprocess.DEVNULL, **hidden())
+        p = subprocess.run(git_parse.argv(cwd, *args), capture_output=True, timeout=timeout,
+                           stdin=subprocess.DEVNULL, env=git_parse.env(cwd), **hidden())
     except (OSError, ValueError, subprocess.SubprocessError):
         return 1, b""
     return p.returncode, p.stdout

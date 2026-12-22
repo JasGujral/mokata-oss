@@ -682,10 +682,6 @@ EXEMPT = {
         "`AF.record_path()` returns a real filesystem path and the join is the PREFIX it is "
         "startswith-tested against — both OS-spelled, and prefixing a posix name onto a native "
         "path is what would break it.",
-    ("welded_slash", "tests/test_mutant_driver_contract.py"):
-        "`MDC.INTERNAL_ROOT + \"/\"` welds a separator onto a DECLARED repo-relative name, not "
-        "onto an OS path — both operands are `/`-spelled declarations and the comparison is "
-        "between two names. Using os.path.join here would introduce the defect, not remove it.",
     # ------ B.4: the counterparty is a REAL FILESYSTEM PATH, so the native separator is correct.
     # Each row below was cleared by opening the PRODUCER and reading what it puts in the value the
     # join is matched against. That is the one question B.4 cannot answer from the AST — the

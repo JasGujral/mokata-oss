@@ -42,6 +42,7 @@ from pathlib import Path
 from unittest import mock
 
 import _support  # noqa: F401  (puts src/ on the path)
+import _split_family as _F
 
 import _privacy_oracle as O
 
@@ -148,12 +149,13 @@ class FixIsGated(_Home):
     def _weak_everything(self):
         from mokata.ide import bus as B
         from mokata.ide import server as S
+        from mokata.ide import appstate, serving
         from mokata.ide import trust as T
         self._setup(copies=1)
         T.decide(self.root, True, "cli")
-        S._write_record(self.root, {"port": 1, "pid": os.getpid(), "token": "t", "root": self.root})
+        serving._write_record(self.root, {"port": 1, "pid": os.getpid(), "token": "t", "root": self.root})
         for p in (B.bridge_path(self.root), self.local, T.record_path(self.root),
-                  S.record_path(self.root)):
+                  serving.record_path(self.root)):
             O.grant_others_read(p)
 
     def test_plain_doctor_and_the_plan_write_and_signal_nothing(self):
@@ -172,7 +174,7 @@ class FixIsGated(_Home):
         from mokata.mcp import tools_read
         params = set(inspect.signature(tools_read.doctor).parameters)
         self.assertFalse(params & {"fix", "yes", "apply", "assume_yes"}, params)
-        src = Path(tools_read.__file__).read_text(encoding="utf-8")
+        src = _F.source_of_file(tools_read.__file__)   # the whole family (SPLIT r1, M1)
         for name in ("cmd_fix", "apply_fix", "rebake_token", "write_bridge"):
             self.assertNotIn(name, src, f"the MCP doctor reaches {name}")
 
@@ -292,7 +294,8 @@ class FixRotatesTheHookToken(_Home):
 
     def _client(self):
         from starlette.testclient import TestClient
-        from mokata.ide.server import AppState, build_app
+        from mokata.ide.server import build_app
+        from mokata.ide.appstate import AppState
         return TestClient(build_app(AppState(self.root, "pair", 9999, None, False)),
                           base_url="http://127.0.0.1:9999")
 
@@ -493,10 +496,11 @@ class FixStopsOnlyTheProvenIde(_Home):
         return p, port
 
     def _weak_record(self, port, pid):
+        from mokata.ide import serving
         from mokata.ide import server as S
-        S._write_record(self.root, {"port": port, "pid": pid, "token": "tok", "root": self.root})
-        O.grant_others_read(S.record_path(self.root))
-        return S.record_path(self.root)
+        serving._write_record(self.root, {"port": port, "pid": pid, "token": "tok", "root": self.root})
+        O.grant_others_read(serving.record_path(self.root))
+        return serving.record_path(self.root)
 
     def _signals(self):
         from mokata import quiet_spawn
@@ -666,6 +670,7 @@ class AbsentIsNotRefused(_Home):
         self.assertIn("`mokata doctor --fix`", cm.exception.line())
 
     def test_each_reader_says_refused(self):
+        from mokata.ide import serving
         from mokata.errors import RecordRefused
         from mokata.ide import bridge_client as BC
         from mokata.ide import bus as B
@@ -673,13 +678,13 @@ class AbsentIsNotRefused(_Home):
         from mokata.ide import server as S
         from mokata.ide import trust as T
         self._weak(B.bridge_path(self.root), {"port": 24444, "token": "x"})
-        self._weak(S.record_path(self.root), {"port": 4444, "pid": 1, "token": "x",
+        self._weak(serving.record_path(self.root), {"port": 4444, "pid": 1, "token": "x",
                                               "root": self.root})
         self._weak(T.record_path(self.root), {"trusted": True, "root": T._real(self.root)})
         with self.assertRaises(RecordRefused):
             B.read_bridge(self.root)
         with self.assertRaises(RecordRefused):
-            S.read_record(self.root)
+            serving.read_record(self.root)
         st = T.status(self.root)
         self.assertFalse(st["trusted"])
         self.assertIn("refused", st["refused"])
@@ -691,18 +696,20 @@ class AbsentIsNotRefused(_Home):
         self.assertIn(f"{B.bridge_path(self.root)} refused", err.getvalue())
 
     def test_shutdown_on_a_refused_record_says_so_and_never_raises(self):
+        from mokata.ide import serving
         from mokata.ide import server as S
-        self._weak(S.record_path(self.root), {"port": 4444, "pid": os.getpid(), "token": "x",
+        self._weak(serving.record_path(self.root), {"port": 4444, "pid": os.getpid(), "token": "x",
                                               "root": self.root})
         err = io.StringIO()
         with redirect_stderr(err):
-            S._remove_record(self.root, os.getpid())
+            serving._remove_record(self.root, os.getpid())
         self.assertIn("left in place on shutdown", err.getvalue())
-        self.assertTrue(os.path.exists(S.record_path(self.root)))
+        self.assertTrue(os.path.exists(serving.record_path(self.root)))
 
     def test_server_start_refuses_and_names_it(self):
+        from mokata.ide import serving
         from mokata.ide import server as S
-        self._weak(S.record_path(self.root), {"port": 4444, "pid": 1, "token": "x",
+        self._weak(serving.record_path(self.root), {"port": 4444, "pid": 1, "token": "x",
                                               "root": self.root})
         err = io.StringIO()
 
@@ -710,9 +717,9 @@ class AbsentIsNotRefused(_Home):
             pass
         # a server that would START over the refused record raises here instead of serving forever
         with redirect_stderr(err), mock.patch("uvicorn.Config", side_effect=Started), \
-                mock.patch.object(S, "_write_record", side_effect=Started):
+                mock.patch.object(serving, "_write_record", side_effect=Started):
             try:
-                rc = S.serve(self.root, 0)
+                rc = serving.serve(self.root, 0)
             except Started:
                 self.fail("the server started over a refused record")
         self.assertEqual(1, rc)
@@ -728,9 +735,10 @@ class AbsentIsNotRefused(_Home):
         self.assertTrue(any(B.bridge_path(self.root) in x for x in got.get("refused", [])), got)
 
     def test_the_cli_names_a_refused_server_record(self):
+        from mokata.ide import serving
         from mokata.cli_commands import ide as CI
         from mokata.ide import server as S
-        self._weak(S.record_path(self.root), {"port": 4444, "pid": 1, "token": "x",
+        self._weak(serving.record_path(self.root), {"port": 4444, "pid": 1, "token": "x",
                                               "root": self.root})
         args = argparse.Namespace(path=self.root, trust=False, untrust=False, target=None,
                                   foreground=False, demo=False, session=None, no_browser=True,
@@ -1052,10 +1060,11 @@ class HookTokenSignatureCountsSize(_Home):
     same-ctime rewrite of another size (Windows: ctime is the creation time) is still re-read."""
 
     def test_a_size_change_alone_re_reads_the_record(self):
+        from mokata.ide import appstate
         from mokata.ide import bus
         from mokata.ide import server as S
         self._setup()
-        state = S.AppState(self.root, "pair", 9999, None, False)
+        state = appstate.AppState(self.root, "pair", 9999, None, False)
         first = state.hook_token_now()
         self.assertTrue(first)
         path = bus.bridge_path(self.root)
@@ -1086,10 +1095,11 @@ class HookTokenOnWindowsReReadsEveryCall(_Home):
     re-read on EVERY call. Graded on POSIX by freezing the whole signature and clearing the flag."""
 
     def test_an_unchanged_signature_still_re_reads_where_it_cannot_see_every_change(self):
+        from mokata.ide import appstate
         from mokata.ide import bus
         from mokata.ide import server as S
         self._setup()
-        state = S.AppState(self.root, "pair", 9999, None, False)
+        state = appstate.AppState(self.root, "pair", 9999, None, False)
         self.assertTrue(state.hook_token_now())
         path = bus.bridge_path(self.root)
         rotated = dict(bus.read_bridge(self.root), token="rotated")
@@ -1102,15 +1112,16 @@ class HookTokenOnWindowsReReadsEveryCall(_Home):
             return mock.Mock(st_dev=1, st_ino=1, st_size=1, st_mtime_ns=1, st_ctime_ns=1)
 
         with mock.patch.object(S.os, "stat", frozen), \
-                mock.patch.object(S, "HOOK_SIG_SEES_EVERY_CHANGE", False):
+                mock.patch.object(appstate, "HOOK_SIG_SEES_EVERY_CHANGE", False):
             state.hook_token_now()                 # the frozen signature is now the known one
             with open(path, "w", encoding="utf-8") as fh:
                 json.dump(rotated, fh)
             self.assertEqual("rotated", state.hook_token_now())
 
     def test_the_flag_is_off_exactly_on_windows(self):
+        from mokata.ide import appstate
         from mokata.ide import server as S
-        self.assertEqual(os.name != "nt", S.HOOK_SIG_SEES_EVERY_CHANGE)
+        self.assertEqual(os.name != "nt", appstate.HOOK_SIG_SEES_EVERY_CHANGE)
 
 
 class ANulStdinIsNotATerminal(unittest.TestCase):
@@ -1202,6 +1213,7 @@ class FirstRunMoveLeavesARefusedRecord(_Home):
     mokata refuses; the refused file stays where it is."""
 
     def test_a_refused_old_record_is_not_moved(self):
+        from mokata.ide import serving
         from mokata.ide import firstrun, server as S
         from mokata.ide.statedir import user_repo_dir
         old = os.path.join(user_repo_dir(self.root), "ide", "server.json")
@@ -1212,8 +1224,8 @@ class FirstRunMoveLeavesARefusedRecord(_Home):
         before = Path(old).read_bytes()
         firstrun._move_record(self.root)
         self.assertEqual(before, Path(old).read_bytes())
-        self.assertNotEqual(old, S.record_path(self.root))
-        self.assertFalse(os.path.exists(S.record_path(self.root)), "a refused record was moved")
+        self.assertNotEqual(old, serving.record_path(self.root))
+        self.assertFalse(os.path.exists(serving.record_path(self.root)), "a refused record was moved")
 
 
 class RefusedRecordNeverTracebacks(unittest.TestCase):
@@ -1221,15 +1233,18 @@ class RefusedRecordNeverTracebacks(unittest.TestCase):
     `read_bridge` in src/ meets a `RecordRefused` inside a handler that catches it (or a broader
     class), except the declared sites below — exact both ways, so a new narrow catch reds here.
     Round 3: the names are resolved through every import spelling — relative, absolute, aliased,
-    `import a.b.c as m` and a dotted call (`mokata.ide.server.read_record`)."""
+    `import a.b.c as m` and a dotted call (`mokata.ide.serving.read_record`)."""
 
     #: (file, function): propagates by contract, or a file another lane owns (named in the report).
     DECLARED = {
         ("ide/launch.py", "open_or_focus"): "raises RecordRefused by contract; its callers catch it",
+        ("ide/launch.py", "_open_or_focus"): "0.0.32 H7b ST-16: reads the stale record to tell busy "
+                                             "from dead; raises RecordRefused through open_or_focus "
+                                             "(its one caller), whose callers catch it",
     }
     CATCHES = {"RecordRefused", "MokataError", "Exception", "BaseException"}
     #: function -> the module (last dotted part) that defines it
-    TARGETS = {"read_record": "server", "read_bridge": "bus", "open_or_focus": "launch"}
+    TARGETS = {"read_record": "serving", "read_bridge": "bus", "open_or_focus": "launch"}
 
     @classmethod
     def sites_in(cls, rel, source):
@@ -1275,7 +1290,7 @@ class RefusedRecordNeverTracebacks(unittest.TestCase):
                 if fn.attr in ("open_or_focus", "read_bridge"):
                     return True                      # conservative: any receiver
                 base = dotted(fn.value)
-                return mods.get(base) == "server" or ide_module(base) == "server"
+                return mods.get(base) == "serving" or ide_module(base) == "serving"
             return False
 
         def caught(handlers):
@@ -1328,11 +1343,11 @@ class RefusedRecordNeverTracebacks(unittest.TestCase):
         # The round-2 verifier's probe shapes (verify-r2 Low 2): each one is an unguarded reader.
         probes = {
             "aliased": "from .ide.bus import read_bridge as rb\ndef f(r):\n    return rb(r)\n",
-            "absolute": "from mokata.ide import server\ndef f(r):\n    return server.read_record(r)\n",
-            "import-as": "import mokata.ide.server as S\ndef f(r):\n    return S.read_record(r)\n",
-            "dotted": "import mokata.ide.server\ndef f(r):\n    return mokata.ide.server.read_record(r)\n",
+            "absolute": "from mokata.ide import serving\ndef f(r):\n    return serving.read_record(r)\n",
+            "import-as": "import mokata.ide.serving as S\ndef f(r):\n    return S.read_record(r)\n",
+            "dotted": "import mokata.ide.serving\ndef f(r):\n    return mokata.ide.serving.read_record(r)\n",
             "relative-module": "from ..ide import launch as L\ndef f(r):\n    return L.open_or_focus(r, None)\n",
-            "absolute-name": "from mokata.ide.server import read_record as rr\ndef f(r):\n    return rr(r)\n",
+            "absolute-name": "from mokata.ide.serving import read_record as rr\ndef f(r):\n    return rr(r)\n",
         }
         for label, code in probes.items():
             with self.subTest(label):

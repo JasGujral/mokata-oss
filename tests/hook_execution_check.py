@@ -34,7 +34,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SHIM = ROOT / "src" / "mokata" / "hooks" / "mokata-hook-launch"
 
-BLOCK_EXIT = 2      # hook_cli.BLOCK_EXIT — a real security block
+BLOCK_EXIT = 2      # hook_io.BLOCK_EXIT — a real security block
 ALLOW_EXIT = 0
 
 # Both the canary and the assignment around it are assembled at RUNTIME. mokata's own

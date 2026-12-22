@@ -365,7 +365,7 @@ def bind_from_hook(payload: Any) -> Optional[str]:
     the run its own `session_save(register=true)` returned. The run id bound, or None (no session id,
     nothing registered, no mokata repo, or the write failed — each leaves the gate where it was).
 
-    One place for both callers: `hook_cli.run_bind_main` and the `mokata-hook` front door
+    One place for both callers: `hook_events.run_bind_main` and the `mokata-hook` front door
     (`mokata_emit.run_bind`, 0.0.26 O3), which calls it SYNCHRONOUSLY — the phase gate reads this
     binding on the very next tool call — without loading the hook dispatcher."""
     if not isinstance(payload, dict):

@@ -99,8 +99,10 @@ def _default_git_run(root: str, args: List[str]):
     # bytes under `-z`. `caf\u00e9.py` came back mojibaked (two cp1252 chars for the one UTF-8
     # e-acute): a path that names no file, so signal 2 reported a change nothing could find. `replace` keeps an undecodable byte VISIBLE as U+FFFD
     # rather than raising inside a degrade-clean reader.
+    from .. import git_parse
     import subprocess   # lazy: the dirty-track hook imports this module (HOOK-BUDGET)
-    p = subprocess.run(["git", *args], cwd=root, capture_output=True, text=True,
+    p = subprocess.run(git_parse.argv(root, *args),
+                       env=git_parse.env(root), cwd=root, capture_output=True, text=True,
                        encoding="utf-8", errors="replace", timeout=10)
     return p.returncode, p.stdout
 

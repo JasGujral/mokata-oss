@@ -18,6 +18,7 @@ from unittest import mock
 import _support  # noqa: F401  (puts src/ on the path)
 
 from mokata import hook_cli
+from mokata import hook_events, hook_io
 from mokata import live_context as LC
 from mokata import run_intent as RI
 from mokata import working_set as WS
@@ -136,9 +137,9 @@ class HpS2OneKeyedWorkingSetPerRun(unittest.TestCase):
             for sid, f in (("S1", "src/a.py"), ("S2", "src/b.py"), ("S9", "src/z.py")):
                 payload = {"session_id": sid, "cwd": d, "tool_name": "Write",
                            "tool_input": {"file_path": os.path.join(d, f)}}
-                with mock.patch.object(hook_cli, "_read_stdin_bounded",
+                with mock.patch.object(hook_io, "_read_stdin_bounded",
                                        return_value=json.dumps(payload)):
-                    hook_cli.dirty_track_main([])
+                    hook_events.dirty_track_main([])
             self.assertEqual(["src/a.py"], WS.working_set(d, "rA").touched_files)
             self.assertEqual(["src/b.py"], WS.working_set(d, "rB").touched_files)
 
@@ -154,7 +155,7 @@ class HpS2OneKeyedWorkingSetPerRun(unittest.TestCase):
             self.assertEqual(["b", "c"], WS.working_set(d, "rA").notes)
 
     def test_the_mcp_tool_and_the_cli_say_the_same_thing(self):
-        from mokata.mcp.tools_read import working_set
+        from mokata.mcp.tools_runs import working_set
         with tempfile.TemporaryDirectory() as d:
             _repo(d, "rA")
             WS.record_touched(d, "rA", "src/a.py")

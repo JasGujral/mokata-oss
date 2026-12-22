@@ -26,7 +26,8 @@ from mokata.ide import contract as C
 
 def _client(root):
     from starlette.testclient import TestClient
-    from mokata.ide.server import AppState, build_app
+    from mokata.ide.server import build_app
+    from mokata.ide.appstate import AppState
     c = TestClient(build_app(AppState(root, "tok", 9999, None, False)),
                    base_url="http://127.0.0.1:9999")
     _pair(c)

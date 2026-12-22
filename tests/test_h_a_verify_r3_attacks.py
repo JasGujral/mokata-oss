@@ -25,12 +25,12 @@ class NoApplyWithoutATypedTtyAnswer(R2._Weak):
             for marker in ("CLAUDECODE", "CLAUDE_CODE_CHILD_SESSION"):   # `human_acts.agent_origin`
                 env.pop(marker, None)
         if shell:
-            return subprocess.run(shell.format(py=sys.executable, root=self.root), shell=True, env=env,
+            return subprocess.run(shell.format(py=sys.executable, root=self.root), shell=True, env=_support.child_env(env),
                                   capture_output=True, text=True, timeout=120, stdin=subprocess.DEVNULL)
         cmd = [sys.executable, "-m", "mokata", "doctor", "--fix", *argv, "--path", self.root]
         if input is not None:
-            return subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=120, input=input)
-        return subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=120, stdin=stdin)
+            return subprocess.run(cmd, env=_support.child_env(env), capture_output=True, text=True, timeout=120, input=input)
+        return subprocess.run(cmd, env=_support.child_env(env), capture_output=True, text=True, timeout=120, stdin=stdin)
 
     def _nothing(self, r, before):
         self.assertEqual(before, self._snapshot(), r.stdout + r.stderr)
@@ -208,13 +208,13 @@ class AstSweepAliasAndAbsoluteImports(unittest.TestCase):
 
     def test_more_spellings_are_seen(self):
         probes = {
-            "from-ide-server-as": "from mokata.ide import server as s\ndef f(r):\n    return s.read_record(r)\n",
-            "pkg-attr-chain": "from mokata import ide\ndef f(r):\n    return ide.server.read_record(r)\n",
+            "from-ide-server-as": "from mokata.ide import serving as s\ndef f(r):\n    return s.read_record(r)\n",
+            "pkg-attr-chain": "from mokata import ide\ndef f(r):\n    return ide.serving.read_record(r)\n",
             "relative-bus-as": "from ..ide import bus as b\ndef f(r):\n    return b.read_bridge(r)\n",
             "import-bus-as": "import mokata.ide.bus as b\ndef f(r):\n    return b.read_bridge(r)\n",
-            "lazy-inside-func": "def f(r):\n    from mokata.ide.server import read_record as rr\n    return rr(r)\n",
-            "lambda": "from mokata.ide.server import read_record\ng = lambda r: read_record(r)\n",
-            "method-ctx": "from mokata.ide.server import read_record\nclass C:\n    def m(s, r):\n        return read_record(r)\n",
+            "lazy-inside-func": "def f(r):\n    from mokata.ide.serving import read_record as rr\n    return rr(r)\n",
+            "lambda": "from mokata.ide.serving import read_record\ng = lambda r: read_record(r)\n",
+            "method-ctx": "from mokata.ide.serving import read_record\nclass C:\n    def m(s, r):\n        return read_record(r)\n",
         }
         for label, code in probes.items():
             with self.subTest(label):
@@ -223,7 +223,7 @@ class AstSweepAliasAndAbsoluteImports(unittest.TestCase):
     @unittest.expectedFailure     # FINDING Low: pins the gap
     def test_assignment_alias_is_seen(self):
         # rebinding the function to a new name before calling it
-        code = "from mokata.ide.server import read_record\nfn = read_record\ndef f(r):\n    return fn(r)\n"
+        code = "from mokata.ide.serving import read_record\nfn = read_record\ndef f(r):\n    return fn(r)\n"
         self.assertTrue(self._sites(code), "FINDING (Low): an assignment alias escapes the sweep")
 
 

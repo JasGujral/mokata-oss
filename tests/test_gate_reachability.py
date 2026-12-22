@@ -81,6 +81,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
 import _gatereach as GR                                            # noqa: E402
 import _writegraph                                                 # noqa: E402
 import _support  # noqa: F401  (puts src/ on the path, and runs the stage-05 provisioning preflight)
+import _split_family as _F
 
 from mokata import skill_contracts                                 # noqa: E402
 
@@ -381,7 +382,7 @@ class TestTheEntryPointDerivationIsGrounded(unittest.TestCase):
                          "three console scripts: cli + mcp + the hook front door's four delegates")
         self.assertGreater(found["cli-subcommand"], 50)
         self.assertEqual(found["hook-subcommand"], len(GR._dict_values_named(
-            ast.parse(_read(os.path.join(SRC, "hook_cli.py"))),
+            ast.parse(_F.family_source("hook_cli.py")),
             "_SUBCOMMANDS")))
 
     def test_the_derived_mcp_surface_equals_the_live_registry(self):

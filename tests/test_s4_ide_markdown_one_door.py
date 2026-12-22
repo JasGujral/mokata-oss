@@ -35,8 +35,9 @@ import _support  # noqa: F401  (puts src/ on the path)
 from _ide_pair import pair as _pair
 
 from mokata.ide import server as S
+from mokata.ide import appstate, web
 
-STATIC = S.STATIC_DIR
+STATIC = web.STATIC_DIR
 FEATURES = os.path.join(STATIC, "features")
 E2E_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "e2e_ide", "test_markdown_render.py")
 
@@ -82,7 +83,7 @@ def served_corpus() -> dict:
     """Every script or document the IDE serves to a browser: `STATIC_FILES`' scripts and pages
     plus every `features/*.js` (served and loaded by the page). Derived, never listed."""
     out = {}
-    for name in S.STATIC_FILES:
+    for name in web.STATIC_FILES:
         if name.endswith((".js", ".html")):
             with open(os.path.join(STATIC, name), encoding="utf-8") as fh:
                 out[name] = _code(fh.read(), html=name.endswith(".html"))
@@ -90,6 +91,10 @@ def served_corpus() -> dict:
         if name.endswith(".js"):
             with open(os.path.join(FEATURES, name), encoding="utf-8") as fh:
                 out["features/" + name] = _code(fh.read())
+    # 0.0.32 H5c: the ES modules the page loads (`static/modules/`), from the server's own list
+    for name in web.feature_assets()["modules"]:
+        with open(os.path.join(web.MODULES_DIR, name), encoding="utf-8") as fh:
+            out["modules/" + name] = _code(fh.read())
     return out
 
 
@@ -117,6 +122,7 @@ class TheClassRules(unittest.TestCase):
         self.assertIn("mermaid-frame.js", self.corpus)
         self.assertIn("mermaid-frame.html", self.corpus)
         self.assertIn("plan.js", self.corpus)
+        self.assertIn("modules/workspace.js", self.corpus)
 
     def test_the_rule_reds_on_every_shape_of_the_pair(self):
         for planted in ('f.setAttribute("sandbox", "allow-scripts allow-same-origin")',
@@ -215,7 +221,7 @@ class TheFrameIsServed(unittest.TestCase):
         from starlette.testclient import TestClient
         self.tmp = tempfile.mkdtemp(prefix="mk-s4a-")
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
-        self.state = S.AppState(self.tmp, "tok", 9999, None, True)
+        self.state = appstate.AppState(self.tmp, "tok", 9999, None, True)
         self.app = S.build_app(self.state)
         self.anon = TestClient(self.app, base_url="http://127.0.0.1:9999")
         self.paired = TestClient(self.app, base_url="http://127.0.0.1:9999")
@@ -223,7 +229,7 @@ class TheFrameIsServed(unittest.TestCase):
 
     def test_the_frame_scripts_are_derived_from_the_frame_document(self):
         self.assertEqual(["/static/vendor/mermaid.min.js", "/static/mermaid-frame.js"], _frame_scripts())
-        self.assertEqual(tuple(_frame_scripts()), S.FRAME_SCRIPTS)
+        self.assertEqual(tuple(_frame_scripts()), web.FRAME_SCRIPTS)
 
     def test_M7_the_frame_scripts_load_without_the_cookie(self):
         for src in _frame_scripts():
@@ -319,7 +325,7 @@ class _Pages(unittest.TestCase):
         from starlette.testclient import TestClient
         self.root = _repo()
         self.addCleanup(shutil.rmtree, self.root, True)
-        self.c = TestClient(S.build_app(S.AppState(self.root, "tok", 9999, None, False)),
+        self.c = TestClient(S.build_app(appstate.AppState(self.root, "tok", 9999, None, False)),
                             base_url="http://127.0.0.1:9999")
         _pair(self.c)
 

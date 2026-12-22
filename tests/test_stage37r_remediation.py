@@ -180,18 +180,18 @@ class TestRememberScansSubject(unittest.TestCase):
     # AFTER a real human approval. A security block is not a methodology gate — no approval, however
     # legitimately minted, can license writing a credential. See SI.3 / src/mokata/approval.py.
     def test_secret_in_subject_is_blocked(self):
-        from mokata import mcp_server as M
+        from mokata.mcp import tools_write
         with tempfile.TemporaryDirectory() as d:
             _repo(d).close()
-            res = mcp_commit(M.remember, path=d, subject=f"creds-{SECRET}", value="ok")
+            res = mcp_commit(tools_write.remember, path=d, subject=f"creds-{SECRET}", value="ok")
             self.assertEqual(res["status"], "blocked")
             self.assertEqual(MemoryStore.from_surface(Surface.load(d)).all_active(), [])
 
     def test_secret_in_value_still_blocked(self):
-        from mokata import mcp_server as M
+        from mokata.mcp import tools_write
         with tempfile.TemporaryDirectory() as d:
             _repo(d).close()
-            res = mcp_commit(M.remember, path=d, subject="ok", value=f"key {SECRET}")
+            res = mcp_commit(tools_write.remember, path=d, subject="ok", value=f"key {SECRET}")
             self.assertEqual(res["status"], "blocked")
 
 
@@ -207,11 +207,11 @@ class TestRememberScansSubject(unittest.TestCase):
 class TestApproveParam(unittest.TestCase):
     def test_approve_param_no_longer_commits(self):
         """`approve=True` alone must NOT commit (SI.3) — only the human round-trip does."""
-        from mokata import mcp_server as M
+        from mokata.mcp import tools_write
         with tempfile.TemporaryDirectory() as d:
             _repo(d).close()
             # no consent param at all -> proposed, nothing written
-            res = M.remember(path=d, subject="a", value="1")
+            res = tools_write.remember(path=d, subject="a", value="1")
             self.assertEqual(res["status"], "proposed")
             self.assertEqual(MemoryStore.from_surface(Surface.load(d)).all_active(), [])
 
@@ -219,7 +219,7 @@ class TestApproveParam(unittest.TestCase):
             # call (refused `invalid_input` over MCP) and writes nothing. The plain call above is
             # what hands back the proposal_id with committed=False.
             with self.assertRaises(TypeError):
-                M.remember(path=d, subject="a", value="1", approve=True)
+                tools_write.remember(path=d, subject="a", value="1", approve=True)
             self.assertFalse(res["committed"])
             self.assertTrue(res["proposal_id"])
             self.assertEqual(MemoryStore.from_surface(Surface.load(d)).all_active(), [])
@@ -227,7 +227,7 @@ class TestApproveParam(unittest.TestCase):
             # the FULL round-trip — propose, a HUMAN mints the approval out-of-band, the model
             # redeems it by id — is the only thing that commits.
             self.assertEqual(
-                mcp_commit(M.remember, path=d, subject="a", value="1")["status"], "committed")
+                mcp_commit(tools_write.remember, path=d, subject="a", value="1")["status"], "committed")
             self.assertEqual([i.value for i in
                               MemoryStore.from_surface(Surface.load(d)).recall("a")], ["1"])
 
@@ -235,11 +235,11 @@ class TestApproveParam(unittest.TestCase):
         """0.0.28 I2: the deprecated `confirm` alias was DELETED (pre-1.0: delete, not deprecate),
         so it is no longer "accepted but demoted" — a typed `confirm` is a TypeError and writes
         nothing."""
-        from mokata import mcp_server as M
+        from mokata.mcp import tools_write
         with tempfile.TemporaryDirectory() as d:
             _repo(d).close()
             with self.assertRaises(TypeError):
-                M.remember(path=d, subject="b", value="2", confirm=True)
+                tools_write.remember(path=d, subject="b", value="2", confirm=True)
             self.assertEqual(MemoryStore.from_surface(Surface.load(d)).all_active(), [])
 
     def test_record_finish_decision_spelling(self):

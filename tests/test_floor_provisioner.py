@@ -354,7 +354,7 @@ class TheNoRouteFixtureAsksBASHWhereBASHWillLook(unittest.TestCase):
     ⛔ WHAT CANNOT BE GRADED HERE, SAID RATHER THAN HIDDEN. **On POSIX, `shutil.which` and bash's
     `command -v` agree**, so swapping the resolver back is observationally identical on every
     machine this project owns — the mutant for it is EQUIVALENT here and is withdrawn as such in
-    `_stage07_hostile_arrangements_mutants.sh`. ⭐ **That identity IS the row**: *"on POSIX the
+    its mutant driver (deleted at 0.0.32 M0). ⭐ **That identity IS the row**: *"on POSIX the
     broken and the correct spelling behave identically"* is why five cuts of Windows failures were
     invisible to their authors. The asymmetry itself is in the list of things
     `tests/_hostile_arrangements.py` declares cannot be arranged on POSIX.

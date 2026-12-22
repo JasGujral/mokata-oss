@@ -433,34 +433,34 @@ class TestCliSurface(unittest.TestCase):
 # ================================================================= MCP surface
 class TestMcpSurface(unittest.TestCase):
     def test_audit_share_is_a_gated_write_tool(self):
-        from mokata import mcp_server as M
-        self.assertIn("audit_share", M.write_tool_names())
+        from mokata.mcp import registry as mcp_registry
+        self.assertIn("audit_share", mcp_registry.write_tool_names())
 
     def test_audit_share_disabled_reports_local_first(self):
-        from mokata import mcp_server as M
+        from mokata.mcp import tools_write
         with tempfile.TemporaryDirectory(dir=_TMP) as d:
             _repo_named(d)
             root = os.path.join(d, "acme-app")
-            res = M.audit_share(path=root)
+            res = tools_write.audit_share(path=root)
             self.assertEqual(res["status"], "disabled")
             self.assertFalse(res["committed"])
 
     def test_audit_read_team_flag_degrades_clean(self):
-        from mokata import mcp_server as M
+        from mokata.mcp import tools_read
         with tempfile.TemporaryDirectory(dir=_TMP) as d:
             _repo_named(d)
             root = os.path.join(d, "acme-app")
-            res = M.audit(path=root, team=True)
+            res = tools_read.audit(path=root, team=True)
             self.assertTrue(res["team"])
             self.assertFalse(res["available"])
             self.assertIn("OFF", res["message"])
 
     def test_audit_read_local_still_works(self):
-        from mokata import mcp_server as M
+        from mokata.mcp import tools_read
         with tempfile.TemporaryDirectory(dir=_TMP) as d:
             root, surface = _repo_named(d)
             _seed_ledger(surface, ["phase"])
-            res = M.audit(path=root)
+            res = tools_read.audit(path=root)
             self.assertGreaterEqual(res["count"], 1)
             self.assertNotIn("team", res)
 
