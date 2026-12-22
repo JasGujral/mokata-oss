@@ -847,7 +847,7 @@ test_watchfold_watch_opens_the_ide	product	imports:mokata
 test_win_cmd_flash	product	imports:mokata	
 test_win_lock_wait	product	imports:mokata	
 test_win_no_console_windows	product	imports:mokata	
-test_windows_e2e_check_reads_utf8	process	subject:tests	
+test_windows_e2e_check_reads_utf8	product	imports:mokata.mcp	
 test_windows_probe_workflow	process	subject:.github,tests	
 test_windows_shell_and_paths	product	imports:mokata.repo_paths	
 test_workflow_module_guard	process	subject:.github,tests	

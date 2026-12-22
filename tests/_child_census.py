@@ -352,7 +352,7 @@ def _is_launcher(argv):
 _LAUNCHER_BLOCKS = (
     re.compile(r"\b(?i:env(?:\.exe)?)\s+(?:-\S*i\b|--ignore-environment|-\s)"),                 # `env -i ...` drops everything
     re.compile(r"\b(?i:env(?:\.exe)?)\s+(?:-\S+\s+\S+\s+)*?(?:-u|--unset)[ =](?:PYTHONPATH|MOKATA_CHILD_SITE)\b"),
-    re.compile(r"\bpython[\d.]*(?:\.exe)?\s+(?:-\S+\s+)*?-\w*[IES]"),            # a Python inside the command with -I/-E/-S
+    re.compile(r"\bpython[\d.]*(?:\.exe)?\"?\s+(?:-\S+\s+)*?-\w*[IES]"),            # a Python inside the command with -I/-E/-S
     re.compile(r"\bunset\s+(?:MOKATA_CHILD_SITE|PYTHONPATH)\b"),
 )
 
@@ -463,7 +463,7 @@ def windows_argv(line):
 
 
 def _is_cmd(word):
-    return word.replace("\\", "/").rsplit("/", 1)[-1].lower() in ("cmd", "cmd.exe")
+    return word.replace("\\", "/").rsplit("/", 1)[-1].lower().removesuffix(".exe") == "cmd"
 
 
 def spawn_argv(argv):

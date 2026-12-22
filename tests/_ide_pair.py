@@ -7,7 +7,9 @@ as `X-Mokata-Session`, as `pair.js` + `app.js` do in a page. Nothing here bypass
 """
 from __future__ import annotations
 
+import os
 import re
+import time
 from typing import Any, Optional
 
 SESSION_HEADER = "X-Mokata-Session"
@@ -139,3 +141,24 @@ def open_terminal(c: Any, passphrase: str, origin: str, **body: Any):
     if h:
         c.headers[TERMINAL_HEADER] = h
     return r, h
+
+
+def stop_server(root):
+    """Stop the review window a test opened for `root`; `launch._stop`'s answer ("stopped"), or None when none
+    ran. Without `port` that function signals nothing (0.0.29 H4), so the server outlived its test; and on
+    Windows a dying process holds `server.log` a moment after its port closes, so its folder cannot go yet."""
+    from mokata.ide import launch as L
+    rec = L.running(root)
+    if not rec:
+        return None
+    got = L._stop(L._pinged_pid(rec), root, wait=10.0, port=int(rec["port"]))
+    end = time.time() + 10
+    while time.time() < end:
+        try:
+            os.remove(L.fault_log_path(root))
+            break
+        except FileNotFoundError:
+            break
+        except PermissionError:
+            time.sleep(0.1)
+    return got

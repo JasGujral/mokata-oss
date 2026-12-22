@@ -51,9 +51,10 @@ import tempfile
 import threading
 
 #: The tool count is a FLOOR, never an equality. Since 0.0.31 (R4, tiers) the first `tools/list`
-#: is the CORE tier only (38 of 74 when written; `tools_load` adds the rest): a release that adds a
-#: core tool must not red this, and one that loses most of them must.
-MIN_TOOLS = 30
+#: is the CORE tier only (27 of 74 since 0.0.32 R2; `tools_load` adds the rest): a release that adds a
+#: core tool must not red this, and one that loses most of them must. This file runs only on a probe
+#: branch, so `test_windows_e2e_check_reads_utf8.TheFloorClearsTheCoreTier` holds the number on every OS.
+MIN_TOOLS = 20
 
 #: The tools this check actually drives, asserted present by name. A count alone stays green
 #: through a swap — the same reason `THE_WORKFLOWS` is a list of names and not a number.

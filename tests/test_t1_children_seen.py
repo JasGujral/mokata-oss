@@ -294,6 +294,53 @@ class AWindowsCommandLineIsAnArgv(unittest.TestCase):
                 self.assertEqual(argv[-2], "/c")
         self.assertTrue(_child_census._launcher_blocks(["cmd.exe", "/c", inner]), "an isolated Python is named")
 
+    def test_a_quoted_isolated_python_under_cmd_is_named(self):
+        self.assertTrue(_child_census._launcher_blocks(["cmd.exe", "/c", '"C:\\x y\\python.exe" -I -c pass']))
+        self.assertFalse(_child_census._launcher_blocks(["cmd.exe", "/c", '"C:\\x y\\python.exe" -c pass']))
+
+    def test_the_tree_tool_net_reads_a_cmd_command_with_its_paths_whole(self):
+        for head in (["cmd.exe", "/c"], ["cmd.exe", "/d", "/s", "/c"]):
+            self.assertEqual(_support._segments(head + [r'"C:\g it\grep.exe" -r x C:\tmp\fx && dir']),
+                             [[r"C:\g it\grep.exe", "-r", "x", r"C:\tmp\fx"], ["dir"]])
+
+    def test_a_pip_installed_mokata_is_the_product_not_a_library(self):
+        """`windows-probe.yml` runs `pip install .`: the product's own walk was named as `<stdlib only>`."""
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("_t1_site2", os.path.join(SITE, "sitecustomize.py"))
+        site = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(site)
+        lib = os.path.join(site._norm(tempfile.gettempdir()), "site-packages", "")
+        kind = site._make_kind_of(lambda p: False, (lib,), "", "", ("/no-tests/", "/no-scripts/"), "/no-importlib/")
+        for rel, want in (("mokata/detect.py", "src"), ("mokata_other/x.py", "skip"), ("rich/x.py", "skip")):
+            code = compile("0", os.path.join(lib, *rel.split("/")), "exec")
+            self.assertEqual(kind(code), want, rel)
+
+    def test_two_files_with_the_same_code_are_judged_apart(self):
+        here = compile("def f(): pass", __file__, "exec")
+        away = compile("def f(): pass", os.path.join(tempfile.gettempdir(), "away.py"), "exec")
+        self.assertEqual(here, away, "the premise: Python calls these two code objects equal")
+        self.assertEqual([_support._kind_of(here), _support._kind_of(away)], ["tests", "other"])
+
+    def test_a_file_on_another_drive_is_outside_the_repo_not_a_crash(self):
+        """The runner's temp is on C: and the checkout on D:. `relpath` raises between the two, so the child's
+        net died before it wrote the latch, and the walk it had caught was told to no one."""
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("_t1_site", os.path.join(SITE, "sitecustomize.py"))
+        site = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(site)
+        tmp = tempfile.mkdtemp(prefix="mk-t1-drive-")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        latch = os.path.join(tmp, "latch.jsonl")
+        with mock.patch.object(site.sys, "addaudithook"):
+            audit = site.install_corpus_net(REPO, latch)
+        walker = {}
+        exec(compile("def walk(audit, repo):\n    audit('os.listdir', (repo,))\n",       # a file outside the repo
+                     os.path.join(tmp, "probe_mod.py"), "exec"), walker)
+        with mock.patch.object(site.os.path, "relpath", side_effect=ValueError("path is on mount 'C:'")):
+            with self.assertRaises(site.ChildCorpusWalk):
+                walker["walk"](audit, REPO)
+        self.assertTrue(os.path.exists(latch))
+
     def test_env_exe_that_drops_the_site_is_named(self):
         for exe in ("/usr/bin/env", r"C:\Program Files\Git\usr\bin\env.EXE"):
             self.assertTrue(_child_census._launcher_blocks([exe, "-i", "python", "-c", "pass"]), exe)

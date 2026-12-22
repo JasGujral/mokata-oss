@@ -144,7 +144,7 @@ class NoConsoleWindowOnWindows(unittest.TestCase):
                 rec = L.running(d)
                 self.assertTrue(rec, "the IDE server did not start")
                 base = f"http://127.0.0.1:{rec['port']}"
-                from _ide_pair import session_headers
+                from _ide_pair import session_headers, stop_server
                 hdr = session_headers(rec["port"], rec["token"])      # a paired browser, as a page is
 
                 def get(path):
@@ -163,9 +163,8 @@ class NoConsoleWindowOnWindows(unittest.TestCase):
                     with urllib.request.urlopen(req, timeout=60) as r:
                         r.read()
                 finally:
-                    pid = L._pinged_pid(rec)
-                    if pid:
-                        L._stop(pid, d)
+                    stopped = stop_server(d)
+                self.assertEqual("stopped", stopped, "the IDE server outlived the test")
         self.assertEqual(
             s.new, set(),
             f"{len(s.new)} console window(s) appeared while the IDE served a page "

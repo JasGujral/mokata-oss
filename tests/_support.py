@@ -946,7 +946,8 @@ def _under_mkdtemp(p):
 
 
 def _kind_of(code):
-    kind = _CODE_KIND.get(code)
+    key = (code.co_filename, code.co_name, code.co_firstlineno)       # codes from two files can compare equal
+    kind = _CODE_KIND.get(key)
     if kind is None:
         f = os.path.normcase(os.path.abspath(code.co_filename)) if code.co_filename[:1] != "<" else code.co_filename
         kind = "other"
@@ -965,7 +966,7 @@ def _kind_of(code):
             kind = "door"
         elif code is _guarded_popen_init.__code__:
             kind = "other"                    # the hermetic spawn guard: look past it to its caller
-        _CODE_KIND[code] = kind
+        _CODE_KIND[key] = kind
     return kind
 
 
@@ -1028,11 +1029,13 @@ def _segments(argv):
     """Each simple command a spawn runs: a `sh -c` string is split by shlex on `|`, `;`, `&&`."""
     if not argv:
         return []
-    tool = os.path.basename(str(argv[0])).lower().replace(".exe", "")
-    if tool in _SHELLS and len(argv) >= 3 and argv[1] in ("-c", "/c"):
+    tool = str(argv[0]).replace("\\", "/").rsplit("/", 1)[-1].lower().replace(".exe", "")
+    on_cmd = tool == "cmd" and len(argv) >= 3 and str(argv[-2]).lower() == "/c"
+    if on_cmd or (tool in _SHELLS and len(argv) >= 3 and argv[1] in ("-c", "/c")):
         import shlex
-        try:
-            words = shlex.split(str(argv[2]), posix=True)
+        try:                                              # under cmd a backslash is a separator, not an escape
+            words = (sys.modules["_child_census"].windows_argv(str(argv[-1])) if on_cmd
+                     else shlex.split(str(argv[2]), posix=True))
         except ValueError:
             words = str(argv[2]).split()
         segs, cur = [], []
