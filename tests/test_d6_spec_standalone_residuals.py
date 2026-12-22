@@ -154,10 +154,10 @@ class SpecHistory(unittest.TestCase):
                                                                                        "r1"))))
 
     def _mcp(self, store, **kw):
-        from mokata.mcp import tools_read as T
+        from mokata.mcp import tools_review
         with mock.patch("mokata.cli_commands.spec._run_scoped_store",
-                        return_value=(store, "r1", "")), mock.patch.object(T, "_surface"):
-            return T.spec_show(**kw)
+                        return_value=(store, "r1", "")), mock.patch.object(tools_review, "_surface"):
+            return tools_review.spec_show(**kw)
 
     def test_mcp_spec_show_names_the_version_and_reads_history(self):
         with tempfile.TemporaryDirectory() as d:

@@ -1,0 +1,2 @@
+# program (repo-relative)	reason  (a Python child program that walks the repo itself; every row needs a reason)
+scripts/check-tracker-tables.py	the tracker-table gate reads the internal docs tree it checks; it runs as a child of test_b5 and its subject is that tree

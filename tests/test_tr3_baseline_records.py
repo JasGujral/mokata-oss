@@ -17,6 +17,7 @@ from unittest import mock
 
 import _tr_support as T
 from mokata.mcp import server as MS
+from mokata.mcp import calls, registration
 from mokata.mcp import tools_read as TRD
 from mokata.mcp.validation import ValidationError
 from mokata.state import StateStore
@@ -37,10 +38,10 @@ class BaselineRecords(unittest.TestCase):
         for name, val in {"_spawn_registration": lambda _p: None,
                           "_emit_tool_call": lambda *a, **k: None,
                           "_mcp_timeout_for": lambda _op, _path=".": self.budget}.items():
-            p = mock.patch.object(MS, name, val)
+            p = mock.patch.object(registration if name == "_spawn_registration" else calls, name, val)
             p.start()
             self.addCleanup(p.stop)
-        self.tool = MS._serve(TRD.baseline, name="baseline", kind="read")
+        self.tool = calls._serve(TRD.baseline, name="baseline", kind="read")
         # the run's end, as an event: set when the worker's observe call returns (it records first)
         self.ended = threading.Event()
         real = TRD._observe_tests

@@ -100,6 +100,7 @@ class TheDiffViewWorks(H.IdeFlow):
 
     def test_2_split_puts_the_sides_together_and_keeps_focus(self):
         p = self.page
+        self.view_options()
         p.click(".dv-tools [data-mode='split']")
         p.wait_for_selector("#diff table.d.split td.tx[data-side='old']")
         self.assertEqual("true", p.get_attribute(".dv-tools [data-mode='split']", "aria-pressed"))
@@ -158,6 +159,7 @@ class TheDiffViewWorks(H.IdeFlow):
 
     def test_5_ignore_whitespace_says_what_it_hid_and_keeps_python_indentation(self):
         p = self.page
+        self.view_options()
         p.focus(".dv-tools .dv-ws")
         self.press("Enter")
         self.text_until("#diff-ws", "hidden", "the whitespace note")
@@ -178,6 +180,7 @@ class TheDiffViewWorks(H.IdeFlow):
 
     def test_6_context_expands_in_pages_with_the_right_numbers(self):
         p = self.page
+        self.view_options()
         p.click(".dv-tools [data-mode='unified']")
         self.open_change("src/long.txt")
         gap = "#diff section.hunk .dv-gap"
@@ -230,6 +233,7 @@ class TheDiffViewWorks(H.IdeFlow):
 
     def test_8_the_keyboard_reaches_the_toggles_and_focus_survives(self):
         p = self.page
+        self.view_options()
         p.focus(".dv-tools [data-mode='unified']")
         self.press("Tab")
         self.assertEqual("split", p.evaluate("document.activeElement.dataset.mode"))

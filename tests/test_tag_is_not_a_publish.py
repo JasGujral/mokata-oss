@@ -550,7 +550,7 @@ class TestReleaseCheckExitContract(unittest.TestCase):
                    PYTHONDONTWRITEBYTECODE="1")
         proc = subprocess.run(
             [sys.executable, "-m", "mokata", "release-check", __version__, "--root", ROOT],
-            cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            cwd=ROOT, env=_support.child_env(env), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             universal_newlines=True)
         self.assertEqual(proc.returncode, RELEASE_CHECK_OK, proc.stdout)
         self.assertIn("answered by mokata", proc.stdout)

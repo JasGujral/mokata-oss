@@ -23,6 +23,7 @@ from pathlib import Path
 import _support  # noqa: F401  (puts src/ on the path)
 
 from mokata import hook_cli
+from mokata import hook_io, hook_secret, hook_session
 from mokata import harness_setup
 from mokata import harness_merge
 
@@ -38,16 +39,16 @@ class TestSecretGuardRuntime(unittest.TestCase):
     def test_blocks_secret_via_text(self):
         with contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(
-                hook_cli.secret_guard_main(["--text", FAKE_SECRET, "--path", "/app.py"]),
-                hook_cli.BLOCK_EXIT)
+                hook_secret.secret_guard_main(["--text", FAKE_SECRET, "--path", "/app.py"]),
+                hook_io.BLOCK_EXIT)
 
     def test_clean_text_passes(self):
-        self.assertEqual(hook_cli.secret_guard_main(["--text", CLEAN]), 0)
+        self.assertEqual(hook_secret.secret_guard_main(["--text", CLEAN]), 0)
 
     def test_dispatch_secret_guard(self):
         with contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(hook_cli.main(["secret-guard", "--text", FAKE_SECRET]),
-                             hook_cli.BLOCK_EXIT)
+                             hook_io.BLOCK_EXIT)
             self.assertEqual(hook_cli.main(["secret-guard", "--text", CLEAN]), 0)
 
 
@@ -67,7 +68,7 @@ class TestSessionStartRuntime(unittest.TestCase):
     def test_emits_and_never_blocks(self):
         buf = io.StringIO()
         with _empty_stdin(), contextlib.redirect_stdout(buf):
-            rc = hook_cli.session_start_main([])
+            rc = hook_session.session_start_main([])
         self.assertEqual(rc, 0)
         # whatever it decides (offer vs briefing), it emits a SessionStart hook payload
         payload = json.loads(buf.getvalue().strip().splitlines()[-1])

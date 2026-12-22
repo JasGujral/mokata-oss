@@ -156,7 +156,7 @@ def js_colour_literals(js: str):
 def swept_files():
     css = [p for p in sorted(_static("*.css")) + sorted(_static("*.css", "features"))
            if p.name != "themes.css"]
-    js = [p for p in sorted(_static("*.js")) + sorted(_static("*.js", "features"))]
+    js = [p for p in sorted(_static("*.js")) + sorted(_static("*.js", "features")) + sorted(_static("*.js", "modules"))]
     return css, js
 
 
@@ -228,7 +228,8 @@ class EveryVariableIsDefinedInEveryTheme(unittest.TestCase):
         declared = set(re.findall(r"(--[a-z0-9-]+)\s*:", body))
         used = set(re.findall(r"var\((--[a-z0-9-]+)", body))
         js = "\n".join(p.read_text(encoding="utf-8") for p in
-                       list(_static("*.js")) + list(_static("*.js", "features")))
+                       list(_static("*.js")) + list(_static("*.js", "features"))
+                       + list(_static("*.js", "modules")))       # 0.0.32 H5c: ES modules set variables too
         used |= set(re.findall(r'css\("(--[a-z0-9-]+)"\)', js)) | set(re.findall(r'g\("(--[a-z0-9-]+)"\)', js))
         declared |= set(re.findall(r'setProperty\("(--[a-z0-9-]+)"', js))        # set on one element by the page
         self.assertEqual([], sorted(used - union - declared), "a var() no theme defines paints nothing")

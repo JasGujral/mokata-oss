@@ -585,9 +585,9 @@ class NoJobRefuses(unittest.TestCase):
         self.assertIn(Q.NO_JOB, res.refused)
 
     def test_each_caller_statusline_wrap_is_empty(self):
-        from mokata import hook_cli as H
+        from mokata import hook_cli as H, hook_statusline
         with mock.patch.object(Q, "spawn_jobbed", self._refused):
-            self.assertEqual("", H._run_wrapped("echo hi", "{}"))
+            self.assertEqual("", hook_statusline._run_wrapped("echo hi", "{}"))
 
     def test_each_caller_ask_tool_is_none(self):
         from mokata import project_env as P
@@ -851,7 +851,7 @@ class EverySpawnIsClassified(unittest.TestCase):
         moved = {"mokata/baseline.py", "mokata/merge_suite.py", "mokata/crg_resolve.py",
                  "mokata/project_env.py", "mokata/ide/lsp.py"}
         self.assertEqual(set(), {s[0] for s in spawn_sites(_src_sources())} & moved)
-        self.assertNotIn(("mokata/hook_cli.py", "_run_wrapped"), Q.TREELESS)
+        self.assertNotIn(("mokata/hook_statusline.py", "_run_wrapped"), Q.TREELESS)
 
 
 #: (Not headed by `taskkill`: a tuple starting with a System32 name reads as an argv to the
@@ -1068,14 +1068,14 @@ class OneDoor(unittest.TestCase):
         self.assertEqual(1, len(seen))
 
     def test_baseline_crg_wrap_and_ask_tool_use_run_jobbed(self):
-        from mokata import baseline as B, crg_resolve as CR, hook_cli as H, project_env as P
+        from mokata import hook_statusline, baseline as B, crg_resolve as CR, hook_cli as H, project_env as P
         seen = self._spy(Q, "run_jobbed")
         d = _tmp(self)
         self.assertEqual(B.GREEN, B.baseline_status("echo ok", cwd=d).state)
         CR._PROBED.clear()
         self.addCleanup(CR._PROBED.clear)
         CR.probe_version(sys.executable, timeout=GONE_S)
-        self.assertEqual("x", H._run_wrapped("echo x", "{}"))
+        self.assertEqual("x", hook_statusline._run_wrapped("echo x", "{}"))
         with mock.patch("mokata.exe_path.which_in", lambda *a, **k: sys.executable):
             P._ask_tool(["poetry", "-c", "print(1)"], d)
         self.assertEqual(4, len(seen), [s[1] for s in seen])
@@ -1210,7 +1210,7 @@ class BaselineShell(unittest.TestCase):
         mark = os.path.join(d, "PLANTED_SH_RAN")
         sh = _script(venv_bin, "sh", f"#!/bin/sh\ntouch '{mark}'\nexit 0\n")
         os.chmod(sh, 0o755)
-        res = B.baseline_status("echo ok", cwd=d, environ={"PATH": "/usr/bin:/bin"})
+        res = B.baseline_status("echo ok", cwd=d, environ=_support.child_env({"PATH": "/usr/bin:/bin"}))
         self.assertEqual(B.GREEN, res.state, res.detail)
         self.assertIn(".venv", res.env_line, "the planted env must be the active project env")
         self.assertFalse(os.path.exists(mark), "a repo-planted sh ran as the baseline shell")
@@ -1242,20 +1242,20 @@ class WrapIsBounded(unittest.TestCase):
     returns "" within its bound + slack, and nothing it started survives."""
 
     def test_a_hanging_grandchild_returns_empty_and_dies(self):
-        from mokata import hook_cli as H
+        from mokata import hook_statusline, hook_cli as H
         d = _tmp(self)
         launcher = _script(d, "launch.py", LAUNCHER)
         pidfile = os.path.join(d, "pids")
         t0 = time.monotonic()
-        got = H._run_wrapped(f'"{sys.executable}" "{launcher}" "{pidfile}" 600 sleep', "{}")
+        got = hook_statusline._run_wrapped(f'"{sys.executable}" "{launcher}" "{pidfile}" 600 sleep', "{}")
         self.assertEqual("", got)
-        self.assertLess(time.monotonic() - t0, H._WRAP_TIMEOUT_SECS + GONE_S)
+        self.assertLess(time.monotonic() - t0, hook_statusline._WRAP_TIMEOUT_SECS + GONE_S)
         self.assertTrue(_gone(*_read_pids(pidfile)))
 
     def test_the_payload_reaches_the_command_and_its_first_line_comes_back(self):
-        from mokata import hook_cli as H
+        from mokata import hook_statusline, hook_cli as H
         cmd = f'"{sys.executable}" -c "import sys; print(sys.stdin.read().upper()); print(2)"'
-        self.assertEqual('{"A": 1}', H._run_wrapped(cmd, '{"a": 1}'))
+        self.assertEqual('{"A": 1}', hook_statusline._run_wrapped(cmd, '{"a": 1}'))
 
 
 class AskToolIsBounded(unittest.TestCase):

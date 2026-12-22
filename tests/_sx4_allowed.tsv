@@ -192,8 +192,8 @@ non-literal	src/mokata/ide/static/app.js	.textContent = ui.view === "between" ? 
 non-literal	src/mokata/ide/static/app.js	.textContent = "Viewing: " + v.label
 non-literal	src/mokata/ide/static/app.js	.title = v.title + " — click to change what Review, the Code gutter and Search's session scope show"
 non-literal	src/mokata/ide/static/app.js	.textContent = v.kind === "live" ? "vs HEAD" : `vs ${v.label}`
-non-literal	src/mokata/ide/static/app.js	.textContent = d.title || "Changes"
-non-literal	src/mokata/ide/static/app.js	.textContent = d.files ? `${d.files.length} file(s) · +${d.added} −${d.removed}` : ""
+non-literal	src/mokata/ide/static/app.js	.textContent = d.title || fallbackTitle
+non-literal	src/mokata/ide/static/app.js	.textContent = d.files ? `${n} file(s) · +${d.added || 0} −${d.removed || 0}` : ""
 non-literal	src/mokata/ide/static/app.js	.textContent = d.note || ""
 non-literal	src/mokata/ide/static/app.js	.textContent = ui.showMokata ? "Showing the files mokata setup wrote." : `${hid} file(s) mokata setup wrote are hidden.`
 non-literal	src/mokata/ide/static/app.js	.textContent = ui.showMokata ? "hide them" : "show them"
@@ -211,9 +211,7 @@ non-literal	src/mokata/ide/static/app.js	.textContent = im.is_test ? "a test fil
 non-literal	src/mokata/ide/static/app.js	.textContent = cur.name
 non-literal	src/mokata/ide/static/app.js	.title = im.cap_note || ""
 non-literal	src/mokata/ide/static/app.js	.title = im.graph_note
-non-literal	src/mokata/ide/static/app.js	.title = "walks this symbol's whole blast radius — up to a minute
 non-literal	src/mokata/ide/static/app.js	createTextNode( `${cur.name}'s callers and tests were not calculated automatically (a file with many changed definitions gets the first ${(im.symbols || [])
-non-literal	src/mokata/ide/static/app.js	.textContent = budget === "full" ? "walking the full blast radius…" : "calculating…"
 non-literal	src/mokata/ide/static/app.js	.textContent = MK.jobs.line(j)
 non-literal	src/mokata/ide/static/app.js	.textContent = res && res.cancelled ? "cancelled — retry" : "failed — retry"
 non-literal	src/mokata/ide/static/app.js	.title = (res && res.note) || ""
@@ -242,11 +240,11 @@ non-literal	src/mokata/ide/static/features/activity_panel.js	.title = (a.text ||
 non-literal	src/mokata/ide/static/features/activity_panel.js	.title = "derived from " + h.cites.map((c) => c.source + ": " + c.ref).join(" · ")
 non-literal	src/mokata/ide/static/features/activity_panel.js	.textContent = P.items.length ? "loading older…" : "loading…"
 non-literal	src/mokata/ide/static/features/activity_panel.js	.textContent = MK.whyFailed(d, "load the history")
-non-literal	src/mokata/ide/static/features/activity_panel.js	.textContent = `${P.items.length} shown · ${t.events || 0} event(s) · ${t.writes || 0} write(s)` + ((d.joined || []).length > 1 ? ` · joined ${d.joined.length} session(s)` : "") + (d.next ? " · scroll for older" : " · complete")
 non-literal	src/mokata/ide/static/features/activity_panel.js	.title = i.title + ((i.detail || {}).snap ? " — shift-click a second write to compare the two moments" : "")
 non-literal	src/mokata/ide/static/features/activity_panel.js	.title = why
 non-literal	src/mokata/ide/static/features/activity_panel.js	.textContent = MK.whyFailed(d, "read the activity")
 non-literal	src/mokata/ide/static/features/activity_panel.js	.textContent = (d.bridge && d.bridge.note) || ""
+non-literal	src/mokata/ide/static/features/activity_panel.js	.textContent = `${P.items.length} shown · ${t.events || 0} event(s) · ${t.writes || 0} write(s)` + ((d.joined || []).length > 1 ? ` · following ${d.joined.length} session(s)` : "") + (d.next ? " · scroll for older" : " · complete")
 non-literal	src/mokata/ide/static/features/approvals.js	.title = text
 non-literal	src/mokata/ide/static/features/approvals.js	.textContent = label
 non-literal	src/mokata/ide/static/features/approvals.js	.textContent = text
@@ -269,7 +267,6 @@ non-literal	src/mokata/ide/static/features/diffview.js	.title = title
 non-literal	src/mokata/ide/static/features/diffview.js	.title = it.title
 non-literal	src/mokata/ide/static/features/explain.js	.title = title
 non-literal	src/mokata/ide/static/features/explain.js	.textContent = r.note || "cancelled"
-non-literal	src/mokata/ide/static/features/explain.js	setAttribute("aria-label", "the base side of a cite (read-only)
 non-literal	src/mokata/ide/static/features/explain.js	.title = "explainer page " + id
 non-literal	src/mokata/ide/static/features/explain.js	.textContent = TITLE.get(sc.page_kind) || UNREADABLE_TITLE
 non-literal	src/mokata/ide/static/features/explain.js	.textContent = r.status === "committed" ? "committed" : `explain_commit staged a proposal — approve it in Approvals (${r.proposal_id || ""})`
@@ -299,8 +296,8 @@ non-literal	src/mokata/ide/static/features/imagediff.js	.textContent = (info && 
 non-literal	src/mokata/ide/static/features/palette.js	.textContent = String(text)
 non-literal	src/mokata/ide/static/features/palette.js	createTextNode(ch))
 non-literal	src/mokata/ide/static/features/palette.js	.textContent = LABEL[mode]
-non-literal	src/mokata/ide/static/features/palette.js	.textContent = res.matcher ? `matcher: ${res.matcher}${res.matcher === "python-floor" ? " (pure-Python floor — pip install rapidfuzz)" : ""}${pal.changedOnly ? " · changed only" : ""}` : ""
 non-literal	src/mokata/ide/static/features/palette.js	.textContent = text
+non-literal	src/mokata/ide/static/features/palette.js	.textContent = res.matcher ? `matcher: ${res.matcher}${res.matcher === "python-floor" ? " (built-in)" : ""}${pal.changedOnly ? " · changed only" : ""}` : ""
 non-literal	src/mokata/ide/static/features/proof.js	.textContent = text || ""
 non-literal	src/mokata/ide/static/features/proof.js	.title = title || label
 non-literal	src/mokata/ide/static/features/proof.js	.title = r.note || `trace run ${r.run}`
@@ -308,6 +305,7 @@ non-literal	src/mokata/ide/static/features/proof.js	.textContent = h
 non-literal	src/mokata/ide/static/features/proof.js	.textContent = nodeLabel(n).slice(0, Math.max(8, Math.floor(n.w / 7)))
 non-literal	src/mokata/ide/static/features/proof.js	.textContent = nodeTitle(n)
 non-literal	src/mokata/ide/static/features/proof.js	.title = "basis: " + b
+non-literal	src/mokata/ide/static/features/proof.js	createTextNode(p.text))
 non-literal	src/mokata/ide/static/features/render.js	createTextNode(n.nodeValue))
 non-literal	src/mokata/ide/static/features/render.js	.title = path
 non-literal	src/mokata/ide/static/features/review.js	.title = title
@@ -332,8 +330,6 @@ non-literal	src/mokata/ide/static/features/table.js	.title = `${c.old[i] == null
 non-literal	src/mokata/ide/static/features/table.js	.textContent = show(cells[i])
 non-literal	src/mokata/ide/static/features/tabs.js	.title = `${t.view === "diff" ? "change · " : ""}${t.path || t.sha}${k < 9 ? ` (Alt+${k === model.tabs.length - 1 && k >= 8 ? 9 : k + 1})` : ""}`
 non-literal	src/mokata/ide/static/features/tabs.js	.title = t.view === "diff" ? "showing the change — click for the file" : "showing the file — click for its change"
-non-literal	src/mokata/ide/static/features/tabs.js	setAttribute("aria-label", "toggle change view for " + p);
-non-literal	src/mokata/ide/static/features/tabs.js	setAttribute("aria-label", "close " + p);
 non-literal	src/mokata/ide/static/features/tabs.js	.textContent = text
 non-literal	src/mokata/ide/static/features/tabs.js	.textContent = banner.text
 non-literal	src/mokata/ide/static/features/tabs.js	.title = banner.title || ""
@@ -350,8 +346,6 @@ non-literal	src/mokata/ide/static/features/welcome.js	setAttribute("aria-label",
 non-literal	src/mokata/ide/static/features/worktrees.js	.textContent = text || ""
 non-literal	src/mokata/ide/static/features/worktrees.js	.title = title
 non-literal	src/mokata/ide/static/features/worktrees.js	.title = w.path
-non-literal	src/mokata/ide/static/features/worktrees.js	.textContent = d.title || "Worktree changes"
-non-literal	src/mokata/ide/static/features/worktrees.js	.textContent = d.note || ""
 non-literal	src/mokata/ide/static/graph.js	.textContent = VIEW_HINT[G.view] || ""
 non-literal	src/mokata/ide/static/graph.js	.textContent = EMPTY_TEXT[G.view] || ""
 non-literal	src/mokata/ide/static/graph.js	.textContent = String(G.libError.message)
@@ -368,8 +362,6 @@ non-literal	src/mokata/ide/static/graph.js	.textContent = data.partial ? `showin
 non-literal	src/mokata/ide/static/graph.js	.textContent = total > ch.length
 non-literal	src/mokata/ide/static/graph.js	.textContent = notes.join(" · ")
 non-literal	src/mokata/ide/static/graph.js	.textContent = !eng || eng === "…" ? "checking…"
-non-literal	src/mokata/ide/static/health.js	.textContent = first ? "Get started" : "health"
-non-literal	src/mokata/ide/static/health.js	.textContent = data && !data.checking ? String(n) : (data ? "…" : "?")
 non-literal	src/mokata/ide/static/health.js	.title = data && data.initialized === false ? `mokata is not set up in this repo — open Get started to see what \`mokata setup claude\` adds${n ? ` (${n} thing(s) need attention)` : ""}`
 non-literal	src/mokata/ide/static/health.js	.textContent = MK.jobs.line(j)
 non-literal	src/mokata/ide/static/health.js	.textContent = res ? `checks failed: ${res.note || res.error}` : "checks failed"
@@ -381,8 +373,10 @@ non-literal	src/mokata/ide/static/health.js	.textContent = u.reason || ""
 non-literal	src/mokata/ide/static/health.js	.textContent = job.state === "done" ? (job.note || "done") : job.state === "failed" ? (job.error || "failed")
 non-literal	src/mokata/ide/static/health.js	.textContent = out
 non-literal	src/mokata/ide/static/health.js	.textContent = res ? res.message : "could not check"
+non-literal	src/mokata/ide/static/health.js	.textContent = first ? "Get started" : failed ? "Health unknown"
+non-literal	src/mokata/ide/static/health.js	.textContent = settled && n ? String(n) : ""
 non-literal	src/mokata/ide/static/nav.js	.textContent = String(t.count)
-non-literal	src/mokata/ide/static/nav.js	.textContent = nav.tree && nav.tree.pruned && nav.tree.pruned !== "SAMPLE" ? "venv/, .venv/, conda envs and vendor dirs are never listed — they are not your code." : ""
+non-literal	src/mokata/ide/static/nav.js	.textContent = (nav.tree && nav.tree.pruned && nav.tree.pruned !== "SAMPLE" ? "venv/, .venv/, conda envs and vendor dirs are never listed — they are not your code." : "") + igNote
 non-literal	src/mokata/ide/static/nav.js	.title = p
 non-literal	src/mokata/ide/static/nav.js	.title = full
 non-literal	src/mokata/ide/static/nav.js	.textContent = text
@@ -395,6 +389,7 @@ non-literal	src/mokata/ide/static/nav.js	.textContent = sym
 non-literal	src/mokata/ide/static/nav.js	.textContent = sym
 non-literal	src/mokata/ide/static/nav.js	setAttribute("aria-label", g[1] + ": show");
 non-literal	src/mokata/ide/static/nav.js	.textContent = res.note || res.error
+non-literal	src/mokata/ide/static/nav.js	.title = cancelled ? "not refreshed (cancelled)" : "could not list this folder"
 non-literal	src/mokata/ide/static/plan.js	.textContent = c && c.total
 non-literal	src/mokata/ide/static/plan.js	.textContent = "Team mode unknown: " + (P.team.note || "")
 non-literal	src/mokata/ide/static/plan.js	.textContent = P.team && P.team.configured ? "Local state of this checkout. Switch to Team for the shared store."
@@ -421,21 +416,27 @@ non-literal	src/mokata/ide/static/sessions.js	.title = live ? `${live} live sess
 non-literal	src/mokata/ide/static/sessions.js	.textContent = r.kind
 non-literal	src/mokata/ide/static/sessions.js	.textContent = `${st.files} file(s) · +${st.added} −${st.removed}` + (st.too_large ? ` · ${st.too_large} too large` : "")
 non-literal	src/mokata/ide/static/sessions.js	.textContent = `${s1.total} of ${s1.all || s1.total} session(s)` + (s1.live ? ` · ${s1.live} live` : "")
-non-literal	src/mokata/ide/static/sessions.js	.textContent = row.prompt || `session ${String(sid).slice(0, 8)}`
+non-literal	src/mokata/ide/static/sessions.js	.textContent = row.title || `session ${String(sid).slice(0, 8)}`
 non-literal	src/mokata/ide/static/sessions.js	.textContent = [`session ${String(sid).slice(0, 8)}`, row.status ? `${row.status} (${row.status_basis})` : "",
 non-literal	src/mokata/ide/static/sessions.js	.textContent = MK.whyFailed(d, "read this session's changes")
 non-literal	src/mokata/ide/static/sessions.js	.textContent = note
 non-literal	src/mokata/ide/static/sessions.js	.textContent = "Copied: " + cmd
 non-literal	src/mokata/ide/static/sessions.js	.textContent = cmd
 non-literal	src/mokata/ide/static/sessions.js	.textContent = cmd
+non-literal	src/mokata/ide/static/sessions.js	.textContent = headline(row, n)
+non-literal	src/mokata/ide/static/sessions.js	.textContent = headline(row, null)
 non-literal	src/mokata/ide/static/terminal.js	.textContent += cell.ch
 non-literal	src/mokata/ide/static/terminal.js	.textContent = text
 non-literal	src/mokata/ide/static/terminal.js	.textContent = ok ? "" : "Terminal: " + ((c && (c.reason || c.note)) || "unavailable here")
-non-literal	src/mokata/ide/static/app.js	setAttribute("aria-label", opt.label || "Resize the terminal");
+non-literal	src/mokata/ide/static/app.js	.textContent = budget === "full" ? "walking the full impact…" : "calculating…"
+non-literal	src/mokata/ide/static/app.js	.title = "walks this symbol's whole impact — up to a minute
 non-literal	src/mokata/ide/static/features/render.js	.textContent = t
 non-literal	src/mokata/ide/static/terminal.js	.textContent = note || ""
 non-literal	src/mokata/ide/static/terminal.js	.textContent = text
-non-literal	src/mokata/ide/static/terminal.js	setAttribute("aria-label", `Terminal unlocked until ${hhmm(r.relocks_at)
+non-literal	src/mokata/ide/static/modules/dom.js	.textContent = text
+non-literal	src/mokata/ide/static/modules/fullfile.js	.textContent = blocks.length ? (at < 0 ? `${blocks.length} changes` : `Change ${at + 1} of ${blocks.length}`) : "No change"
+non-literal	src/mokata/ide/static/modules/fullfile.js	.textContent = f.path
+non-literal	src/mokata/ide/static/modules/splitter.js	setAttribute("aria-label", opt.label);
 TERM-1	src/mokata/claims.py	a generated-block marker name: the key of an HTML comment in the docs source, never rendered
 SK-1	src/mokata/agent_skills.py	the `upgrade:` front-matter key (S1-0): the gain harness's id, read by tooling, never shown as prose
 SK-1	src/mokata/skills/_shared/verify-done.md	the `upgrade:` front-matter key (S1-0): the gain harness's id, read by tooling, never shown as prose

@@ -615,7 +615,7 @@ class TestI1_ParityWithCliTwin(unittest.TestCase):
 
     def _cli(self, repo, *argv):
         env = dict(os.environ, PYTHONPATH=H.SRC)
-        out = subprocess.run([sys.executable, "-m", "mokata", *argv], cwd=repo, env=env,
+        out = subprocess.run([sys.executable, "-m", "mokata", *argv], cwd=repo, env=_support.child_env(env),
                              capture_output=True, text=True, stdin=subprocess.DEVNULL)
         return out
 
@@ -648,6 +648,7 @@ class TestB29_WindowsPromptEnv(unittest.TestCase):
     def test_windows_children_get_no_askpass_and_no_gcm_prompt(self):
         from unittest import mock
         from mokata.mcp import server as MS
+        from mokata.mcp import sdk
         with mock.patch.dict(os.environ, {"SSH_ASKPASS": "/x/askpass-marker"}, clear=False):
             MS._disable_child_prompts(nt=True)
             self.assertNotIn("SSH_ASKPASS", os.environ)
@@ -669,7 +670,7 @@ _FD0_CLOSED = r"""
 import os, sys
 sys.path.insert(0, {src!r})
 os.close(0)
-from mokata.mcp import server as MS
+from mokata.mcp import server as MS, sdk
 
 def fake_run(server, rpc_in=None, rpc_out=None):
     print("POLLUTE-print")
@@ -680,7 +681,7 @@ def fake_run(server, rpc_in=None, rpc_out=None):
         os.write(1, b"UNPARKED\n")
 
 MS._run_stdio = fake_run
-MS._public_module().build_server = lambda: None
+sdk._public_module().build_server = lambda: None
 sys.exit(MS.main(["--path", {repo!r}]))
 """
 

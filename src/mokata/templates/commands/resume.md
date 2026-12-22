@@ -8,6 +8,8 @@ group: sessions
 
 # mokata · resume (continue a run — gates hold)
 
+Before the first MCP call below, call `tools_load("sessions")`: those tools are listed on request, not in the first listing.
+
 A **read-only** preview of where a run resumes: the phase it stopped at and the gate that
 still applies. `mokata resume` only prints the resume point and does not run the pipeline;
 each phase you run applies its own gate. Use this when reopening a repo with work in progress.

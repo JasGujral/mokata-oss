@@ -11,7 +11,7 @@
 #   - A7 `mokata init` onboarding                  -> init.py, profiles.py, cli.py
 
 from .swallow import swallowed
-__version__ = "0.0.31"
+__version__ = "0.0.32"
 
 # PY-FLOOR-3.12 (0.0.26 L12). The ONE interpreter floor, equal to pyproject's `requires-python`,
 # the launchers' ladders (hooks/mokata-plugin-env.sh `_mk_py_ok`, mokata-hook-launch.cmd, launch.sh)

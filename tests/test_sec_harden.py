@@ -111,14 +111,15 @@ class _Gate(unittest.TestCase):
         """(exit code, stderr) of the PreToolUse gate for one tool call. The P31 worktree policy
         is not under test (it is allowed, as in a session already in its worktree)."""
         from mokata import hook_cli
+        from mokata import hook_gate, hook_io
         from mokata import session_worktrees as SW
         payload = {"cwd": cwd or self.d, "session_id": sid, "tool_name": tool,
                    "tool_input": tool_input}
         err = io.StringIO()
-        with mock.patch.object(hook_cli, "_read_stdin_bounded", return_value=json.dumps(payload)), \
+        with mock.patch.object(hook_io, "_read_stdin_bounded", return_value=json.dumps(payload)), \
                 mock.patch.object(SW, "entry_refusal", return_value=""), \
                 redirect_stdout(io.StringIO()), redirect_stderr(err):
-            code = hook_cli.gate_guard_main([])
+            code = hook_gate.gate_guard_main([])
         return code, err.getvalue()
 
     def write_call(self, rel, content=HOOK_BODY, base=None):
@@ -277,7 +278,8 @@ class _Ide(unittest.TestCase):
         # AFTER the commit: a hook with no shebang makes git for Windows fail the commit that finds it
         write(self.d, ".git/hooks/pre-commit", f"echo {MARK}\n")
         from starlette.testclient import TestClient
-        from mokata.ide.server import AppState, build_app
+        from mokata.ide.server import build_app
+        from mokata.ide.appstate import AppState
         self.c = TestClient(build_app(AppState(self.d, TOKEN, PORT, None, False)), base_url=BASE,
                             follow_redirects=False)
         _pair(self.c)
@@ -489,7 +491,7 @@ class G6_SpecEmitInALinkedWorktreeWritesIntoThatWorktree(unittest.TestCase):
                     criteria=[{"id": "AC1", "text": "charge() bills the card"}],
                     tests=[{"name": "tests/test_pay.py::test_charge", "ac_ids": ["AC1"]}],
                     tasks=[{"id": "T1", "title": "charge", "ac_ids": ["AC1"],
-                            "scope": ["src/pay.py"]}])
+                            "scope": ["src/pay.py"]}], non_goals=[])
 
     def test_the_mcp_emit_writes_the_committed_spec_into_the_worktree(self):
         from _support import mcp_commit

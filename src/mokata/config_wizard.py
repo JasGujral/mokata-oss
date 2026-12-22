@@ -47,7 +47,7 @@ SETTINGS: Tuple[Setting, ...] = (
             "terminal | ide | both", "terminal",
             "where `mokata watch` shows the run: terminal lanes, the IDE's Sessions screen, or both"),
     Setting("settings.ux.statusline", "ux.statusline", "true | false", "true",
-            "the always-on pipeline-stage badge (Stage 54b) — opt-out"),
+            "the always-on pipeline-stage badge — opt-out"),
     Setting("settings.ux.badge_verbosity", "ux.badge_verbosity",
             "full | minimal", "full",
             "badge detail: full (everything on) or minimal (just the current stage) — opt-DOWN"),

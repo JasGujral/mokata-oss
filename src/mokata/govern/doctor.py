@@ -581,7 +581,7 @@ def _embedded_floors_for(need: str) -> tuple:
 
     ⭐ ONE PROPERTY, ON PURPOSE, AND THE FIRST CUT HAD TWO. It read `DEFAULT_PROFILE`'s chain for
     this capability AND filtered that by `kind`. Both are true and the pair is not gradeable:
-    `_a18_graph_floor_mutants.sh` F02 swapped the profile to `full` and came back **GREEN**,
+    its mutant driver (deleted at 0.0.32 M0) F02 swapped the profile to `full` and came back **GREEN**,
     because `full` adds only non-builtins and the `kind` filter removes them again. **A property
     defended twice is a property no single mutation can break, and therefore one no mutant can
     grade** — the redundancy read as care and functioned as a blind spot. The profile read is gone;
@@ -1031,11 +1031,11 @@ def unused_settings_findings(surface: Any) -> List[DoctorFinding]:
         "`.mokata/manifest.json`")]
 
 
-def billing_env_findings(environ: Any = None) -> List[DoctorFinding]:
+def login_override_findings(environ: Any = None) -> List[DoctorFinding]:
     """NO-API-KEY-GUARD (runtime) — a billing credential in the environment outranks the user's
     Claude login in Claude Code. mokata needs none; say so, naming the variable (never its value)."""
-    from ..billing_env import billing_overrides, notice
-    names = billing_overrides(environ)
+    from ..billing_env import login_overrides, notice
+    names = login_overrides(environ)
     return [DoctorFinding("warning", "claude-billing-env", notice(names))] if names else []
 
 
@@ -1382,7 +1382,7 @@ def diagnose(surface: Any) -> DoctorReport:
     # 6b-cc) CC-COMPAT (0.0.26 L3) — the `--ide-bridge` hook shapes against the installed Claude Code.
     findings.extend(ide_bridge_version_findings(surface))
     # 6b-key) NO-API-KEY-GUARD (0.0.26 L4) — a key/token in the env would move Claude Code off the login.
-    findings.extend(billing_env_findings())
+    findings.extend(login_override_findings())
     # 6b-g) 0.0.29 lane G (G-Q1) — a left-over setting nothing reads any more.
     findings.extend(unused_settings_findings(surface))
 

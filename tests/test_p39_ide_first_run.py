@@ -394,7 +394,7 @@ class InTheBrowser_RealIde(_Browser):
     def link(cls):
         """The record's control token (read with the server's HOME) mints a one-time link."""
         import json as _json
-        code = ("import json, sys, urllib.request\nfrom mokata.ide.server import read_record\n"
+        code = ("import json, sys, urllib.request\nfrom mokata.ide.serving import read_record\n"
                 "rec = read_record(sys.argv[1])\n"
                 "req = urllib.request.Request('http://127.0.0.1:%d/api/pair-link' % rec['port'], "
                 "method='POST', data=b'{}', headers={'Content-Type': 'application/json', "
@@ -539,7 +539,8 @@ class InTheBrowser_InProcess(_Browser):
         import uvicorn
         from playwright.sync_api import sync_playwright
         from mokata.ide import nav
-        from mokata.ide.server import AppState, build_app
+        from mokata.ide.server import build_app
+        from mokata.ide.appstate import AppState
         # Every step registers its own undo BEFORE the next step can fail, so a setUpClass that
         # raises half way (no Chromium here, a port race) leaves nothing behind: no patched HOME
         # for the next module in the process, no running Playwright loop, no server thread.

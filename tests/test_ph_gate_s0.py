@@ -261,7 +261,7 @@ class TestRunRegistration(unittest.TestCase):
     def test_session_save_tool_can_register_the_run(self):
         """The tool the prose routes through — `session_save` with register=True registers the run
         (rides the same write path; existing calls with register unset are unchanged)."""
-        from mokata.mcp.tools_read import session_save
+        from mokata.mcp.tools_sessions import session_save
         with tempfile.TemporaryDirectory() as d:
             surface = _repo(d)
             res = session_save(path=d, register=True, run_id=RUN)

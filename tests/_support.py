@@ -1100,11 +1100,7 @@ def _audit(event, args):
                 return
             what = p
         elif event == "subprocess.Popen":
-            argv = args[1]
-            if isinstance(argv, (str, bytes)):                # Windows: one command line
-                import shlex
-                argv = [w.strip('"') for w in shlex.split(os.fsdecode(argv), posix=os.name != "nt")]
-            argv = [os.fsdecode(a) if isinstance(a, bytes) else a for a in (argv or [])]
+            argv = sys.modules["_child_census"].spawn_argv(args[1])     # Windows: one command line
             if not _spawn_hits_repo(argv, args[2]):
                 return
             what = "the tree tool %r" % (" ".join(str(a) for a in argv)[:120],)
@@ -1151,7 +1147,9 @@ for _fn in (iter_files, files, listdir, corpus_snapshot, _corpus_rels, _door_git
 if not getattr(sys, "_mokata_corpus_audit", False):
     sys._mokata_corpus_audit = True
     sys.addaudithook(_audit)
-    __import__("_store_door").install(globals())   # 0.0.31 X1: no test writes a real store
+    for _door in ("_child_census", "_store_door"): __import__(_door).install(globals())  # T1 children; X1 no real store
+
+child_env = __import__("_child_census").with_site   # 0.0.32 T1: a copy of an env that still loads the child-site
 
 
 # --- H-1a: the BEHAVIOURAL read-only pin ------------------------------------------------

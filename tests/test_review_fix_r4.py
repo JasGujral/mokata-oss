@@ -41,6 +41,7 @@ import unittest
 from unittest import mock
 
 import _support  # noqa: F401  (puts src/ on the path)
+import _split_family as _F
 from _observed_review import observe_review_subagent
 
 from mokata.cli_commands.runviews import (
@@ -50,6 +51,7 @@ from mokata.cli_commands.runviews import (
 from mokata.config import Surface
 from mokata.govern.resume import PipelineCheckpoint
 from mokata.mcp import tools_read as TR
+from mokata.mcp import tools_review
 from mokata.progress_events import (
     FAULT_CORRUPT,
     FAULT_UNKNOWN,
@@ -457,7 +459,7 @@ class TestNoRawExcOnTheReadPath(_NoPinnedSession):
             self.assertNotIn(CANARY, out)
             for kw in ({}, {"response_format": "detailed"}, {"run": "solo"}):
                 with self.subTest(call=kw):
-                    st = TR.review_status(path=d, **kw)
+                    st = tools_review.review_status(path=d, **kw)
                     self.assertNotIn(CANARY, json.dumps(st))
 
     def test_the_raising_read_path_echoes_no_exception_text(self):
@@ -469,7 +471,7 @@ class TestNoRawExcOnTheReadPath(_NoPinnedSession):
             boom = ValueError(f"Expecting ',' delimiter: {CANARY}")
             with mock.patch("mokata.progress_events.ship_review_gate", side_effect=boom):
                 _rc, out = _cli(["progress", "review-status", "--path", d], d)
-                st = TR.review_status(path=d, response_format="detailed")
+                st = tools_review.review_status(path=d, response_format="detailed")
             self.assertNotIn(CANARY, out)
             self.assertNotIn(CANARY, json.dumps(st))
 
@@ -490,7 +492,7 @@ class TestNoRawExcOnTheReadPath(_NoPinnedSession):
         with tempfile.TemporaryDirectory() as d:
             surface = _repo(d)
             _persist_run(d, "solo")
-            TR.review_record(path=d, outcome="failed", findings=CANARY)
+            tools_review.review_record(path=d, outcome="failed", findings=CANARY)
             _corrupt(surface, payload="second-" + CANARY)
             _rc, out = _cli(["progress", "review-status", "--path", d], d)
             self.assertNotIn(CANARY, out)
@@ -521,14 +523,14 @@ class TestMcpTwins(_NoPinnedSession):
         with tempfile.TemporaryDirectory() as d:
             surface = _repo(d)
             _persist_run(d, "solo")
-            absent = TR.review_status(path=d)
+            absent = tools_review.review_status(path=d)
             self.assertTrue(absent["blocks"])
             self.assertTrue(absent["readable"])
             self.assertFalse(absent["present"])
             self.assertEqual(absent["message"], "review hasn't run — run /mokata:review first")
 
             _corrupt(surface)
-            fault = TR.review_status(path=d)
+            fault = tools_review.review_status(path=d)
             self.assertTrue(fault["blocks"])            # still BLOCKS
             self.assertFalse(fault["readable"])         # …for a different, named reason
             self.assertFalse(fault["present"])
@@ -544,7 +546,7 @@ class TestMcpTwins(_NoPinnedSession):
                 if stage == "corrupt":
                     _corrupt(surface)
                 with self.subTest(answer=stage):
-                    st = TR.review_status(path=d, response_format="detailed")
+                    st = tools_review.review_status(path=d, response_format="detailed")
                     rc, out = _cli(["progress", "review-status", "--path", d], d)
                     self.assertEqual(rc, 2)
                     self.assertEqual(st["block"], out.strip())
@@ -557,7 +559,7 @@ class TestMcpTwins(_NoPinnedSession):
             _persist_run(d, "solo")
             with mock.patch("mokata.progress_events.ship_review_gate",
                             side_effect=OSError("boom")):
-                st = TR.review_status(path=d, response_format="detailed")
+                st = tools_review.review_status(path=d, response_format="detailed")
                 rc, out = _cli(["progress", "review-status", "--path", d], d)
             self.assertEqual(rc, 2)
             self.assertFalse(st["readable"])
@@ -568,11 +570,11 @@ class TestMcpTwins(_NoPinnedSession):
         with tempfile.TemporaryDirectory() as d:
             _repo(d)
             _persist_run(d, "solo")
-            self.assertTrue(TR.review_status(path=d)["readable"])            # absent
-            TR.review_record(path=d, outcome="failed")
-            self.assertTrue(TR.review_status(path=d)["readable"])            # a FAIL
-            TR.review_record(path=d, outcome="passed", independent=True)
-            st = TR.review_status(path=d)
+            self.assertTrue(tools_review.review_status(path=d)["readable"])            # absent
+            tools_review.review_record(path=d, outcome="failed")
+            self.assertTrue(tools_review.review_status(path=d)["readable"])            # a FAIL
+            tools_review.review_record(path=d, outcome="passed", independent=True)
+            st = tools_review.review_status(path=d)
             self.assertTrue(st["readable"])                                  # a PASS
             self.assertFalse(st["blocks"])
 
@@ -582,7 +584,7 @@ class TestMcpTwins(_NoPinnedSession):
             _persist_run(d, "solo")
             with mock.patch("mokata.progress_events.record_review_verdict",
                             side_effect=OSError("disk full")):
-                res = TR.review_record(path=d, outcome="passed")
+                res = tools_review.review_record(path=d, outcome="passed")
                 rc, out = _cli(["progress", "record-review", "--passed", "--path", d], d)
             self.assertFalse(res["recorded"])
             self.assertEqual(res["status"], "error")
@@ -605,8 +607,7 @@ class TestMcpTwins(_NoPinnedSession):
         """R3 deliberately left two handlers blurred with a comment naming REVIEW-FIX.R4 as the
         stage that would fix them. It did — so the promissory notes must not survive as if unpaid."""
         import mokata.mcp.tools_read as M
-        with open(M.__file__, encoding="utf-8") as fh:
-            text = fh.read()
+        text = _F.source_of_file(M.__file__)      # tools_read AND its siblings (SPLIT r1, M1)
         for stale in ("is REVIEW-FIX.R4's deliverable, not this stage's",
                       "is REVIEW-FIX.R4.)"):
             self.assertNotIn(stale, text, f"a stale R3 promissory comment survives: {stale!r}")
@@ -729,7 +730,7 @@ class TestNothingElseMoved(_NoPinnedSession):
             rc, out = _cli(["progress", "review-status", "--path", d], d)
             self.assertEqual(rc, 2)
             self.assertIn("no run to attribute it to", out)
-            self.assertTrue(TR.review_status(path=d)["readable"])   # nothing was unreadable
+            self.assertTrue(tools_review.review_status(path=d)["readable"])   # nothing was unreadable
 
     def test_a_status_read_still_writes_nothing_even_on_the_fault_path(self):
         with tempfile.TemporaryDirectory() as d:
@@ -739,7 +740,7 @@ class TestNothingElseMoved(_NoPinnedSession):
             before = os.stat(path).st_size
             for _ in range(3):
                 _cli(["progress", "review-status", "--path", d], d)
-                TR.review_status(path=d, response_format="detailed")
+                tools_review.review_status(path=d, response_format="detailed")
             self.assertEqual(os.stat(path).st_size, before)
 
     def test_the_gate_gained_readable_without_disturbing_any_other_field(self):
@@ -753,10 +754,10 @@ class TestNothingElseMoved(_NoPinnedSession):
     def test_the_record_tool_gained_no_parameters(self):
         import inspect
         # R4 added none; 0.0.22 C2 (SL.S3) added `blocking`, the Blocking-finding count.
-        self.assertEqual(set(inspect.signature(TR.review_record).parameters),
+        self.assertEqual(set(inspect.signature(tools_review.review_record).parameters),
                          # 0.0.28 I2: `passed`/`failed` -> one required `outcome`
                          {"path", "outcome", "independent", "findings", "run", "blocking"})
-        self.assertEqual(set(inspect.signature(TR.review_status).parameters),
+        self.assertEqual(set(inspect.signature(tools_review.review_status).parameters),
                          {"path", "run", "response_format"})
 
     def test_the_tool_registry_is_unchanged(self):

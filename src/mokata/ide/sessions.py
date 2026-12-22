@@ -36,10 +36,11 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from . import snapshots as S
+from ..session_index import title_of
 
 LIVE_SECS = 15 * 60
 LIVE, ENDED, INACTIVE = "live", "ended", "inactive"
-PAGE_MAX = 200
+from .paging import PAGE_MAX  # noqa: E402 — the one page size (0.0.32 H7b)
 MAX_TRANSCRIPTS = 5000            # newest transcripts read (head only) per repo
 TRANSCRIPT_HEAD_BYTES = 64 * 1024
 FILTERS = ("all", "live", "needs", "worktree", "changed", "nochange")
@@ -93,7 +94,8 @@ class SessionRow:
                 "resumes": list(self.resumes),
                 "last_iso": time.strftime("%Y-%m-%d %H:%M", time.localtime(self.last))
                 if self.last else "",
-                "prompt": self.prompt, "started": self.started, "ended": self.ended,
+                "prompt": self.prompt, "title": title_of(self.prompt),
+                "started": self.started, "ended": self.ended,
                 "duration": round(self.duration, 1), "status": self.status,
                 "status_basis": self.status_basis, "branch": self.branch,
                 "worktree": self.worktree, "segments": self.segments,

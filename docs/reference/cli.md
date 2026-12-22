@@ -42,7 +42,7 @@ Start here, in this order: `setup`, `tour`, `brainstorm`, `status`, `doctor`, `i
 - `mokata approve` — approve ONE proposed durable write (the human act an MCP tool cannot perform)
 - `mokata brainstorm` — launch the Socratic pre-spec brainstorm (standalone)
 - `mokata chain` — plan a manual chain of skills; each step keeps its own gate
-- `mokata decompose` — propose an independent-subtask split of the emitted spec's ACs; --run asks you to confirm, then feeds the existing exec flow (Stage 54f)
+- `mokata decompose` — propose an independent-subtask split of the emitted spec's ACs; --run asks you to confirm, then feeds the existing exec flow
 - `mokata enter` — enter the pipeline at a phase (applies only that phase's gates)
 - `mokata exec` — show/select the execution mode for a run (default: sequential)
 - `mokata explain` — print the Claude Code command that explains a change set (never runs it)
@@ -126,14 +126,14 @@ Start here, in this order: `setup`, `tour`, `brainstorm`, `status`, `doctor`, `i
 
 <!-- mokata:cli-groups:end -->
 
-## Spine (Part A)
+## Spine
 
 ### `mokata init`
 Scaffold a valid config: detect installed tools, pick a profile, write
 `.mokata/manifest.json` + `.mokata/constitution.md`. It shows a preview and asks before it
 writes (or takes `--yes`).
 
-**Magical first run (Stage 56):** run interactively on a fresh repo (or `mokata init --wizard`)
+**Magical first run:** run interactively on a fresh repo (or `mokata init --wizard`)
 and `init` becomes a guided **Q&A wizard** — it **asks** the profile, **detects** your
 integrations (graph backend, memory backend, Postgres / vector), **asks which to
 wire**, then wires them (orchestrating `init` + `config` + `setup`). mokata asks before it
@@ -194,7 +194,7 @@ the sample secret). It writes **nothing** to your repo. `--ascii` for ASCII-only
 Also available as the `tour` MCP tool and the `/mokata:tour` slash command.
 
 ### `mokata reconfigure`
-The re-runnable reconfigure wizard (Stage 56b): the **same guided Q&A** as first-run setup, run
+The re-runnable reconfigure wizard: the **same guided Q&A** as first-run setup, run
 any time on an **already-initialized** repo to **change what's wired** — add/remove an
 integration, switch a backend, change profile, or pick up a newly-installed tool. Composes
 `init` / `config` / `setup` / `unsetup` (nothing rebuilt). It **re-detects** your tools, shows a
@@ -231,14 +231,14 @@ declares the `hooks` capability. It asks before it writes (or takes `--yes`); JS
 merged, not overwritten; it is idempotent and reversible (`unsetup` prints what it leaves behind). Setup is
 **capability-aware**: it wires only what a harness actually supports and says so for the rest.
 
-Supported harnesses (Stage 52 + Stage 63): `claude`, `codex`, `cursor`, `copilot`,
+Supported harnesses: `claude`, `codex`, `cursor`, `copilot`,
 `windsurf`, `gemini`, `aider`. Each maps to its native command surface — e.g. Cursor
 `.cursor/commands/*.md`, Copilot `.github/prompts/*.prompt.md`, Windsurf
 `.windsurf/workflows/*.md`, Gemini `.gemini/commands/*.toml`, Aider reference prompts
 (Aider has no native slash-command files). MCP is auto-registered for `claude`, `cursor`, and
 `gemini` (`mcpServers` schema); a documented manual step for `codex`/`copilot`/`windsurf`.
 See [Use mokata with other AI agents](../how-to/use-with-other-agents.md). Inside Claude Code,
-the **`/mokata:setup`** guided wizard (Stage 56) drives the same detect → ask → wire flow.
+the **`/mokata:setup`** guided wizard drives the same detect → ask → wire flow.
 
 | Flag | Meaning |
 |---|---|
@@ -319,7 +319,7 @@ fewer, a one- or two-sentence purpose, then the labels **New** (at most five ite
 and N known limitations](…)`. An entry is at most 15 lines and each item is one line of at most 160
 characters; blank lines are free but required between blocks, so the entry renders as a list. `N` is **derived** from the `### Known limitations` of that version in `CHANGELOG.md`,
 never typed, and the link must point at that CHANGELOG entry. Section signs, `doc 84`, `stage 7`, row
-ids such as `REL-3`, lane codes such as `H6`, internal paths and raw HTML are named as failures
+ids, lane codes, internal paths and raw HTML are named as failures
 (text inside backticks is exempt). A missing page, a missing entry or a missing CHANGELOG section is
 a named failure, never a pass, and a page failure exits `1`. The GitHub release body is the newest
 entry, extracted by the same parser.
@@ -388,7 +388,7 @@ Show tool-presence for the whole catalog (present/absent) — no manifest requir
 ### `mokata status`
 One-line stack summary: version, profile, and what each capability resolves to right now.
 
-## Engine & pipeline (Parts D, L)
+## Engine & pipeline
 
 ### `mokata brainstorm [--status]`
 Launch the Socratic pre-spec brainstorm (the clean-room protocol + live grounding).
@@ -634,12 +634,12 @@ never waits on a browser. `settings.ux.progress` picks what plain `mokata watch`
 manifest holding a value outside that set — e.g. the removed `dashboard` — makes `mokata watch`
 refuse with exit 2 and the command that fixes it.
 
-## Composability (Part L)
+## Composability
 
 ### `mokata skills [name]` · `mokata skills search <query>`
 List the skill/command catalog (cheap — names + summaries). With a `name`, reveal that
 skill's gate, phase, and full prompt (progressive disclosure). `search <query>` filters the
-catalog by keyword — a discoverable skill catalog (Stage 70).
+catalog by keyword — a discoverable skill catalog.
 
 ### `mokata skill author <name> --content-file <f> [--require DOC:MUST-CONTAIN …] [--summary …] [--gate-desc …] [--out …] [--yes]`
 Author a new skill via **RED-GREEN-for-docs**: declare doc requirements (`--require`, RED), the
@@ -679,7 +679,7 @@ In Claude Code, a skill can also start on its own when the conversation matches 
 line in its `SKILL.md`. `suggest` is the version you call yourself, and it works the same on every
 harness and before a session starts.
 
-## Knowledge (Part B)
+## Knowledge
 
 ### `mokata query <kind> <target> [--depth N] [--full] [--json]`
 Run a structural query. Navigation kinds — `defs` (where a symbol is defined) / `refs`
@@ -717,7 +717,7 @@ progress and no time limit; Ctrl+C stops it and removes a partial index. You rar
 query starts ONE background build and is answered by the AST floor meanwhile.
 
 ### `mokata spec-check --symbols <a,b> [--files <x,y>] [--text <desc>] [--phase <p>] [--allow-degraded] [--reason <why>] [--yes]`
-**Regression guard (Stage 37).** Cross-check a change's touch-set against the **saved specs**
+**Regression guard.** Cross-check a change's touch-set against the **saved specs**
 (emitted spec + archive) and **decision memory**; the touch-set is **graph-expanded** so a spec
 about an impacted caller is caught. On a hit it surfaces the conflict and routes it through the
 **deviation gate**: exit 1 (BLOCKED) until you pass `--yes` (amend/supersede) or re-plan;
@@ -730,21 +730,21 @@ result stays marked degraded — with `--reason <why>` recording why. (MCP: `spe
 when it blocks.)
 
 ### `mokata ci-check [--files <a,b>] [--base <ref>] [--symbols <s,…>] [--comment-file <p>] [--evidence-file <p>] [--link-base <url>] [--link-sha <sha>] [--no-fail] [--ascii]`
-**mokata as a CI / PR check (Stage 58).** Runs two gates over a pull request's **changed files**
+**mokata as a CI / PR check.** Runs two gates over a pull request's **changed files**
 and reports PASS/BLOCK (exit non-zero on a real block): the **completeness gate** (does the saved
 spec still map every acceptance criterion to a test?) and the **spec-awareness** regression guard
 (does the change touch a previously saved spec/decision?). Changed files come from `--files`
 (comma-separated) or `--base <ref>` (via `git diff`); `--symbols` default to the symbols defined in
 those files. `--comment-file` writes the **PR review-comment body** (markdown); `--no-fail` makes
 it report-only (exits 0 unless the check could not run, which exits 2 — an unresolvable `--base` is a refusal that names the ref and the fix, never a pass). It *surfaces* blocks and *produces* the comment; it
-never posts to GitHub (the workflow's own `GITHUB_TOKEN` does). **DEGRADE-CLEAN — it never
+never posts to GitHub (the workflow's own `GITHUB_TOKEN` does). **It degrades cleanly — it never
 false-blocks:** an uninitialized repo, no saved spec, no spec corpus, or a repo that doesn't tag
 tests with AC ids exits 0 — and each such leg is **absent** (`NOT CHECKED`), never a pass. A third leg, **spec-drift**, checks the **committed specs**
 (`.mokata/specs/`, opt-in `settings.specs.commit`) against the code. With none committed it prints
 "no committed specs — spec drift not checked" (absent: exit 0, never counted as a pass). The MCP
 result carries `checked`, `absent` and `exit_code` beside each leg's `pass` / `block` / `absent` status. Used by the reusable [`mokata-check` GitHub Action](../how-to/mokata-as-a-pr-check.md). (MCP: `ci_check`.)
 
-**Evidence (G3-EVIDENCE).** Under the verdicts the comment renders the gate **evidence**: this
+**Evidence.** Under the verdicts the comment renders the gate **evidence**: this
 check's own (the AC → test checks it ran, with each test file linked when it is a safe path present in the checkout) and any **run record the PR
 committed** (`.mokata/runs/<run>/`, written by `mokata evidence commit`). A committed record is the
 PR author's claim: every line of it is marked `[committed, unverified]` and it never changes the
@@ -759,7 +759,7 @@ failing-first and kept or left out **whole**, the verdict section is never dropp
 counts), and what was left out is disclosed by counts with a pointer to where it is.
 
 ### `mokata evidence commit [--run <id>] [--yes]`
-**Commit a run's ledger + gate evidence for the PR check (G3-EVIDENCE).** A CI checkout has no
+**Commit a run's ledger + gate evidence for the PR check.** A CI checkout has no
 `.mokata/temp_local/`, so the ledger and the evidence log never reach it; this writes the run's
 record to the tracked `.mokata/runs/<run>/` (`ledger.jsonl`, `evidence.jsonl`, `meta.json`). Only
 the run's rows of the gate/approval/write/enforcement kinds are exported, each **projected onto a
@@ -769,14 +769,14 @@ would write, then asks (or takes `--yes`); a secret **blocks** and names the
 row, the field and the way out. `--run` names the run (default: the resolved run). In-harness
 equivalent: the `evidence_commit` MCP write tool (propose → `mokata approve <id>` → commit).
 
-## Memory (Part C)
+## Memory
 
 ### `mokata memory [--kind <k>] [--all] [--project <id>] [--list-projects]`
 Surface the project "brain" **grouped by kind** (rule / guardrail / best-practice /
 context / reference / decision / episodic), the read/write ratio, and any pending self-healing
 proposals. `--kind` filters to one category.
 
-**Project scoping (Stage 71a).** On a **shared** backend (a team Postgres DSN that can host many
+**Project scoping.** On a **shared** backend (a team Postgres DSN that can host many
 projects), review **defaults to the current project** — no cross-project bleed. `--all` reviews
 across every project; `--project <id>` reviews a specific one; `--list-projects` prints the projects
 present on the shared backend and exits. The local SQLite store is already per-repo and ignores these.
@@ -867,7 +867,7 @@ release that reads your file. See
 [configure storage backends](../how-to/configure-storage-backends.md#obsidian-and-native-memory-removed-in-0018)
 and [portable sessions](../how-to/portable-sessions.md).
 
-## Design vault (Part 35d)
+## Design vault
 
 ### `mokata vault push <name> <file> [--kind brainstorm|spec] [--author NAME] [--force] [--yes]`
 Share a brainstorm-plan or spec markdown under `<name>` in the committed/synced vault at
@@ -952,13 +952,13 @@ set)** — each row tagged with its transport (tag @transport · resume point ·
 Degrade-clean (an unavailable remote is skipped). (MCP: `session_list` is a read and
 transport-spanning; `session_push` / `session_pull` / `session_name` stage a proposal.)
 
-**Project scoping (Stage 71a).** On a shared Postgres backend the listing **defaults to the current
+**Project scoping.** On a shared Postgres backend the listing **defaults to the current
 project** (a tag like `auth` never collides across projects). `--all` spans every project;
 `--project <id>` selects one; `--list-projects` enumerates the projects present. Run from **outside**
 a project (a bare directory) against a shared DSN, mokata **refuses to dump every project's
 sessions** — it asks you to choose `--all` / `--project` or run `--list-projects`.
 
-## Governance & token (Parts F, G, I)
+## Governance & token
 
 ### `mokata gate status|override|clear`
 The **run-state gates** — the ones the `gate-guard` PreToolUse hook enforces on *native*
@@ -995,7 +995,7 @@ failed fix attempts at one failure block implementation writes until a new appro
 round after five failed ones is refused). `mokata gate status` lists them under their own heading.
 See [governance: loop gates](../concepts/governance.md#loop-gates-a-done-must-be-backed-three-fixes-then-stop-five-reviews-then-you).
 
-Overrides follow P14 exactly: **explicit** (you name the gate and give a `--reason`),
+Overrides follow one rule: **explicit** (you name the gate and give a `--reason`),
 **re-confirmed** (an interactive y/N), **session-scoped** (it expires with the session — nothing to
 remember to turn off), and **ledgered** (`mokata audit` shows who/when/which gate/why, forever).
 There is deliberately **no env-var kill switch**: an env var is a side door any process can open.
@@ -1072,7 +1072,7 @@ window* asks for your approval passphrase in a masked field (never displayed, ne
 Show the 4-tier rules and their line budgets; exit non-zero if a tier is over cap.
 
 ### `mokata events [--share] [--yes]`
-The typed event stream's one human surface (CM.S5). With no flags it reports **status**: how many
+The typed event stream's one human surface. With no flags it reports **status**: how many
 events the local store holds, whether publishing to the team's store is on, how many are not yet
 published — and **whether a live notification could be received at all over the configured DSN.**
 That last line matters because LISTEN/NOTIFY does not survive a transaction-mode pooler: the
@@ -1099,9 +1099,9 @@ the self-healing rationale, the gate's message). It is **bounded** (`--tail`,
 default 50 — a tail, not the whole history) and degrades clean when there's no
 ledger yet.
 
-**Team audit / shared activity log (Stage 71) — shared OR local, conflict-free.**
+**Team audit / shared activity log — shared OR local, conflict-free.**
 By default your audit log is **local** (the JSONL above). A team can *optionally* publish those
-same entries to the team's **own** managed Postgres (Stage 69's BYO DB — an env-var DSN) so
+same entries to the team's **own** managed Postgres (bring your own DB — an env-var DSN) so
 everyone can see **who did what** across the governed brain. The data is the team's, on the
 team's storage.
 
@@ -1115,12 +1115,12 @@ team's storage.
   never stored** (only the env-var name). No driver/DSN → it stays **LOCAL** (degrade-clean, no
   crash). See [Team audit / shared activity log](../how-to/team-audit.md).
 
-**Project scoping of the shared read (Stage 71a).** The team read is namespaced by the same stable
+**Project scoping of the shared read.** The team read is namespaced by the same stable
 project key every shared backend uses, so `mokata audit --team` **defaults to the current project**.
 Add `--all` to span every project, `--project <id>` for a specific one, or `--list-projects` to see
 the projects present on the shared log.
 
-**Standing audit-publish consent (TM.S4).** `mokata audit --consent show|grant|revoke` manages the
+**Standing audit-publish consent.** `mokata audit --consent show|grant|revoke` manages the
 **revocable standing consent** for the batched publish. Granting it once (it asks, is ledgered, and is
 captured during `mokata team join`) lets the batched publish proceed **without re-prompting per
 batch**; the per-publish secret-scan still blocks. Revoke
@@ -1136,7 +1136,7 @@ recall, status) against their budget — dependency-free (median of N). Distinct
 `mokata budget` (tokens). `--repeat N` sets the sample count. See
 [performance / latency budget](performance-budget.md).
 
-## Adapters & distribution (Parts A6/H, J)
+## Adapters & distribution
 
 ### `mokata coverage`
 Report capability coverage + unmet gaps + role overlaps (resolved by precedence).
@@ -1150,7 +1150,7 @@ List the available harnesses and their **capability matrix** (commands / hooks /
 context_injection / subagents) — the reference `claude` (all four), the portable `codex`
 (commands + context_injection), `cowork` (commands + context_injection + subagents, but
 **not** the PreToolUse hook — see [Use mokata in Cowork](../how-to/use-mokata-in-cowork.md)),
-and the Stage-63 agents `cursor` / `copilot` / `windsurf` / `gemini` (commands +
+and the native-command agents `cursor` / `copilot` / `windsurf` / `gemini` (commands +
 context_injection) and `aider` (context_injection only — no native slash commands). Add a
 `<name>` to show just one. The engine is harness-agnostic: a harness lacking a capability
 degrades with a clear message. Each harness is labelled `enforced` (it declares
@@ -1165,7 +1165,7 @@ Validate + apply a shared stack manifest as this repo's config (it asks, or take
 invalid manifest with exit 1; `--force` overwrites an existing config).
 
 ### `mokata stacks <list|search|show|install> [target] [--source <dir>] [--yes] [--force]`
-Community stacks & skill marketplace (Stage 70) — **no hosted marketplace**; publish over
+Community stacks & skill marketplace — **no hosted marketplace**; publish over
 git/the vault, discover a versioned `index.json`, install via the adopt path.
 `list` (default) / `search <query>` / `show <name>` **read** the curated catalog (bundled, or a
 git-org/vault one via `--source`); degrade-clean (no index/source → a clear message).
@@ -1176,7 +1176,7 @@ recommended skills land in your manifest's `settings.stack`. See
 [community stacks](../how-to/community-stacks.md) and [install mokata](../how-to/install-mokata.md).
 
 ### `mokata team <init|join|status|adopt|connect|disconnect>`
-**`init`** (TM.S3) is first-time team setup — the **sole owner of DDL**. It guides a backend pick
+**`init`** is first-time team setup — the **sole owner of DDL**. It guides a backend pick
 (`--backend managed|compose|local`; managed DSN is the golden path), **fails** with a named
 fix when `$MOKATA_PG_DSN` is unset (writing nothing), runs **one idempotent provision pass** that
 creates the shared tables (`mokata_memory`, `mokata_session_bundle`, `mokata_audit_log`,
@@ -1202,8 +1202,8 @@ build (`pip install -U mokata`). `team init` likewise refuses to rewrite a schem
 **CONNECTED without reading source**: it runs `adopt` → `connect` → **activate** → vault `pull` →
 `onboard` → **consent** → `doctor` **in order**, each step asking first, and prints a "here's what
 you're now wired to" summary. The joiner **INHERITS** the pinned team project id from the adopted
-stack (**never re-pins/forks it**); the **activate** step (skipped when no DSN is exported) runs the TM.S2 preflight and reaches
-**CONNECTED** or **fails** with the S2 named fix (unreachable/pooler-trap, schema-absent → ask
+stack (**never re-pins/forks it**); the **activate** step (skipped when no DSN is exported) runs the team preflight and reaches
+**CONNECTED** or **fails** with the named fix (unreachable/pooler-trap, schema-absent → ask
 whoever ran `team init`, incompatible version), writing nothing on failure; and the **consent** step
 records the revocable standing audit-publish consent. The **`--dsn-env`** value must be the env-var
 **NAME** (e.g. `MOKATA_PG_DSN`), **never an inline DSN** — an inline DSN is refused.
@@ -1249,7 +1249,7 @@ connection isn't healthy the flush is **skipped** (work-locally; nothing lost) a
 reported. `--yes` is non-interactive (flush without prompting; conflicts are **deferred**, not
 overwritten). See [Team mode — setup & operations](../how-to/team-setup.md).
 
-## Lifecycle (Part K)
+## Lifecycle
 
 ### `mokata menu`
 The **command palette** — every shipped `/mokata:` command and every bundled skill on one

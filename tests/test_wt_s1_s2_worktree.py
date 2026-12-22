@@ -305,11 +305,12 @@ class TestWindowsSurfaces(unittest.TestCase):
 
     def test_mcp_session_windows_includes_worktree_and_scope(self):
         from mokata.mcp import tools_read as TR
+        from mokata.mcp import tools_sessions
         with tempfile.TemporaryDirectory() as d:
             surface = _mokata(d)
             surface.state.write(SR.SESSION_REGISTRY_KEY, {"sessions": {"w1": _live_sibling_entry(
                 "w1", os.path.abspath(d), phase="spec", scope="scope-y")}})
-            res = TR.session_windows(path=d)
+            res = tools_sessions.session_windows(path=d)
             w = next(x for x in res["windows"] if x["session_id"] == "w1")
             self.assertIn("worktree", w)
             self.assertEqual(w.get("scope"), "scope-y")

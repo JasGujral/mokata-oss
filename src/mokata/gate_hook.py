@@ -3,7 +3,7 @@
 Every mokata gate fired INSIDE mokata's MCP write tools. The model could simply use its NATIVE
 `Write`/`Edit` and no gate ever ran — "the whole seatbelt has a door with no lock" (doc 74). SI.2
 made the TDD phase survive the process; THIS module is the lock: a `PreToolUse` hook (see
-`hook_cli.gate_guard_main`) that runs on the native file-mutation tools, decides from state on disk,
+`hook_gate.gate_guard_main`) that runs on the native file-mutation tools, decides from state on disk,
 and exits 2 on a violation. The gate stops being advice the model may ignore and becomes an exit
 code it cannot — enforcement moves from *inside our tools* to *the harness itself*.
 
@@ -116,7 +116,7 @@ from .state import StateStore
 from .tdd_state import PHASE_UNSET, TDD_STATE_PREFIX, from_state, state_dir
 
 # The PreToolUse block code. A non-zero exit blocks the tool call; 2 is mokata's reserved
-# gate/security-block code (pinned to `hook_cli.BLOCK_EXIT` by test_si_1_*).
+# gate/security-block code (pinned to `hook_io.BLOCK_EXIT` by test_si_1_*).
 BLOCK_EXIT = 2
 
 # The enforced gates. The first two ids are the SAME strings the in-tool gates already use
@@ -298,6 +298,16 @@ def is_implementation_path(path: str) -> bool:
     if ext not in _SOURCE_EXTS:
         return False
     return not is_test_path(path)
+
+
+def is_implementation_file(root: str, path: str) -> bool:
+    """0.0.32 G1 — the GATE's form of `is_implementation_path`: a source file that is not a test by
+    `test_roots.is_test_file` (where it is, not what it is called). Gate callers with a root in hand
+    read this one."""
+    if not path or os.path.splitext(path)[1].lower() not in _SOURCE_EXTS:
+        return False
+    from .test_roots import is_test_file
+    return not is_test_file(root, path)
 
 
 def target_path(tool_input: object) -> Optional[str]:
@@ -590,10 +600,13 @@ def check_write(root: str, path: str, run_id: Optional[str] = None,
     from .plugin_runtime import localize_commands   # lazy: hook import budget
     if not path:
         return GateOutcome(True, "no target path")
-    if is_test_path(path):
+    # 0.0.32 G1 — where the file IS (under a test root), never what it is called: `test_ids.py`
+    # under `src/` is implementation (`GATE-TEST-PATH-NAME-PATTERN`).
+    from .test_roots import is_test_file
+    if is_test_file(root, path):
         return GateOutcome(True, "test file — always writable (you must be able to write the "
                                  "failing test)")
-    if not is_implementation_path(path):
+    if os.path.splitext(path)[1].lower() not in _SOURCE_EXTS:
         return GateOutcome(True, "not an implementation file")
 
     # RUN-REG structural (0.0.22 C1, R-C1a option C) — THIS session's own claim comes first. A
@@ -617,6 +630,14 @@ def check_write(root: str, path: str, run_id: Optional[str] = None,
             run_id = claimed
 
     run = resolve_run(root, run_id)
+    # INT-2a (B-F4) + 0.0.32 G1 (`GATES-OFF-UNBOUND-AMBIGUOUS`) — a session that never asked for a
+    # pipeline is policed by THE ONE RUN NO OTHER SESSION OWNS, and its gates-off has one meaning
+    # and one sentence (`_unbound_run`). A pin or an explicit run is a human binding: unchanged.
+    if unbound_session and run.basis not in _human_bound_bases():
+        picked = _unbound_run(root, session_id, run)
+        if isinstance(picked, GateOutcome):
+            return picked
+        run = picked
     if run.ambiguous:
         return GateOutcome(
             True, "two or more mokata runs have state here and no run is pinned — refusing to "
@@ -646,32 +667,6 @@ def check_write(root: str, path: str, run_id: Optional[str] = None,
                 "turn enforcement on.", root)),
         )
 
-    # INT-2a (B-F4) — a session that never asked for a pipeline is NOT policed by a run that ANOTHER
-    # session's own registration bound. Before this, the resolver's SINGLE/EVIDENCE rung handed an
-    # unbound window whichever run had state — i.e. a parallel session's brainstorm — and blocked
-    # its hand edits on that run's approach/spec state (Audit B: S03/S04/S06 blocked by S02's run).
-    # That contradicts `run_intent`'s contract ("does not police a session that never asked").
-    # Scope of the exemption, deliberately narrow:
-    #   * only a claim-NONE session with a known session id (hooks always have one);
-    #   * only when the resolved run is CLAIMED by some other session (`run_claimants`) — a run no
-    #     session claims (a CLI-registered run, a `mokata` terminal flow) still polices as before;
-    #   * never when the run was named explicitly or pinned with MOKATA_SESSION_ID — a human pin is
-    #     a binding, so it is honoured.
-    # The allow is DISCLOSED once per session, naming the other run and how to be tracked.
-    if unbound_session and run.basis not in _human_bound_bases():
-        from .run_intent import run_claimants
-        owners = run_claimants(root, run.run_id)
-        if owners and session_id not in owners:
-            return GateOutcome(
-                True, f"run {run.run_id} belongs to another session; this session is not bound "
-                      f"to a mokata run",
-                notice=(
-                    localize_commands(f"mokata: run-state gates are OFF for this window — it is not bound to a mokata "
-                    f"run, and run {run.run_id} belongs to another session, so its gates do not "
-                    f"police your edits here. Start /mokata:brainstorm in this window to have it "
-                    f"tracked (or pin a run with MOKATA_SESSION_ID).", root)),
-            )
-
     # SL.S3 (0.0.22 C2) — a BLOCK is stamped with the run whose state produced it, so the hook can
     # record it as an IN-LOOP catch for that run. Allows are left untouched (nothing was caught).
     out = _decide_for_run(root, path, run, content)
@@ -679,6 +674,83 @@ def check_write(root: str, path: str, run_id: Optional[str] = None,
         from dataclasses import replace
         out = replace(out, run_id=run.run_id)
     return out
+
+
+#: The ONE meaning of gates-off for an unbound session (0.0.32 G1); `{facts}` states the counts.
+UNBOUND_OFF = ("mokata: run-state gates are OFF for this window — it is not bound to a mokata run, "
+               "and no single run that another session does not own is here to police it ({facts}). "
+               "Start /mokata:brainstorm in this window to have it tracked (or pin a run with "
+               "MOKATA_SESSION_ID).")
+
+
+def _owned_by_others(root: str, session_id: str) -> dict:
+    """{run_id: [session ids]} for every run ANOTHER session's own registration claims — one scan
+    of the intent records (bounded by sessions, never by runs). A read fault is no claim, which keeps
+    a run policing: a fault never widens the exemption (`run_intent.run_claimants`' rule)."""
+    from .errors import MokataError
+    from .run_intent import INTENT_PREFIX
+    owned: dict = {}
+    d = state_dir(root)
+    try:
+        with os.scandir(d) as entries:
+            names = [e.name for e in entries
+                     if e.name.startswith(INTENT_PREFIX) and e.name.endswith(".json")]
+    except OSError:
+        return owned
+    store = StateStore(d)
+    for name in names:
+        sid = name[:-len(".json")][len(INTENT_PREFIX):]
+        if sid == session_id:
+            continue
+        try:
+            data = store.read(INTENT_PREFIX + sid)
+        except (OSError, ValueError, MokataError):   # one unreadable record: one unknown claimant
+            continue
+        rid = str(data.get("run_id") or "").strip() if isinstance(data, dict) else ""
+        if rid:
+            owned.setdefault(rid, []).append(sid)
+    return owned
+
+
+def _unbound_run(root: str, session_id: str, run: "RunResolution"):
+    """0.0.32 G1 — which run polices an UNBOUND session (claim NONE, not pinned): the run the
+    resolver names when no other session owns it; else the one run in the repo no other session
+    owns; else none, and the allow carries `UNBOUND_OFF`. Returns a `RunResolution` or the OFF
+    `GateOutcome`. Another session's run never polices this window and never makes it ambiguous.
+
+    The candidates are the RESOLVER's: a shipped run is retired by the same filter
+    (`run_resolver._unshipped`), so a finished run nobody owns never polices a window (round 1, M3)."""
+    from .plugin_runtime import localize_commands   # lazy: hook import budget
+    from .run_resolver import BASIS_SINGLE, _unshipped, run_ids
+    owned = _owned_by_others(root, session_id)
+    if run.run_id is not None and run.run_id not in owned:
+        return run
+    every = run_ids(state_dir(root))                 # never raises: an unreadable dir is {}
+    candidates = _unshipped(root, every)             # the resolver's retirement, one filter
+    unowned = [c for c in candidates if c not in owned]
+    if len(unowned) == 1:
+        return RunResolution(unowned[0], BASIS_SINGLE)
+    theirs = [c for c in candidates if c in owned]
+    return GateOutcome(
+        True, "this session is not bound to a mokata run and no single unowned run polices it",
+        notice=localize_commands(UNBOUND_OFF.format(
+            facts=_unbound_facts(len(every) - len(candidates), theirs, unowned)), root))
+
+
+def _unbound_facts(shipped: int, theirs: list, unowned: list) -> str:
+    """The counts inside `UNBOUND_OFF`'s brackets: why no single run polices the window."""
+    facts = []
+    if not (shipped or theirs or unowned):
+        facts.append("no run has state here")
+    if theirs:
+        names = ", ".join(theirs[:3]) + (", …" if len(theirs) > 3 else "")
+        whose = "another session" if len(theirs) == 1 else "other sessions"
+        facts.append(f"{len(theirs)} owned by {whose}: {names}")
+    if len(unowned) > 1:
+        facts.append(f"{len(unowned)} unowned, none pinned")
+    if shipped:
+        facts.append(f"{shipped} shipped")
+    return "; ".join(facts)
 
 
 def _decide_for_run(root: str, path: str, run: "RunResolution", content: str) -> GateOutcome:
@@ -953,6 +1025,7 @@ __all__ = [
     "GATE_STOP_EVIDENCE", "LOOP_GATES", "NATIVE_WRITE_LOOP_GATES", "OVERRIDABLE", "GATE_RUN_REG", "GATE_SCOPE", "GATE_SPEC", "GATE_TDD", "GateOutcome",
     "RunResolution", "APPROACH_PREFIX", "SPEC_PREFIX", "CHECKPOINT_PREFIX", "OVERRIDE_PREFIX",
     "MAX_SCAN_BYTES",
-    "bash_command", "check_write", "find_mokata_root", "is_implementation_path", "is_test_path",
+    "bash_command", "check_write", "find_mokata_root", "is_implementation_file",
+    "is_implementation_path", "is_test_path",
     "notice_once", "override_key", "read_override", "resolve_run", "target_content", "target_path",
 ]

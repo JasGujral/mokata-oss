@@ -20,6 +20,8 @@ from _support import mcp_commit, write_sample_repo
 import _mcp_sdk  # noqa: E402 - the MCP SDK disposition gate
 
 from mokata import mcp_server as M
+from mokata.mcp import tools_read, tools_write
+from mokata.mcp import registry as mcp_registry
 from mokata.config import Surface
 from mokata.init import init_repo
 from mokata.memory import DECISION, MemoryItem, MemoryStore
@@ -110,12 +112,12 @@ def _init(d, profile="standard"):
 
 class TestToolRegistry(unittest.TestCase):
     def test_read_and_write_tools_are_registered_and_classified(self):
-        self.assertEqual(set(M.read_tool_names()), EXPECTED_READ)
-        self.assertEqual(set(M.write_tool_names()), EXPECTED_WRITE)
+        self.assertEqual(set(mcp_registry.read_tool_names()), EXPECTED_READ)
+        self.assertEqual(set(mcp_registry.write_tool_names()), EXPECTED_WRITE)
         # AP-MCP: `approve` is its own kind — in neither name list, so the SI.3 write sweeps skip it.
-        self.assertNotIn("approve", set(M.read_tool_names()) | set(M.write_tool_names()))
+        self.assertNotIn("approve", set(mcp_registry.read_tool_names()) | set(mcp_registry.write_tool_names()))
         # the registry is the union of all three kinds, with no overlap between them.
-        self.assertEqual(set(M.tool_names()), EXPECTED_READ | EXPECTED_WRITE | EXPECTED_APPROVE)
+        self.assertEqual(set(mcp_registry.tool_names()), EXPECTED_READ | EXPECTED_WRITE | EXPECTED_APPROVE)
         self.assertFalse(EXPECTED_READ & EXPECTED_WRITE)
 
 
@@ -125,13 +127,13 @@ class TestReadToolsReturnData(unittest.TestCase):
             _init(d, "standard")
             write_sample_repo(d)
 
-            status = M.status(path=d)
+            status = tools_read.status(path=d)
             self.assertEqual(status["profile"], "standard")
             self.assertTrue(status["capabilities"])
 
-            self.assertTrue(M.doctor(path=d)["ok"])
+            self.assertTrue(tools_read.doctor(path=d)["ok"])
 
-            q = M.query(path=d, kind="callers", target="compute")
+            q = tools_read.query(path=d, kind="callers", target="compute")
             self.assertEqual(q["kind"], "callers")
             self.assertIsInstance(q["references"], list)
 
@@ -143,7 +145,7 @@ class TestReadToolsReturnData(unittest.TestCase):
                            assume_yes=True)
             store.close()
 
-            recalled = M.recall(path=d, subject="decision:db")
+            recalled = tools_read.recall(path=d, subject="decision:db")
             self.assertTrue(recalled["enabled"])
             self.assertEqual([i["value"] for i in recalled["items"]], ["postgres"])
 
@@ -152,7 +154,7 @@ class TestWriteToolsAreHumanGated(unittest.TestCase):
     def test_remember_is_propose_only_without_confirm(self):
         with tempfile.TemporaryDirectory() as d:
             _init(d, "standard")
-            res = M.remember(path=d, subject="decision:db", value="postgres")
+            res = tools_write.remember(path=d, subject="decision:db", value="postgres")
             self.assertEqual(res["status"], "proposed")
             # nothing was written
             store = MemoryStore.from_surface(Surface.load(d))
@@ -167,7 +169,7 @@ class TestWriteToolsAreHumanGated(unittest.TestCase):
             _init(d, "standard")
             for flag in ("confirm", "approve"):
                 with self.assertRaises(TypeError):
-                    M.remember(path=d, subject="decision:db", value="postgres", **{flag: True})
+                    tools_write.remember(path=d, subject="decision:db", value="postgres", **{flag: True})
             store = MemoryStore.from_surface(Surface.load(d))
             self.assertEqual(store.all_active(), [])    # nothing landed on the model's say-so
             store.close()
@@ -176,7 +178,7 @@ class TestWriteToolsAreHumanGated(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             _init(d, "standard")
             # propose -> the HUMAN approves out-of-band (`mokata approve <id>`) -> redeem by id.
-            res = mcp_commit(M.remember, path=d, subject="decision:db", value="postgres")
+            res = mcp_commit(tools_write.remember, path=d, subject="decision:db", value="postgres")
             self.assertEqual(res["status"], "committed")
             self.assertTrue(res["committed"])
             store = MemoryStore.from_surface(Surface.load(d))
@@ -187,7 +189,7 @@ class TestWriteToolsAreHumanGated(unittest.TestCase):
         """A real human approval still cannot override a security block (P2/I1)."""
         with tempfile.TemporaryDirectory() as d:
             _init(d, "standard")
-            res = mcp_commit(M.remember, path=d, subject="creds",
+            res = mcp_commit(tools_write.remember, path=d, subject="creds",
                              value="AKIAIOSFODNN7EXAMPLE")
             self.assertEqual(res["status"], "blocked")
             self.assertFalse(res["committed"])
@@ -203,7 +205,7 @@ class TestWriteToolsAreHumanGated(unittest.TestCase):
             shared = os.path.join(src, "stack.json")
             export_manifest(surface, dest=shared)
 
-            res = M.import_stack(path=dst, file=shared)
+            res = tools_write.import_stack(path=dst, file=shared)
             self.assertEqual(res["status"], "proposed")
             self.assertTrue(res["valid"])
             # no config was written to the destination
@@ -212,7 +214,7 @@ class TestWriteToolsAreHumanGated(unittest.TestCase):
     def test_reset_is_propose_only_without_confirm(self):
         with tempfile.TemporaryDirectory() as d:
             _init(d, "standard")
-            res = M.reset(path=d)
+            res = tools_write.reset(path=d)
             self.assertEqual(res["status"], "proposed")
             self.assertTrue(res["targets"])
             # the state dir is still there
@@ -228,7 +230,7 @@ class TestWriteToolsAreHumanGated(unittest.TestCase):
                            assume_yes=True)
             store.close()
 
-            res = M.apply_proposal(path=d, subject="decision:db", decision="approve")
+            res = tools_write.apply_proposal(path=d, subject="decision:db", decision="approve")
             self.assertEqual(res["status"], "proposed")
             self.assertEqual(res["kind"], "contradiction")
             # both facts still active — nothing resolved without confirm

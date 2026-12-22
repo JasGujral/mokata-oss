@@ -185,7 +185,7 @@ def joined(test, t):
 
 
 # ====================================================================== the MCP server, in-process
-from mokata.mcp import server as MS  # noqa: E402
+from mokata.mcp import calls, registration, sdk  # noqa: E402
 
 
 class _Mcp(unittest.TestCase):
@@ -202,19 +202,19 @@ class _Mcp(unittest.TestCase):
         self.events = []
         self._attached = {}
         self._lock = threading.Lock()
-        real_join = MS._join_or_start
+        real_join = calls._join_or_start
 
         def spy_join(*a, **kw):
             out = real_join(*a, **kw)
             ticket = a[6] if len(a) > 6 else kw.get("ticket")
             self._attach_event(ticket).set()
             return out
-        for target, new in ((MS, {"_spawn_registration": lambda _p: None,
+        for target, new in ((calls, {"_spawn_registration": lambda _p: None,
                                   "_emit_tool_call": self._event,
                                   "_mcp_timeout_for": lambda _op, _path=".": self.budget,
                                   "_join_or_start": spy_join}),):
             for name, val in new.items():
-                p = mock.patch.object(target, name, val)
+                p = mock.patch.object(registration if name == "_spawn_registration" else target, name, val)
                 p.start()
                 self.addCleanup(p.stop)
         self.releases = []
@@ -236,20 +236,20 @@ class _Mcp(unittest.TestCase):
     def _drain(self):
         for ev in self.releases:
             ev.set()
-        with MS._INFLIGHT_LOCK:
-            calls = list(MS._INFLIGHT.values())
-        for c in calls:
+        with calls._INFLIGHT_LOCK:
+            live = list(calls._INFLIGHT.values())
+        for c in live:
             c.lever.pull()
             c.done.wait(HANG_S)
-        with MS._INFLIGHT_LOCK:
-            MS._INFLIGHT.clear()
-            getattr(MS, "_TOMBSTONES", {}).clear()
-            MS._RECEIPTS.clear()       # X1: a receipt one test left must never red the next one
+        with calls._INFLIGHT_LOCK:
+            calls._INFLIGHT.clear()
+            getattr(calls, "_TOMBSTONES", {}).clear()
+            calls._RECEIPTS.clear()       # X1: a receipt one test left must never red the next one
 
     def request(self, wrapper, ticket=None, **kw):
         """Start one request on its own thread; returns `(ticket, thread, box)` once it attached."""
-        ticket = ticket or MS._Ticket()
-        t, box = in_thread(MS._with_ticket, ticket, wrapper, **kw)
+        ticket = ticket or calls._Ticket()
+        t, box = in_thread(calls._with_ticket, ticket, wrapper, **kw)
         self.assertTrue(self._attach_event(ticket).wait(HANG_S), "the request never attached")
         return ticket, t, box
 
@@ -275,7 +275,7 @@ class McpCancelReachesTheWorker(_Mcp):
         """#1 force — the cancelled request answers nothing; the body ends `Cancelled`; the work's
         one `ToolCall` event is `ok=False` with reason `cancelled`."""
         runs, started, release, outcome = [], threading.Event(), self.release(), {}
-        w = MS._serve(self.looping_read(runs, started, release, outcome), name="probe_tool")
+        w = calls._serve(self.looping_read(runs, started, release, outcome), name="probe_tool")
         ticket, t, box = self.request(w, path=self.d)
         self.assertTrue(started.wait(HANG_S))
         call = ticket.call
@@ -298,7 +298,7 @@ class McpJoinedCancel(_Mcp):
     def test_cancelling_one_of_two_joined_requests_leaves_the_work_running(self):
         """#3 first half, guard — the other request still gets the result; one run."""
         runs, started, release = [], threading.Event(), self.release()
-        w = MS._serve(self.looping_read(runs, started, release), name="probe_join")
+        w = calls._serve(self.looping_read(runs, started, release), name="probe_join")
         t1, th1, _b1 = self.request(w, path=self.d)
         self.assertTrue(started.wait(HANG_S))
         t2, th2, b2 = self.request(w, path=self.d)
@@ -313,7 +313,7 @@ class McpJoinedCancel(_Mcp):
     def test_cancelling_both_stops_the_work(self):
         """#3 second half, force — the LAST ticket's cancel pulls."""
         runs, started, release, outcome = [], threading.Event(), self.release(), {}
-        w = MS._serve(self.looping_read(runs, started, release, outcome), name="probe_join2")
+        w = calls._serve(self.looping_read(runs, started, release, outcome), name="probe_join2")
         t1, th1, _ = self.request(w, path=self.d)
         self.assertTrue(started.wait(HANG_S))
         t2, th2, _ = self.request(w, path=self.d)
@@ -333,7 +333,7 @@ class McpWriteNeverRerun(_Mcp):
             started.set()
             release.wait(HANG_S)              # no checkpoint: a write runs to its end
             return {"status": "ok", "ok": True, "proposals": len(runs)}
-        return MS._serve(remember_probe, name="remember_probe", kind="write")
+        return calls._serve(remember_probe, name="remember_probe", kind="write")
 
     def test_a_cancelled_write_is_collected_by_the_re_call_never_run_again(self):
         """#4 force — cancel, release, re-call: the re-call collects; the body ran once."""
@@ -364,8 +364,8 @@ class McpWriteNeverRerun(_Mcp):
         t1.cancel()
         release.set()
         self.assertTrue(call.done.wait(HANG_S))
-        with MS._INFLIGHT_LOCK:
-            call.finished_at -= MS._RESULT_KEEP_SECONDS + 60
+        with calls._INFLIGHT_LOCK:
+            call.finished_at -= calls._RESULT_KEEP_SECONDS + 60
         _t2, th2, b2 = self.request(w, path=self.d, text="y")
         joined(self, th2)
         self.assertEqual(["y"], runs)
@@ -388,7 +388,7 @@ class McpRestartUnderLock(_Mcp):
                 C.checkpoint()
                 gate.wait(0.02)
             return {"status": "ok", "ok": True}
-        w = MS._serve(probe_restart, name="probe_restart")
+        w = calls._serve(probe_restart, name="probe_restart")
         t1, th1, _ = self.request(w, path=self.d)
         self.assertTrue(started.wait(HANG_S))
         old = t1.call
@@ -396,12 +396,12 @@ class McpRestartUnderLock(_Mcp):
         self.assertTrue(old.done.wait(HANG_S))
         self.assertTrue(old.cancelled)
         barrier = threading.Barrier(2)
-        tickets = [MS._Ticket(), MS._Ticket()]
+        tickets = [calls._Ticket(), calls._Ticket()]
         threads = []
         for tk in tickets:
             def go(tk=tk):
                 barrier.wait(HANG_S)
-                return MS._with_ticket(tk, w, path=self.d)
+                return calls._with_ticket(tk, w, path=self.d)
             threads.append(in_thread(go))
         for tk in tickets:
             self.assertTrue(self._attach_event(tk).wait(HANG_S))
@@ -418,9 +418,9 @@ class McpLeaveIdempotent(_Mcp):
     def _two(self):
         runs, started, release = [], threading.Event(), self.release()
         fn = self.looping_read(runs, started, release)
-        t1, t2 = MS._Ticket(), MS._Ticket()
-        c1, _ = MS._join_or_start("probe_leave", None, fn, (), {"path": self.d}, self.d, t1)
-        c2, j2 = MS._join_or_start("probe_leave", None, fn, (), {"path": self.d}, self.d, t2)
+        t1, t2 = calls._Ticket(), calls._Ticket()
+        c1, _ = calls._join_or_start("probe_leave", None, fn, (), {"path": self.d}, self.d, t1)
+        c2, j2 = calls._join_or_start("probe_leave", None, fn, (), {"path": self.d}, self.d, t2)
         self.assertIs(c1, c2)
         self.assertTrue(j2)
         return c1, t1, t2
@@ -428,20 +428,20 @@ class McpLeaveIdempotent(_Mcp):
     def test_an_answer_racing_a_cancel_detaches_once_and_pulls_nothing(self):
         """#7 force — answered then cancelled: one leave; the other ticket keeps the work."""
         call, t1, t2 = self._two()
-        with MS._INFLIGHT_LOCK:
-            self.assertTrue(MS._leave(t1, call))
+        with calls._INFLIGHT_LOCK:
+            self.assertTrue(calls._leave(t1, call))
         t1.cancel()
         self.assertFalse(call.lever.is_set(), "a late cancel of an answered ticket pulled")
         self.assertEqual({t2}, call.tickets)
-        with MS._INFLIGHT_LOCK:
-            self.assertFalse(MS._leave(t1, call), "leave is once")
+        with calls._INFLIGHT_LOCK:
+            self.assertFalse(calls._leave(t1, call), "leave is once")
 
     def test_a_cancel_then_an_answer_also_leaves_once(self):
         """#7 force — the other order."""
         call, t1, t2 = self._two()
         t1.cancel()
-        with MS._INFLIGHT_LOCK:
-            self.assertFalse(MS._leave(t1, call))
+        with calls._INFLIGHT_LOCK:
+            self.assertFalse(calls._leave(t1, call))
         self.assertEqual({t2}, call.tickets)
         self.assertFalse(call.lever.is_set())
 
@@ -450,15 +450,15 @@ class McpGoneTicketStartsNothing(_Mcp):
     def test_a_ticket_cancelled_before_it_attached_starts_no_work(self):
         """#8 force."""
         ran = []
-        t = MS._Ticket()
+        t = calls._Ticket()
         t.cancel()
-        call, joined_ = MS._join_or_start("probe_gone", None, lambda path=".": ran.append(1),
+        call, joined_ = calls._join_or_start("probe_gone", None, lambda path=".": ran.append(1),
                                           (), {"path": self.d}, self.d, t)
         self.assertIsNone(call)
         self.assertFalse(joined_)
         self.assertEqual([], ran)
-        with MS._INFLIGHT_LOCK:
-            self.assertFalse(any(c.op == "probe_gone" for c in MS._INFLIGHT.values()))
+        with calls._INFLIGHT_LOCK:
+            self.assertFalse(any(c.op == "probe_gone" for c in calls._INFLIGHT.values()))
 
 
 class McpCancelAfterRunning(_Mcp):
@@ -474,7 +474,7 @@ class McpCancelAfterRunning(_Mcp):
             except C.Cancelled:
                 outcome["cancelled"] = True
                 raise
-        w = MS._serve(probe_suite, name="probe_suite")
+        w = calls._serve(probe_suite, name="probe_suite")
         self.budget = 0.0
         _t1, th1, b1 = self.request(w, path=self.d)
         joined(self, th1)
@@ -494,7 +494,7 @@ class McpAbandonedRunningRunsOn(_Mcp):
     def test_running_never_re_called_runs_to_its_end(self):
         """#10 guard (disclosed) — no re-call is not a cancel."""
         runs, started, release = [], threading.Event(), self.release()
-        w = MS._serve(self.looping_read(runs, started, release), name="probe_abandon")
+        w = calls._serve(self.looping_read(runs, started, release), name="probe_abandon")
         self.budget = 0.0
         t1, th1, b1 = self.request(w, path=self.d)
         joined(self, th1)
@@ -525,7 +525,7 @@ class ANewTreeIsANewRun(_Mcp):
             runs.append(1)
             release.wait(HANG_S)
             return {"status": "ok", "ok": True, "run": len(runs)}
-        return MS._serve(baseline, name="baseline")
+        return calls._serve(baseline, name="baseline")
 
     def _finished_after_running(self, w, release):
         self.budget = 0.0
@@ -576,7 +576,7 @@ class GatedWake(threading.Event):
 
 
 def gated_ticket():
-    t = MS._Ticket()
+    t = calls._Ticket()
     t.wake = GatedWake()
     return t
 
@@ -593,7 +593,7 @@ class AWriteIsCollectedInEveryOrder(_Mcp):
             if release is not None:
                 release.wait(HANG_S)
             return {"status": "ok", "ok": True, "proposals": len(runs)}
-        return MS._serve(remember_probe, name="remember_probe", kind="write")
+        return calls._serve(remember_probe, name="remember_probe", kind="write")
 
     def _finished_and_parked(self, w, text):
         ticket = gated_ticket()
@@ -683,10 +683,10 @@ class AWriteIsCollectedInEveryOrder(_Mcp):
         release.set()
         call = t1.call
         self.assertTrue(call.done.wait(HANG_S))
-        with MS._INFLIGHT_LOCK:
-            call.finished_at -= MS._RESULT_KEEP_SECONDS + 60
-            MS._prune_kept(time.perf_counter())
-            self.assertIs(call, MS._INFLIGHT.get(call.key), "the prune dropped an uncollected write")
+        with calls._INFLIGHT_LOCK:
+            call.finished_at -= calls._RESULT_KEEP_SECONDS + 60
+            calls._prune_kept(time.perf_counter())
+            self.assertIs(call, calls._INFLIGHT.get(call.key), "the prune dropped an uncollected write")
         _t2, th2, b2 = self.request(w, path=self.d, text="tr")
         joined(self, th2)
         self.assertEqual(["tr"], runs, "a told-running write was pruned and RE-RUN")
@@ -735,7 +735,7 @@ class KeptWritesAreBounded(_Mcp):
             if gate is not None:
                 gate.wait(HANG_S)
             return {"status": "ok", "ok": True, "text": text}
-        self.w = MS._serve(remember_probe, name="remember_probe", kind="write")
+        self.w = calls._serve(remember_probe, name="remember_probe", kind="write")
 
     def _told_running_and_finished(self, text, finished_at=None):
         """The caller is told `running`, the write then finishes, nobody collects it. A
@@ -750,7 +750,7 @@ class KeptWritesAreBounded(_Mcp):
         self.hold.pop(text).set()
         self.assertTrue(t.call.done.wait(HANG_S))
         if finished_at is not None:
-            with MS._INFLIGHT_LOCK:
+            with calls._INFLIGHT_LOCK:
                 t.call.finished_at = finished_at
         return t.call
 
@@ -764,12 +764,12 @@ class KeptWritesAreBounded(_Mcp):
         The order is the order the three FINISHED (each waits for the one before), never a time
         the test writes into the table (X1: stamps of 100..102 sat ABOVE a fresh Linux runner's
         `perf_counter`, so the real third finish looked oldest and was the one evicted)."""
-        with mock.patch.object(MS, "_KEPT_WRITES_MAX", 2):
+        with mock.patch.object(calls, "_KEPT_WRITES_MAX", 2):
             for text in ("a", "b", "c"):
                 self._told_running_and_finished(text)
-            with MS._INFLIGHT_LOCK:
-                MS._prune_kept(time.perf_counter())
-                held = sorted(c.out["text"] for c in MS._INFLIGHT.values() if c.op == "remember_probe")
+            with calls._INFLIGHT_LOCK:
+                calls._prune_kept(time.perf_counter())
+                held = sorted(c.out["text"] for c in calls._INFLIGHT.values() if c.op == "remember_probe")
             self.assertEqual(["b", "c"], held, "the oldest-finished must be the one evicted")
             out = self._call("a")
             self.assertEqual(["a", "b", "c"], self.runs, "an evicted write was RE-RUN")
@@ -786,13 +786,13 @@ class KeptWritesAreBounded(_Mcp):
         finished FIRST, whatever the clock read when each finished. The two earlier finishes carry
         readings far above anything the clock will read for the third (a clock that is reset, coarse
         or simply lower than a stored value): the first-finished is still the one evicted."""
-        with mock.patch.object(MS, "_KEPT_WRITES_MAX", 2):
+        with mock.patch.object(calls, "_KEPT_WRITES_MAX", 2):
             ahead = time.perf_counter() + 1e9
             for i, text in enumerate(("a", "b")):
                 self._told_running_and_finished(text, finished_at=ahead + i)
             self._told_running_and_finished("c")          # the cap is enforced as it finishes (L3)
-            with MS._INFLIGHT_LOCK:
-                held = sorted(c.out["text"] for c in MS._INFLIGHT.values() if c.op == "remember_probe")
+            with calls._INFLIGHT_LOCK:
+                held = sorted(c.out["text"] for c in calls._INFLIGHT.values() if c.op == "remember_probe")
             self.assertEqual(["b", "c"], held, "evicted by clock reading, not by finish order")
             self.assertEqual("already_ran", self._call("a")["reason_code"])
             self.assertEqual(["a", "b", "c"], self.runs)
@@ -804,7 +804,7 @@ class KeptWritesAreBounded(_Mcp):
         other = tempfile.TemporaryDirectory()
         self.addCleanup(other.cleanup)
         paths = {"a": os.path.realpath(other.name), "b": self.d}
-        with mock.patch.object(MS, "_KEPT_WRITES_MAX", 2):
+        with mock.patch.object(calls, "_KEPT_WRITES_MAX", 2):
             started = {}
             for text in ("a", "b"):
                 self.hold[text] = self.release()
@@ -818,22 +818,22 @@ class KeptWritesAreBounded(_Mcp):
                 self.hold.pop(text).set()
                 self.assertTrue(started[text].done.wait(HANG_S))
             self._told_running_and_finished("c")
-            with MS._INFLIGHT_LOCK:
-                held = sorted(c.out["text"] for c in MS._INFLIGHT.values() if c.op == "remember_probe")
+            with calls._INFLIGHT_LOCK:
+                held = sorted(c.out["text"] for c in calls._INFLIGHT.values() if c.op == "remember_probe")
             self.assertEqual(["a", "c"], held, "evicted by start order, not by finish order")
 
     def test_tombstones_expire_by_age(self):
         """force — past 7 days an identical call is a new request."""
-        with mock.patch.object(MS, "_KEPT_WRITES_MAX", 0):
+        with mock.patch.object(calls, "_KEPT_WRITES_MAX", 0):
             self._told_running_and_finished("old", finished_at=1.0)
-            with MS._INFLIGHT_LOCK:
+            with calls._INFLIGHT_LOCK:
                 now = time.perf_counter()
-                MS._prune_kept(now)
-                self.assertEqual(1, len(MS._TOMBSTONES))
-                for t in MS._TOMBSTONES.values():
-                    t.evicted_at = now - MS._TOMBSTONE_MAX_AGE_S - 1
-                MS._prune_kept(now)
-                self.assertEqual({}, MS._TOMBSTONES)
+                calls._prune_kept(now)
+                self.assertEqual(1, len(calls._TOMBSTONES))
+                for t in calls._TOMBSTONES.values():
+                    t.evicted_at = now - calls._TOMBSTONE_MAX_AGE_S - 1
+                calls._prune_kept(now)
+                self.assertEqual({}, calls._TOMBSTONES)
             out = self._call("old")
             self.assertEqual(["old", "old"], self.runs)
             self.assertEqual("ok", out["status"])
@@ -842,17 +842,17 @@ class KeptWritesAreBounded(_Mcp):
         """force — "oldest" is the order they were evicted in, not the clock reading each one
         stored (X1): the first tombstone carries a reading far ABOVE the second's, and is still the
         one the count bound drops."""
-        with mock.patch.object(MS, "_KEPT_WRITES_MAX", 0), \
-                mock.patch.object(MS, "_TOMBSTONES_MAX", 1):
+        with mock.patch.object(calls, "_KEPT_WRITES_MAX", 0), \
+                mock.patch.object(calls, "_TOMBSTONES_MAX", 1):
             self._told_running_and_finished("x", finished_at=1.0)
-            with MS._INFLIGHT_LOCK:
-                MS._prune_kept(time.perf_counter())
-                first = list(MS._TOMBSTONES.values())[0]
+            with calls._INFLIGHT_LOCK:
+                calls._prune_kept(time.perf_counter())
+                first = list(calls._TOMBSTONES.values())[0]
                 first.evicted_at += 1e9                         # a reading above any later one
             self._told_running_and_finished("y", finished_at=2.0)
-            with MS._INFLIGHT_LOCK:
-                MS._prune_kept(time.perf_counter())
-                self.assertEqual(1, len(MS._TOMBSTONES))
+            with calls._INFLIGHT_LOCK:
+                calls._prune_kept(time.perf_counter())
+                self.assertEqual(1, len(calls._TOMBSTONES))
             self.assertEqual("already_ran", self._call("y")["reason_code"])
             self.assertEqual("ok", self._call("x")["status"])  # its tombstone was the one dropped
             self.assertEqual(["x", "y", "x"], self.runs)
@@ -870,9 +870,9 @@ class KeptWritesAreBounded(_Mcp):
     def test_the_docs_state_the_bounds_the_code_uses(self):
         """guard — the reference page's numbers are the constants'."""
         from mokata import mcp_admin
-        days = int(MS._TOMBSTONE_MAX_AGE_S // 86400)
-        for text in (f"at most {MS._KEPT_WRITES_MAX} such", f"kept\nfor {days} days",
-                     f"at most {MS._TOMBSTONES_MAX} of them"):
+        days = int(calls._TOMBSTONE_MAX_AGE_S // 86400)
+        for text in (f"at most {calls._KEPT_WRITES_MAX} such", f"kept\nfor {days} days",
+                     f"at most {calls._TOMBSTONES_MAX} of them"):
             self.assertIn(text, mcp_admin._DOCS_HEAD)
 
     def test_a_result_the_caller_waited_for_is_not_labelled_kept(self):
@@ -970,10 +970,10 @@ class RefusedLinesAreNeverSilent(unittest.TestCase):
                              (name, called))
 
     def _wrap(self, line):
-        from mokata import hook_cli
+        from mokata import hook_cli, hook_statusline
         with mock.patch.object(Q, "_windows", lambda: True), \
                 mock.patch.dict(os.environ, self.env):
-            return hook_cli._run_wrapped(line, json.dumps({"cwd": self.root}))
+            return hook_statusline._run_wrapped(line, json.dumps({"cwd": self.root}))
 
     def test_a_refused_wrapped_statusline_is_visible_not_blank(self):
         """force — `_run_wrapped` used to swallow the refusal into ""."""
@@ -1001,14 +1001,14 @@ class RefusedLinesAreNeverSilent(unittest.TestCase):
 
     def test_an_ordinary_failure_still_degrades_to_blank(self):
         """guard — only the guard's refusal is shown; any other failure stays "" (best-effort)."""
-        from mokata import hook_cli
+        from mokata import hook_statusline, hook_cli
         with mock.patch.object(Q, "run_jobbed", side_effect=OSError("boom")):
-            self.assertEqual("", hook_cli._run_wrapped("whatever", "{}"))
+            self.assertEqual("", hook_statusline._run_wrapped("whatever", "{}"))
 
     def test_the_accepted_line_still_runs(self):
         """guard — off Windows the wrapped line runs as before."""
-        from mokata import hook_cli
-        self.assertEqual("hi", hook_cli._run_wrapped("echo hi", "{}"))
+        from mokata import hook_statusline, hook_cli
+        self.assertEqual("hi", hook_statusline._run_wrapped("echo hi", "{}"))
 
     def test_the_docs_state_the_windows_rule(self):
         """force — D16 condition 3: the reference page states resolved-or-refused."""
@@ -1037,7 +1037,7 @@ class DeliveryConsumes(_Mcp):
             if gate is not None:
                 gate.wait(HANG_S)
             return {"status": "ok", "ok": True, "text": text}
-        self.w = MS._serve(remember_probe, name="remember_probe", kind="write")
+        self.w = calls._serve(remember_probe, name="remember_probe", kind="write")
 
     def _kept(self, text):
         """Told running, then finished: a kept (uncollected) write."""
@@ -1051,15 +1051,15 @@ class DeliveryConsumes(_Mcp):
         self.assertTrue(t.call.done.wait(HANG_S))
 
     def _tombstoned(self, text):
-        with mock.patch.object(MS, "_KEPT_WRITES_MAX", 0):
+        with mock.patch.object(calls, "_KEPT_WRITES_MAX", 0):
             self._kept(text)
-            with MS._INFLIGHT_LOCK:
-                MS._prune_kept(time.perf_counter())
-                self.assertEqual(1, len(MS._TOMBSTONES))
+            with calls._INFLIGHT_LOCK:
+                calls._prune_kept(time.perf_counter())
+                self.assertEqual(1, len(calls._TOMBSTONES))
 
     def _deferred(self, text):
         """A request as the SDK path makes it: its answer is delivered only on `delivered()`."""
-        ticket = MS._Ticket()
+        ticket = calls._Ticket()
         ticket.deferred = True
         _t, th, box = self.request(self.w, ticket=ticket, path=self.d, text=text)
         joined(self, th)
@@ -1073,8 +1073,8 @@ class DeliveryConsumes(_Mcp):
     def test_the_verifier_probe_a_tombstone_join_cancelled_is_not_lost(self):
         """force (ports verify-r4 `tomb_probe.py` section A) — join the tombstone, cancel, re-call."""
         self._tombstoned("A")
-        t = MS._Ticket()
-        call, joined_ = MS._join_or_start("remember_probe", "write", None, (),
+        t = calls._Ticket()
+        call, joined_ = calls._join_or_start("remember_probe", "write", None, (),
                                           {"path": self.d, "text": "A"}, self.d, t, None)
         self.assertTrue(joined_)
         self.assertEqual("already_ran", call.out.get("reason_code"))
@@ -1154,10 +1154,10 @@ class DeliveryConsumes(_Mcp):
         for rid, response, delivered in ((1, ErrorData(code=0, message="Request cancelled"), False),
                                          (2, mock.Mock(), True)):
             ticket, _box = self._deferred("H")
-            MS._RECEIPTS[(id(sess), rid)] = ticket
-            asyncio.run(MS._delivering(orig)(sess, rid, response))
-            with MS._INFLIGHT_LOCK:
-                held = any(c.op == "remember_probe" for c in MS._INFLIGHT.values())
+            calls._RECEIPTS[(id(sess), rid)] = ticket
+            asyncio.run(calls._delivering(orig)(sess, rid, response))
+            with calls._INFLIGHT_LOCK:
+                held = any(c.op == "remember_probe" for c in calls._INFLIGHT.values())
             self.assertEqual(not delivered, held, (rid, delivered))
         self.assertEqual([1, 2], sent)
         self.assertEqual(["H"], self.runs)
@@ -1173,9 +1173,9 @@ class DeliveryConsumes(_Mcp):
         async def broken(self_, request_id, response):
             raise anyio.BrokenResourceError()
         ticket, _box = self._deferred("K")
-        MS._RECEIPTS[(id(sess), 3)] = ticket
+        calls._RECEIPTS[(id(sess), 3)] = ticket
         with self.assertRaises(anyio.BrokenResourceError):
-            asyncio.run(MS._delivering(broken)(sess, 3, mock.Mock()))
+            asyncio.run(calls._delivering(broken)(sess, 3, mock.Mock()))
         self.assertEqual("K", self._call("K")["text"])
         self.assertEqual(["K"], self.runs)
 
@@ -1185,8 +1185,8 @@ class DeliveryConsumes(_Mcp):
         ticket, box = self._deferred("L")
         self.assertEqual("ok", box["out"]["outcome"])
         ticket.cancel()                                   # never written: stays in the table
-        with mock.patch.object(MS, "_KEPT_WRITES_MAX", 0), MS._INFLIGHT_LOCK:
-            MS._prune_kept(time.perf_counter())            # evicted a second time
+        with mock.patch.object(calls, "_KEPT_WRITES_MAX", 0), calls._INFLIGHT_LOCK:
+            calls._prune_kept(time.perf_counter())            # evicted a second time
         out = self._call("L")
         self.assertEqual("already_ran", out["reason_code"])
         self.assertEqual("ok", out["outcome"], "the second tombstone lost the write's outcome")
@@ -1202,7 +1202,7 @@ class DeliveryConsumes(_Mcp):
         from mcp.server.models import InitializationOptions
         from mcp.shared.message import SessionMessage
         from mcp.types import ServerCapabilities, EmptyResult
-        MS._install_delivery_hook()
+        calls._install_delivery_hook()
         self._kept("R")
         fired = []
 
@@ -1213,26 +1213,26 @@ class DeliveryConsumes(_Mcp):
                                          capabilities=ServerCapabilities())
             async with ServerSession(read_recv, write_send, opts) as sess:
                 ticket, _box = self._deferred("R")
-                MS._RECEIPTS[(id(sess), 41)] = ticket
+                calls._RECEIPTS[(id(sess), 41)] = ticket
                 await sess._send_response(41, EmptyResult())
                 msg = write_recv.receive_nowait()
                 fired.append(isinstance(msg, SessionMessage))
         anyio.run(main)
         self.assertEqual([True], fired)
-        with MS._INFLIGHT_LOCK:
-            held = any(c.op == "remember_probe" for c in MS._INFLIGHT.values())
+        with calls._INFLIGHT_LOCK:
+            held = any(c.op == "remember_probe" for c in calls._INFLIGHT.values())
         self.assertFalse(held, "the real SDK write did not reach the delivery hook")
-        self.assertEqual({}, MS._RECEIPTS)
+        self.assertEqual({}, calls._RECEIPTS)
 
     @_mcp_sdk.requires_mcp_sdk
     def test_the_server_installs_the_delivery_hook(self):
         """force — `build_server` wires `_send_response` through `_delivering`."""
         from mcp.server.session import ServerSession
-        MS._install_delivery_hook()
+        calls._install_delivery_hook()
         self.assertTrue(getattr(ServerSession._send_response, "_mokata_delivery", False))
-        src = open(MS.__file__, encoding="utf-8").read()
-        body = src[src.index("def build_server("):]
-        self.assertIn("    _install_delivery_hook()", body[:body.index("\ndef ")])
+        import inspect
+        body = inspect.getsource(sdk.build_server)    # the function, not a file (SPLIT r1, M1)
+        self.assertIn("    _install_delivery_hook()", body)
 
     @_mcp_sdk.requires_mcp_sdk
     def test_the_handler_undelivers_a_crashed_request(self):
@@ -1246,7 +1246,7 @@ class DeliveryConsumes(_Mcp):
         def served(**kw):
             w(**kw)                                       # computed, deferred, not delivered
             raise RuntimeError("the request died before its response was written")
-        handler = MS._offloop(served)
+        handler = calls._offloop(served)
         token = request_ctx.set(mock.Mock(session=object(), request_id=9))
         try:
             with self.assertRaises(RuntimeError):
@@ -1255,17 +1255,17 @@ class DeliveryConsumes(_Mcp):
             request_ctx.reset(token)
         self.assertEqual("J", self._call("J")["text"])
         self.assertEqual(["J"], self.runs)
-        self.assertEqual({}, MS._RECEIPTS)
+        self.assertEqual({}, calls._RECEIPTS)
 
     def test_the_cap_is_enforced_when_a_write_finishes(self):
         """force (L3) — the bound holds between calls, not only at the next call."""
-        with mock.patch.object(MS, "_KEPT_WRITES_MAX", 1):
+        with mock.patch.object(calls, "_KEPT_WRITES_MAX", 1):
             self._kept("x")
             self._kept("y")
-            with MS._INFLIGHT_LOCK:
-                held = [c for c in MS._INFLIGHT.values() if c.op == "remember_probe"]
+            with calls._INFLIGHT_LOCK:
+                held = [c for c in calls._INFLIGHT.values() if c.op == "remember_probe"]
             self.assertEqual(1, len(held), "two held past a cap of 1 with no call in between")
-            self.assertEqual(1, len(MS._TOMBSTONES))
+            self.assertEqual(1, len(calls._TOMBSTONES))
 
 
 class TheTreeChangedDuringTheRun(_Mcp):
@@ -1291,7 +1291,7 @@ class TheTreeChangedDuringTheRun(_Mcp):
                 with open(os.path.join(self.d, writes), "w", encoding="utf-8") as fh:
                     fh.write(f"report {len(runs)}\n")
             return {"status": "ok", "ok": True, "run": len(runs)}
-        return MS._serve(baseline, name="baseline")
+        return calls._serve(baseline, name="baseline")
 
     def _told_running(self, w):
         self.budget = 0.0
@@ -1377,10 +1377,10 @@ class TheTreeKeySeesThese(unittest.TestCase):
         p = os.path.join(self.d, "sub", "deep", "n.txt")
         with open(p, "w", encoding="utf-8") as fh:
             fh.write("x")
-        k0 = MS.tree_key(self.d)
+        k0 = calls.tree_key(self.d)
         with open(p, "w", encoding="utf-8") as fh:
             fh.write("a longer body")
-        self.assertNotEqual(k0, MS.tree_key(self.d))
+        self.assertNotEqual(k0, calls.tree_key(self.d))
 
     @unittest.skipIf(os.name == "nt", "a POSIX mode bit (Windows has only read-only)")
     def test_a_chmod_of_an_already_modified_file_changes_the_key(self):
@@ -1388,9 +1388,9 @@ class TheTreeKeySeesThese(unittest.TestCase):
         p = os.path.join(self.d, "a.txt")
         with open(p, "w", encoding="utf-8") as fh:
             fh.write("two\n")
-        k0 = MS.tree_key(self.d)
+        k0 = calls.tree_key(self.d)
         os.chmod(p, 0o755)
-        self.assertNotEqual(k0, MS.tree_key(self.d))
+        self.assertNotEqual(k0, calls.tree_key(self.d))
 
 
 class MergeRedeemSeals(unittest.TestCase):
@@ -1438,7 +1438,7 @@ class WriteGateWaitCancellable(_Mcp):
                 started.set()
                 hold.wait(HANG_S)
             return {"status": "ok", "ok": True}
-        w = MS._serve(probe_write, name="probe_write", kind="write")
+        w = calls._serve(probe_write, name="probe_write", kind="write")
         _t1, _th1, _ = self.request(w, path=self.d, n=1)
         self.assertTrue(started.wait(HANG_S))
         t2, th2, b2 = self.request(w, path=self.d, n=2)
@@ -1471,7 +1471,7 @@ def _stdio():
 class _Server(unittest.TestCase):
     def setUp(self):
         try:
-            from mokata.mcp.server import mcp_available
+            from mokata.mcp.sdk import mcp_available
             if not mcp_available():
                 self.skipTest("the MCP SDK is required")
         except ImportError:
@@ -1581,7 +1581,7 @@ class LifelineOffAndOn(unittest.TestCase):
         """#18 force — the CLI/hooks start no shim; with it on, `-N`, `4` and a missing program
         are what Popen itself would have said."""
         r = subprocess.run([sys.executable, "-c", _LIFELINE_PROBE], capture_output=True,
-                           text=True, env=dict(os.environ, PYTHONPATH=SRC))
+                           text=True, env=_support.child_env(dict(os.environ, PYTHONPATH=SRC)))
         self.assertEqual(0, r.returncode, r.stderr)
         out = json.loads(r.stdout.strip().splitlines()[-1])
         self.assertFalse(out["off_shim"])
@@ -1620,7 +1620,7 @@ class RunJobbedUnderALever(unittest.TestCase):
         r = subprocess.run([sys.executable, "-c",
                             "import sys; import mokata.quiet_spawn; "
                             "print('mokata.knowledge.cancel' in sys.modules)"],
-                           capture_output=True, text=True, env=dict(os.environ, PYTHONPATH=SRC))
+                           capture_output=True, text=True, env=_support.child_env(dict(os.environ, PYTHONPATH=SRC)))
         self.assertEqual("False", r.stdout.strip(), r.stderr)
 
 
@@ -2098,7 +2098,7 @@ class NulByte(unittest.TestCase):
 
 _PARSING_CALLERS = ("mokata/branch_protection.py", "mokata/project_env.py",
                     "mokata/crg_resolve.py", "mokata/cli_commands/diagnostics.py",
-                    "mokata/mcp_admin.py", "mokata/hook_cli.py")
+                    "mokata/mcp_admin.py", "mokata/hook_statusline.py")
 
 
 class OutputWhole(unittest.TestCase):

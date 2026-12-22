@@ -111,7 +111,8 @@ class _Live:
 
     def __init__(self, root):
         import uvicorn
-        from mokata.ide.server import AppState, build_app
+        from mokata.ide.server import build_app
+        from mokata.ide.appstate import AppState
         self.root = root
         self.bridge = B.ensure_bridge(root)
         self.port = _free_port()
@@ -637,7 +638,8 @@ class CancelOnAJobStopsIt(_Repo):
         """The panel's Cancel is the jobs feature's `POST /api/jobs/{id}/cancel`: after it the work
         stops (its thread reaches a checkpoint and leaves) and the panel lists the job cancelled."""
         from starlette.testclient import TestClient
-        from mokata.ide.server import AppState, build_app
+        from mokata.ide.server import build_app
+        from mokata.ide.appstate import AppState
         state = AppState(self.d, TOK, 9999, None, False)
         self.addCleanup(state.close)
         c = TestClient(build_app(state), base_url="http://127.0.0.1:9999", follow_redirects=False)
@@ -673,7 +675,8 @@ class WithTheIdeClosedNothingIsLost(_Repo):
         session end. The first server to open answers the complete history and an honest live
         picture (the bus saw nothing; the record did)."""
         from starlette.testclient import TestClient
-        from mokata.ide.server import AppState, build_app
+        from mokata.ide.server import build_app
+        from mokata.ide.appstate import AppState
         SI.on_start(self.d, "S1", "startup", self.d, t=time.time() - 120, proc=None)
         _edit(self.d, "src/a.py", "a = 2\n", "S1", "R1")
         emit(self.d, PhaseTransition(phase="spec"), session_id="S1", run_id="R1")

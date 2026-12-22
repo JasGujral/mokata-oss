@@ -8,7 +8,7 @@ interactive test is not flagged, the derivation is non-empty, the guard excludes
 planted modules, in about a second. This one is the MEASUREMENT over the real tree, and it is a
 second run of the 32 prompt-reaching modules.
 
-⛔ THE COST IS THE REASON FOR THE SPLIT: every mutant in `_stage06_no_hang_no_widen_mutants.sh`
+⛔ THE COST IS THE REASON FOR THE SPLIT: every mutant in its mutant driver (deleted at 0.0.32 M0)
 pays whatever its target module costs, and ten mutants against a slow module is minutes — which
 also blows `test_a9`'s per-driver budget. **No mutant points at this file, and that is correct
 rather than a gap: there is nothing here to mutate. It is a reading, not a rule.**

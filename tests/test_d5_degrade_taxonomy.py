@@ -88,6 +88,11 @@ DEGRADE_FAMILY = {
 # and `failure_class` is "" — honest, because there is no remediation to name. Listed explicitly
 # so that adding a class forces a decision about which side of the line it is on.
 HARD_ERRORS = {
+    # 0.0.32 H7b — each refuses by name and changes nothing; the CLI door prints it (rc 1): a
+    # memory.db carrying another schema (StoreSchemaRefused, left byte-identical), a filesystem
+    # whose flock raises a non-contention errno (LockUnsupported, raised once, not retried), and a
+    # recorded server that owns its port but does not answer (ServerBusy, no second server).
+    "StoreSchemaRefused", "LockUnsupported", "ServerBusy",
     # 0.0.31 H3 — a routing declaration (group / neighbour / signals) missing, malformed or
     # contradicting its twin. HARD: the catalog build refuses and names the unit; a guessed group
     # would be a wrong --help, and there is no floor to fall back to.
@@ -694,6 +699,9 @@ def _live_classes():
     from mokata import deprecation
     # 0.0.31 X1 — `TestRootsInvalid`, `_GitFailed` (the small route's two hard errors).
     from mokata import small_route, test_roots  # noqa: F401
+    # 0.0.32 H7b — `ServerBusy` (a busy review window is not a dead one; `LockUnsupported` and
+    # `StoreSchemaRefused` arrive through `oslock` and the memory backends above).
+    from mokata.ide import launch as _ide_launch
     from mokata.execmode import tasks
     from mokata.govern import authoring, graph_required, revert, secret_ignore, tdd
     from mokata.knowledge import crg_client, query
@@ -735,7 +743,7 @@ def _live_classes():
     # 0.0.23 C2 — `BadPattern`, the IDE search's bad-regex refusal.
     from mokata.ide import search as ide_search
     # 0.0.23 C3 — `BadRequest`, the IDE server's bad-parameter refusal.
-    from mokata.ide import server as ide_server
+    from mokata.ide import web as ide_server
     # 0.0.25 ID2 — `TerminalRefused` (the embedded terminal) and `ContextRefused` (IDE → session).
     from mokata.ide import context as ide_context, terminal as ide_terminal
     # 0.0.27 P12 — `ActivityRefused` (the activity timeline's bad-question refusal).
@@ -766,6 +774,7 @@ def _live_classes():
             progress_events, harvest, harness_cert, intentions)
     mods += (human_acts, test_runs, human_acts_scan, team_journal_flush)
     mods += (catalog,)
+    mods += (_ide_launch,)
     mods += (_domains,)
     mods += (_amend,)
     mods += (ide_nav,)

@@ -603,14 +603,16 @@ def dev_sets(root: str, cat: dict) -> dict:
 
 
 def grade(cat: dict, *, positives: Sequence[dict], off_topic: Sequence[dict],
-          confusions: Sequence[dict], floor: float, margin: float) -> dict:
+          confusions: Sequence[dict], floor: float, margin: float, ctx=None) -> dict:
     """The router's rates on one data set. Names resolve through `catalog.resolve`. Only
     aggregates come back — never a prompt (the held-out set is graded by this function too).
       top1 / top3   positives whose unit ranks first / in the first three (no context);
       confusion     confusions whose correct unit outscores the rival;
       false_hint    off-topic prompts the router answers with `match`;
       precision     positives that fire (`match`) whose top candidate is the unit;
-      fire          positives that fire at all."""
+      fire          positives that fire at all.
+    `ctx` is the hook's `RouteContext` for every prompt (None = words alone; R2: see
+    `grade_in_context`, which grades the held-out set under every stage the hook can stamp)."""
     from mokata import catalog
     from mokata.skill_router import MATCH, route
     r = lambda n: catalog.resolve(n, cat) or n  # noqa: E731
@@ -621,11 +623,11 @@ def grade(cat: dict, *, positives: Sequence[dict], off_topic: Sequence[dict],
         ranked = [n for n, _s in model.ranking(c["prompt"])[:3]]
         t1 += bool(hit & set(ranked[:1]))
         t3 += bool(hit & set(ranked))
-        a = route(c["prompt"], None, cat, floor=floor, margin=margin)
+        a = route(c["prompt"], ctx, cat, floor=floor, margin=margin)
         if a.status == MATCH:
             fired += 1
             right += a.candidates[0]["name"] in hit
-    fh = sum(route(c["prompt"], None, cat, floor=floor, margin=margin).status == MATCH
+    fh = sum(route(c["prompt"], ctx, cat, floor=floor, margin=margin).status == MATCH
              for c in off_topic)
     # S0: a pair whose two sides now share a hit (`bug` vs `debug`, `frontend-perf` vs
     # `performance`) was MERGED — one skill answers both, so it is no longer a confusion to grade.
@@ -639,6 +641,51 @@ def grade(cat: dict, *, positives: Sequence[dict], off_topic: Sequence[dict],
             "precision": q(right, fired), "fire": q(fired, len(positives)),
             "n": {"positives": len(positives), "off_topic": len(off_topic),
                   "confusions": len(live)}}
+
+
+def stages_of(cat: dict) -> List[str]:
+    """Every stage the prompt hook can stamp: no stage, plus each stage any unit's `phase` signal
+    names. Derived from the catalog, never typed, so a stage added to a signal is graded at once."""
+    return [""] + sorted({p for u in cat["units"].values()
+                          for p in (u.get("signals") or {}).get("phase", ())})
+
+
+def wilson(k: int, n: int, z: float = 1.96) -> List[float]:
+    """The Wilson score interval for k of n (95% by default)."""
+    if not n:
+        return [0.0, 0.0]
+    p = k / n
+    d = 1 + z * z / n
+    c = (p + z * z / (2 * n)) / d
+    h = z * ((p * (1 - p) / n + z * z / (4 * n * n)) ** 0.5) / d
+    return [round(max(0.0, c - h), 4), round(min(1.0, c + h), 4)]
+
+
+def heldout_sha(root: str = ROOT) -> str:
+    import hashlib
+    with open(os.path.join(root, HELDOUT_FILE), "rb") as fh:
+        return hashlib.sha256(fh.read()).hexdigest()
+
+
+def grade_in_context(cat: dict, heldout: dict, *, floor: float, margin: float) -> dict:
+    """H3R1-CUT-LOWS: the held-out set graded the way the live hook routes, once per stage. The
+    number that counts is the WORST stage (the hook stamps whichever stage the run is in)."""
+    from mokata.skill_router import RouteContext
+    per = {}
+    for st in stages_of(cat):
+        g = grade(cat, positives=heldout["positives"], off_topic=heldout["off_topic"],
+                  confusions=[], floor=floor, margin=margin, ctx=RouteContext(stage=st))
+        fired = round(g["fire"] * g["n"]["positives"])
+        right = round(g["precision"] * fired)
+        per[st or "(none)"] = {"precision": g["precision"], "false_hint": g["false_hint"],
+                               "fired": fired, "right": right}
+    worst = min(per, key=lambda k: (per[k]["precision"], k))
+    w = per[worst]
+    return {"stages": per, "worst_stage": worst, "worst_precision": w["precision"],
+            "interval": wilson(w["right"], w["fired"]), "n_fired": w["fired"],
+            "worst_false_hint": max(v["false_hint"] for v in per.values()),
+            "n": {"positives": len(heldout["positives"]), "off_topic": len(heldout["off_topic"])},
+            "set_sha256": heldout_sha()}
 
 
 def choose_floor_margin(cat: dict, sets: dict) -> Tuple[float, float, dict]:
@@ -666,9 +713,14 @@ def _floors(measured: dict, old: Optional[dict]) -> dict:
     return {"measured": measured, "floors": out, "false_hint_ceiling": ceiling}
 
 
-def hint_clears(measured: dict) -> bool:
-    return (measured["false_hint"] <= HINT_FALSE_MAX
-            and measured["precision"] >= HINT_PRECISION_MIN)
+def hint_clears(measured: dict, in_context: Optional[dict] = None) -> bool:
+    """D29's bar, on the words-only grade AND (when given) the worst stage's grade."""
+    ok = (measured["false_hint"] <= HINT_FALSE_MAX
+          and measured["precision"] >= HINT_PRECISION_MIN)
+    if in_context is not None:
+        ok = (ok and in_context["worst_false_hint"] <= HINT_FALSE_MAX
+              and in_context["worst_precision"] >= HINT_PRECISION_MIN)
+    return ok
 
 
 def listing_now(root: str = ROOT) -> dict:
@@ -695,12 +747,14 @@ def record(root: str = ROOT, heldout: Optional[dict] = None) -> dict:
             heldout = json.load(fh)
     held = grade(cat, positives=heldout["positives"], off_topic=heldout["off_topic"],
                  confusions=heldout["confusions"], floor=floor, margin=margin)
+    held_ctx = grade_in_context(cat, heldout, floor=floor, margin=margin)
     data = {
         "chosen_on": "development", "floor": floor, "margin": margin,
         "development": _floors(dev, (old or {}).get("development")),
         "heldout": _floors(held, (old or {}).get("heldout")),
         "hint": {"false_hint_max": HINT_FALSE_MAX, "precision_min": HINT_PRECISION_MIN,
-                 "clears": hint_clears(held)},
+                 "clears": hint_clears(held, held_ctx)},
+        "heldout_context": held_ctx,
         "listing": (old or {}).get("listing") or listing_now(root),
     }
     write_json(os.path.join(root, FLOOR_FILE), data)

@@ -121,8 +121,8 @@ class R7TheLiveArmIsTheOperatorsOwnLoginAndOptIn(unittest.TestCase):
                                   "--only", "02-slugify", "--out", d], cwd=ROOT,
                                  capture_output=True, text=True, timeout=300,
                                  stdin=subprocess.DEVNULL,
-                                 env=dict(os.environ, PYTHONPATH=ROOT + os.pathsep
-                                          + os.path.join(ROOT, "src"), PATH=""),
+                                 env=_support.child_env(dict(os.environ, PYTHONPATH=ROOT + os.pathsep
+                                          + os.path.join(ROOT, "src"), PATH="")),
                                  **hidden())
             self.assertEqual(0, out.returncode, out.stderr)
             meta = json.load(open(os.path.join(d, "run.json"), encoding="utf-8"))

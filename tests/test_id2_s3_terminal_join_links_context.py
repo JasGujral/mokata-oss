@@ -49,6 +49,7 @@ import _support  # noqa: F401  (puts src/ on the path)
 from _ide_pair import pair as _pair  # 0.0.30 F1: a nonce -> a viewer session
 
 from mokata import hook_cli
+from mokata import hook_io, hook_prompt
 from mokata.ide import context as CX
 from mokata.ide import links as L
 from mokata.ide import terminal as TM
@@ -141,7 +142,8 @@ class _App(unittest.TestCase):
         self.d = os.path.realpath(self._t.name)
         _repo(self.d)
         from starlette.testclient import TestClient
-        from mokata.ide.server import AppState, build_app
+        from mokata.ide.server import build_app
+        from mokata.ide.appstate import AppState
         self.state = AppState(self.d, "tok", 9999, None, self.demo, terminal=self.terminal)
         if self.terminal and POSIX:
             self.state.terminals = TM.TerminalHost(self.d, programs=_fake_programs(self.d),
@@ -287,7 +289,8 @@ class TheEmbeddedTerminalIsARealPtyThePageDrives(_App):
             self.assertFalse(_alive(p))
         import inspect
         from mokata.ide import server
-        self.assertIn("state.terminals.close_all()", inspect.getsource(server.serve))
+        from mokata.ide import serving
+        self.assertIn("state.terminals.close_all()", inspect.getsource(serving.serve))
 
     def test_the_stream_is_never_written_anywhere(self):
         marker = "pty_stream_marker_never_stored"
@@ -359,8 +362,8 @@ class ALiveWindowRunsARealShellAndKillsItOnExit(unittest.TestCase):
     # 0.0.30 F1b: the child server's passphrase lives in a TEMP config home (never the person's
     # real one) — the child patches `human_acts._config_home` before it serves, nothing else.
     _CHILD = ("import sys\nsys.path.insert(0, sys.argv[1])\nfrom mokata import human_acts\n"
-              "human_acts._config_home = lambda: sys.argv[3]\nfrom mokata.ide import server\n"
-              "sys.exit(server.serve(sys.argv[2], idle_secs=60, terminal=True))\n")
+              "human_acts._config_home = lambda: sys.argv[3]\nfrom mokata.ide import serving\n"
+              "sys.exit(serving.serve(sys.argv[2], idle_secs=60, terminal=True))\n")
 
     def test_shell_round_trip_then_the_window_exit_kills_it(self):
         import subprocess as sp
@@ -419,14 +422,14 @@ class ALiveWindowRunsARealShellAndKillsItOnExit(unittest.TestCase):
 class TheTerminalIsOfferedOnlyWhereItShouldBe(unittest.TestCase):
 
     def _state(self, **kw):
-        from mokata.ide.server import AppState
+        from mokata.ide.appstate import AppState
         d = os.path.realpath(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, d, True)
         _repo(d)
         return AppState(d, "tok", 9999, None, kw.pop("demo", False), **kw)
 
     def test_a_window_not_started_by_a_human_at_a_tty_cannot_start_processes(self):
-        from mokata.ide.server import TERMINAL_NEEDS_TTY
+        from mokata.ide.appstate import TERMINAL_NEEDS_TTY
         st = self._state(terminal=False)
         caps = st.terminals.caps()
         self.assertEqual((False, TERMINAL_NEEDS_TTY), (caps["available"], caps["reason"]))
@@ -584,7 +587,7 @@ console.log(JSON.stringify({st, sb, alt, back, link, app: s.appCursor, paste: s.
 class ThePageCarriesTheBridge(unittest.TestCase):
 
     def test_the_new_scripts_are_served_loaded_and_build_no_markup(self):
-        from mokata.ide.server import STATIC_FILES
+        from mokata.ide.web import STATIC_FILES
         html = (STATIC / "index.html").read_text(encoding="utf-8")
         for name in ("terminal.js", "bridge.js"):
             self.assertIn(name, STATIC_FILES)
@@ -734,7 +737,8 @@ class CliReferencesBecomeLinksOnlyWhereTheyWork(unittest.TestCase):
 
     def test_the_link_target_opens_the_file_for_the_paired_browser_only(self):
         from starlette.testclient import TestClient
-        from mokata.ide.server import AppState, build_app
+        from mokata.ide.server import build_app
+        from mokata.ide.appstate import AppState
         with tempfile.TemporaryDirectory() as d:
             d = os.path.realpath(d)
             _repo(d)
@@ -769,9 +773,9 @@ class _Ctx(_App):
         payload = {"session_id": sid, "cwd": self.d, "prompt": prompt,
                    "hook_event_name": "UserPromptSubmit"}
         buf = io.StringIO()
-        with mock.patch.object(hook_cli, "_read_stdin_bounded", return_value=json.dumps(payload)), \
+        with mock.patch.object(hook_io, "_read_stdin_bounded", return_value=json.dumps(payload)), \
                 redirect_stdout(buf):
-            self.assertEqual(0, hook_cli.user_prompt_submit_main([]))
+            self.assertEqual(0, hook_prompt.user_prompt_submit_main([]))
         return [json.loads(x) for x in buf.getvalue().splitlines() if x.strip()]
 
     def write(self, rel: str, text: str) -> None:

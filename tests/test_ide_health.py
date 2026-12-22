@@ -132,7 +132,7 @@ class ForceReSync(_Repo):
             self.assertEqual("done", _wait(second)["state"])
 
     def test_an_unknown_action_is_refused(self):
-        from mokata.ide.server import BadRequest
+        from mokata.ide.web import BadRequest
         with self.assertRaises(BadRequest):
             self.H.start(self.root, None, "install-everything", "", self.jobs)
 
@@ -166,7 +166,8 @@ class TheRoutes(_Repo):
 
     def _client(self, paired=True, demo=False):
         from starlette.testclient import TestClient
-        from mokata.ide.server import AppState, build_app
+        from mokata.ide.server import build_app
+        from mokata.ide.appstate import AppState
         c = TestClient(build_app(AppState(self.root, "tok", 9999, None, demo)),
                        base_url="http://127.0.0.1:9999")
         if paired:

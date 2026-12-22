@@ -117,7 +117,7 @@ def session_headers(port: int, control: str, timeout: float = 30.0) -> dict:
 def control_of(root: str, port: int, within: float = 20.0) -> str:
     """The control token a server started by another process wrote to its record (waits for it)."""
     import time
-    from mokata.ide.server import read_record
+    from mokata.ide.serving import read_record
     end = time.monotonic() + within
     while time.monotonic() < end:
         try:

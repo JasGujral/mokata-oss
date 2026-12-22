@@ -4,43 +4,43 @@
  "margin": 1.0,
  "development": {
   "measured": {
-   "top1": 0.8813,
-   "top3": 0.9912,
+   "top1": 0.8886,
+   "top3": 0.9913,
    "confusion": 1.0,
-   "false_hint": 0.02,
-   "precision": 0.9743,
-   "fire": 0.7692,
+   "false_hint": 0.01,
+   "precision": 0.9773,
+   "fire": 0.7686,
    "n": {
-    "positives": 455,
+    "positives": 458,
     "off_topic": 100,
-    "confusions": 318
+    "confusions": 304
    }
   },
   "floors": {
-   "top1": 0.8513,
-   "top3": 0.9612,
+   "top1": 0.8586,
+   "top3": 0.9613,
    "confusion": 0.97
   },
-  "false_hint_ceiling": 0.04
+  "false_hint_ceiling": 0.03
  },
  "heldout": {
   "measured": {
-   "top1": 0.7487,
-   "top3": 0.8586,
-   "confusion": 0.9242,
+   "top1": 0.7696,
+   "top3": 0.8639,
+   "confusion": 0.9464,
    "false_hint": 0.0142,
-   "precision": 0.912,
-   "fire": 0.6545,
+   "precision": 0.9127,
+   "fire": 0.6597,
    "n": {
     "positives": 191,
     "off_topic": 141,
-    "confusions": 66
+    "confusions": 56
    }
   },
   "floors": {
-   "top1": 0.7187,
-   "top3": 0.8286,
-   "confusion": 0.8942
+   "top1": 0.7396,
+   "top3": 0.8339,
+   "confusion": 0.9164
   },
   "false_hint_ceiling": 0.0342
  },
@@ -48,6 +48,71 @@
   "false_hint_max": 0.05,
   "precision_min": 0.9,
   "clears": true
+ },
+ "heldout_context": {
+  "stages": {
+   "(none)": {
+    "precision": 0.9127,
+    "false_hint": 0.0142,
+    "fired": 126,
+    "right": 115
+   },
+   "brainstorm": {
+    "precision": 0.9127,
+    "false_hint": 0.0142,
+    "fired": 126,
+    "right": 115
+   },
+   "develop": {
+    "precision": 0.9127,
+    "false_hint": 0.0142,
+    "fired": 126,
+    "right": 115
+   },
+   "refine": {
+    "precision": 0.9127,
+    "false_hint": 0.0142,
+    "fired": 126,
+    "right": 115
+   },
+   "review": {
+    "precision": 0.9127,
+    "false_hint": 0.0142,
+    "fired": 126,
+    "right": 115
+   },
+   "spec": {
+    "precision": 0.9127,
+    "false_hint": 0.0142,
+    "fired": 126,
+    "right": 115
+   },
+   "start": {
+    "precision": 0.9127,
+    "false_hint": 0.0142,
+    "fired": 126,
+    "right": 115
+   },
+   "test": {
+    "precision": 0.9127,
+    "false_hint": 0.0142,
+    "fired": 126,
+    "right": 115
+   }
+  },
+  "worst_stage": "(none)",
+  "worst_precision": 0.9127,
+  "interval": [
+   0.8504,
+   0.9506
+  ],
+  "n_fired": 126,
+  "worst_false_hint": 0.0142,
+  "n": {
+   "positives": 191,
+   "off_topic": 141
+  },
+  "set_sha256": "b8dfbf4e4908220a58aa671789b4877c5bb4d198fbed52118ceddb2b22396a87"
  },
  "listing": {
   "chars": 17260,

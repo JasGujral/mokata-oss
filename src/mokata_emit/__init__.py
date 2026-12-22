@@ -79,7 +79,7 @@ MAX_ENTRY_BYTES = 8 * 1024 * 1024
 
 VIA_PLUGIN_FLAG = "--via-plugin"
 DRAIN_FLAG = "--drain"
-#: `hook_cli.HOOK_TIME_ENV` (pinned): the hook-time end of a spooled call, in its entry's environment.
+#: `hook_io.HOOK_TIME_ENV` (pinned): the hook-time end of a spooled call, in its entry's environment.
 HOOK_TIME_ENV = "MOKATA_HOOK_T_NS"
 
 #: `MOKATA_HOOK_SPOOL=<dir>` overrides the spool location (tests; a locked-down home).
@@ -376,7 +376,7 @@ def surely_not_mokata(start: str) -> bool:
 
 def _read_stdin_bytes(timeout: float = _STDIN_READ_TIMEOUT_SECS) -> bytes:
     """All of stdin as bytes, never blocking longer than `timeout` (an OPEN pipe with no writer would
-    block a bare read forever — the same guard as `hook_cli._read_stdin_bounded`). b"" on a TTY, a
+    block a bare read forever — the same guard as `hook_io._read_stdin_bounded`). b"" on a TTY, a
     missing stream, an error or a timeout."""
     return read_stdin_idle(timeout) or b""
 
@@ -1275,6 +1275,7 @@ def _run_engine(argv: list) -> int:
     watch = known and has_hooks_down(sub)
     try:
         import mokata.hook_cli as engine
+        import mokata.hook_io as hook_io   # the engine's shared state (`FRONT_DOOR`, `HOOK_FAILED`, `_STDIN_MEMO`)
     except BaseException as exc:  # noqa: BLE001 — the front-door floor: say it, never a traceback
         _swallowed()
         if isinstance(exc, SystemExit) and not known:
@@ -1291,7 +1292,7 @@ def _run_engine(argv: list) -> int:
     # briefing serves its slow lines from the background-refreshed cache. An in-process caller
     # (`hook_cli.main`, tests, the IDE) keeps the synchronous derivation — so the flag is scoped to
     # THIS call and restored (a flag left set would leak into every later in-process call).
-    prior, engine.FRONT_DOOR = engine.FRONT_DOOR, True
+    prior, hook_io.FRONT_DOOR = hook_io.FRONT_DOOR, True
     try:
         rc = engine.main(argv)
     except BaseException as exc:  # noqa: BLE001 — the front-door floor (SystemExit included)
@@ -1301,15 +1302,15 @@ def _run_engine(argv: list) -> int:
             sys.stdout.write(buf.getvalue())
         if isinstance(exc, SystemExit) and exc.code in (0, None):
             return 0
-        memo = getattr(engine, "_STDIN_MEMO", None)
+        memo = getattr(hook_io, "_STDIN_MEMO", None)
         raw = memo[0] if memo else None
         if isinstance(raw, str):
             raw = raw.encode("utf-8", "surrogateescape")
         return _engine_down(sub, "engine-error", exc, raw if raw is not None else b"")
     finally:
         sys.stdout = real_out
-        engine.FRONT_DOOR = prior
-    failed = bool(getattr(engine, "HOOK_FAILED", None))
+        hook_io.FRONT_DOOR = prior
+    failed = bool(getattr(hook_io, "HOOK_FAILED", None))
     msgs = []
     if watch and not failed and rc in (0, 2):
         said = clear_hooks_down(sub)

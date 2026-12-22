@@ -8,6 +8,8 @@ group: pipeline
 
 # mokata · /explain (a cited review page for one change set)
 
+Before the first MCP call below, call `tools_load("pipeline")`: those tools are listed on request, not in the first listing.
+
 You write the explanation; mokata supplies the FACTS and renders the page. mokata never calls a model and never needs an API key — you are running on the user's own Claude login.
 
 The target is `$ARGUMENTS`: `session <id>`, `run <id>`, `range <base> <head>` or `live` (the working tree against HEAD).

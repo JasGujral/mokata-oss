@@ -154,13 +154,13 @@ def next_write(root: str, session_id: str, pos: Position) -> str:
     freshly compacted model "allowed" during an open spec amend, "blocked" under an override, and
     "finished" while spec-scope still blocked). Judged for the implementation file this run last
     touched, else for a new one."""
-    from .gate_hook import check_write, is_implementation_path
+    from .gate_hook import check_write, is_implementation_file
     probe, label = PROBE_NEW_FILE, "a new implementation file"
     if pos.run_id:
         try:
             from .working_set import working_set
             impl = [p for p in working_set(root, pos.run_id).touched_files
-                    if is_implementation_path(p)]
+                    if is_implementation_file(root, p)]
             if impl:
                 probe, label = impl[-1], f"`{impl[-1]}`"
         except Exception:  # noqa: BLE001 — fall back to the new-file probe

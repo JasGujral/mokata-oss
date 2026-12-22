@@ -109,13 +109,16 @@ MK.api = api;
 function regionSay(host, kind, text, opts) {
   const o = opts || {};
   if (!host) return null;
-  const box = el(host.tagName === "UL" || host.tagName === "OL" ? "li" : "div", "region-msg " + kind);
+  // 0.0.32 H5b (AX-6): in a list, an <li> holds the live region (a list holds only list items).
+  const box = el("div", "region-msg " + kind);
   box.setAttribute("role", kind === "error" ? "alert" : "status");
+  const put = host.tagName === "UL" || host.tagName === "OL" ? wrapLi(box) : box;
+  if (put !== box) put.className = "region-msg-li";
   if (kind === "loading") box.append(el("span", "job-spin"));
   box.append(el("span", "", text));
   if (o.cli) { box.append(document.createTextNode(" · run "), el("code", "", o.cli)); }
   if (o.retry) {
-    const b = el("button", "btn ghost small", "Retry");
+    const b = el("button", "btn small", "Retry");
     b.type = "button";
     b.onclick = o.retry;
     box.append(document.createTextNode(" "), b);
@@ -126,7 +129,7 @@ function regionSay(host, kind, text, opts) {
     b.onclick = o.action[1];
     box.append(document.createTextNode(" "), b);
   }
-  if (o.replace !== false) host.replaceChildren(box); else host.append(box);
+  if (o.replace !== false) host.replaceChildren(put); else host.append(put);
   return box;
 }
 MK.regionSay = regionSay;
@@ -373,7 +376,7 @@ function viewing() {
   const row = ui.state && ui.state.focus_row;
   const sess = ui.focus ? `session ${shortOf(ui.focus)}` : null;
   if (ui.view === "session" && ui.focus) {
-    return { kind: "session", session: ui.focus, label: sess, title: row && row.prompt ? `${sess} · ${row.prompt}` : sess, row };
+    return { kind: "session", session: ui.focus, label: sess, title: row && row.title ? `${sess} · ${row.title}` : sess, row };
   }
   if (ui.view === "between") {
     const what = ui.picked.length === 2 ? "two moments" : "one write";
@@ -490,6 +493,19 @@ const EMPTY_WHY = {
   pr: "This pull request changes nothing.",
 };
 
+// The diff header (#diff-title, #diff-stats, #diff-note, #diff-empty) has ONE writer: this function. A view that
+// shows another diff set in the Review pane (the worktree component) asks it to paint (0.0.32 P0I, doc 115 §4.3).
+function paintDiffHead(d, fallbackTitle) {
+  const n = (d.files || []).length;
+  $("diff-title").textContent = d.title || fallbackTitle;
+  $("diff-stats").textContent = d.files ? `${n} file(s) · +${d.added || 0} −${d.removed || 0}` : "";
+  const note = $("diff-note");
+  note.hidden = !d.note || !!d.error;
+  note.textContent = d.note || "";
+  $("diff-empty").hidden = !(n === 0 && !d.note && !d.error);
+}
+window.mokataIDE.provide({ paintDiffHead });   // 0.0.32 P0I: reaches components as ctx.core, never as a window.MK key
+
 function acceptDiff(d) {
   markSample(d);
   const prevPath = ui.files[ui.sel] && ui.files[ui.sel].path;
@@ -498,12 +514,7 @@ function acceptDiff(d) {
   const keep = ui.files.findIndex((f) => f.path === prevPath);
   ui.sel = keep >= 0 ? keep : 0;
   ui.hunkIdx = -1;
-  $("diff-title").textContent = d.title || "Changes";
-  $("diff-stats").textContent = d.files ? `${d.files.length} file(s) · +${d.added} −${d.removed}` : "";
-  const note = $("diff-note");
-  note.hidden = !d.note || !!d.error;
-  note.textContent = d.note || "";
-  $("diff-empty").hidden = !(ui.files.length === 0 && !d.note && !d.error);
+  paintDiffHead(d, "Changes");
   // G23 — the Live view hides the files mokata setup wrote, says how many, and shows them on ask.
   const hid = ui.view === "live" ? (d.hidden_mokata || 0) : 0;
   $("diff-mokata").hidden = !(hid || (ui.view === "live" && ui.showMokata));
@@ -539,6 +550,10 @@ MK.visibleFiles = visibleFiles;
 
 function renderNavigator() {
   const ul = $("nav-list");
+  // 0.0.32 H5c r1: a re-draw (an impact answer arriving) must not drop the keyboard: the row that had focus has it
+  // again, ring and all (a rebuild detached it and focus fell to <body> mid-use)
+  const had = ul.contains(document.activeElement) ? /** @type {HTMLElement} */ (document.activeElement) : null;
+  const hadPath = had && had.dataset.path, hadRing = !!had && had.matches(":focus-visible");
   ul.replaceChildren();
   const vis = visibleFiles();
   const unseen = ui.files.filter((f) => !isSeen(f)).length;
@@ -553,6 +568,8 @@ function renderNavigator() {
     const seen = isSeen(x);
     const b = el("button", "nav-row" + (i === ui.sel ? " active" : "") + (seen ? " seen" : ""));
     b.type = "button";
+    b.dataset.path = x.path;
+    if (i === ui.sel) b.setAttribute("aria-current", "true");   // H5a: the open file is a state, not an action
     const dot = el("span", "seen-dot" + (seen ? " seen" : ""));
     dot.title = seen ? "seen" : "not seen yet";
     const letter = ST_LETTER[x.status] || "M";
@@ -563,12 +580,13 @@ function renderNavigator() {
     const im = ui.impact[x.path];
     if (im && im.status === "untested") {
       const r = el("span", "risk", "untested");
-      r.title = "changed code no test reaches (from the call graph)";
+      r.title = "changed code no test covers (from the call graph)";
       b.append(r);
     }
     b.append(el("span", "n-add mono small", `+${x.added}`), el("span", "n-del mono small", `−${x.removed}`));
     b.onclick = () => { showFile(i); setMode("review"); };
     ul.append(wrapLi(b));
+    if (hadPath === x.path) b.focus({ preventScroll: true, focusVisible: hadRing });
   }
   const empty = $("nav-empty");
   empty.hidden = vis.length > 0;
@@ -585,11 +603,19 @@ function renderNavigator() {
 MK.renderNavigator = renderNavigator;
 
 // The current file — ONE at a time, its hunks, each hunk naming the symbol it sits in.
+// 0.0.32 H5c — the file Review shows, for components (the Full file view): ctx.core.reviewFile() reads it and
+// ctx.core.onReviewFile(fn) runs fn each time it changes (the returned function unsubscribes, in dispose()).
+const reviewWatchers = new Set();
+window.mokataIDE.provide({
+  reviewFile: () => ui.files[ui.sel] || null,
+  onReviewFile(fn) { reviewWatchers.add(fn); return () => { reviewWatchers.delete(fn); }; },
+});
 function showFile(i, opts) {
   const o = opts || {};
   const next = Math.max(0, Math.min(i, ui.files.length - 1));
   if (next !== ui.sel) ui.inspSym = null;
   ui.sel = next;
+  for (const fn of [...reviewWatchers]) fn();
   ui.hunkIdx = -1;
   const box = $("diff");
   box.replaceChildren();
@@ -865,8 +891,8 @@ function renderInspector() {
   const callers = (cur.callers && cur.callers.references) || [];
   const nCallers = cur.callers.references_total ?? callers.length;
   const blastTxt = cur.blast.truncated
-    ? `${cur.blast.count}${cur.blast.total ? " of " + cur.blast.total : "+"} in blast radius (cut)`
-    : `${cur.blast.count} in blast radius`;
+    ? `${cur.blast.count}${cur.blast.total ? " of " + cur.blast.total : "+"} in its impact (cut)`
+    : `${cur.blast.count} in its impact`;
   $("insp-chips").append(el("span", "chip", `${nCallers} callers`),
                          el("span", "chip", `${cur.tests.length} tests`),
                          el("span", "chip" + (cur.blast.truncated ? " amber" : ""), blastTxt), basisBadge(cur.blast.basis));
@@ -882,7 +908,7 @@ function renderInspector() {
   if (!callers.length) $("insp-callers").append(el("li", "dim small", cur.callers.basis === "verified_empty" ? "nothing calls it (verified by the graph)" : "no callers found"));
   if (cur.verdict === "untested") {
     $("insp-notests").hidden = false;
-    $("insp-notests").textContent = "No test reaches this change — the graph found no test on any path into it.";
+    $("insp-notests").textContent = "No test covers this change — the graph found no test on any path into it.";
   } else if (cur.verdict === "unknown" && cur.blast.not_determined) {
     $("insp-notests").hidden = false;
     $("insp-notests").textContent = `Coverage ${cur.blast.not_determined}.`;
@@ -890,7 +916,7 @@ function renderInspector() {
     // one symbol, hard-bounded server-side; leaving the page cancels it).
     if (cur.blast.full_available) {
       $("insp-notests").append(document.createTextNode(" "),
-        calcButton(f, im, [cur.name], "Calculate the full blast radius", "full"));
+        calcButton(f, im, [cur.name], "Full impact", "full"));
     }
   } else if (cur.verdict === "unknown") {
     $("insp-notests").hidden = false;
@@ -903,9 +929,9 @@ MK.renderInspector = renderInspector;
 
 // ------------------------------------------------------------------------------- impact on request
 function calcButton(f, im, names, label, budget) {
-  const b = el("button", "btn ghost small", label);
+  const b = el("button", "btn small", label);
   b.type = "button";
-  if (budget === "full") b.title = "walks this symbol's whole blast radius — up to a minute; only when you ask";
+  if (budget === "full") b.title = "walks this symbol's whole impact — up to a minute; only when you ask";
   b.onclick = () => calculateImpact(f, im, names, b, budget);
   return b;
 }
@@ -927,7 +953,7 @@ function impactStatus(im) {
 }
 
 async function calculateImpact(f, im, names, btn, budget) {
-  if (btn) { btn.disabled = true; btn.textContent = budget === "full" ? "walking the full blast radius…" : "calculating…"; }
+  if (btn) { btn.disabled = true; btn.textContent = budget === "full" ? "walking the full impact…" : "calculating…"; }
   const want = budget === "full" ? names.slice(0, 1) : names.slice(0, 40);
   const extra = budget === "full" ? "&budget=full" : "";
   // P32: a long walk is a job — the button shows its progress in place (and the Activity chip has
@@ -957,7 +983,7 @@ async function loadBlastList(sym) {
   ul.replaceChildren();
   if (res.error || res.sample) { ul.append(el("li", "dim small", res.note || "unavailable")); return; }
   for (const r of (res.references || []).slice(0, 60)) ul.append(refItem(r, res.basis));
-  if (!(res.references || []).length) ul.append(el("li", "dim small", res.basis === "verified_empty" ? "nothing reaches it (verified)" : "no answer"));
+  if (!(res.references || []).length) ul.append(el("li", "dim small", res.basis === "verified_empty" ? "nothing calls it (verified)" : "no answer"));
 }
 
 // ------------------------------------------------------------------------------- moving around
@@ -1014,7 +1040,7 @@ function reviewDone() {
   box.hidden = !all;
   box.replaceChildren();
   if (!all) return false;
-  const btn = (label, fn, cls) => { const b = el("button", cls || "btn ghost", label); b.type = "button"; b.onclick = fn; return b; };
+  const btn = (label, fn, cls) => { const b = el("button", cls || "btn", label); b.type = "button"; b.onclick = fn; return b; };
   const row = el("div", "row");
   if (VIEWS.some((v) => v.id === "proof")) row.append(btn("Open Proof", () => setMode("proof"), "btn"));
   if (VIEWS.some((v) => v.id === "worktrees")) row.append(btn("Worktree and merge", () => setMode("worktrees")));
@@ -1146,6 +1172,7 @@ function live() {
   // registered before this) has prevented the event, and the stream stays open in case they stay.
   window.addEventListener("beforeunload", (ev) => { if (!ev.defaultPrevented && liveSource) liveSource.close(); });
   MK.liveState = () => (liveSource ? liveSource.readyState : 0);   // 0 connecting · 1 open · 2 closed
+  window.mokataIDE.provide({ liveStream: () => liveSource });   // 0.0.32 P0I: a component mounted after connect attaches to the open stream (ctx.core)
 }
 async function connectLive() {
   const url = await ticketed("/api/events?client=" + encodeURIComponent(MK.clientId));
@@ -1193,7 +1220,7 @@ function chordScreen(letter) {
 }
 MK.chordScreen = chordScreen;
 function onChord(ev) {
-  if (typing(ev) || ev.metaKey || ev.ctrlKey || ev.altKey || !MK.singleKeysOn()) { chord.at = 0; return; }
+  if (typing(ev) || ev.metaKey || ev.ctrlKey || ev.altKey || !MK.singleKeysOn() || modal.stack.length) { chord.at = 0; return; }
   if (chord.at && Date.now() - chord.at < CHORD_MS && ev.key.length === 1) {
     chord.at = 0;
     const id = chordScreen(ev.key.toLowerCase());
@@ -1210,7 +1237,7 @@ const CORE_KEYS = [
   ["] / [", "next / previous changed file"], ["j / k", "next / previous hunk or change"], ["u", "next unseen file"],
   ["e", "open the Review file in Code"], ["Alt+← / Alt+→", "back / forward"], ["> / < / !", "next / previous session · most urgent"],
   ["Esc", "close the overlay · back from the graph"], ["?", "this list"],
-  ["Ctrl+`", "open the terminal · again from inside it: close it and go back"],
+  ["Ctrl+`", "open the terminal · from inside it: back to the page"],
 ];
 function keysHelp(open) {
   const box = $("keys-help");
@@ -1229,58 +1256,86 @@ function keysHelp(open) {
 }
 MK.keysHelp = keysHelp;
 
-// 0.0.31 S4 (T16) — a keyboard splitter: `handle` resizes `target`'s height. A separator with its
-// value, ↑/↓ by a step, Home/End to the bounds, or a pointer drag; the height is the page's own
-// state (localStorage `key`). `after` runs once the size settles (the terminal re-measures).
-function splitter(handle, target, o) {
-  const opt = o || {};
-  const step = 24;
-  const min = () => opt.min || 120;
-  const max = () => Math.max(min(), Math.round(window.innerHeight * (opt.maxFrac || 0.8)));
-  handle.setAttribute("role", "separator");
-  handle.setAttribute("aria-orientation", "horizontal");
-  handle.setAttribute("aria-label", opt.label || "Resize the terminal");
-  handle.tabIndex = 0;
-  const set = (px, keep) => {
-    const h = Math.max(min(), Math.min(max(), Math.round(px)));
-    target.style.height = h + "px";
-    handle.setAttribute("aria-valuemin", String(min()));
-    handle.setAttribute("aria-valuemax", String(max()));
-    handle.setAttribute("aria-valuenow", String(h));
-    if (keep && opt.key) { try { localStorage.setItem(opt.key, String(h)); } catch (_e) { /* no storage */ } }
-    if (opt.after) opt.after();
-    return h;
-  };
-  let saved = 0;
-  try { saved = parseInt(localStorage.getItem(opt.key) || "0", 10) || 0; } catch (_e) { saved = 0; }
-  if (saved) set(saved, false);
-  else {
-    handle.setAttribute("aria-valuemin", String(min()));
-    handle.setAttribute("aria-valuemax", String(max()));
-  }
-  const now = () => target.getBoundingClientRect().height || min();
-  handle.addEventListener("keydown", (ev) => {
-    const to = { ArrowUp: now() + step, ArrowDown: now() - step, Home: min(), End: max() }[ev.key];
-    if (to === undefined) return;
-    ev.preventDefault();
-    set(to, true);
-  });
-  handle.addEventListener("pointerdown", (ev) => {
-    ev.preventDefault();
-    const y0 = ev.clientY, h0 = now();
-    const move = (e) => set(h0 + (y0 - e.clientY), false);
-    const up = (e) => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); set(h0 + (y0 - e.clientY), true); };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
-  });
-  return { set };
+// 0.0.32 H5b (AX-2): ONE trap for every [role=dialog][aria-modal=true]. Open: the rest of <body> is inert, Tab
+// wraps, stray focus is pulled back. Close (synchronous, on `hidden`): lost focus goes to the opener.
+const TABBABLE = "a[href], button, input, select, textarea, summary, [tabindex]";
+const modal = { all: [], stack: [], pointer: null };
+function seen(e) { return !!(e && e.isConnected && e.getClientRects().length && !e.closest("[inert]")); }
+function tabbables(d) {
+  return [...d.querySelectorAll(TABBABLE)].filter((e) => !e.disabled && e.tabIndex >= 0 && seen(e));
 }
-MK.splitter = splitter;
+function modalSync() {
+  const open = modal.all.filter((m) => !m.ov.hidden);
+  const lost = (e) => !e || e === document.body || !seen(e);
+  for (const m of modal.stack.filter((x) => !open.includes(x))) {
+    modal.stack.splice(modal.stack.indexOf(m), 1);
+    m.release = true;
+  }
+  for (const m of open.filter((x) => !modal.stack.includes(x))) {
+    const a = document.activeElement;
+    m.opener = a && a !== document.body && !m.ov.contains(a) ? a : modal.pointer;
+    modal.stack.push(m);
+  }
+  const top = modal.stack[modal.stack.length - 1] || null;
+  for (const c of document.body.children) {
+    const live = c.matches('[role="status"], [role="alert"], [aria-live]');
+    c.inert = !!top && c !== top.ov && !live;
+  }
+  for (const m of modal.all) {
+    if (m === top) m.ov.dataset.modal = "top"; else delete m.ov.dataset.modal;
+  }
+  for (const m of modal.all.filter((x) => x.release)) {
+    m.release = false;
+    const back = m.opener;
+    m.opener = null;
+    if (!(lost(document.activeElement) || m.ov.contains(document.activeElement))) continue;
+    const to = [back, top && tabbables(top.d)[0], document.querySelector('#screen-tabs [aria-selected="true"]')]
+      .find((e) => e && seen(e) && (!top || top.ov.contains(e)));
+    if (to) to.focus({ preventScroll: true });
+  }
+}
+function wireModals() {
+  const own = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "hidden");
+  for (const d of document.querySelectorAll('[role="dialog"][aria-modal="true"]')) {
+    let ov = d;
+    while (ov.parentElement && ov.parentElement !== document.body) ov = ov.parentElement;
+    modal.all.push({ d, ov, opener: null, release: false });
+    Object.defineProperty(ov, "hidden", {
+      configurable: true,
+      get() { return own.get.call(this); },
+      set(v) { own.set.call(this, v); modalSync(); },
+    });
+    new MutationObserver(modalSync).observe(ov, { attributes: true, attributeFilter: ["hidden"] });
+  }
+  document.addEventListener("pointerdown", (ev) => {
+    const t = ev.target && ev.target.closest ? ev.target.closest(TABBABLE) : null;
+    if (t && !modal.all.some((m) => m.ov.contains(t))) modal.pointer = t;
+  }, true);
+  document.addEventListener("focusin", (ev) => {
+    const top = modal.stack[modal.stack.length - 1];
+    if (!top || top.ov.contains(ev.target)) return;
+    const first = tabbables(top.d)[0];
+    if (first) first.focus();
+  }, true);
+  document.addEventListener("keydown", (ev) => {
+    const top = modal.stack[modal.stack.length - 1];
+    if (!top || ev.key !== "Tab" || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    const list = tabbables(top.d);
+    const at = list.indexOf(document.activeElement);
+    ev.preventDefault();
+    if (!list.length) return;
+    const to = ev.shiftKey ? (at <= 0 ? list.length - 1 : at - 1) : (at < 0 || at === list.length - 1 ? 0 : at + 1);
+    list[to].focus();
+  }, true);
+}
 
 function onKey(ev) {
   const mod = ev.metaKey || ev.ctrlKey;
+  if (modal.stack.length) {                 // H5b (AX-2): the page behind a modal dialog takes no key
+    if (ev.key === "Escape" && !ev.defaultPrevented && $("keys-help").dataset.modal === "top") { ev.preventDefault(); keysHelp(false); }
+    return;
+  }
   if (ev.key === "Escape") {
-    if (!$("keys-help").hidden) { keysHelp(false); return; }
     if (!$("viewing-pop").hidden) { openViewing(false); $("session-chip").focus(); return; }
     if (!$("wait-list").hidden) { MK.waiting && MK.waiting.toggle(false); return; }
     if (!typing(ev) && back()) { ev.preventDefault(); return; }
@@ -1321,6 +1376,7 @@ MK.showInspTab = showInspTab;
 
 // ------------------------------------------------------------------------------- wiring
 MK.wireCore = function wireCore() {
+  wireModals();
   $("head").onchange = () => { $("head").dataset.touched = "1"; };
   $("compare-go").onclick = () => pickView("compare");
   $("pr-go").onclick = () => pickView("pr");

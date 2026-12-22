@@ -147,7 +147,7 @@ def main(argv):
     # environment failures (`test_a2_phase_gate_is_real`, named in `precut.py`'s own docstring) on
     # EVERY run. A finding tool whose signal is drowned by pre-existing noise trains the reader to
     # ignore it, which costs every other finding it would ever make (§7i, and the same argument
-    # `_a18_graph_floor_mutants.sh`'s header makes about a doctor warning that nags).
+    # its mutant driver (deleted at 0.0.32 M0)'s header makes about a doctor warning that nags).
     #
     # ⭐ A test that fails in BOTH orders is not an ordering finding. It is a red test, and some other
     # instrument owns it. What this tool owns is the DIFFERENCE, both ways: a test that fails ONLY

@@ -274,7 +274,8 @@ def private_set_files(root: str) -> "list":
     import os
     from .. import winacl
     from ..ide import bus, server, trust
-    out = [p for p in (server.record_path(root), bus.bridge_path(root), trust.record_path(root))
+    from ..ide import serving
+    out = [p for p in (serving.record_path(root), bus.bridge_path(root), trust.record_path(root))
            if os.path.isfile(p)]
     claude = os.path.join(root, ".claude")
     for p in [os.path.join(claude, "settings.local.json")] + sorted(
@@ -404,8 +405,9 @@ def _shown(path: str, read):
 
 
 def _settings_files(root: str) -> "list":
+    from mokata.ide import serving
     from ..ide import bus, server, trust
-    records = {server.record_path(root), bus.bridge_path(root), trust.record_path(root)}
+    records = {serving.record_path(root), bus.bridge_path(root), trust.record_path(root)}
     return [p for p in private_set_files(root) if p not in records]
 
 
@@ -425,6 +427,7 @@ def ide_ping(port: int, token: str):
 def fix_plan(root: str) -> "list":
     """What `mokata doctor --fix` WOULD do, as `FixStep`s. READ-ONLY: raw reads that never raise, one
     ping of a weak server record's port; nothing is written, signalled or removed."""
+    from mokata.ide import serving
     import hashlib
     from .. import harness_bridge
     from ..ide import bus, server, trust
@@ -481,7 +484,7 @@ def fix_plan(root: str) -> "list":
                                      "than the bridge record", files=stale,
                                      foreign={p: f for p, f in foreign.items() if f},
                                      digests=digests))
-    s_p = server.record_path(root)
+    s_p = serving.record_path(root)
     s_state, s_v, s_raw = _examine(s_p)
     if s_state == "weak":
         rec = _json(s_raw) or {}

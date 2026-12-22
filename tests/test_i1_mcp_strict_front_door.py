@@ -153,7 +153,7 @@ class TestI2_LenientWhereSafe(unittest.TestCase):
                 "tests": [{"name": "test_f1_adds", "ac_ids": ["AC1"]}],
                 "tasks": [{"id": "T1", "title": "implement f1", "ac_ids": ["AC1"],
                            "scope": ["src/m1.py"]}],
-                "scope": {"authorized": ["src/m1.py"], "deferred": []}}
+                "scope": {"authorized": ["src/m1.py"], "deferred": []}, "non_goals": []}
         srv = H.McpStdio(repo)
         try:
             stringy = srv.tool("spec_emit", dict(H.stringified(spec), path=repo))

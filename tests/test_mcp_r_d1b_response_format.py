@@ -32,15 +32,18 @@ import tempfile
 import unittest
 
 import _support  # noqa: F401  (puts src/ on the path)
+import _split_family as _F
 from _plan import (call_planned, commit_planned, emit_planned,  # noqa: F401,E402  (R2)
                    planned, sealed, with_tasks)
 import _mcp_sdk  # noqa: E402 - the MCP SDK disposition gate
 
 from mokata import mcp_server as M
+from mokata.mcp import tools_read, tools_review
 from mokata.config import Surface
 from mokata.engine.spec import AcceptanceCriterion, Spec
 from mokata.mcp import response_format as RF
 from mokata.mcp import server as MS
+from mokata.mcp import sdk
 from mokata.mcp import tools_read as TR
 from mokata.mcp.registry import TOOLS
 
@@ -75,10 +78,10 @@ class TestDoubleSites(unittest.TestCase):
     def test_mcp_r_d1b_progress_concise_drops_block(self):
         with tempfile.TemporaryDirectory() as d:
             _repo(d)
-            concise = M.progress(path=d)
+            concise = tools_read.progress(path=d)
             self.assertNotIn("block", concise)               # the render is gone under concise
             self.assertIn("active", concise)                 # …but concise still ANSWERS (structured)
-            detailed = M.progress(path=d, response_format="detailed")
+            detailed = tools_read.progress(path=d, response_format="detailed")
             self.assertIn("block", detailed)
             # concise is EXACTLY detailed minus the render — same structured data, no key dropped
             self.assertEqual(concise, {k: v for k, v in detailed.items() if k != "block"})
@@ -91,17 +94,17 @@ class TestDoubleSites(unittest.TestCase):
             p = build_progress(surface.state)
             expected = p.to_dict()
             expected["block"] = render_progress(p, surface=surface)
-            detailed = M.progress(path=d, response_format="detailed")
+            detailed = tools_read.progress(path=d, response_format="detailed")
             self.assertEqual(detailed, expected)
             self.assertEqual(json.dumps(detailed), json.dumps(expected))   # key order too
 
     def test_mcp_r_d1b_lanes_concise_drops_block(self):
         with tempfile.TemporaryDirectory() as d:
             _repo(d)
-            concise = M.lanes(path=d)
+            concise = tools_read.lanes(path=d)
             self.assertNotIn("block", concise)
             self.assertIn("active", concise)
-            detailed = M.lanes(path=d, response_format="detailed")
+            detailed = tools_read.lanes(path=d, response_format="detailed")
             self.assertIn("block", detailed)
             self.assertEqual(concise, {k: v for k, v in detailed.items() if k != "block"})
 
@@ -114,7 +117,7 @@ class TestDoubleSites(unittest.TestCase):
             rl = build_run_lanes(surface.state, ledger=ledger)
             expected = rl.to_dict()
             expected["block"] = render_lanes(rl)
-            detailed = M.lanes(path=d, response_format="detailed")
+            detailed = tools_read.lanes(path=d, response_format="detailed")
             self.assertEqual(detailed, expected)
             self.assertEqual(json.dumps(detailed), json.dumps(expected))
 
@@ -122,11 +125,11 @@ class TestDoubleSites(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             surface = _repo(d)
             _emit_spec(surface, ("AC1", "add `parse_config`"), ("AC2", "add `render_view`"))
-            concise = M.decompose(path=d)
+            concise = tools_review.decompose(path=d)
             self.assertNotIn("block", concise)
             self.assertTrue(concise["available"])            # concise still ANSWERS (the split)
             self.assertEqual(len(concise["subtasks"]), 2)
-            detailed = M.decompose(path=d, response_format="detailed")
+            detailed = tools_review.decompose(path=d, response_format="detailed")
             self.assertIn("block", detailed)
             self.assertEqual(concise, {k: v for k, v in detailed.items() if k != "block"})
 
@@ -142,7 +145,7 @@ class TestDoubleSites(unittest.TestCase):
             expected = plan.to_dict()
             expected["available"] = True
             expected["block"] = plan.render()
-            detailed = M.decompose(path=d, response_format="detailed")
+            detailed = tools_review.decompose(path=d, response_format="detailed")
             self.assertEqual(detailed, expected)
             self.assertEqual(json.dumps(detailed), json.dumps(expected))
 
@@ -166,7 +169,7 @@ class TestRenderOnlySites(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             _repo(d)
             for name, (render_key, summary_key) in self.CASES.items():
-                fn = getattr(M, name)
+                fn = getattr(TR, name)
                 with self.subTest(tool=name):
                     concise = fn(path=d)
                     self.assertNotIn(render_key, concise)        # render dropped
@@ -191,14 +194,14 @@ class TestDefaultIsConcise(unittest.TestCase):
             surface = _repo(d)
             _emit_spec(surface, ("AC1", "add `parse_config`"))
             # no response_format arg on any touched tool → the render key is absent
-            self.assertNotIn("block", M.progress(path=d))
-            self.assertNotIn("block", M.lanes(path=d))
-            self.assertNotIn("block", M.decompose(path=d))
-            self.assertNotIn("report", M.doctor(path=d))
-            self.assertNotIn("report", M.coverage(path=d))
-            self.assertNotIn("report", M.budget(path=d))
-            self.assertNotIn("report", M.lat_check(path=d))
-            self.assertNotIn("report", M.baseline(path=d))
+            self.assertNotIn("block", tools_read.progress(path=d))
+            self.assertNotIn("block", tools_read.lanes(path=d))
+            self.assertNotIn("block", tools_review.decompose(path=d))
+            self.assertNotIn("report", tools_read.doctor(path=d))
+            self.assertNotIn("report", tools_read.coverage(path=d))
+            self.assertNotIn("report", tools_read.budget(path=d))
+            self.assertNotIn("report", tools_read.lat_check(path=d))
+            self.assertNotIn("report", tools_read.baseline(path=d))
 
 
 # ======================================================================================
@@ -209,7 +212,7 @@ class TestSharedMechanism(unittest.TestCase):
 
     def test_mcp_r_d1b_single_branch_site(self):
         # No tool hand-rolls the concise/detailed decision — every one routes through the helper.
-        src = inspect.getsource(TR)
+        src = _F.source_of_file(TR.__file__)      # tools_read AND its siblings (SPLIT r1, M1)
         for needle in ('== "detailed"', "== DETAILED", "is_detailed", '== "concise"',
                        "response_format ==", "== response_format"):
             self.assertNotIn(needle, src, f"tools_read hand-rolls the branch ({needle!r})")
@@ -251,7 +254,7 @@ class TestSchema(unittest.TestCase):
     def test_mcp_r_d1b_schema_adds_only_response_format(self):
         import asyncio
 
-        built = {t.name: t.inputSchema for t in asyncio.run(MS.build_server().list_tools())}
+        built = {t.name: t.inputSchema for t in asyncio.run(sdk.build_server().list_tools())}
 
         # The set of tools whose schema carries response_format is EXACTLY the touched set — no tool
         # gained it unexpectedly, and none of the eight missed it (the confinement contract).
@@ -282,8 +285,8 @@ class TestTokenWin(unittest.TestCase):
     def test_mcp_r_d1b_concise_smaller_than_detailed(self):
         with tempfile.TemporaryDirectory() as d:
             _repo(d)
-            concise = json.dumps(M.progress(path=d))
-            detailed = json.dumps(M.progress(path=d, response_format="detailed"))
+            concise = json.dumps(tools_read.progress(path=d))
+            detailed = json.dumps(tools_read.progress(path=d, response_format="detailed"))
             self.assertLess(len(concise), len(detailed))
 
 

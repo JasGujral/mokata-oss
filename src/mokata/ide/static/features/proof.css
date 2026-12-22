@@ -1,35 +1,39 @@
 /* 0.0.27 P13 — Proof: the AC → test → code trace and its risk overlay. Brand tokens only. */
-.pf-note { color: var(--muted); font-size: 12px; margin: 4px 0; }
+.pf-note { color: var(--muted); font-size: var(--fs-1); margin: var(--sp-1) 0; }
 
 .pf-list { list-style: none; margin: 0; padding: 0; }
-.pf-li { padding: 4px 6px; cursor: pointer; border-radius: 4px; font-family: var(--mono); font-size: 12px;
+.pf-li { padding: var(--sp-1) var(--sp-1); cursor: pointer; border-radius: var(--r-1); font-family: var(--mono); font-size: var(--fs-1);
          white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pf-li:hover { background: var(--sel); }
 .pf-li.active { background: var(--sel); color: var(--accent-ink); }
-.pf-range { display: flex; flex-direction: column; gap: 4px; }
-.pf-in { background: var(--panel2); color: var(--text); border: 1px solid var(--line2); border-radius: 4px;
-         padding: 4px 6px; font-family: var(--mono); font-size: 12px; }
-.pf-btn, .pf-link { background: var(--panel2); color: var(--text2); border: 1px solid var(--line2); border-radius: 4px;
-                    padding: 2px 8px; font-size: 12px; cursor: pointer; }
+.pf-range { display: flex; flex-direction: column; gap: var(--sp-1); }
+.pf-in { background: var(--panel2); color: var(--text); border: 1px solid var(--line2); border-radius: var(--r-1);
+         padding: var(--sp-1) var(--sp-1); font-family: var(--mono); font-size: var(--fs-1); }
+.pf-btn, .pf-link { background: transparent; color: var(--text2); border: 1px solid var(--line2); border-radius: var(--r-1);
+                    padding: 1px var(--sp-2); font-size: var(--fs-1); cursor: pointer; }
 .pf-btn:hover, .pf-link:hover { border-color: var(--accent); color: var(--accent-ink); }
-.pf-link { background: none; border: none; text-decoration: underline; padding: 0 2px; }
+.pf-link { background: none; border: none; text-decoration: underline; padding: 0 1px; }
 
-.pf-summary h2 { margin: 8px 12px 2px; font-size: 16px; }
-.pf-facts { margin: 0 12px 6px; color: var(--muted); font-size: 12px; }
-.pf-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 12px 8px; }
-.pf-chip { font-size: 11px; padding: 2px 8px; border-radius: 10px; border: 1px solid var(--line2); color: var(--text2); }
+.pf-summary h2 { margin: var(--sp-2) var(--sp-3) 1px; font-size: var(--fs-4); }
+.pf-line { border-bottom: 0; padding: 0 var(--sp-3) var(--sp-1); }
+.pf-details { margin: 0 var(--sp-3) var(--sp-2); }
+.pf-details > summary { cursor: pointer; color: var(--text2); font-size: var(--fs-1); }
+.pf-details[open] > summary { margin-bottom: var(--sp-1); }
+.pf-facts { margin: 0 var(--sp-3) var(--sp-1); color: var(--muted); font-size: var(--fs-1); }
+.pf-chips { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin: 0 var(--sp-3) var(--sp-2); }
+.pf-chip { font-size: var(--fs-1); padding: 1px var(--sp-2); border-radius: var(--r-2); border: 1px solid var(--line2); color: var(--text2); }
 .pf-chip.pf-ok { border-color: var(--edge); color: var(--add); }
 .pf-chip.pf-warn { border-color: var(--amber-line); color: var(--amber); }
 .pf-chip.pf-bad { border-color: var(--del); color: var(--del); }
 .pf-chip.pf-info { color: var(--blue); }
-.pf-risk, .pf-legend, .pf-pager { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 4px 12px; font-size: 12px; }
+.pf-risk, .pf-legend, .pf-pager { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin: var(--sp-1) var(--sp-3); font-size: var(--fs-1); }
 .pf-lbl { color: var(--muted); }
-.pf-toggle { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.pf-toggle { display: inline-flex; align-items: center; gap: var(--sp-1); cursor: pointer; }
 .pf-reduced { margin: 0; color: var(--amber); }
 
-.pf-flow { overflow: auto; margin: 6px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
-.pf-svg { display: block; font-family: var(--mono); font-size: 11px; }
-.pf-head { fill: var(--muted); font-family: var(--sans); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
+.pf-flow { overflow: auto; margin: var(--sp-1) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-1); background: var(--panel); }
+.pf-svg { display: block; font-family: var(--mono); font-size: var(--fs-1); }
+.pf-head { fill: var(--muted); font-family: var(--sans); font-size: var(--fs-1); text-transform: uppercase; letter-spacing: .06em; }
 .pf-node rect { fill: var(--panel2); stroke: var(--line2); }
 .pf-node.pf-ac rect { stroke: var(--blue); }
 .pf-node.pf-test rect { stroke: var(--edge); }
@@ -45,15 +49,15 @@
 .pf-edge { fill: none; stroke: var(--edge); stroke-width: 1.5; opacity: .9; }
 .pf-edge.pf-edge-anchors { stroke: var(--blue); }
 .pf-edge.pf-basis-planned, .pf-edge.pf-basis-lexical { stroke-dasharray: 5 3; opacity: .7; }
-.pf-leg { padding: 1px 6px; border-radius: 3px; border: 1px solid var(--edge); color: var(--text2); }
+.pf-leg { padding: 1px var(--sp-1); border-radius: var(--r-1); border: 1px solid var(--edge); color: var(--text2); }
 .pf-leg.pf-basis-planned, .pf-leg.pf-basis-lexical { border-style: dashed; }
 .pf-leg.pf-basis-anchor { border-color: var(--blue); }
 
-.pf-tables { margin: 6px 12px 20px; }
-.pf-tables h3 { font-size: 12px; color: var(--muted); margin: 10px 0 4px; text-transform: uppercase; letter-spacing: .06em; }
-.pf-table { border-collapse: collapse; width: 100%; font-size: 12px; }
-.pf-table th { text-align: left; color: var(--muted); font-weight: 500; padding: 3px 6px; border-bottom: 1px solid var(--line2); }
-.pf-table td { padding: 3px 6px; border-bottom: 1px solid var(--line); vertical-align: top; font-family: var(--mono); }
+.pf-tables { margin: var(--sp-1) var(--sp-3) var(--sp-4); }
+.pf-tables h3 { font-size: var(--fs-1); color: var(--muted); margin: var(--sp-2) 0 var(--sp-1); text-transform: uppercase; letter-spacing: .06em; }
+.pf-table { border-collapse: collapse; width: 100%; font-size: var(--fs-1); }
+.pf-table th { text-align: left; color: var(--muted); font-weight: 500; padding: var(--sp-1) var(--sp-1); border-bottom: 1px solid var(--line2); }
+.pf-table td { padding: var(--sp-1) var(--sp-1); border-bottom: 1px solid var(--line); vertical-align: top; font-family: var(--mono); }
 .pf-kind { color: var(--muted); font-family: var(--sans) !important; }
 .pf-row.pf-risk-untested td { background: var(--del-bg); }
 .pf-row.pf-risk-tdd td { background: var(--amber-bg); }
@@ -63,15 +67,16 @@
 .pf-acts { white-space: nowrap; }
 
 /* 0.0.27 UX-SIMPLIFY — Proof is a full-width view of Review: the view scrolls as one page, and the
-   trace keeps a real height (it drew as a ~30 px strip when the flex column squeezed it, §6 P1). */
+   trace keeps a real height (it drew as a ~30 px strip when the flex column squeezed it, §6 P1):
+   `flex: none` keeps it. 0.0.32 H5a RD-10: the box is as tall as the trace it draws (at least the
+   layout's 200), never a fixed 560 px with one row at the top. */
 #view-proof { overflow: auto; }
 #view-proof > * { flex: none; }
-.pf-flow { min-height: min(62vh, 560px); }
-.pf-pickbox { margin: 8px 12px 0; border: 1px solid var(--line); border-radius: 6px; background: var(--panel2); padding: 4px 10px; }
-.pf-pickbox > summary { cursor: pointer; padding: 4px 0; min-height: 24px; }
-.pf-pick { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 4px 16px; padding-bottom: 8px; }
-.pf-pick h3 { margin: 10px 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
-.pf-toggle input { width: 18px; height: 18px; margin: 3px; }
+.pf-pickbox { margin: var(--sp-2) var(--sp-3) 0; border: 1px solid var(--line); border-radius: var(--r-1); background: var(--panel2); padding: var(--sp-1) var(--sp-2); }
+.pf-pickbox > summary { cursor: pointer; padding: var(--sp-1) 0; min-height: 24px; }
+.pf-pick { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--sp-1) var(--sp-4); padding-bottom: var(--sp-2); }
+.pf-pick h3 { margin: var(--sp-2) 0 var(--sp-1); font-size: var(--fs-1); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.pf-toggle input { width: 18px; height: 18px; margin: var(--sp-1); }
 .pf-toggle { min-height: 24px; }
-.pf-tests { margin: 10px 12px 24px; }
-.pf-tests > h2 { font-size: 14px; margin: 8px 0; }
+.pf-tests { margin: var(--sp-2) var(--sp-3) var(--sp-5); }
+.pf-tests > h2 { font-size: var(--fs-3); margin: var(--sp-2) 0; }

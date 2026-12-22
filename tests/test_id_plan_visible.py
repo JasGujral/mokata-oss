@@ -203,7 +203,7 @@ class SavedPlanFilesAreReadable(_Repo):
 
     def test_a_name_with_a_path_or_a_bad_place_is_refused(self):
         from mokata.ide import plans as P
-        from mokata.ide.server import BadRequest
+        from mokata.ide.web import BadRequest
         _repo(self.root)
         self._write("plans/ok.md")
         for slug, where in (("../../etc/passwd", "exported"), ("a/b", "exported"),
@@ -216,7 +216,7 @@ class SavedPlanFilesAreReadable(_Repo):
     @unittest.skipIf(os.name == "nt", "symlinks need privileges on Windows")
     def test_a_symlinked_plan_is_never_followed(self):
         from mokata.ide import plans as P
-        from mokata.ide.server import BadRequest
+        from mokata.ide.web import BadRequest
         _repo(self.root)
         outside = self._write("secret.txt", "TOKEN=1")
         os.makedirs(os.path.join(self.root, "plans"), exist_ok=True)
@@ -238,7 +238,8 @@ class TheRoutesAreGuardedAndAnswer(_Repo):
 
     def _client(self, paired=True):
         from starlette.testclient import TestClient
-        from mokata.ide.server import AppState, build_app
+        from mokata.ide.server import build_app
+        from mokata.ide.appstate import AppState
         c = TestClient(build_app(AppState(self.root, "tok", 9999, None, False)),
                        base_url="http://127.0.0.1:9999")
         if paired:
@@ -265,7 +266,8 @@ class TheRoutesAreGuardedAndAnswer(_Repo):
 
     def test_the_sample_answers_without_touching_the_repo(self):
         from starlette.testclient import TestClient
-        from mokata.ide.server import AppState, build_app
+        from mokata.ide.server import build_app
+        from mokata.ide.appstate import AppState
         c = TestClient(build_app(AppState(self.root, "tok", 9999, None, True)),
                        base_url="http://127.0.0.1:9999")
         _pair(c)

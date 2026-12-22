@@ -32,8 +32,10 @@ import urllib.request
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, Optional
 
+from ..errors import MokataError
 from ..quiet_spawn import detached
-from .server import TOKEN_HEADER, read_record
+from .serving import read_record
+from .web import TOKEN_HEADER
 
 START_TIMEOUT = 8.0
 LOCK_SLACK = 12.0
@@ -90,6 +92,26 @@ def _call(port: int, token: str, path: str, body: Optional[dict] = None,
             return json.loads(resp.read().decode("utf-8"))
     except (urllib.error.URLError, OSError, ValueError):
         return None
+
+
+class ServerBusy(MokataError):
+    """0.0.32 H7b (ST-16) — a review window is LISTENING for this repo but did not answer its ping
+    in time (deep in a heavy job). It is not dead: starting a second server over it would leave two
+    windows on one repo. Named, never retried into a second start."""
+
+
+def busy(rec: dict) -> bool:
+    """Whether the recorded server is alive but did not answer its ping: the RECORDED pid still owns
+    the listening port (`listener_owned`, asked of the OS) and the ping got no answer. A port nobody
+    holds, or one another process took, is not this server: dead, and a new one may start. When the
+    OS cannot say who owns the port, the old rule stands (not busy)."""
+    try:
+        pid, port = int(rec.get("pid") or 0), int(rec.get("port") or 0)
+    except (TypeError, ValueError):
+        return False
+    if not pid or not port or listener_owned(pid, port) is not True:
+        return False
+    return _call(port, str(rec.get("token") or ""), "/api/ping") is None
 
 
 def running(root: str) -> Optional[dict]:
@@ -150,7 +172,7 @@ def open_or_focus(root: str, session: Optional[str] = None, demo: bool = False,
     """Open the window, or re-focus the running one. Serialised per repo by a lock file, so two
     `/mokata:review-window` at once cannot both start a server (0.0.22 verification)."""
     from ..oslock import file_lock
-    from .server import record_path
+    from .serving import record_path
     lock = record_path(root) + ".lock"
     os.makedirs(os.path.dirname(lock), exist_ok=True)
     # 0.0.23 C4 (VERIFICATION-MINORS-0022 "Windows has no launch lock") — the shared OS lock:
@@ -168,6 +190,12 @@ def _open_or_focus(root: str, session: Optional[str], demo: bool, browser: bool,
     embedded terminal. A running window WITHOUT it is restarted with it — the same "other mode"
     rule as demo vs real; a request without it never downgrades a window that has it."""
     rec = running(root)
+    if rec is None:
+        stale = read_record(root)
+        if stale and busy(stale):
+            raise ServerBusy(f"the review window for this repository (port {stale.get('port')}) is "
+                             "running but did not answer in time — it is busy, not dead; try "
+                             "again in a moment (a second window is not started over it)")
     if rec and bool(rec.get("demo")) == demo and (not terminal or _has_terminal(rec)):
         # 0.0.26 P2 (ID-TABS): a relaunch with no session KEEPS the window's focus (its restored
         # workspace); only a session that asked re-points it.
@@ -186,7 +214,7 @@ def _open_or_focus(root: str, session: Optional[str], demo: bool, browser: bool,
     for mod in ("starlette", "uvicorn"):
         if importlib.util.find_spec(mod) is None:
             raise ImportError(f"mokata ide needs {mod} in {sys.executable}")
-    cmd = [sys.executable, "-m", "mokata.ide.server", "--root", root]
+    cmd = [sys.executable, "-m", "mokata.ide.serving", "--root", root]
     if session:
         cmd += ["--focus", session]
     if demo:
@@ -198,8 +226,16 @@ def _open_or_focus(root: str, session: Optional[str], demo: bool, browser: bool,
     env = dict(os.environ)
     src = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     env["PYTHONPATH"] = src + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
-    subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                     stderr=subprocess.DEVNULL, env=env, **detached())
+    # 0.0.32 H7b (IE-2): the detached server's faults are KEPT — its stderr goes to a private
+    # per-repo log beside its record (this start's run only), never to DEVNULL.
+    err = _fault_log(root)
+    try:
+        subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=err if err is not None else subprocess.DEVNULL, env=env,
+                         **detached())
+    finally:
+        if err is not None:
+            err.close()
     deadline = time.time() + START_TIMEOUT
     while time.time() < deadline:
         rec = running(root)
@@ -208,6 +244,28 @@ def _open_or_focus(root: str, session: Optional[str], demo: bool, browser: bool,
         time.sleep(0.15)
     raise RuntimeError("mokata ide did not start within "
                        f"{START_TIMEOUT:g}s — run `mokata ide --foreground` to see why")
+
+
+FAULT_LOG = "server.log"
+
+
+def fault_log_path(root: str) -> str:
+    """Where the last-started review window's stderr is kept (IE-2)."""
+    from .statedir import ide_dir
+    return os.path.join(ide_dir(root), FAULT_LOG)
+
+
+def _fault_log(root: str) -> Any:
+    """The log, opened fresh (0600) for this start; None when it cannot be made (the server still
+    starts — a log is a diagnostic, never a reason not to)."""
+    path = fault_log_path(root)
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0),
+                     0o600)
+    except OSError:
+        return None
+    return os.fdopen(fd, "wb")
 
 
 def _has_terminal(rec: dict) -> bool:
@@ -400,4 +458,5 @@ def _open(rec: dict, targets: Dict[str, Any], browser: bool) -> bool:
         return False
 
 
-__all__ = ["Launched", "running", "link_targets", "pair_link", "open_or_focus", "headless"]
+__all__ = ["Launched", "ServerBusy", "busy", "running", "link_targets", "pair_link", "open_or_focus",
+           "headless", "fault_log_path"]

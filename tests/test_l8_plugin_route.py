@@ -79,7 +79,7 @@ def _env(**extra):
 
 
 def _run(script, args, env):
-    return subprocess.run([SH, str(script)] + args, capture_output=True, text=True, env=env,
+    return subprocess.run([SH, str(script)] + args, capture_output=True, text=True, env=_support.child_env(env),
                           stdin=subprocess.DEVNULL, cwd=str(ROOT))
 
 
@@ -117,10 +117,11 @@ class TheMcpServerRecordsItsRuntime(unittest.TestCase):
 
     def test_the_server_main_calls_it_before_serving(self):
         from mokata.mcp import server
+        from mokata.mcp import registration, sdk
         calls = []
         fake_state = mock.Mock(usable=True)
-        with mock.patch.object(server, "_public_module") as pub, \
-                mock.patch.object(server, "_register_this_window"), \
+        with mock.patch.object(sdk, "_public_module") as pub, \
+                mock.patch.object(registration, "_register_this_window"), \
                 mock.patch("mokata.quiet_spawn.enable_lifeline", return_value=True), \
                 mock.patch("mokata.plugin_runtime.record_runtime",
                            side_effect=lambda *a, **k: calls.append("recorded")):
@@ -215,11 +216,12 @@ class TheFirstSessionSaysWhatThePluginNeeds(unittest.TestCase):
 
     def test_the_plugin_session_start_says_it_and_stamps_the_hooks(self):
         from mokata import hook_cli
+        from mokata import hook_io, hook_prompt
         repo, data = _tmp(self), _tmp(self)
         buf = io.StringIO()
         with mock.patch.dict(os.environ, {"CLAUDE_PLUGIN_DATA": data, "HOME": _tmp(self),
                                           "USERPROFILE": _tmp(self)}), \
-                mock.patch.object(hook_cli, "_payload_from_stdin",
+                mock.patch.object(hook_io, "_payload_from_stdin",
                                   return_value={"cwd": repo, "session_id": "S"}), \
                 mock.patch("mokata.plugin_runtime.find_uvx", return_value=None), \
                 redirect_stdout(buf):
@@ -229,11 +231,12 @@ class TheFirstSessionSaysWhatThePluginNeeds(unittest.TestCase):
         self.assertEqual(seen["version"], __version__)
 
     def test_the_cli_route_session_start_says_nothing_about_the_plugin(self):
+        from mokata import hook_io
         from mokata import hook_cli
         repo, data = _tmp(self), _tmp(self)
         buf = io.StringIO()
         with mock.patch.dict(os.environ, {"CLAUDE_PLUGIN_DATA": data}), \
-                mock.patch.object(hook_cli, "_payload_from_stdin", return_value={"cwd": repo}), \
+                mock.patch.object(hook_io, "_payload_from_stdin", return_value={"cwd": repo}), \
                 mock.patch("mokata.plugin_runtime.find_uvx", return_value=None), \
                 redirect_stdout(buf):
             hook_cli.main(["session-start"])
@@ -383,10 +386,11 @@ class TheIdeRunsFromThePluginRoute(unittest.TestCase):
         popen.assert_not_called()
 
     def test_the_plugin_hook_names_the_pinned_launcher(self):
+        from mokata import hook_prompt
         from mokata import hook_cli
         with mock.patch.dict(os.environ, {"CLAUDE_PLUGIN_ROOT": "/p/root dir"}), \
                 mock.patch("mokata.ide.launch.open_or_focus", side_effect=ImportError("x")):
-            line = hook_cli._ide_for_prompt(_tmp(self), "/mokata:review-window", "S")
+            line = hook_prompt._ide_for_prompt(_tmp(self), "/mokata:review-window", "S")
         self.assertIn("mokata-launch", line)
         self.assertIn('"/p/root dir', line)
 

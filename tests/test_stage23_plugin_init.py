@@ -199,8 +199,8 @@ class TestSessionStartOffer(unittest.TestCase):
 
 class TestMcpInitTool(unittest.TestCase):
     def setUp(self):
-        from mokata import mcp_server
-        self.init = mcp_server.init
+        from mokata.mcp import tools_write
+        self.init = tools_write.init
 
     def test_propose_only_without_confirm(self):
         with tempfile.TemporaryDirectory() as d:

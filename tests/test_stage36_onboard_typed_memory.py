@@ -192,16 +192,16 @@ class TestOnboardSkill(unittest.TestCase):
             os.path.join(root, "src", "mokata", "templates", "commands", "onboard.md")))
 
     def test_mcp_remember_typed_is_gated(self):
-        from mokata import mcp_server as M
+        from mokata.mcp import tools_write
         with tempfile.TemporaryDirectory() as d:
             init_repo(root=d, profile="full", assume_yes=True, out=_silent)
             # propose-only without confirm — writes nothing
-            res = M.remember(path=d, subject="no-net", value="no network in parser",
+            res = tools_write.remember(path=d, subject="no-net", value="no network in parser",
                              kind="rule")
             self.assertEqual(res["status"], "proposed")
             self.assertEqual(_store(d).all_active(), [])
 
-            res = mcp_commit(M.remember, path=d, subject="no-net",
+            res = mcp_commit(tools_write.remember, path=d, subject="no-net",
                              value="no network in parser", kind="rule")
             self.assertEqual(res["status"], "committed")
             items = _store(d).all_active()

@@ -55,6 +55,7 @@ class CopyAndCiteAreSelectionBound(H.IdeFlow):
                    "MK.ui.files[MK.ui.sel] && MK.ui.files[MK.ui.sel].path === %r" % name,
                    "%s to draw" % name)
         if p.evaluate("MK.dv.mode") != "split":
+            self.view_options()
             p.click(".dv-tools [data-mode='split']")
         self.until("document.querySelectorAll(\"#diff table.d.split td.tx[data-side='old']\").length >= 3000",
                    "the split rows of %s" % name)
@@ -158,6 +159,7 @@ class CopyAndCiteAreSelectionBound(H.IdeFlow):
                    "MK.ui.files[MK.ui.sel] && MK.ui.files[MK.ui.sel].path === %r" % name,
                    "%s to draw" % name)
         if p.evaluate("MK.dv.mode") != "unified":
+            self.view_options()
             p.click(".dv-tools [data-mode='unified']")
         self.until("!document.querySelector('#diff table.d.split') && "
                    "document.querySelectorAll('#diff table.d td.tx').length >= 3000",

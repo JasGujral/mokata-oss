@@ -52,7 +52,7 @@ jobs:
         # first statement of the SHIPPED `teamdb.vector_provision_sql`, which DB.S4's live test
         # invokes via `teamdb.provision_vector`. So the extension is created by the code users
         # run, on the init path that owns DDL (D1/C4: no runtime DDL) — not by a bespoke step here.
-        image: pgvector/pgvector:pg16
+        image: pgvector/pgvector:pg17
         env:
           POSTGRES_USER: mokata
           POSTGRES_PASSWORD: mokata
@@ -97,7 +97,7 @@ jobs:
           print(f"postgres {ver}; pgvector available: {bool(row)}")
           if not row:
               print("::error::the postgres service image does not ship pgvector — DB.S4's live "
-                    "leg cannot CREATE EXTENSION vector. Expected image pgvector/pgvector:pg16.")
+                    "leg cannot CREATE EXTENSION vector. Expected image pgvector/pgvector:pg17.")
               sys.exit(1)
           PY
 
@@ -380,7 +380,7 @@ jobs:
   # simulated version report and not against the database it describes."
   #
   # ⭐ A SEPARATE JOB AND A SEPARATE CONTAINER, on purpose. The job above runs
-  # `pgvector/pgvector:pg16` because every leg in it needs a modern server and the extension. A
+  # `pgvector/pgvector:pg17` because every leg in it needs a modern server and the extension. A
   # below-floor arm needs a server that is genuinely OLD, and it needs no extension and no schema:
   # the entire subject is the version handshake.
   #
@@ -403,7 +403,7 @@ jobs:
         # compliant image would let every assertion pass while proving the opposite.
         # `tests/_pg_floor.py` reads the marker below, excuses this ONE tag, and reds if the marker
         # ever stops sitting on a below-floor image (`unearned_markers`) — so the exemption cannot
-        # outlive the thing it exempts. The pg16 image in the job above is still graded normally,
+        # outlive the thing it exempts. The pg17 image in the job above is still graded normally,
         # which is why this is a marker and not a deny-listed file.
         #
         # ⚠ THE MARKER RIDES THE IMAGE LINE ITSELF, not this block. The first draft put it at the
@@ -413,18 +413,19 @@ jobs:
         # else, which is the property `test_a_marker_two_lines_up_does_NOT_reach` pins.
         image: postgres:14  # pg-floor: BELOW BY DESIGN — the fixture IS the violation
         env:
-          POSTGRES_USER: mokata
+          # Not `mokata`: the arm looks for each DSN part in a notice that names the product.
+          POSTGRES_USER: floor_probe
           POSTGRES_PASSWORD: mokata
           POSTGRES_DB: mokata_floor
         ports:
           - 5433:5432
         options: >-
-          --health-cmd "pg_isready -U mokata -d mokata_floor"
+          --health-cmd "pg_isready -U floor_probe -d mokata_floor"
           --health-interval 5s --health-timeout 5s --health-retries 20
     env:
       # Password-less DSN + PGPASSWORD (libpq), same rule as the job above: no inline credential in
       # a connection string that a test or an error might echo. Throwaway container credential.
-      MOKATA_PG_BELOW_DSN: "postgresql://mokata@localhost:5433/mokata_floor"
+      MOKATA_PG_BELOW_DSN: "postgresql://floor_probe@localhost:5433/mokata_floor"
       PGPASSWORD: "mokata"
       MOKATA_LIVE_DB: "1"
     steps:

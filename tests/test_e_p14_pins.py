@@ -31,7 +31,9 @@ from _ide_pair import pair as _pair  # 0.0.30 F1: a nonce -> a viewer session
 try:
     from starlette.testclient import TestClient
     from mokata.ide import server as SRV
-    from mokata.ide.server import AppState, build_app
+    from mokata.ide import appstate
+    from mokata.ide.server import build_app
+    from mokata.ide.appstate import AppState
     NO_IDE = None
 except ImportError as exc:                       # pragma: no cover - depends on the extras
     NO_IDE = f"the [ide] extra is not installed ({exc})"
@@ -114,7 +116,7 @@ class TheWatcherPushesRunstateWhenARunsRecordMoves(unittest.TestCase):
     def _drive(self, move, ticks):
         """Run `_watch` until `ticks` run-state reads have happened; `move(n)` is called at the start
         of read number n (1 = the priming read) and may write the record. Returns the runstate pushes."""
-        real = SRV._runstate_fp
+        real = appstate._runstate_fp
         calls = {"n": 0}
         state = self.state
 
@@ -125,7 +127,7 @@ class TheWatcherPushesRunstateWhenARunsRecordMoves(unittest.TestCase):
                 state.clients = 0                 # the page left: the watcher exits at its next turn
             return real(root)
 
-        real_all = SRV._fingerprint
+        real_all = appstate._fingerprint
         turns = {"n": 0}
 
         def every_turn(root):
@@ -136,8 +138,8 @@ class TheWatcherPushesRunstateWhenARunsRecordMoves(unittest.TestCase):
                 state.clients = 0
             return real_all(root)
 
-        with mock.patch.object(SRV, "_runstate_fp", fp), mock.patch.object(SRV, "_fingerprint", every_turn):
-            asyncio.run(SRV._watch(self.state))
+        with mock.patch.object(appstate, "_runstate_fp", fp), mock.patch.object(appstate, "_fingerprint", every_turn):
+            asyncio.run(appstate._watch(self.state))
         return [e for e in self.pushed if e.get("kind") == "runstate"]
 
     def _write(self, name):

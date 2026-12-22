@@ -56,9 +56,9 @@
         b.onclick = () => join(s.id);
         li.append(b);
       } else {
-        const rb = el("button", "btn ghost small", "Resume in terminal");
+        const rb = el("button", "btn small", "Resume in terminal");
         rb.type = "button";
-        rb.setAttribute("aria-label", `Resume session ${s.short} in the terminal`);
+        rb.setAttribute("aria-label", `Resume ${s.short}`);
         rb.title = "claude --resume " + s.id;
         rb.onclick = () => { if (MK.openViewing) MK.openViewing(false); if (MK.termStart) MK.termStart("claude", s.id); };
         li.append(rb);
@@ -69,7 +69,7 @@
   }
   async function join(sid) {
     const r = await MK.api("/api/join", { session: sid }).catch(() => null);
-    if (!r || r.error) { toast((r && r.note) || "could not join", true); return; }
+    if (!r || r.error) { toast((r && r.note) || "could not follow", true); return; }
     if (MK.openViewing) MK.openViewing(false);
     setJoined(r.joined);
     toast(r.joined ? `following ${r.joined.slice(0, 8)} — its edits open as it writes them` : "stopped following the session");

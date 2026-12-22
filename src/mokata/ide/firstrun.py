@@ -353,7 +353,7 @@ def _init_job(root: str) -> Dict[str, Any]:
 
 
 def _move_record(root: str) -> None:
-    from .server import _write_record
+    from .serving import _write_record
     from .statedir import user_repo_dir
     from ..winacl import read_private
     from ..errors import RecordRefused

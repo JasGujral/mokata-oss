@@ -52,7 +52,7 @@ RED = "red"
 UNDECIDABLE = "undecidable"
 
 #: Axes that decide WHICH TESTS RUN. A divergence is never acceptable.
-SELECTION_AXES = ("source", "top_level", "pattern", "k_filter")
+SELECTION_AXES = ("source", "top_level", "pattern", "k_filter", "tier")
 #: Axes that decide the CONDITIONS. A divergence is acceptable only when declared.
 ENVIRONMENT_AXES = ("stdin",)
 
@@ -95,7 +95,19 @@ _OPT = {
     "top_level": re.compile(r"(?:^|\s)-t\s+(\S+)"),
     "pattern": re.compile(r"(?:^|\s)-p\s+(?:\"([^\"]*)\"|'([^']*)'|(\S+))"),
     "k_filter": re.compile(r"(?:^|\s)-k\s+(?:\"([^\"]*)\"|'([^']*)'|(\S+))"),
+    "tier": re.compile(r"(?:^|\s)--tier(?:=|\s+)(?:\"([^\"]*)\"|'([^']*)'|(\S+))"),
 }
+
+#: 0.0.32 M0 — `shard_tests.py run --tier` keeps a run to one tier of `tests/_suite_tiers.tsv`, so the
+#: tier decides WHICH TESTS RUN and is a selection axis. A call without it (and every plain
+#: `unittest discover`) runs every module: `all`. A tier spelled as a variable (`--tier "$tier"`,
+#: `--tier "$MOKATA_SUITE_TIER"`) is read as EVERY tier its own text assigns to that name — a shell
+#: `tier="product"` arm or a workflow `NAME: ${{ ... && 'product' || 'all' }}` — one invocation per
+#: value, so each value needs its own counterpart. A variable with no readable assignment stays as
+#: its literal and matches nothing: RED, never a silent `all`.
+TIERS = ("all", "product", "process")
+DEFAULT_TIER = "all"
+_TIER_LITERAL = re.compile(r"[\"'](%s)[\"']" % "|".join(TIERS))
 _STDIN_REDIRECT = re.compile(r"<\s*/dev/null")
 
 #: unittest's own default when `-p` is not given. Written here so an explicit `-p "test*.py"` on one
@@ -106,13 +118,14 @@ DEFAULT_PATTERN = "test*.py"
 class Invocation(object):
     """One `unittest discover` call, split into the axes that can differ."""
 
-    __slots__ = ("source", "top_level", "pattern", "k_filter", "stdin", "where")
+    __slots__ = ("source", "top_level", "pattern", "k_filter", "tier", "stdin", "where")
 
-    def __init__(self, source, top_level, pattern, k_filter, stdin, where):
+    def __init__(self, source, top_level, pattern, k_filter, stdin, where, tier=DEFAULT_TIER):
         object.__setattr__(self, "source", source)
         object.__setattr__(self, "top_level", top_level)
         object.__setattr__(self, "pattern", pattern)
         object.__setattr__(self, "k_filter", k_filter)
+        object.__setattr__(self, "tier", tier)
         object.__setattr__(self, "stdin", stdin)
         object.__setattr__(self, "where", where)
 
@@ -127,15 +140,31 @@ class Invocation(object):
         return getattr(self, name)
 
     def render(self):
-        return ("%s: -s %s -t %s -p %s%s stdin=%s"
+        return ("%s: -s %s -t %s -p %s%s --tier %s stdin=%s"
                 % (self.where, self.source, self.top_level, self.pattern,
-                   (" -k %s" % self.k_filter) if self.k_filter else "", self.stdin))
+                   (" -k %s" % self.k_filter) if self.k_filter else "", self.tier, self.stdin))
 
     def __repr__(self):
         return "<Invocation %s>" % self.render()
 
 
-def _one(tail, where):
+def tier_values(raw, code):
+    """The tiers a `--tier` argument can take, read from `code` when it is a variable."""
+    if raw is None:
+        return (DEFAULT_TIER,)
+    if not raw.startswith("$"):
+        return (raw,)
+    name = raw.lstrip("$").strip("{}")
+    found = []
+    for m in re.finditer(r"(?<![A-Za-z0-9_])%s\s*[:=]\s*([^\n]*)" % re.escape(name), code):
+        for lit in _TIER_LITERAL.findall(m.group(1)):
+            if lit not in found:
+                found.append(lit)
+    return tuple(found) or (raw,)
+
+
+def _one(tail, where, code=""):
+    """Every `Invocation` one call can be — one per tier value (see `tier_values`)."""
     def grab(name):
         m = _OPT[name].search(tail)
         if m is None:
@@ -144,8 +173,8 @@ def _one(tail, where):
 
     source = grab("source")
     if source is None:
-        return None
-    return Invocation(
+        return ()
+    return tuple(Invocation(
         source=source,
         # unittest defaults `-t` to `-s` when it is not given; recording the default rather than
         # `None` keeps "not passed" and "passed the same value" from reading as a divergence.
@@ -153,7 +182,7 @@ def _one(tail, where):
         pattern=grab("pattern") or DEFAULT_PATTERN,
         k_filter=grab("k_filter"),
         stdin="/dev/null" if _STDIN_REDIRECT.search(tail) else "inherited",
-        where=where)
+        where=where, tier=tier) for tier in tier_values(grab("tier"), code))
 
 
 def invocations(text, where):
@@ -166,13 +195,9 @@ def invocations(text, where):
     code = code_text(text)
     out = []
     for m in _DISCOVER_CALL.finditer(code):
-        inv = _one(m.group("tail"), where)
-        if inv is not None:
-            out.append(inv)
+        out.extend(_one(m.group("tail"), where, code))
     for m in _SHARD_CALL.finditer(code):
-        inv = _one(m.group("tail"), where + " (sharded)")
-        if inv is not None:
-            out.append(inv)
+        out.extend(_one(m.group("tail"), where + " (sharded)", code))
     return tuple(out)
 
 

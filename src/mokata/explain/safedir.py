@@ -23,6 +23,7 @@ import secrets as _secrets
 import stat
 from typing import List, Optional, Sequence
 
+from .. import filemode
 from ..errors import MokataError
 
 _DIR_FD = (os.open in os.supports_dir_fd and os.stat in os.supports_dir_fd
@@ -123,7 +124,8 @@ class SafeDir:
         """Atomic: an `O_EXCL|O_NOFOLLOW` temp file in THIS directory, then `os.replace` within it. A
         PRIVATE directory's temp is born owner-only through `winacl` (with this held fd); a plain one
         keeps the folder's access (the umask on POSIX) — a page committed into the repo or a run record
-        is not a secret (0.0.28 C1, note C H3)."""
+        is not a secret (0.0.28 C1, note C H3). The plain temp is born `0o600` and set to what a plain
+        `open()` would give through `filemode` (0.0.32 CQL), so it is never more open than that."""
         _check_part(name)
         tmp = f".tmp-{_secrets.token_hex(6)}"
         if self.private:
@@ -134,12 +136,14 @@ class SafeDir:
             flags = (os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
                      | getattr(os, "O_BINARY", 0))
             if self.fd is not None:
-                fd = os.open(tmp, flags, 0o666, dir_fd=self.fd)
+                fd = os.open(tmp, flags, 0o600, dir_fd=self.fd)
             else:
-                fd = os.open(os.path.join(self.path, tmp), flags, 0o666)
+                fd = os.open(os.path.join(self.path, tmp), flags, 0o600)
         done = False
         try:
             with os.fdopen(fd, "wb") as fh:
+                if not self.private:
+                    filemode.set_plain(fh.fileno())
                 fh.write(data)
                 fh.flush()
                 os.fsync(fh.fileno())

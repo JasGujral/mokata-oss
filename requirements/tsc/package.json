@@ -1,0 +1,9 @@
+{
+  "name": "mokata-tsc",
+  "private": true,
+  "description": "CI-only: the pinned TypeScript that type-checks the IDE front end (doc 115). Never a runtime dependency; users never need Node.",
+  "license": "Apache-2.0",
+  "devDependencies": {
+    "typescript": "6.0.3"
+  }
+}

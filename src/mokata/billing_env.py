@@ -36,13 +36,13 @@ import os
 from typing import List, Mapping, Optional
 
 #: Claude Code's own precedence order, highest first (both outrank the subscription login).
-BILLING_ENV = ("ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY")
+LOGIN_OVERRIDE_ENV = ("ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY")
 
 
-def billing_overrides(environ: Optional[Mapping[str, str]] = None) -> List[str]:
+def login_overrides(environ: Optional[Mapping[str, str]] = None) -> List[str]:
     """The NAMES of the set, non-empty variables that would move Claude Code off the login."""
     env = os.environ if environ is None else environ
-    return [name for name in BILLING_ENV if bool((env.get(name) or "").strip())]
+    return [name for name in LOGIN_OVERRIDE_ENV if bool((env.get(name) or "").strip())]
 
 
 def notice(names: List[str]) -> str:
@@ -60,10 +60,10 @@ def terminal_preface(program: str, environ: Optional[Mapping[str, str]] = None) 
     (and always for the user's shell, which is theirs to run as they like)."""
     if program != "claude":
         return b""
-    names = billing_overrides(environ)
+    names = login_overrides(environ)
     if not names:
         return b""
     return ("\x1b[33mmokata: " + notice(names) + "\x1b[0m\r\n").encode("utf-8")
 
 
-__all__ = ["BILLING_ENV", "billing_overrides", "notice", "terminal_preface"]
+__all__ = ["LOGIN_OVERRIDE_ENV", "login_overrides", "notice", "terminal_preface"]

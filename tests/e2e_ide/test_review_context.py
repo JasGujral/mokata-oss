@@ -145,6 +145,23 @@ class TheReviewContextWorks(H.IdeFlow):
         p.click("#hk-menu [data-item='blame']")
         p.wait_for_selector("#diff .rv-blame", state="detached")
 
+    def test_2b_an_open_blame_stays_open_when_the_page_says_again_what_it_views(self):
+        """The release PR's Firefox red: every refresh, and opening Viewing ▾, re-announces the source. That
+        restored an open blame by TOGGLING it, so the blame the person was reading closed by itself."""
+        p = self.page
+        p.click("#diff section.hunk .hk-btn")
+        p.click("#hk-menu [data-item='blame']")
+        p.wait_for_selector("#diff .rv-blame .rv-history")
+        for _ in range(2):
+            p.evaluate("MK.renderViewing()")
+            self.assertEqual(1, p.locator("#diff section.hunk").first.locator(".rv-blame").count())
+        p.click("#diff section.hunk .hk-btn")
+        self.assertEqual("Hide blame", p.text_content("#hk-menu [data-item='blame']"))
+        p.click("#hk-menu [data-item='blame']")
+        p.wait_for_selector("#diff .rv-blame", state="detached")
+        p.evaluate("MK.renderViewing()")
+        self.assertEqual(0, p.locator("#diff .rv-blame").count(), "a blame the person closed stays closed")
+
     def test_3_tests_by_ac_groups_flags_and_re_runs_under_proof(self):
         """UX-SIMPLIFY #35: Tests by AC is part of Review › Proof (the same change set)."""
         p = self.page

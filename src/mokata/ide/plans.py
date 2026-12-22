@@ -36,12 +36,13 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from ..repo_paths import name_of
 from ..test_runs import mapped_tests
-from .server import BadRequest
+from .web import BadRequest
+from .paging import PAGE_MAX, window
 from ..plugin_runtime import localize_commands
 
 RUN_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$")
 SOURCES = ("local", "team")
-MAX_RUNS = 200            # the run chooser lists at most this many (most recent first)
+MAX_RUNS = PAGE_MAX       # one page of the run chooser (most recent first); `offset` reaches the rest
 MAX_EVENTS = 400          # lifecycle marks per run
 MAX_TEXT = 4000           # any one free-text field the page renders
 LEDGER_BYTE_CAP = 4 * 1024 * 1024
@@ -271,7 +272,8 @@ def _tier(sd: str, rid: str, drafts: Dict[str, Any]) -> int:
     return 1 if os.path.isfile(os.path.join(sd, APPROACH_PREFIX + rid + ".json")) else 0
 
 
-def local_runs(root: str, focus: Optional[str] = None) -> Dict[str, Any]:
+def local_runs(root: str, focus: Optional[str] = None, offset: Optional[int] = None,
+               limit: int = MAX_RUNS) -> Dict[str, Any]:
     """The run chooser. PLAN-VISIBLE (0.0.25): runs that hold a plan or a spec come FIRST, then
     the rest by recency — and a run with a spec (emitted, or drafted and awaiting approval)
     ahead of a run with only an approach. A long-lived repo collects thousands of runs; ordered
@@ -283,7 +285,8 @@ def local_runs(root: str, focus: Optional[str] = None) -> Dict[str, Any]:
     drafts = pending_specs(root)
     tier = {r: _tier(sd, r, drafts) for r in every}
     planned = {r for r, t in tier.items() if t}
-    ids = sorted(every, key=lambda r: (tier[r], _recency(root, r)), reverse=True)[:MAX_RUNS]
+    ranked = sorted(every, key=lambda r: (tier[r], _recency(root, r)), reverse=True)
+    ids, placed = window(ranked, offset, limit)            # 0.0.32 H7b (ST-6): paged, never cut
     by_run = _sessions_by_run(root)
     rows = []
     for rid in ids:
@@ -298,10 +301,10 @@ def local_runs(root: str, focus: Optional[str] = None) -> Dict[str, Any]:
                      "has_plan": rid in planned,
                      "sessions": by_run.get(rid, []), "updated": _recency(root, rid)})
     return {"sample": False, "source": "local", "runs": rows,
-            "default": _default_run(root, ids, planned, focus),
+            "default": _default_run(root, ranked[:MAX_RUNS], planned, focus),
             "counts": {"total": len(every), "with_plan": len(planned),
                        "with_spec": sum(1 for t in tier.values() if t == 2), "listed": len(ids)},
-            "team": team_mode(root)}
+            "team": team_mode(root), **placed}
 
 
 def _default_run(root: str, ids: List[str], planned: "set | None" = None,
@@ -332,7 +335,6 @@ def _default_run(root: str, ids: List[str], planned: "set | None" = None,
 # ----------------------------------------------------------------------------- saved plan files
 SAVED_SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 SAVED_WHERE = ("internal", "exported")
-MAX_SAVED_PLANS = 200
 MAX_PLAN_BYTES = 256 * 1024
 
 
@@ -359,8 +361,8 @@ def _saved_file(root: str, where: str, slug: str) -> Optional[str]:
     return path
 
 
-def saved_plans(root: str) -> Dict[str, Any]:
-    """Every saved plan file, newest first — READ-ONLY (names + mtimes, no content)."""
+def saved_plans(root: str, offset: Optional[int] = None, limit: int = PAGE_MAX) -> Dict[str, Any]:
+    """Every saved plan file, newest first, one page at a time — READ-ONLY (names + mtimes)."""
     from ..plans import list_plans
     rows: List[Dict[str, Any]] = []
     for where, base in _saved_dirs(root).items():
@@ -377,7 +379,8 @@ def saved_plans(root: str) -> Dict[str, Any]:
             rows.append({"slug": slug, "where": where, "updated": mt,
                          "path": str(name_of(path, root))})
     rows.sort(key=lambda r: r["updated"], reverse=True)
-    return {"plans": rows[:MAX_SAVED_PLANS], "total": len(rows),
+    shown, placed = window(rows, offset, limit)
+    return {"plans": shown, **placed,
             "dirs": {w: str(name_of(d, root))
                      for w, d in _saved_dirs(root).items()}}
 
@@ -487,7 +490,7 @@ def _bundle_run(b: Dict[str, Any]) -> Optional[str]:
     return rid if isinstance(rid, str) and RUN_ID_RE.match(rid) else None
 
 
-def team_runs(root: str) -> Dict[str, Any]:
+def team_runs(root: str, offset: Optional[int] = None, limit: int = MAX_RUNS) -> Dict[str, Any]:
     mode = team_mode(root)
     if not mode["configured"]:
         raise BadRequest("this repository is not team-connected — the team source is not "
@@ -515,8 +518,9 @@ def team_runs(root: str) -> Dict[str, Any]:
         if rid not in rows or row["created"] > rows[rid]["created"]:
             rows[rid] = row
     ordered = sorted(rows.values(), key=lambda r: r["created"], reverse=True)
-    return {"sample": False, "source": "team", "state": "ok", "runs": ordered,
-            "default": ordered[0]["id"] if ordered else None, "team": mode}
+    shown, placed = window(ordered, offset, limit)
+    return {"sample": False, "source": "team", "state": "ok", "runs": shown,
+            "default": ordered[0]["id"] if ordered else None, "team": mode, **placed}
 
 
 # ----------------------------------------------------------------------------- the plan + spec

@@ -68,7 +68,7 @@
   "topic": "refunds"
  },
  "ci_check": "mokata PR check — BLOCKED\n  [PASS] completeness passed (all 1 acceptance criteria map to tests (RED-before-GREEN traceability))\n      refunds: AC1 -> test_neg\n  [BLOCK] spec-awareness blocked — this change affects 3 saved spec(s)/decision(s)\n    -> to unblock: confirm (amend/supersede) the affected spec(s)/decision(s) through the deviation gate (`mokata spec-check`), or re-plan so they aren't broken\n      - affects spec 'refunds' (via price) — a saved acceptance criterion covers this surface\n      - affects spec 'refunds' (via price) — a saved acceptance criterion covers this surface\n      - affects spec 'pricing' (via shop/pricing.py) — a saved acceptance criterion covers this surface\n  [absent] spec-drift NOT CHECKED — anchors match, but the tests of 1 spec(s) (pricing) were NOT graded: they record no tests — re-emit the spec (`mokata spec emit`) so it records its own tests (2 committed spec(s) in .mokata/specs/)\n  evidence: Committed run records: not opted in — no `.mokata/runs/` in this repo, so this check has no ledger or committed evidence to show (not 'none found'). Commit a run's record with `mokata evidence commit --run <id>`.",
- "committed_spec_bytes": "{\n  \"approach\": \"extend\",\n  \"assumptions\": [],\n  \"clarifications\": [],\n  \"criteria\": [\n    {\n      \"id\": \"AC1\",\n      \"text\": \"price refuses negatives\"\n    }\n  ],\n  \"domains\": [],\n  \"plan_hash\": \"sha256:<HEX>\",\n  \"run_id\": \"r1\",\n  \"tasks\": [\n    {\n      \"ac_ids\": [\n        \"AC1\"\n      ],\n      \"consumes\": \"\",\n      \"depends_on\": [],\n      \"files\": [],\n      \"id\": \"T1\",\n      \"parallel\": false,\n      \"produces\": \"\",\n      \"scope\": [\n        \"*\"\n      ],\n      \"title\": \"the change\"\n    }\n  ],\n  \"tests\": [\n    {\n      \"ac_ids\": [\n        \"AC1\"\n      ],\n      \"name\": \"tests/test_refund.py::test_neg\"\n    }\n  ],\n  \"title\": \"refunds\",\n  \"version\": 1\n}\n",
+ "committed_spec_bytes": "{\n  \"approach\": \"extend\",\n  \"assumptions\": [],\n  \"clarifications\": [],\n  \"criteria\": [\n    {\n      \"id\": \"AC1\",\n      \"text\": \"price refuses negatives\"\n    }\n  ],\n  \"domains\": [],\n  \"non_goals\": [],\n  \"plan_hash\": \"sha256:<HEX>\",\n  \"run_id\": \"r1\",\n  \"tasks\": [\n    {\n      \"ac_ids\": [\n        \"AC1\"\n      ],\n      \"consumes\": \"\",\n      \"depends_on\": [],\n      \"files\": [],\n      \"id\": \"T1\",\n      \"parallel\": false,\n      \"produces\": \"\",\n      \"scope\": [\n        \"*\"\n      ],\n      \"title\": \"the change\"\n    }\n  ],\n  \"tests\": [\n    {\n      \"ac_ids\": [\n        \"AC1\"\n      ],\n      \"name\": \"tests/test_refund.py::test_neg\"\n    }\n  ],\n  \"title\": \"refunds\",\n  \"version\": 1\n}\n",
  "emitted_spec": {
   "approach": "extend",
   "assumptions": [],
@@ -80,6 +80,7 @@
    }
   ],
   "domains": [],
+  "non_goals": [],
   "plan_hash": "sha256:<HEX>",
   "tasks": [
    {

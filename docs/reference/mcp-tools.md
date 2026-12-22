@@ -1227,7 +1227,7 @@ Example: `skills({})`
 
 Amend the emitted spec when work needs to change what was approved; the run drops back to the spec phase until a human approves.
 
-Calling it blocks development writes at once. Send the WHOLE amended spec (title, criteria, tests, tasks, scope) plus `reason`; `item` names a deferred item being released. The amendment must re-pass completeness and, if scope widens, the blast radius. It lands as the next version with the diff recorded; new criteria then owe a failing test. A request for deferred work is permission to ask, never to build.
+Calling it blocks development writes at once. Send the WHOLE amended spec (title, criteria, tests, tasks, scope, non_goals) plus `reason`; `item` names a deferred item being released. The amendment must re-pass completeness and, if scope widens, the blast radius. It lands as the next version with the diff recorded; new criteria then owe a failing test. A request for deferred work is permission to ask, never to build.
 
 Returns: `proposed` with a `proposal_id` and the diff, then `committed` with `version`; or `blocked` naming the gate and how to abort.
 Errors: refused (invalid_input) when the amended spec is malformed.
@@ -1248,6 +1248,7 @@ Outcomes: "proposed" is WAITING ON A HUMAN — nothing written; relay the `await
 | `item` | string |  | "" |  | Id of the deferred item this amendment releases, if any. |
 | `clarifications` | array of Clarification |  | null |  | At most 5 recorded clarifying questions with their answers. |
 | `assumptions` | array of Assumption |  | null |  | Assumptions covering any unanswered clarification. |
+| `non_goals` | array of string |  | null |  | What this change will NOT do, one item each; [] states there are none. Required. Put the enforceable ones in `scope.deferred` too. |
 | `route` | string |  | "" |  | "standard" to leave the small route (a person approves it); omit to keep the run's route. |
 | `proposal_id` | string |  | "" |  | Id of a proposal a human approved with `mokata approve <id>`; leave empty on the first call. |
 
@@ -1283,7 +1284,7 @@ Example: `spec_check({})`
 
 Emit the spec for this run: record acceptance criteria, their tests and the task plan as one human-approved write.
 
-Call it once the approach is agreed and before any implementation. Every criterion needs a test (`tests[].ac_ids`) and a task (`tasks[].ac_ids`); each task scope must sit inside `scope.authorized`. A `ui` criterion also needs all five `states`. Re-emitting supersedes the earlier version, unless work is already in flight; then use `spec_amend`. To commit after a human approves, call again with `proposal_id` ALONE: the approved payload is committed exactly as approved (re-sending it is optional; a payload that differs is refused as `content-changed`).
+Call it once the approach is agreed and before any implementation. State `non_goals` (what this change will not do; [] for none). Every criterion needs a test (`tests[].ac_ids`) and a task (`tasks[].ac_ids`); each task scope must sit inside `scope.authorized`. A `ui` criterion also needs all five `states`. Re-emitting supersedes the earlier version, unless work is already in flight; then use `spec_amend`. To commit after a human approves, call again with `proposal_id` ALONE: the approved payload is committed exactly as approved (re-sending it is optional; a payload that differs is refused as `content-changed`).
 
 Returns: `proposed` with a `proposal_id` (the spec itself is not written yet), then `committed` with `version` and `ac_count`; or `blocked` naming the gate that refused.
 Errors: refused (invalid_input) when the payload is malformed, a required field is missing with no `proposal_id`, or a bare `proposal_id` has no saved payload.
@@ -1302,6 +1303,7 @@ Outcomes: "proposed" is WAITING ON A HUMAN — nothing written; relay the `await
 | `scope` | Scope |  | null |  | Machine-checkable boundary; omit and the spec is not policed. |
 | `clarifications` | array of Clarification |  | null |  | At most 5 recorded clarifying questions with their answers. |
 | `assumptions` | array of Assumption |  | null |  | Assumptions covering any unanswered clarification. |
+| `non_goals` | array of string |  | null |  | What this change will NOT do, one item each; [] states there are none. Required. Put the enforceable ones in `scope.deferred` too. |
 | `route` | string |  | "" |  | "small" for a change of at most 3 existing files, 3 criteria, 1 task and 40 lines (no brainstorm; re-measured at review, ship and merge); omit for the standard route. |
 | `proposal_id` | string |  | "" |  | Id of a proposal a human approved with `mokata approve <id>`; leave empty on the first call. |
 

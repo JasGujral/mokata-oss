@@ -36,6 +36,7 @@ from pathlib import Path
 from unittest import mock
 
 import _support  # noqa: F401  (puts src/ on the path)
+import _split_family as _SF
 
 from mokata import harvest as H
 from mokata import perf, schema
@@ -57,7 +58,7 @@ def _silent(*_a, **_k):
 def _fresh(code: str, cwd: str = None, stdin: str = "") -> subprocess.CompletedProcess:
     """Run `code` in a FRESH interpreter with this tree's `src/` first — the hook's own situation."""
     env = dict(os.environ, PYTHONPATH=SRC)
-    return subprocess.run([sys.executable, "-c", code], input=stdin, cwd=cwd, env=env, text=True,
+    return subprocess.run([sys.executable, "-c", code], input=stdin, cwd=cwd, env=_support.child_env(env), text=True,
                           encoding="utf-8", capture_output=True, timeout=120, **hidden())
 
 
@@ -331,13 +332,14 @@ class TheFastPathIsSoundAgainstTheResolver(unittest.TestCase):
             for extra in (["--via-plugin"],):
                 env = dict(os.environ, PYTHONPATH=SRC, MOKATA_HOOK_SPOOL=spool)
                 p = subprocess.run([sys.executable, "-c", code, sub, *extra], input=payload,
-                                   cwd=d, env=env, text=True, encoding="utf-8",
+                                   cwd=d, env=_support.child_env(env), text=True, encoding="utf-8",
                                    capture_output=True, timeout=60, **hidden())
                 self.assertEqual(0, p.returncode, (sub, p.stderr))
                 self.assertEqual("", p.stdout, sub)
                 mods, dc = p.stderr.rsplit("MODS ", 1)[1].rsplit(" ", 1)
                 want = (["mokata_emit"] if sub in DEFERRED + SYNC_OBSERVE
-                        else ["mokata", "mokata.hook_cli", "mokata.swallow", "mokata_emit"])
+                        else sorted(["mokata", "mokata.swallow", "mokata_emit"]
+                            + ["mokata." + f[:-3] for f in _SF.family_paths("hook_cli.py")]))
                 self.assertEqual(want, json.loads(mods), sub)
                 self.assertEqual("False", dc, sub)
                 self.assertFalse(os.path.exists(os.path.join(d, ".mokata")), sub)
@@ -368,7 +370,7 @@ class TheFastPathIsSoundAgainstTheResolver(unittest.TestCase):
             with open(err, "wb") as fe:
                 tree = spawn_jobbed([sys.executable, "-m", "mokata_emit", "stop", "--via-plugin"],
                                     stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=fe,
-                                    cwd=d, env=env)
+                                    cwd=d, env=_support.child_env(env))
                 try:
                     tree.proc.stdin.write(payload.encode("utf-8"))
                     tree.proc.stdin.close()
@@ -621,7 +623,7 @@ class HookBudgetHoldsForEveryWiredHook(unittest.TestCase):
             mark = _refresh_mark(d) if sub == "session-start" else None
             t0 = time.perf_counter()
             p = subprocess.run(argv, input=payload, cwd=d,
-                               env=env, capture_output=True, timeout=60, **hidden())
+                               env=_support.child_env(env), capture_output=True, timeout=60, **hidden())
             t1 = time.perf_counter()
             _wait_drained(spool)
             if sub == "session-start":

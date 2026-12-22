@@ -204,7 +204,7 @@
     bar.setAttribute("role", "search");
     input = document.createElement("input");
     input.id = "find-input"; input.autocomplete = "off"; input.spellcheck = false;
-    input.placeholder = "Find"; input.setAttribute("aria-label", "Find in this view");
+    input.placeholder = "Find"; input.setAttribute("aria-label", "Find");
     bCase = btn("Aa", "Match case"); bRe = btn(".*", "Regular expression");
     toggle(bCase, "caseSensitive"); toggle(bRe, "regex");
     count = document.createElement("span"); count.className = "fb-count small dim"; count.setAttribute("aria-live", "polite");

@@ -111,7 +111,8 @@ def fixture(d: str) -> None:
 
 def client(root: str, demo: bool = False, features=None):
     from starlette.testclient import TestClient
-    from mokata.ide.server import AppState, build_app
+    from mokata.ide.server import build_app
+    from mokata.ide.appstate import AppState
     state = AppState(root, TOKEN, PORT, None, demo)
     app = build_app(state) if features is None else build_app(state, features=features)
     c = TestClient(app, base_url=BASE, follow_redirects=False)
@@ -121,6 +122,20 @@ def client(root: str, demo: bool = False, features=None):
     # 202 sets `sync_ms` itself, which `Following` honours. Before, a slow runner answered
     # `/api/impact` with 202 and the probe graded the box's speed, not the contract.
     return Following(c), app, state
+
+
+@contextlib.contextmanager
+def unlocked(c, state):
+    """0.0.32 H7b (EXPLAIN-HANDOFF-NO-GRANT): `c` holds a LIVE terminal unlock for the block — the
+    unlock cookie, and the pairing's grant judged live — then neither (a class-level client)."""
+    from unittest import mock
+    import time
+    c.cookies.set(state.unlock_cookie, "unlock-cookie")
+    try:
+        with mock.patch.object(type(state.pairing), "live", return_value=time.time() + 60):
+            yield
+    finally:
+        c.cookies.delete(state.unlock_cookie)
 
 
 def send(c, entry, probe):
@@ -421,7 +436,7 @@ class AFeatureIsOneModuleBehindTheSameDoors(_Fixture):
 
     def test_a_json_feature_read_gets_the_core_error_discipline(self):
         def bad(r):
-            from mokata.ide.server import BadRequest
+            from mokata.ide.web import BadRequest
             raise BadRequest("give me an x")
         c, _a, _s = client(self.d, features=[_feature("b", "/api/bad", handler=bad)])
         r = c.get("/api/bad")
@@ -521,14 +536,16 @@ class ThePageLoadsFeatureFiles(_Fixture):
 
     def test_a_new_feature_file_is_loaded_and_served_and_nothing_else_is(self):
         from mokata.ide import server
+        from mokata.ide import web
         with tempfile.TemporaryDirectory() as d:
             for n in ("zz-new.js", "zz-new.css", "Bad Name.js", "notes.txt"):
                 Path(d, n).write_text("/* x */\n", encoding="utf-8")
-            old = server.FEATURES_DIR
-            server.FEATURES_DIR = d
+            old = web.FEATURES_DIR
+            web.FEATURES_DIR = d
             try:
+                got = web.feature_assets()
                 self.assertEqual({"scripts": ["zz-new.js"], "styles": ["zz-new.css"]},
-                                 server.feature_assets())
+                                 {k: got[k] for k in ("scripts", "styles")})
                 c, _a, _s = client(self.d)
                 html = c.get("/").text
                 self.assertIn('<script src="/static/features/zz-new.js"></script>', html)
@@ -537,13 +554,13 @@ class ThePageLoadsFeatureFiles(_Fixture):
                 for bad in ("notes.txt", "Bad%20Name.js", "..%2Fapp.js", "..%2F..%2Fserver.py"):
                     self.assertEqual(404, c.get("/static/features/" + bad).status_code, bad)
             finally:
-                server.FEATURES_DIR = old
+                web.FEATURES_DIR = old
 
     def test_a_lost_marker_is_loud(self):
         from mokata.errors import MokataError
-        from mokata.ide.server import render_index
+        from mokata.ide.web import render_index
         with self.assertRaises(MokataError):
-            render_index("<html></html>", {"scripts": ["a.js"], "styles": []})
+            render_index("<html></html>", {"scripts": ["a.js"], "styles": [], "modules": []})
 
     def test_feature_scripts_meet_the_no_markup_no_network_bar(self):
         feats = STATIC / "features"

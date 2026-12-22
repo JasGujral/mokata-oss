@@ -1,23 +1,23 @@
 /* mokata ide — the approval card (0.0.26 P38). Brand tokens only (app.css :root). */
-.ap-list { display: flex; flex-direction: column; gap: 8px; }
-.ap-review { margin: 10px 16px 0; }
+.ap-list { display: flex; flex-direction: column; gap: var(--sp-2); }
+.ap-review { margin: var(--sp-2) var(--sp-4) 0; }
 .ap-title { color: var(--amber); font-weight: 600; }
-.ap-card { border: 1px solid var(--amber-line); border-radius: 8px; padding: 8px 10px; background: var(--panel); }
+.ap-card { border: 1px solid var(--amber-line); border-radius: var(--r-2); padding: var(--sp-2) var(--sp-2); background: var(--panel); }
 .ap-card.st-approved, .ap-card.st-used { border-color: var(--accent); }
 .ap-card.st-rejected, .ap-card.st-expired { border-color: var(--line2); opacity: .85; }
-.ap-head { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
-.ap-badge { font-size: 11px; border: 1px solid currentColor; border-radius: 999px; padding: 0 6px; color: var(--amber); }
+.ap-head { display: flex; gap: var(--sp-1); align-items: baseline; flex-wrap: wrap; }
+.ap-badge { font-size: var(--fs-1); border: 1px solid currentColor; border-radius: var(--r-2); padding: 0 var(--sp-1); color: var(--amber); }
 .ap-card.st-approved .ap-badge, .ap-card.st-used .ap-badge { color: var(--accent-ink); }
 .ap-render { max-height: 220px; overflow: auto; white-space: pre-wrap; background: var(--bg); border: 1px solid var(--line);
-  border-radius: 6px; padding: 6px 8px; margin: 6px 0; }
-.ap-acts { gap: 6px; flex-wrap: wrap; }
+  border-radius: var(--r-1); padding: var(--sp-1) var(--sp-2); margin: var(--sp-1) 0; }
+.ap-acts { gap: var(--sp-1); flex-wrap: wrap; }
 /* 0.0.30 TR-1 — the masked passphrase field (`MK.passphraseField`, reused by the terminal tier) */
-.pf-row { gap: 6px; margin-top: 6px; flex-wrap: wrap; align-items: center; }
+.pf-row { gap: var(--sp-1); margin-top: var(--sp-1); flex-wrap: wrap; align-items: center; }
 .pf-label { flex-basis: 100%; }
 .pf-input { width: 24ch; max-width: 100%; }
 .pf-input:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
-.pf-error { flex-basis: 100%; margin: 2px 0 0; color: var(--del); }
+.pf-error { flex-basis: 100%; margin: 1px 0 0; color: var(--del); }
 .ap-head:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .ap-note.bad { color: var(--del); }
-.ap-cmd { display: inline-block; font-family: var(--mono); font-size: 12px; margin-top: 2px; }
-.ap-ledger { margin: 4px 0 0; padding-left: 16px; color: var(--text2); }
+.ap-cmd { display: inline-block; font-family: var(--mono); font-size: var(--fs-1); margin-top: 1px; }
+.ap-ledger { margin: var(--sp-1) 0 0; padding-left: var(--sp-4); color: var(--text2); }

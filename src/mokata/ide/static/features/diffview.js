@@ -421,7 +421,7 @@
     const can = f.ctx && Object.keys(f.ctx).length > 0;
     function left() { return st.hi === null ? null : st.hi - st.lo + 1; }
     function mk(text, title, act) {
-      const b = el("button", "btn ghost small dv-more", text);
+      const b = el("button", "btn small dv-more", text);
       b.type = "button"; b.title = title; b.dataset.act = act;
       b.onclick = () => run(act);
       return b;
@@ -1033,20 +1033,33 @@
   function mountTools() {
     const bar = document.querySelector("#view-review .bar");
     if (!bar || tools) return;
-    tools = el("div", "dv-tools");
-    tools.setAttribute("role", "group");
-    tools.setAttribute("aria-label", "Diff view");
+    // H5a (RD-2): Unified/Split and Ignore whitespace are ONE quiet "View" control — a disclosure
+    // whose panel holds the three options; it stays open while you pick, Escape closes it.
+    tools = el("details", "dv-tools");
+    const sum = el("summary", "seg dv-view", "View");
+    sum.title = "how the diff is shown: unified or split, whitespace shown or ignored";
+    const opts = el("div", "dv-opts");
+    opts.setAttribute("role", "group");
+    opts.setAttribute("aria-label", "Diff view");
     for (const [mode, label, title] of [["unified", "Unified", "one column: removed and added lines in order"], ["split", "Split", "two columns: before on the left, after on the right"]]) {
       const b = el("button", "seg", label);
       b.type = "button"; b.dataset.mode = mode; b.title = title;
       b.onclick = () => setMode(mode);
-      tools.append(b);
+      opts.append(b);
     }
     const w = el("button", "seg dv-ws", "Ignore whitespace");
     w.type = "button";
     w.title = "show whitespace-only line changes as unchanged — the count of what is hidden is shown";
     w.onclick = () => setWs(dv.ws !== "ignore", w);
-    tools.append(w);
+    opts.append(w);
+    tools.append(sum, opts);
+    tools.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && tools.open) { e.stopPropagation(); tools.open = false; sum.focus(); }
+    });
+    // a press anywhere else closes it (it never sits over the page it describes)
+    document.addEventListener("pointerdown", (e) => {
+      if (tools && tools.open && !tools.contains(/** @type {Node} */ (e.target))) tools.open = false;
+    }, true);
     const at = MK.$("hunk-count");
     bar.insertBefore(tools, at || null);
     paintTools();

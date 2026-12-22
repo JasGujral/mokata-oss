@@ -298,13 +298,31 @@ class TestG1Consent(unittest.TestCase):
                             and os.path.splitext(os.path.basename(str(a[0])))[0] == "mokata")
                 # 0.0.29 UNWIRE-HARNESS-LEAVES-RESIDUE: the third named program is git's own
                 # read-only `check-ignore` (does git already ignore `.claude/worktrees/`?).
+                # 0.0.32 H7b r1: it goes through the git PARSE door; the door's own read of the
+                # user's meaning keys (`git config --show-scope … --get-regexp <MEANING_RE>`) is the
+                # fourth named program — read-only, and its pattern is read from the door. (r2: the
+                # door forwards no `-c` pairs any more; the verb parser still skips any `-c`.)
+                from mokata import git_parse
+
+                def _verb(a):
+                    rest = list(a[3:])
+                    while rest[:1] == ["-c"]:
+                        rest = rest[2:]
+                    return rest
+
                 def _git_ignore_probe(a):
-                    return (len(a) == 6 and os.path.basename(str(a[0])) == "git"
-                            and a[1] == "-C" and a[3:5] == ["check-ignore", "-q"])
+                    return (len(a) >= 6 and os.path.basename(str(a[0])) == "git"
+                            and a[1] == "-C" and _verb(a)[:2] == ["check-ignore", "-q"]
+                            and len(_verb(a)) == 3)
+
+                def _git_parse_door_read(a):
+                    return (len(a) >= 4 and os.path.basename(str(a[0])) == "git"
+                            and a[1] == "-C" and a[3] == "config"
+                            and a[-1] == git_parse.MEANING_RE)
                 stray = [a for a in spawned
                          if not os.path.basename(str(a[0] if a else "")).startswith(
                              harness_setup.MCP_COMMAND) and not _shadow_probe(a)
-                         and not _git_ignore_probe(a)]
+                         and not _git_ignore_probe(a) and not _git_parse_door_read(a)]
                 self.assertEqual(stray, [],
                                  f"a --yes init spawned something other than the "
                                  f"`{harness_setup.MCP_COMMAND}` probe: {stray}")

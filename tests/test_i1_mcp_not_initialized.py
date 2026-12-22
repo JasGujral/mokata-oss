@@ -17,6 +17,7 @@ import json
 import os
 import shutil
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -25,6 +26,7 @@ import _mcp_sdk
 import _mcp_stdio as H
 
 from mokata.mcp import server as MS  # noqa: E402
+from mokata.mcp import calls, registration
 from mokata.mcp import status as ST  # noqa: E402
 
 
@@ -53,6 +55,11 @@ class TestI1_NotInitializedIsRefusedWithInit(unittest.TestCase):
             verdict = srv.settle(ids)
             replies = {name: H.payload(srv.reply(rid)) for rid, name in ids.items()}
             srv.request("ping")
+            # The line is written by the registration thread, which no reply waits for.
+            deadline = time.monotonic() + 60
+            while (registration.NOT_INITIALIZED_NOTICE not in srv.stderr_text()
+                   and srv.p.poll() is None and time.monotonic() < deadline):
+                time.sleep(0.05)
             err = srv.stderr_text()
         finally:
             srv.close()
@@ -68,7 +75,7 @@ class TestI1_NotInitializedIsRefusedWithInit(unittest.TestCase):
             self.assertIs(out["retryable"], False, name)
             self.assertNotIn(repo, json.dumps(out), f"{name} echoed the repo path")
             self.assertNotIn("retry", out["hint"].replace("re-call", ""), name)
-        self.assertEqual(err.count(MS.NOT_INITIALIZED_NOTICE), 1, err)
+        self.assertEqual(err.count(registration.NOT_INITIALIZED_NOTICE), 1, err)
         self.assertNotIn("DEGRADED", err)
         self.assertNotIn("temp_local", err)
 
@@ -78,8 +85,8 @@ class TestI1_RegistrationOfAnUninitializedRepo(unittest.TestCase):
     files nothing as degraded; a real IO failure stays DEGRADED and carries its detail."""
 
     def setUp(self):
-        MS._NOT_INITIALIZED_SAID.clear()
-        self.addCleanup(MS._NOT_INITIALIZED_SAID.clear)
+        registration._NOT_INITIALIZED_SAID.clear()
+        self.addCleanup(registration._NOT_INITIALIZED_SAID.clear)
 
     def test_I1_not_initialized_is_one_line_not_degraded(self):
         repo = _uninitialized_repo()
@@ -87,11 +94,11 @@ class TestI1_RegistrationOfAnUninitializedRepo(unittest.TestCase):
         from mokata import degrade
         with mock.patch.object(degrade, "note_degraded") as noted, \
                 mock.patch("sys.stderr") as err:
-            MS._register_this_window(repo)
-            MS._register_this_window(repo)
+            registration._register_this_window(repo)
+            registration._register_this_window(repo)
         noted.assert_not_called()
         written = "".join(c.args[0] for c in err.write.call_args_list)
-        self.assertEqual(written.count(MS.NOT_INITIALIZED_NOTICE), 1)
+        self.assertEqual(written.count(registration.NOT_INITIALIZED_NOTICE), 1)
 
     def test_I1_a_real_registry_failure_stays_degraded_with_detail(self):
         repo = H.make_repo(prefix="i1-io-")
@@ -99,7 +106,7 @@ class TestI1_RegistrationOfAnUninitializedRepo(unittest.TestCase):
         from mokata import degrade, session_registry
         with mock.patch.object(session_registry, "touch", side_effect=OSError("disk full")), \
                 mock.patch.object(degrade, "note_degraded") as noted:
-            MS._register_this_window(repo)
+            registration._register_this_window(repo)
         noted.assert_called_once()
         self.assertEqual(noted.call_args.kwargs.get("detail"), "disk full")
 
@@ -117,7 +124,7 @@ class TestI1_ConfigErrorKindIsClassifiedNotParsed(unittest.TestCase):
 
     def test_I1_other_config_errors_stay_errors(self):
         from mokata.config import ConfigError
-        out = MS._as_error("status", ConfigError("mokata is not initialized (but kind unset)"))
+        out = calls._as_error("status", ConfigError("mokata is not initialized (but kind unset)"))
         self.assertEqual(out["status"], ST.ERROR)
 
 

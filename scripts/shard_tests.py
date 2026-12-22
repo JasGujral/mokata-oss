@@ -38,10 +38,19 @@ absorbed; 1 after) x max(per_os) + overhead` with
 `ci_ceiling.py`'s rule (1.5x, rounded up); `tests/test_o6_shard_tests.py` reds when it no longer
 clears that, or sits far above it. `absorb` replaces the estimate with a real CI leg's numbers.
 
+THE TIER (0.0.32 M0, SUITE-TRIM)
+--------------------------------
+`--tier product|process|all` (default `all`) keeps only that tier's modules, read from the ONE tier
+file `tests/_suite_tiers.tsv` through its one reader (`tests/_suite_tiers.py`, loaded by path). The
+four shards of a tier together are exactly that tier. A discovered module with NO row is refused
+(exit 2) for any tier but `all`, so an unclassified module can never silently fall out of the product
+tier. `legs` prints the release preflight's legs in ascending derived cost (see `LEGS`).
+
 COMMANDS
 --------
-    shard_tests.py plan    --of N                    the assignment, and each shard's predicted time
-    shard_tests.py run     --shard K --of N -s tests -t tests [--record PATH]
+    shard_tests.py plan    --of N [--tier T]         the assignment, and each shard's predicted time
+    shard_tests.py run     --shard K --of N -s tests -t tests [--tier T] [--record PATH]
+    shard_tests.py legs                              the preflight legs, cheapest first (release.sh)
     shard_tests.py measure -s tests -t tests --out scripts/shard_durations.json
     shard_tests.py absorb  DIR --group windows-latest-present --os Windows
                            re-base the record on a CI leg's own per-module seconds (DIR = that
@@ -59,6 +68,7 @@ Stdlib-only. Copyright 2026 MoStack. Licensed under the Apache License, Version 
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import math
 import os
@@ -148,6 +158,97 @@ def list_modules(start: str) -> List[str]:
                   and os.path.isfile(os.path.join(start, n)))
 
 
+# ---- the tier (one file, one reader) --------------------------------------------------------------
+
+#: `--tier`'s choices, and what a run that names none gets: every module (0.0.32 M0).
+TIER_CHOICES = ("all", "product", "process")
+DEFAULT_TIER = "all"
+TIER_FILE_NAME = "_suite_tiers.tsv"
+
+
+class Unclassified(Exception):
+    """A discovered module the tier file has no row for, or no tier file at all."""
+
+
+def _tier_home(start: str) -> Tuple[str, str]:
+    """(the directory holding the tier file, `start` relative to it in posix form)."""
+    here = os.path.abspath(start)
+    rel: List[str] = []
+    while True:
+        if os.path.isfile(os.path.join(here, TIER_FILE_NAME)):
+            return here, "/".join(reversed(rel))
+        parent = os.path.dirname(here)
+        if parent == here:
+            raise Unclassified("no %s at or above %s" % (TIER_FILE_NAME, start))
+        rel.append(os.path.basename(here))
+        here = parent
+
+
+def tier_modules(start: str, tier: str) -> List[str]:
+    """The module names (as `discover -s start` names them) of one tier, through the one reader."""
+    home, under = _tier_home(start)
+    spec = importlib.util.spec_from_file_location("_suite_tiers_reader",
+                                                  os.path.join(home, "_suite_tiers.py"))
+    if spec is None or spec.loader is None:
+        raise Unclassified("no tier reader beside %s" % os.path.join(home, TIER_FILE_NAME))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    path = os.path.join(home, TIER_FILE_NAME)
+    return mod.modules_of(tier, path, under)
+
+
+def select(modules: Iterable[str], start: str, tier: str) -> List[str]:
+    """`modules` kept to `tier`. `all` keeps everything; any other tier refuses an unclassified one."""
+    mods = sorted(modules)
+    if tier == "all":
+        return mods
+    known = set(tier_modules(start, "all"))
+    missing = [m for m in mods if m not in known]
+    if missing:
+        raise Unclassified("%d discovered module(s) have no tier in %s: %s — run "
+                           "`python tests/_suite_tiers.py --write`" % (
+                               len(missing), TIER_FILE_NAME, ", ".join(missing)))
+    keep = set(tier_modules(start, tier))
+    return [m for m in mods if m in keep]
+
+
+#: The release preflight's legs (`scripts/release.sh`) and what each one runs. Their ORDER is not
+#: typed anywhere: `leg_order` derives it from the record, cheapest first.
+#:   present  both tiers, jsonschema present, the dev tree (the one tree with internal subjects)
+#:   absent   the product tier, jsonschema absent
+#:   hostile  `tests/_hostile_path_modules.txt` under a planted wrong `mokata` on PATH
+#:   public   every shipped module, both tiers, against the exact public-mirror subset
+LEGS = ("present", "absent", "hostile", "public")
+#: Ties on cost go to the leg whose TREE differs from the one a builder runs in (the public subset):
+#: it is the likeliest to red on a fact the dev tree cannot show (the 0.0.31 cut redded there).
+_TIE_RANK = {"public": 0, "hostile": 1, "absent": 2, "present": 3}
+
+
+def hostile_modules(start: str) -> List[str]:
+    path = os.path.join(start, "_hostile_path_modules.txt")
+    with open(path, encoding="utf-8") as fh:
+        return [ln.strip() for ln in fh if ln.strip() and not ln.lstrip().startswith("#")]
+
+
+def leg_costs(start: str, record: dict, modules: Optional[List[str]] = None) -> Dict[str, float]:
+    """Each leg's derived seconds: its selection costed on the record (unrecorded -> the median),
+    plus the leg's measured setup seconds (`preflight_setup_seconds` in the record). `modules`
+    defaults to what `start` holds."""
+    mods = list_modules(start) if modules is None else sorted(modules)
+    setup = record.get("preflight_setup_seconds") or {}
+    sel = {"present": select(mods, start, "all"), "absent": select(mods, start, "product"),
+           "hostile": hostile_modules(start), "public": select(mods, start, "all")}
+    out = {}
+    for leg in LEGS:
+        out[leg] = sum(cost_of(sel[leg], record["modules"]).values()) + float(setup.get(leg, 0.0))
+    return out
+
+
+def leg_order(start: str, record: dict, modules: Optional[List[str]] = None) -> List[str]:
+    costs = leg_costs(start, record, modules)
+    return sorted(LEGS, key=lambda leg: (round(costs[leg], 1), _TIE_RANK[leg]))
+
+
 # ---- the suite (the same loader call `python -m unittest discover` makes) -------------------------
 
 def _discover(start: str, top: str) -> unittest.TestSuite:
@@ -225,7 +326,12 @@ def _write_json(path: str, data: dict) -> None:
 
 def cmd_plan(a) -> int:
     record = load_record(a.durations)
-    shards, predicted = plan(list_modules(a.start), record, a.of)
+    try:
+        mods = select(list_modules(a.start), a.start, a.tier)
+    except Unclassified as exc:
+        print("shard_tests: %s" % exc, file=sys.stderr)
+        return CANNOT
+    shards, predicted = plan(mods, record, a.of)
     unknown = [m for s in shards for m in s if m not in record["modules"]]
     for i, (s, p) in enumerate(zip(shards, predicted), 1):
         print("shard %d/%d  %3d modules  predicted %6.0fs (%s)" % (i, a.of, len(s), p, record.get(
@@ -233,7 +339,7 @@ def cmd_plan(a) -> int:
     print("unrecorded modules (costed at the median): %d" % len(unknown))
     for os_key in a.os or ():
         try:
-            worst = worst_shard_ci_seconds(list_modules(a.start), record, a.of, [os_key])
+            worst = worst_shard_ci_seconds(mods, record, a.of, [os_key])
         except (KeyError, ValueError) as exc:
             print("shard_tests: the record cannot cost a %s runner: %s" % (os_key, exc),
                   file=sys.stderr)
@@ -254,6 +360,13 @@ def cmd_run(a) -> int:
         print("shard_tests: cannot read the durations record: %s" % exc, file=sys.stderr)
         return CANNOT
     suites = by_module(_discover(a.start, a.top))
+    try:
+        keep = select(suites, a.start, a.tier)
+    except Unclassified as exc:
+        print("shard_tests: %s" % exc, file=sys.stderr)
+        return CANNOT
+    total = len(suites)
+    suites = {m: suites[m] for m in keep}
     shards, predicted = plan(suites, record, a.of)
     mine = shards[a.shard - 1]
     if not mine:
@@ -261,8 +374,8 @@ def cmd_run(a) -> int:
               file=sys.stderr)
         return CANNOT
     suite = unittest.TestSuite(suites[m] for m in mine)
-    print("shard %d/%d: %d of %d modules, predicted %.0fs on the recorded box"
-          % (a.shard, a.of, len(mine), len(suites), predicted[a.shard - 1]), flush=True)
+    print("shard %d/%d (tier %s): %d of %d modules, predicted %.0fs on the recorded box"
+          % (a.shard, a.of, a.tier, len(mine), total, predicted[a.shard - 1]), flush=True)
     t0 = time.perf_counter()
     # `python -m unittest` (unittest.main) turns warnings on ('default') unless -W was given; a
     # bare TextTestRunner does not. Same here, so a test that reads a warning sees the same thing.
@@ -280,6 +393,18 @@ def cmd_run(a) -> int:
     print("shard %d/%d took %.0fs; slowest modules: %s"
           % (a.shard, a.of, seconds, ", ".join("%s %.0fs" % kv for kv in slow)))
     return GREEN if result.wasSuccessful() else RED
+
+
+def cmd_legs(a) -> int:
+    try:
+        record = load_record(a.durations)
+        costs = leg_costs(a.start, record)
+    except (OSError, ValueError, Unclassified) as exc:
+        print("shard_tests: cannot derive the leg order: %s" % exc, file=sys.stderr)
+        return CANNOT
+    for leg in leg_order(a.start, record):
+        print("%s %.0f" % (leg, costs[leg]) if a.costs else leg)
+    return GREEN
 
 
 def cmd_measure(a) -> int:
@@ -328,6 +453,9 @@ def cmd_measure(a) -> int:
                                                time.strftime("%Y-%m-%d")),
         "total_seconds": round(sum(durations.values()), 1),
         "fixed": previous.get("fixed", {}),
+        # The preflight legs' setup seconds are measured by a cut, not by this walk: carried, never
+        # dropped (a re-measure that lost them would silently re-order the legs on module seconds alone).
+        "preflight_setup_seconds": previous.get("preflight_setup_seconds", {}),
         "ci_scale": previous.get("ci_scale", {}),
         "modules": durations})
     os.remove(partial)
@@ -402,6 +530,8 @@ def cmd_absorb(a) -> int:
                    "ci_scale": scale, "modules": modules})
     # The once-per-leg steps' seconds move to the same unit (that OS's CI seconds).
     record["fixed"] = {k: round(float(v) * base, 1) for k, v in (record.get("fixed") or {}).items()}
+    record["preflight_setup_seconds"] = {k: round(float(v) * base, 1) for k, v in
+                                         (record.get("preflight_setup_seconds") or {}).items()}
     _write_json(a.out, record)
     print("absorbed %d modules from %d shards of %s -> %s"
           % (len(modules), len(shards), a.group, a.out))
@@ -441,6 +571,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     ab.add_argument("--out", default=DURATIONS)
     ab.add_argument("--scale-only", action="store_true",
                     help="learn only this OS's ci_scale factor from the leg; modules untouched")
+    lg = sub.add_parser("legs")
+    lg.add_argument("-s", dest="start", default="tests")
+    lg.add_argument("--durations", default=DURATIONS, help=argparse.SUPPRESS)
+    lg.add_argument("--costs", action="store_true", help="also print each leg's derived seconds")
     for name in ("plan", "run", "measure"):
         p = sub.add_parser(name)
         p.add_argument("-s", dest="start", default="tests", help="discovery start (as unittest -s)")
@@ -448,6 +582,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         p.add_argument("--durations", default=DURATIONS, help=argparse.SUPPRESS)
         if name in ("plan", "run"):
             p.add_argument("--of", type=int, required=True, help="number of shards")
+            p.add_argument("--tier", default=DEFAULT_TIER, choices=TIER_CHOICES,
+                           help="keep only this tier's modules (tests/_suite_tiers.tsv)")
         if name == "plan":
             p.add_argument("--os", action="append", default=[],
                            help="also print the worst shard on this runner OS (Linux/Windows/"
@@ -463,6 +599,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     a = ap.parse_args(argv)
     if a.cmd == "absorb":
         return cmd_absorb(a)
+    if a.cmd == "legs":
+        return cmd_legs(a)
     a.top = a.top or a.start
     return {"plan": cmd_plan, "run": cmd_run, "measure": cmd_measure}[a.cmd](a)
 

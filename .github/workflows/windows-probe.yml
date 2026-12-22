@@ -58,7 +58,7 @@ env:
   # Currently (0.0.27 WIN-LOCK-WAIT): the fair state lock on `msvcrt` — `test_win_lock_wait` (its
   # Windows-only test is control-gated: it SKIPS, saying why, off Windows), the O14 stress test
   # whose Windows-only 45 s allowance the probe run re-derives, and the lock/StateStore module.
-  PROBE_MODULES: "test_win_lock_wait test_o14_mcp_stability test_ms_s1_atomic_statestore"
+  PROBE_MODULES: "test_t1_children_seen test_h7b_git_parse_door test_h7a_ide_server_floor test_h7a_scan_and_terminal test_o3_hook_emitter test_stage54b_stage_badge test_b_one_process_door test_floor_provisioner test_hermetic_git_env test_i1_mcp_transport test_w5r2_no_leaked_event_loops test_windows_e2e_check_reads_utf8 test_release_provenance test_f_spec_leg_in_merge_gate test_win_no_console_windows"
 
 jobs:
   probe:

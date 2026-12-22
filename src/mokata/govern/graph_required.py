@@ -232,7 +232,7 @@ def derive_graph_degraded_detail(surface: Any, targets: Any, *,
     IS, an approach naming no targets is neither — and a second implementation of that rule would
     drift from it. The honest machinery already existed; nothing on the brainstorm path was calling
     it. (The 0.0.21 stage-14 review is the proof that this warning is not theoretical: fix D shipped
-    a second copy of this body and `test_a9_mutant_batches_are_swept` refused to grade it.)
+    a second copy of this body and the sweep's test (deleted at 0.0.32 M0) refused to grade it.)
 
     ⚠ `_lens` / `_build_layer` ARE TEST SEAMS AND EXIST FOR ONE REASON, stated rather than left to be
     guessed: the two FAIL-CLOSED branches below are unreachable from any real repo — a layer is always

@@ -529,10 +529,11 @@ def context_page(root: str, path: str, start: int, count: int, *, rev: str = "",
             raise ContextUnavailable("binary content — no lines to show")
         lines, eof, cut = _lines_from(io.BytesIO(data), start, count)
     elif rev:
-        argv = ["git", "-C", root, "show", "--end-of-options", f"{rev}:{path}"]
+        from .. import git_parse
+        argv = git_parse.argv(root, "show", "--end-of-options", f"{rev}:{path}")
         try:
             proc = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                    stdin=subprocess.DEVNULL, **hidden())
+                                    stdin=subprocess.DEVNULL, env=git_parse.env(root), **hidden())
         except OSError as exc:
             raise ContextUnavailable(f"git could not run: {exc}") from None
         try:

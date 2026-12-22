@@ -30,7 +30,7 @@
     return x.toFixed(1) + " " + u;
   }
   function btn(text, cls, title) {
-    const b = el("button", cls || "btn ghost small", text);
+    const b = el("button", cls || "btn small", text);
     b.type = "button";
     if (title) b.title = title;
     return b;
@@ -123,7 +123,7 @@
       buttons[id] = b;
       tools.append(b);
     }
-    const actual = btn("Actual size", "btn ghost small imd-actual");
+    const actual = btn("Actual size", "btn small imd-actual");
     actual.setAttribute("aria-pressed", String(pref.actual));
     actual.title = "show pixels 1:1 instead of fitting the panel";
     actual.onclick = () => { pref.actual = !pref.actual; actual.setAttribute("aria-pressed", String(pref.actual)); stage.classList.toggle("imd-1to1", pref.actual); };
@@ -220,7 +220,7 @@
     function renderDiff(focusTol) {
       const tolRow = el("label", "imd-slider small");
       const sel = document.createElement("select");
-      sel.setAttribute("aria-label", "how close counts as the same");
+      sel.setAttribute("aria-label", "Match tolerance");
       for (const [v, t] of TOLS) sel.append(new Option(t, String(v)));
       sel.value = String(pref.tol);
       sel.onchange = () => { pref.tol = +sel.value; render(true); };
@@ -228,7 +228,7 @@
       const strip = el("div", "imd-strip small");
       const prog = document.createElement("progress");
       const ptxt = el("span", "imd-ptxt");
-      const cancel = btn("Cancel", "btn ghost small", "stop comparing; nothing is shown");
+      const cancel = btn("Cancel", "btn small", "stop comparing; nothing is shown");
       strip.append(prog, ptxt, cancel);
       const result = el("div", "imd-result");
       stage.append(tolRow, strip, result);

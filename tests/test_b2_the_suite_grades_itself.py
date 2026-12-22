@@ -13,7 +13,6 @@ from unittest import mock
 
 import _support  # noqa: F401  (puts src/ on the path)
 import _code_lines as CL
-import _mutant_driver_contract as MDC
 from _workflow_pins import safe_load
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -61,38 +60,6 @@ class ASentenceAboutACommandIsNotACommand(unittest.TestCase):
             with self.subTest(module=name):
                 with open(os.path.join(TESTS, name), encoding="utf-8") as fh:
                     self.assertIn("from _code_lines import", fh.read())
-
-
-class MutantDriverHeaderOverClaimed(unittest.TestCase):
-
-    def _corpus(self):
-        # SHIPS: the drivers a person can run from this checkout.
-        out = {}
-        for p in _support.files(TESTS, "_*mutants*.sh", _support.SHIPS, recursive=False):
-            with open(p, encoding="utf-8") as fh:
-                out[os.path.basename(p)] = fh.read()
-        return out
-
-    def test_mutant_driver_header_over_claimed_no_header_claims_an_unwritten_mutant(self):
-        self.assertEqual({}, MDC.header_overclaims(self._corpus()))
-
-    def test_the_check_convicts_the_shape_that_shipped(self):
-        """The :746 shape: the header says R01-R04, the file defines three."""
-        planted = ("# R01-R04 the four refusals\n"
-                   'mutant "R01 a" "$T" x y\nmutant "R02 b" "$T" x y\nmutant "R03 c" "$T" x y\n')
-        self.assertEqual({"d.sh": ["R04"]}, MDC.header_overclaims({"d.sh": planted}))
-
-    def test_a_withdrawn_equivalent_must_be_named_to_be_excused(self):
-        """The :723 shape: a gap is legitimate only when a WITHDRAWN note names it."""
-        base = '# N01-N02 the pair\nmutant "N01 a" "$T" x y\n'
-        self.assertEqual({"d.sh": ["N02"]}, MDC.header_overclaims({"d.sh": base}))
-        named = base + "# ⛔ N02 WAS WITHDRAWN AS AN EQUIVALENT MUTANT (the -z fix made it unobservable)\n"
-        self.assertEqual({}, MDC.header_overclaims({"d.sh": named}))
-
-    def test_a_suffixed_label_and_an_equivalent_call_both_count(self):
-        text = ('# C06-C06 the pair\n# L01-L01 late answer\n'
-                'mutant "C06a x" "$S" a b\nequivalent "L01 y" "$A" a b\n')
-        self.assertEqual({}, MDC.header_overclaims({"d.sh": text}))
 
 
 class InternalOnlyTestsRunOnNoRunner(unittest.TestCase):

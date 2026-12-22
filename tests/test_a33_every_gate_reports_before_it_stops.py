@@ -298,10 +298,17 @@ class TheCheapGatesRunToCompletion(unittest.TestCase):
     def test_the_EXPENSIVE_preflights_are_deliberately_NOT_collected(self):
         """§7f read the other way: the exception has to be stated or someone will 'finish the job'
         and make the cut take thirty minutes to report two problems."""
+        # 0.0.32 M0: the preflights run as LEGS — `run_leg` dispatches each, and the leg loop calls
+        # `run_leg` once, plainly (never through `gate`), so a red leg still stops the cut on its own.
+        import _release_retry as RR
+        dispatch = RR.shell_function_source(self.script, "run_leg")
         for expensive in ("run_test_preflight", "run_hostile_path_preflight",
                           "run_public_subset_preflight"):
-            calls = [ln.strip() for ln in self.code if ln.strip() == expensive]
-            self.assertEqual(1, len(calls), f"{expensive} should be called once, plainly")
+            self.assertIn(expensive, dispatch, f"{expensive} is no longer a leg run_leg dispatches")
+            self.assertFalse([ln for ln in self.code if "gate " in ln and expensive in ln],
+                             f"{expensive} is collected by `gate` — it would stop reporting on its own")
+        calls = [ln.strip() for ln in self.code if ln.strip() == 'run_leg "$LEG"']
+        self.assertEqual(1, len(calls), "run_leg should be called once, plainly, by the leg loop")
         self.assertIn("FROM HERE DOWN THE GATES ARE FAIL-FAST AGAIN, ON PURPOSE", self.script)
 
     # --- the gate machinery, RUN rather than read ---------------------------
@@ -390,8 +397,9 @@ class TheCheapGatesRunToCompletion(unittest.TestCase):
         # (`_release_retry.live_calls_in`), never by its column — a pin keyed on indentation reds
         # on a re-indent and says nothing about order.
         import _release_retry as RR
-        calls = [n for n, _ln in RR.live_calls_in(self.script, "run_test_preflight")]
-        self.assertEqual(1, len(calls), "expected ONE live call of run_test_preflight: %r" % calls)
+        # 0.0.32 M0: the test preflights are legs, reached through ONE live call of `run_leg`.
+        calls = [n for n, _ln in RR.live_calls_in(self.script, "run_leg")]
+        self.assertEqual(1, len(calls), "expected ONE live call of run_leg: %r" % calls)
         mirror_line = self.script[:self.script.index('gate "the mirror checkout')].count("\n") + 1
         self.assertGreater(mirror_at, -1)
         self.assertLess(mirror_line, calls[0])

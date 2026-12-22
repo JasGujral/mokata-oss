@@ -364,7 +364,7 @@ def _control_of(repo, port, within=60.0):
     """The control token the foreground server wrote to its record — read by a child with the
     SERVER's environment (the record lives in its state dir, which follows its HOME), through
     mokata's own private-record reader, as the launcher reads it."""
-    code = ("import json, sys\nfrom mokata.ide.server import read_record\n"
+    code = ("import json, sys\nfrom mokata.ide.serving import read_record\n"
             "print(json.dumps(read_record(sys.argv[1]) or {}))")
     end = time.time() + within
     while time.time() < end:
@@ -644,6 +644,13 @@ class IdeFlow(unittest.TestCase):
 
     def press(self, keys):
         self.page.keyboard.press(keys)
+
+    def view_options(self):
+        """0.0.32 H5a (RD-2): Unified / Split / Ignore whitespace live in the diff's ONE "View" control
+        (a disclosure). Open it the way a person does, once; it stays open while options are picked."""
+        if not self.page.evaluate("!!(document.querySelector('.dv-tools') || {}).open"):
+            self.page.click(".dv-tools > summary")
+        self.until("!!(document.querySelector('.dv-tools') || {}).open", "the View options to open")
 
     def go(self, view):
         """Reach a view the way a person does (UX-SIMPLIFY: three top tabs, views as sub-tabs).

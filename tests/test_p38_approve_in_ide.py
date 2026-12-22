@@ -42,6 +42,7 @@ from test_p0_ide_api_contract import BASE, ORIGIN, PORT, TOKEN, fixture
 from mokata import approval
 from mokata import human_acts as H
 from mokata.ide import server as S
+from mokata.ide import appstate
 from mokata.ide import approve_codes as AC
 from mokata.ide.features import approvals as FA
 
@@ -52,7 +53,8 @@ AGENT = {"X-Mokata-Token": TOKEN}          # what an agent's curl can send: the 
 
 def boot(root, tty=False, demo=False):
     from starlette.testclient import TestClient
-    from mokata.ide.server import AppState, build_app
+    from mokata.ide.server import build_app
+    from mokata.ide.appstate import AppState
     state = AppState(root, TOKEN, PORT, None, demo, False, approve_here=False)
     if tty:
         state.approve_tty = (True, "")                  # as a foreground server at a human TTY
@@ -173,7 +175,7 @@ class RejectIsPartOfTheChannel(_Repo):
         env.pop("CLAUDECODE", None)
         r = subprocess.run([sys.executable, "-m", "mokata.cli", "approve", p.proposal_id, "--reject",
                             "--path", self.d], capture_output=True, text=True,
-                           stdin=subprocess.DEVNULL, env=env, timeout=120)
+                           stdin=subprocess.DEVNULL, env=_support.child_env(env), timeout=120)
         self.assertNotEqual(0, r.returncode, r.stdout + r.stderr)
         self.assertEqual("proposed", approval.load(self.d, p.proposal_id).status)
         with T.person_at_terminal(), mock.patch("sys.stdout", io.StringIO()), \
@@ -231,7 +233,7 @@ class TheTokenIsNotConsent(_Window):
         page, _agent, _state = boot(self.d)
         codes = [self.decide(page, ORIGIN, p.proposal_id, passphrase=f"guess number {i}").status_code
                  for i in range(H.MAX_WRONG)]
-        self.assertEqual([403] * S.TERM_TRIES + [429] * (H.MAX_WRONG - S.TERM_TRIES), codes)
+        self.assertEqual([403] * appstate.TERM_TRIES + [429] * (H.MAX_WRONG - appstate.TERM_TRIES), codes)
         r = self.decide(page, ORIGIN, p.proposal_id)               # even the right one, here
         self.assertEqual((429, "PassphraseRefused"), (r.status_code, r.json()["error"]))
         self.assertIn(p.proposal_id, r.json()["command"])

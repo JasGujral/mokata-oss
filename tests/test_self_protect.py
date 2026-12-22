@@ -4,7 +4,7 @@ THE LIVE BUG (re-groom #17, Jas 2026-07-18): an agent edited mokata's OWN code, 
 Grounded before building: NO path-based block existed at ANY layer. And the bypass was NOT the Bash
 side door everyone assumed — it was cwd/run gating:
 
-    hook_cli.gate_guard_main  exits 0 when `find_mokata_root(cwd)` is None  (a non-mokata cwd)
+    hook_gate.gate_guard_main  exits 0 when `find_mokata_root(cwd)` is None  (a non-mokata cwd)
     gate_hook.check_write     allows when no run is registered              (outside a pipeline run)
 
 `site-packages` is never inside a mokata repo, and a self-edit is never inside a run, so both doors
@@ -105,14 +105,14 @@ def _hook(cwd, path=None, command=None, tool=None, env=None, run_cwd=None):
         e.update(env)
     proc = subprocess.run(
         [sys.executable, "-c",
-         "import sys; from mokata.hook_cli import gate_guard_main; sys.exit(gate_guard_main([]))"],
+         "import sys; from mokata.hook_gate import gate_guard_main; sys.exit(gate_guard_main([]))"],
         input=_envelope(cwd, path=path, command=command, tool=tool), text=True,
         # `text=True` alone decodes with the LOCALE encoding — cp1252 on a Windows console — so
         # mokata's UTF-8 refusal text came back mojibake ('—' as 'â€"') and a byte-identical
         # comparison failed on content that was in fact correct. mokata writes UTF-8 everywhere
         # (see docs/reference/platform-support.md); the test must read it as UTF-8 too.
         encoding="utf-8",
-        capture_output=True, env=e, timeout=60, cwd=run_cwd or cwd)
+        capture_output=True, env=_support.child_env(e), timeout=60, cwd=run_cwd or cwd)
     return proc.returncode, proc.stderr
 
 
@@ -1109,7 +1109,7 @@ class TestNoBehaviourChange(unittest.TestCase):
 
     def test_secret_guard_behaviour_is_untouched(self):
         """The other sync security hook shares the event and must be unaffected."""
-        from mokata.hook_cli import secret_guard_main
+        from mokata.hook_secret import secret_guard_main
         self.assertEqual(secret_guard_main(["--text", "just some prose", "--path", "a.md"]), 0)
 
     def test_the_gate_matcher_widened_to_bash_on_both_wiring_sites(self):
@@ -1146,10 +1146,10 @@ class TestRefusalsNameNoContent(unittest.TestCase):
             e["PYTHONPATH"] = os.path.join(
                 os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src")
             proc = subprocess.run(
-                [sys.executable, "-c", "import sys; from mokata.hook_cli import gate_guard_main; "
+                [sys.executable, "-c", "import sys; from mokata.hook_gate import gate_guard_main; "
                                        "sys.exit(gate_guard_main([]))"],
                 input=envelope, text=True, encoding="utf-8",   # not the cp1252 console locale
-                capture_output=True, env=e, timeout=60, cwd=d)
+                capture_output=True, env=_support.child_env(e), timeout=60, cwd=d)
             self.assertEqual(proc.returncode, 2)
             self.assertIn(os.path.realpath(target), proc.stderr)
             self.assertNotIn(secret, proc.stderr)

@@ -113,7 +113,8 @@ class R26_OneNavigation(unittest.TestCase):
         o = _node(r"""
 globalThis.window = globalThis;
 const made = []; const fake = (tag) => { const n = { tag, dataset: {}, style: {}, children: [], hidden: false, attrs: {},
-  setAttribute(k, v) { n.attrs[k] = v; }, append(...k) { n.children.push(...k); }, addEventListener() {} }; made.push(n); return n; };
+  setAttribute(k, v) { n.attrs[k] = v; }, append(...k) { n.children.push(...k); }, addEventListener() {},
+  remove() {}, replaceChildren() { n.children = []; } }; made.push(n); return n; };
 const left = fake("aside"), center = fake("main");
 globalThis.document = { addEventListener() {}, createElement: fake,
   querySelector: (s) => (s === "main.center" ? center : null),
@@ -121,13 +122,14 @@ globalThis.document = { addEventListener() {}, createElement: fake,
 globalThis.MK = {};
 """ + _screens_js() + (STATIC / "registry.js").read_text(encoding="utf-8") + r"""
 const out = {};
-mokataIDE.register({ id: "demo", panels: [{ id: "demo", title: "Demo", tab: "review", side: true, order: 5, mount() {} }] });
+mokataIDE.register({ id: "demo", panels: [{ id: "demo", title: "Demo", tab: "review", side: true, order: 5,
+                                             mount() { return { dispose() {} }; } }] });
 out.view = center.children.map((v) => [v.id, v.attrs.role]);
 out.side = left.children.map((v) => v.id);
 out.entry = MK.VIEWS.find((s) => s.id === "demo");
 for (const [k, p] of [["chord", { chord: "d", tab: "review" }], ["icon", { icon: "x", tab: "review" }],
                       ["notab", {}], ["badtab", { tab: "graph" }], ["core", { tab: "review", id: "plan" }]]) {
-  try { mokataIDE.register({ id: "f-" + k, panels: [{ id: p.id || ("v-" + k), title: "C", ...p }] }); out[k] = "accepted"; }
+  try { mokataIDE.register({ id: "f-" + k, panels: [{ id: p.id || ("v-" + k), title: "C", mount() { return { dispose() {} }; }, ...p }] }); out[k] = "accepted"; }
   catch (e) { out[k] = e.message; }
 }
 process.stdout.write(JSON.stringify(out));

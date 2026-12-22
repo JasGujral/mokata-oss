@@ -72,7 +72,7 @@ def ide_status(path: Annotated[str, Field(description=_PATH)] = ".") -> Dict[str
     from ..errors import RecordRefused
     from ..ide.bus import read_bridge
     from ..ide.launch import _call, running
-    from ..ide.server import read_record
+    from ..ide.serving import read_record
     root = _root(path)
     refused = []                     # 0.0.29 H4: a record mokata refuses is named, never read as absent
     try:

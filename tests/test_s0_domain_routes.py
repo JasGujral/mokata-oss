@@ -228,9 +228,10 @@ class AStoredSpecWithAnUnknownValue(_Repo):
     def test_the_hook_process_prints_the_refusal_and_exits_zero(self):
         self.plant([BOGUS])
         from mokata import hook_cli
+        from mokata import hook_prompt
         from mokata import run_intent as RI
         RI.bind_registered(self.root, "S1", RID)
-        pack = hook_cli._build_injection_for(Surface.load(self.root), "carry on", self.root, "S1")
+        pack = hook_prompt._build_injection_for(Surface.load(self.root), "carry on", self.root, "S1")
         self.assertIn(BOGUS, pack.text)
 
     def test_spec_show_prints_the_refusal(self):
@@ -245,7 +246,8 @@ class AStoredSpecWithAnUnknownValue(_Repo):
     def test_the_mcp_spec_show_refuses_naming_the_value(self):
         self.plant([BOGUS])
         from mokata.mcp import tools_read as T
-        out = T.spec_show(path=self.root, run=RID, response_format="detailed")
+        from mokata.mcp import tools_review
+        out = tools_review.spec_show(path=self.root, run=RID, response_format="detailed")
         self.assertIn(BOGUS, json.dumps(out["domain_skills"]))
 
 

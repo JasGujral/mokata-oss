@@ -18,6 +18,7 @@ from unittest import mock
 import _support  # noqa: F401  (puts src/ on the path)
 
 from mokata import hook_cli
+from mokata import hook_gate, hook_io
 from mokata import run_intent as RI
 from mokata.subagent_contract import start_contract
 
@@ -76,18 +77,18 @@ class SameVerdictAsWrite(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             _repo(d, "rA")
             RI.bind_registered(d, "S1", "rA")
-            self.assertEqual(hook_cli.BLOCK_EXIT, _write(d, "S1", "src/foo.py")[0])
+            self.assertEqual(hook_io.BLOCK_EXIT, _write(d, "S1", "src/foo.py")[0])
             for cmd in BYPASSES:
                 with self.subTest(cmd=cmd):
                     code, err = _bash(d, "S1", cmd)
-                    self.assertEqual(hook_cli.BLOCK_EXIT, code, f"bypass still open: {err}")
+                    self.assertEqual(hook_io.BLOCK_EXIT, code, f"bypass still open: {err}")
 
     def test_a_computed_cd_followed_by_a_relative_write_is_still_refused(self):
         with tempfile.TemporaryDirectory() as d:
             _repo(d, "rA")
             RI.bind_registered(d, "S1", "rA")
             code, err = _bash(d, "S1", 'cd "$D" && echo x > foo.py')
-            self.assertEqual(hook_cli.BLOCK_EXIT, code)
+            self.assertEqual(hook_io.BLOCK_EXIT, code)
             self.assertIn("bash-unreadable", err)
 
 
@@ -110,9 +111,9 @@ def _agent_bash(d, sid, agent_id, command):
     payload = {"cwd": d, "session_id": sid, "agent_id": agent_id, "tool_name": "Bash",
                "tool_input": {"command": command}}
     err = io.StringIO()
-    with mock.patch.object(hook_cli, "_read_stdin_bounded", return_value=json.dumps(payload)), \
+    with mock.patch.object(hook_io, "_read_stdin_bounded", return_value=json.dumps(payload)), \
             redirect_stderr(err):
-        return hook_cli.gate_guard_main([]), err.getvalue()
+        return hook_gate.gate_guard_main([]), err.getvalue()
 
 
 class ReadOnlySubagents(unittest.TestCase):
@@ -128,7 +129,7 @@ class ReadOnlySubagents(unittest.TestCase):
             for cmd in ("rm README.md", "git checkout -- README.md", "git reset --hard",
                         "true\ntee notes.txt < /dev/null", "timeout 5 sed -i s/a/b/ notes.txt"):
                 with self.subTest(cmd=cmd):
-                    self.assertEqual(hook_cli.BLOCK_EXIT, _agent_bash(d, "S1", "ag1", cmd)[0])
+                    self.assertEqual(hook_io.BLOCK_EXIT, _agent_bash(d, "S1", "ag1", cmd)[0])
             for cmd in ("git log --oneline", "awk 'NR>1' README.md", "grep -rn x ."):
                 with self.subTest(read=cmd):
                     self.assertEqual(0, _agent_bash(d, "S1", "ag1", cmd)[0])
@@ -153,9 +154,9 @@ class TheRunRecordIsNotAgentWritable(unittest.TestCase):
             RI.bind_registered(d, "S1", "rA")
             for sid in ("S1", "S-unclaimed"):
                 code, err = _bash(d, sid, forged)
-                self.assertEqual(hook_cli.BLOCK_EXIT, code)
-                self.assertIn(f"BLOCKED [{hook_cli.GATE_OWN_RECORD}]", err)
-            self.assertEqual(hook_cli.BLOCK_EXIT, _write(
+                self.assertEqual(hook_io.BLOCK_EXIT, code)
+                self.assertIn(f"BLOCKED [{hook_gate.GATE_OWN_RECORD}]", err)
+            self.assertEqual(hook_io.BLOCK_EXIT, _write(
                 d, "S1", ".mokata/temp_local/state/progress-events.jsonl")[0])
 
     def test_the_plans_folder_a_skill_writes_stays_writable(self):
@@ -223,7 +224,7 @@ class SecondVerification(unittest.TestCase):
             RI.bind_registered(d, "S1", "rA")
             for cmd in BYPASSES_2:
                 with self.subTest(cmd=cmd):
-                    self.assertEqual(hook_cli.BLOCK_EXIT, _bash(d, "S1", cmd)[0])
+                    self.assertEqual(hook_io.BLOCK_EXIT, _bash(d, "S1", cmd)[0])
 
     def test_reads_pass(self):
         with tempfile.TemporaryDirectory() as d:
@@ -242,7 +243,7 @@ class SecondVerification(unittest.TestCase):
                 for cmd in WIPES:
                     with self.subTest(sid=sid, cmd=cmd):
                         code, err = _bash(d, sid, cmd)
-                        self.assertEqual(hook_cli.BLOCK_EXIT, code, err)
+                        self.assertEqual(hook_io.BLOCK_EXIT, code, err)
             self.assertEqual(0, _bash(d, "S1", "rm -rf build dist")[0])
             self.assertEqual(0, _bash(d, "S1", "cat .mokata/temp_local/state/progress-events.jsonl")[0])
 
@@ -254,7 +255,7 @@ class SecondVerification(unittest.TestCase):
             for cmd in ("git -C . reset --hard", "git -c a=b commit -m x", "git fetch",
                         "f(){ rm notes.txt; }; f", 'echo "$(rm notes.txt)"', "tar xf x.tar"):
                 with self.subTest(write=cmd):
-                    self.assertEqual(hook_cli.BLOCK_EXIT, _agent_bash(d, "S1", "ag1", cmd)[0])
+                    self.assertEqual(hook_io.BLOCK_EXIT, _agent_bash(d, "S1", "ag1", cmd)[0])
             for cmd in ("git branch -a", "git tag -l", "git stash list", "git worktree list",
                         "python3 --version", "git config user.name"):
                 with self.subTest(read=cmd):

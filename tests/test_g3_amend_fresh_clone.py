@@ -43,6 +43,7 @@ SPEC = {
               {"name": "tests/test_calc.py::test_neg", "ac_ids": ["AC-2"]}],
     "tasks": [{"id": "T1", "title": "add", "ac_ids": ["AC-1", "AC-2"],
                "scope": ["src/**", "tests/**"]}],
+    "non_goals": [],                                     # 0.0.32 G1 — a stated "none"
 }
 TESTS_V1 = (
     "import unittest\n"

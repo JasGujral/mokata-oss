@@ -1,4 +1,4 @@
-mokata **0.0.31**. Set up or upgrade with one instruction, in your repo:
+mokata **0.0.32**. Set up or upgrade with one instruction, in your repo:
 `uv tool install --upgrade "mokata[full]"` (or `pipx install --force "mokata[full]"`), then
 `mokata setup claude --mode full`.
 Requires **Python ≥ 3.12**, and for the Claude Code integration **Claude Code ≥ 2.1.295**. The plugin
@@ -6,38 +6,39 @@ route needs **[`uv`](https://docs.astral.sh/uv/) on your PATH**.
 
 ---
 
-## 0.0.31 — "mokata points you to the right skill, gets a second opinion on your review, and keeps a local count of the errors its broad error handlers catch."
+## 0.0.32 — "The review window is readable and works from the keyboard, a change opens as the whole file, and mokata reads git the same way whatever your git config says."
 
-**⚠ Before you upgrade.** Thirty skills are now twenty-five (`bug`, `optimize`, `frontend-perf`,
-`frontend-security` and `shipping` live inside `debug`, `performance`, `security` and `ship`; every earlier name
-still resolves, and `mokata setup claude` removes the retired folders). The first MCP tool list is the core 38 of
-74 tools; `tools_load` adds the rest. The docs site is 50 pages, from 63, with redirects, and the Complete Guide
-PDF is gone. The routing suggestion and the whole-code review pass are on by default. The IDE terminal asks for
-the passphrase once per window session and locks after 10 idle minutes.
+**⚠ Before you upgrade.** A spec must now state its non-goals: `spec_emit`, `spec_amend` and `mokata spec emit`
+refuse a spec with no `non_goals` (`[]` says there are none). The first MCP tool list is the core 27 of 74 tools,
+from 38; `tools_load` adds the rest, and every tool can still be called by name. What counts as a test is decided by
+where the file sits: inside the repository's test folder, or a form a runner collects beside the code, so
+`src/test_utils.py` is now gated as implementation. A session not bound to a run is policed only when exactly one
+run is free; otherwise its gates are off and mokata says so. The window's list routes answer 200 rows per page.
+mokata reads git output with your global and system git config set aside, apart from the keys that say what your
+files mean. The window uses your system fonts.
 
-**Finding the right skill.** `mokata --help` opens with a start-here list and groups every command. A prompt can
-draw one line, `mokata: this looks like …`, naming the skill it resembles; it only suggests, and says nothing
-unless one command is a clear match.
+**A readable window.** One type scale, plain words, one filled button per screen, and one sentence above the diff
+that says how many acceptance criteria are proven and whether the gates passed.
 
-**Skills.** Twenty-five skills with sixteen upgrades, described in the changelog. Nothing here is a measured
-gain: the live comparison ran three times per task, too few to publish one, and most upgrades tied.
+**Usable from the keyboard and a screen reader.** Ctrl+\` leaves the terminal on every system, dialogs keep and
+return focus, every control shows the same focus ring, state indicators reach 3:1 contrast in all four themes, every
+tab is reachable at 320 px, and the graph has a keyboard list. An automated accessibility check runs over every
+screen in the browser tests.
 
-**Review and brainstorm.** Brainstorm can draw its proposal as a page, and the spec stays incomplete until each
-item on the approved page is covered or deferred. Review adds an independent pass that reads the change against
-the whole code; its High and Medium findings fail the review, and `ship` says whether the pass ran on a
-different model.
+**A workspace.** Panels resize by drag and keyboard and remember their size; the terminal can sit below or beside
+your code; a change opens as the full file with the changed lines marked in place; git-ignored files are hidden in
+the explorer; sessions carry short titles; and after an upgrade one quiet line says what is new.
 
-**The IDE.** Brainstorm and review pages open in the window; Markdown and Mermaid render; the terminal opens
-from the top bar or one keystroke.
+**Stability.** Your git config no longer changes what mokata parses, and LFS and other filter drivers are honoured.
+A worktree removal no longer deletes untracked work your config hid. A full disk or read-only folder gives one clear
+message, file names with non-ASCII characters read correctly, a memory store mokata cannot read is refused rather
+than read as empty, and the window's lists are paged.
 
-**A small change can take a short route.** At most 3 files, 3 criteria, 1 task and 40 lines, measured again at
-review, ship and merge, and at most 3 per branch.
+**🔒 Security.** Explaining a change starts a model run only from an unlocked terminal; lock files are created
+readable by you alone; the check on commands that read the passphrase file looks inside shell wrappers.
 
-**Errors mokata's broad error handlers catch are counted locally.** Type and code location only, never the message; a process killed
-before it exits loses its counts.
-
-**🔒 Security.** The IDE terminal's unlock is a server-side grant tied to the window session; Mermaid renders in
-an opaque frame; the page store is a guarded record.
+Nothing here is a measured gain: the router's held-out precision is the same as in 0.0.31, and the thirteen skill
+upgrades kept without a gain were not measured again.
 
 ## Known limitations
 - **Approval residue.** The passphrase stops an agent that cannot see you type. It cannot stop a tool that
@@ -64,12 +65,12 @@ an opaque frame; the page store is a guarded record.
 - **Two IDE actions are not behind the passphrase:** Health's update button and the run-tests click. The
   language-server trust card still prints a one-time code to the server's terminal.
 - **A blind write can still replace an unreadable state file** that an update would refuse.
-- **Windows: the refusal of an agent's read of the passphrase file is a text match.** It does not see a
-  `cmd /c` or `powershell -c` wrapper around a reader, a `findstr /s /d:` that names a parent folder of the
-  file, a PowerShell `-Param:value` form with a wildcard path, 8.3 short names, or a path built in a variable.
-  It can also refuse a harmless listing of a parent folder piped to `cat`, `type` or `more`. On macOS and
-  Linux a PowerShell copy or archive of a parent folder (`Copy-Item -Recurse`, `Compress-Archive`) is not
-  seen. The file holds only a slow hash; the passphrase's length and the cost of each guess stand behind it.
+- **The refusal of an agent's read of the passphrase file reads only the command's words.** It reads
+  inside shell wrappers and escapes, but it does not see what exists only when the command runs: a path
+  built in a variable, text decoded at run time (`base64 -d | sh`), or a script file
+  (`powershell -File x.ps1`). A path reached relative to a `cd`, or spelled as an 8.3 short name, is not
+  seen either. The file holds only a slow hash; the passphrase's length and the cost of each guess stand
+  behind it.
 - **Windows: the passphrase file's location follows `%USERPROFILE%`.** A program started with another
   `USERPROFILE` looks for the file there. On macOS and Linux the location comes from the account, not the
   environment.
@@ -137,9 +138,8 @@ an opaque frame; the page store is a guarded record.
   references have no silence limit; they wait behind their job's Cancel.
 - **Very large TypeScript repositories:** the first ripple page is fast, but the fully resolved
   picture (Continue) still takes about 195 seconds on the measured tree.
-- **Review window.** The image pixel difference is shown but feeds no gate. Some controls show
-  the browser's default focus ring instead of mokata's, and the editor tabs have no arrow-key
-  movement. A table count that fails with no reason prints `not counted: undefined`.
+- **Review window.** The image pixel difference is shown but feeds no gate. The editor tabs have no
+  arrow-key movement. A table count that fails with no reason prints `not counted: undefined`.
 - **Setup.** `mokata unsetup` reformats a `settings.json` that uses an inline array or object
   in a layout Python's JSON writer cannot reproduce (the content is unchanged). `.code-review-graph/`
   stays after unwire (it is data, not wiring). A plugin installed before any Claude session ran is
@@ -175,26 +175,23 @@ an opaque frame; the page store is a guarded record.
   previous re-entry behaviour until a new run is registered; a restarted MCP server is recognised
   only within two launcher processes of Claude's hooks; the clean-machine install workflow has not
   run on a release runner.
-- **Asking the review window to explain a change starts a model run without the passphrase.** A paired
-  window (including a view-only one) can start the `claude` run behind it. Nobody can type into that run, so
-  it can do only what your Claude Code settings let a session do without asking, and it spends your model
-  tokens.
 - **An unlocked IDE terminal is a shell the gates do not see.** After you type the passphrase it stays
   unlocked until you press Lock or type nothing for 10 minutes; typing at least once every 10 minutes keeps
   it unlocked with no upper limit. While it is unlocked, an agent driving your browser, or another process
   running as you, can use it. Browsers do not keep the unlock cookie apart per port.
-- **The first MCP tool list is the core 38 of 74 tools.** A client that ignores the list-changed notice
+- **The first MCP tool list is the core 27 of 74 tools.** A client that ignores the list-changed notice
   sees only those until it calls `tools_load`; every tool can still be called by name.
 - **The routing suggestion is a word-matching guess.** It can name the wrong command, and it says nothing
-  when no command is a clear match. It only suggests; set `settings.route.hint` to `off` to silence it.
+  when no command is a clear match. On its held-out prompts it is right 115 times in 126 (0.913); the
+  95% interval of that figure reaches down to 0.850. It only suggests; set `settings.route.hint` to `off`
+  to silence it.
 - **The skill upgrades are not shown to improve results.** A live comparison with and without each upgrade
   ran three times per task: too few runs to publish a gain, and on most of its tasks both versions did
   equally well. The change that loads the skills' shared text once could not be compared.
 - **The small route can refuse a small change.** It refuses when it cannot find the run's own tree or the
   branch's base, when the change touches the files that enforce mokata's gates, and after three small specs
   on a branch since the last standard one; two branches cut from the same commit share that count.
-- **Caught errors are counted, not shown.** The count files are local; only `mokata audit --routes` (and the `audit`
-  tool's `routes` option) reads them, to say how many event writes failed.
+- **Caught errors are counted, not shown.** The count files are local, and no mokata command reads them.
   The helper `mokata update` runs outside the package records none, and a process killed before it exits
   (a hook stopped at its timeout) loses its counts.
 - **The independent review pass can run on the same model as the work.** It uses a different model family
@@ -203,5 +200,16 @@ an opaque frame; the page store is a guarded record.
 - **A brainstorm page is bounded.** It follows calls to a fixed depth and count; where a bound is hit the
   page says `truncated`. A saved page whose record is missing or unreadable is listed as "unreadable,
   regenerate" and never opened.
-- **Non-goals are asked for, not required.** The spec skill tells the model to record them as deferred
-  items; `spec_emit` accepts a spec that has none.
+- **Brainstorm does not record the non-goals it hears.** The spec must state them; a non-goal that should
+  be enforced also belongs in the spec's deferred scope.
+- **The Full file view is plain.** It has no syntax highlighting, outline or find, and a very large file
+  is drawn whole. Line-level highlights and the criterion, test and gate notes stay on the Diff view.
+- **File tabs cannot be reordered,** and there is no "close others" or overflow list. A file Claude opens
+  with `ide_open` opens in every window on that repository.
+- **Git reads with your config set aside cost one more git call.** The first git read in each mokata
+  process asks git once for the keys it keeps (in a private temporary file, removed when the process
+  exits).
+- **Not verified on Windows for this release:** a repository whose files Windows cannot create (`aux.txt`,
+  a 300-character path), the test-folder decision's path spelling and links, the route report's per-
+  repository marks, and line-ending and excludes settings read through the git config door. They pass on
+  macOS; no Windows run has graded them.

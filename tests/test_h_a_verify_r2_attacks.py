@@ -68,7 +68,7 @@ class AgentShellMarkers(_Weak):
         env = dict(os.environ, HOME=self.home, USERPROFILE=self.home,
                    PYTHONPATH=str(Path(__file__).resolve().parent.parent / "src"), **(env_extra or {}))
         return subprocess.run([*wrap, sys.executable, "-m", "mokata", "doctor", "--fix", *argv,
-                               "--path", self.root], env=env, capture_output=True, text=True,
+                               "--path", self.root], env=_support.child_env(env), capture_output=True, text=True,
                               stdin=subprocess.DEVNULL, timeout=120)
 
     def test_cli_end_to_end_inside_agent_env_changes_nothing(self):

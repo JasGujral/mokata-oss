@@ -862,7 +862,7 @@ def build_injection(surface: Surface, query: str,
                                        notes=ranking_notes)
     except Exception:  # noqa: BLE001
         # (iv) SUPPRESS-OK, and the one place the usual "announce the degrade" answer is wrong:
-        # see the D5 register entry for `hook_cli.user_prompt_submit_main`. This runs on EVERY
+        # see the D5 register entry for `hook_prompt.user_prompt_submit_main`. This runs on EVERY
         # prompt, and what it would announce is that one turn got less context than it could
         # have — never that a guarantee was broken. The rules are still enforced by the gates and
         # the always-on set still reached the SessionStart briefing, which DOES announce a broken

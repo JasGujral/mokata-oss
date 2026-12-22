@@ -94,6 +94,7 @@ class TestBootstrapCalibration(unittest.TestCase):
         import tempfile
 
         from mokata import hook_cli
+        from mokata import hook_session
         from mokata.govern import AuditLedger
         from mokata.init import init_repo
 
@@ -105,7 +106,7 @@ class TestBootstrapCalibration(unittest.TestCase):
         sys.stdin = io.StringIO(payload)
         try:
             with contextlib.redirect_stdout(io.StringIO()):
-                rc = hook_cli.session_start_main([])
+                rc = hook_session.session_start_main([])
         finally:
             sys.stdin = old_stdin
 

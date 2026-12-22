@@ -36,6 +36,7 @@ import _ide_pair as IP
 
 from mokata.ide import launch as L
 from mokata.ide import server as S
+from mokata.ide import appstate, pairing, web
 
 POSIX = os.name != "nt"
 PORT = 9988
@@ -54,7 +55,7 @@ def _repo(d):
 
 def _client(root, port=PORT):
     from starlette.testclient import TestClient
-    state = S.AppState(root, CONTROL, port, None, False)
+    state = appstate.AppState(root, CONTROL, port, None, False)
     app = S.build_app(state)
     return TestClient(app, base_url=f"http://127.0.0.1:{port}", follow_redirects=False), state
 
@@ -75,7 +76,7 @@ class _Live:
     def __init__(self, root):
         import uvicorn
         self.port = IP_free_port()
-        self.state = S.AppState(root, CONTROL, self.port, None, False)
+        self.state = appstate.AppState(root, CONTROL, self.port, None, False)
         cfg = uvicorn.Config(S.build_app(self.state), host="127.0.0.1", port=self.port,
                              log_level="warning", lifespan="off")
         self.server = uvicorn.Server(cfg)
@@ -155,9 +156,9 @@ class FileIsPrivateAndOnce(unittest.TestCase):
 
     def test_the_page_is_private_randomly_named_and_a_valid_uri(self):
         nonce = "n" * 43
-        d, uri = S.write_pair_page(PORT, nonce)
-        self.addCleanup(S._remove_page_dir, d)
-        self.assertTrue(os.path.basename(d).startswith(S.PAIR_DIR_PREFIX))
+        d, uri = pairing.write_pair_page(PORT, nonce)
+        self.addCleanup(pairing._remove_page_dir, d)
+        self.assertTrue(os.path.basename(d).startswith(pairing.PAIR_DIR_PREFIX))
         path = urlsplit(uri).path
         from urllib.request import url2pathname
         f = url2pathname(path)
@@ -189,8 +190,8 @@ class FileIsPrivateAndOnce(unittest.TestCase):
             made.append(name)
             return real(name, *a, **k)
         with mock.patch.object(winacl, "create_private_file", spy):
-            d, _uri = S.write_pair_page(PORT, "m" * 43)
-        self.addCleanup(S._remove_page_dir, d)
+            d, _uri = pairing.write_pair_page(PORT, "m" * 43)
+        self.addCleanup(pairing._remove_page_dir, d)
         self.assertEqual(1, len(made), "the pairing page was not born through the private door")
         self.assertEqual(os.path.realpath(d), os.path.realpath(os.path.dirname(made[0])))
 
@@ -201,18 +202,18 @@ class FileIsPrivateAndOnce(unittest.TestCase):
         self.assertEqual("file:///C:/Users/a%20b/AppData/Local/Temp/mokata-pair-x/f.html", win)
         with tempfile.TemporaryDirectory(prefix="mk f ") as spaced:
             with mock.patch.object(tempfile, "tempdir", spaced):
-                d, uri = S.write_pair_page(PORT, "x" * 43)
+                d, uri = pairing.write_pair_page(PORT, "x" * 43)
             self.assertIn("%20", uri)
             self.assertTrue(os.path.isfile(url2pathname(urlsplit(uri).path)))
-            S._remove_page_dir(d)
+            pairing._remove_page_dir(d)
 
     def test_the_page_goes_on_use_and_at_exit(self):
-        p = S.Pairing()
+        p = pairing.Pairing()
         used = p.mint({})
-        d1, _ = S.write_pair_page(PORT, used)
+        d1, _ = pairing.write_pair_page(PORT, used)
         p.attach_page(used, d1)
         kept = p.mint({})
-        d2, _ = S.write_pair_page(PORT, kept)
+        d2, _ = pairing.write_pair_page(PORT, kept)
         p.attach_page(kept, d2)
         self.assertIsNotNone(p.redeem(used))
         self.assertFalse(os.path.exists(d1), "a used page stays on disk")
@@ -222,15 +223,15 @@ class FileIsPrivateAndOnce(unittest.TestCase):
 
     def test_a_sweep_removes_only_old_pages_of_ours(self):
         with tempfile.TemporaryDirectory() as tmp:
-            old = os.path.join(tmp, S.PAIR_DIR_PREFIX + "old")
-            new = os.path.join(tmp, S.PAIR_DIR_PREFIX + "new")
+            old = os.path.join(tmp, pairing.PAIR_DIR_PREFIX + "old")
+            new = os.path.join(tmp, pairing.PAIR_DIR_PREFIX + "new")
             other = os.path.join(tmp, "someone-else")
             for x in (old, new, other):
                 os.mkdir(x)
-            past = time.time() - S.NONCE_TTL_S - 60
+            past = time.time() - pairing.NONCE_TTL_S - 60
             os.utime(old, (past, past))
             os.utime(other, (past, past))
-            self.assertEqual(1, S.sweep_pair_pages(tmp))
+            self.assertEqual(1, pairing.sweep_pair_pages(tmp))
             self.assertEqual([False, True, True], [os.path.exists(x) for x in (old, new, other)])
 
 
@@ -265,7 +266,7 @@ class Once(_Repo):
         now = [1000.0]
         self.state.pairing.clock = lambda: now[0]
         n = self.state.pairing.mint({})
-        now[0] += S.NONCE_TTL_S - 1
+        now[0] += pairing.NONCE_TTL_S - 1
         self.assertTrue(self.state.pairing.peek(n))
         now[0] += 2
         self.assertFalse(self.state.pairing.peek(n))
@@ -275,7 +276,7 @@ class Once(_Repo):
         first = self.state.pairing.mint({})
         for _ in range(10_000):
             self.state.pairing.mint({})
-        self.assertEqual(S.NONCE_MAX, len(self.state.pairing.nonces))
+        self.assertEqual(pairing.NONCE_MAX, len(self.state.pairing.nonces))
         self.assertIsNone(self.state.pairing.redeem(first))
 
     def test_a_nonce_makes_a_viewer_never_a_terminal(self):
@@ -362,13 +363,13 @@ class ControlTierIsClosed(_Stubbed):
     def test_the_control_token_opens_exactly_the_control_routes(self):
         table = self.c.app.state.registry.table()
         control = {r["path"] for r in table if r["control"]}
-        self.assertEqual(set(S.CONTROL_ROUTES), control)
+        self.assertEqual(set(web.CONTROL_ROUTES), control)
         hdr = {"X-Mokata-Token": CONTROL}
         seen = 0
         for r in table:
             # 0.0.31 S4: the opaque Mermaid frame's scripts (derived from its document) are code
             # served with no credential at all, like `/pair.js`
-            if r["path"] in ("/pair", "/pair.js") + S.FRAME_SCRIPTS:
+            if r["path"] in ("/pair", "/pair.js") + web.FRAME_SCRIPTS:
                 continue                                       # no credential at all: the nonce is
             path = _concrete(r["path"])
             with self.subTest(route=f"{r['method']} {r['path']}"):
@@ -491,7 +492,7 @@ class CookieAloneAndTickets(_Repo):
         now = [time.time()]
         self.state.pairing.clock = lambda: now[0]
         k = self._ticket_with(secret, url)
-        now[0] += S.TICKET_TTL_S + 1
+        now[0] += pairing.TICKET_TTL_S + 1
         self.assertEqual(401, self.c.get("/api/image/raw",
                                          params={"client": "t1", "k": k}).status_code)
         self.state.pairing.clock = time.time
@@ -545,6 +546,7 @@ class NoCredentialToTheModel(unittest.TestCase):
 
     def test_line_carries_no_link_and_the_hook_context_no_credential(self):
         from mokata import hook_cli
+        from mokata import hook_io, hook_prompt
         minted = []
 
         def link():
@@ -560,10 +562,10 @@ class NoCredentialToTheModel(unittest.TestCase):
             _repo(d)
             out = io.StringIO()
             with mock.patch("mokata.ide.launch.open_or_focus", return_value=launched), \
-                    mock.patch.object(hook_cli, "_read_stdin_bounded", return_value=json.dumps(
+                    mock.patch.object(hook_io, "_read_stdin_bounded", return_value=json.dumps(
                         {"cwd": d, "session_id": "S7", "prompt": "/mokata:review-window"})), \
                     redirect_stdout(out):
-                self.assertEqual(0, hook_cli.user_prompt_submit_main([]))
+                self.assertEqual(0, hook_prompt.user_prompt_submit_main([]))
             ctx = json.loads(out.getvalue())["hookSpecificOutput"]["additionalContext"]
         self.assertIn("http://127.0.0.1:1/", ctx)
         for bad in ("/pair", "n=", "N" * 20, "file://", "token"):
@@ -661,7 +663,7 @@ class FallbackLink(_Repo):
 
     def test_an_unreadable_page_and_the_terminal_link_that_works(self):
         n = self.state.pairing.mint({})
-        d, uri = S.write_pair_page(PORT, n)
+        d, uri = pairing.write_pair_page(PORT, n)
         self.state.pairing.attach_page(n, d)
         os.chmod(d, 0)
         self.addCleanup(os.chmod, d, 0o700)

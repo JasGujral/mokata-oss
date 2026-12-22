@@ -259,7 +259,7 @@ class State3UnreadableMustEarnItsPass(unittest.TestCase):
 
     ⚠ EVERY REFUSAL BELOW RUNS WITH A FRESH, SAFE LAST-READ CACHE (0.0.22 A1). Without one, the
     cache MISS refuses too, and two defences of one property are ungradable (§7f): the first run of
-    `_branch_protection_states_mutants.sh` after A1 scored 13/16, with B04 and B08 surviving because
+    its mutant driver (deleted at 0.0.32 M0) after A1 scored 13/16, with B04 and B08 surviving because
     a neutered boolean check was masked by the MISS. With a HIT in place the live read is the ONLY
     thing that can refuse, which is what each of these tests claims to grade."""
 

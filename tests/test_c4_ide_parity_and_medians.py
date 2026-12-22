@@ -88,7 +88,7 @@ class TheLaunchIsLockedOnEveryOS(unittest.TestCase):
                     mock.patch.object(L, "_open_or_focus", return_value="ok") as inner:
                 self.assertEqual("ok", L.open_or_focus(d, "S1", browser=False))
             inner.assert_called_once()
-            from mokata.ide.server import record_path
+            from mokata.ide.serving import record_path
             self.assertEqual(record_path(d) + ".lock", held["path"])
             self.assertGreater(held["timeout"], L.START_TIMEOUT, "the wait is bounded, not forever")
         self.assertFalse("fcntl" in _code("launch.py"), "no POSIX-only lock")

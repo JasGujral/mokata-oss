@@ -25,7 +25,8 @@ import _support  # noqa: F401  (puts src/ on the path)
 from _plan import (call_planned, commit_planned, emit_planned,  # noqa: F401,E402  (R2)
                    planned, sealed, with_tasks)
 
-from mokata import mcp_server as M
+from mokata.mcp import tools_review
+from mokata.mcp import registry as mcp_registry
 from mokata import parity
 from mokata.config import Surface
 from mokata.engine.spec import AcceptanceCriterion, Spec
@@ -277,8 +278,8 @@ class TestDecomposeMCPTool(unittest.TestCase):
         surface.state.write("emitted_spec", _spec(*pairs).to_dict())
 
     def test_registered_read_only(self):
-        self.assertIn("decompose", M.read_tool_names())
-        self.assertNotIn("decompose", M.write_tool_names())
+        self.assertIn("decompose", mcp_registry.read_tool_names())
+        self.assertNotIn("decompose", mcp_registry.write_tool_names())
 
     def test_proposes_split_read_only(self):
         with tempfile.TemporaryDirectory() as d:
@@ -286,7 +287,7 @@ class TestDecomposeMCPTool(unittest.TestCase):
             self._emit_spec(surface, ("AC1", "add `parse_config`"),
                             ("AC2", "add `render_view`"))
             before = sorted(os.listdir(_support.fixture_root(surface.state.root)))
-            res = M.decompose(path=d, response_format="detailed")   # MCP-R.D1b: block is opt-in
+            res = tools_review.decompose(path=d, response_format="detailed")   # MCP-R.D1b: block is opt-in
             self.assertTrue(res["available"])
             self.assertEqual(len(res["subtasks"]), 2)
             self.assertIn("block", res)
@@ -295,7 +296,7 @@ class TestDecomposeMCPTool(unittest.TestCase):
     def test_no_spec_degrades_clean(self):
         with tempfile.TemporaryDirectory() as d:
             self._repo(d)
-            res = M.decompose(path=d)
+            res = tools_review.decompose(path=d)
             self.assertFalse(res["available"])
             self.assertIn("note", res)
 

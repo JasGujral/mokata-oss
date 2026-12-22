@@ -18,7 +18,7 @@ What a reader is protected from, rule by rule:
   nothing went red (found by the L11 sweep).
 
 The checks parse with the shipped parser (`cli.build_parser`) and the shipped spec parser
-(`engine.emit.spec_for_emit`) — never a hand-typed list of command names.
+(`engine.emit.emit_door`) — never a hand-typed list of command names.
 """
 
 import argparse
@@ -33,7 +33,7 @@ import unittest
 import _support  # noqa: F401  (puts src/ on the path)
 
 from mokata.cli import build_parser
-from mokata.engine.emit import spec_for_emit
+from mokata.engine.emit import emit_door
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HOME = os.path.join(ROOT, "overrides", "home.html")
@@ -235,12 +235,12 @@ class TheDifferentiatorDemosStayRunnable(unittest.TestCase):
         self.assertEqual(1, len(spec_payloads(_read(BAD_CHANGE))))
 
     def test_every_spec_a_demo_emits_is_one_the_emit_surface_accepts(self):
-        """The spec.json a tutorial writes passes the same parse `mokata spec emit` runs first."""
+        """The spec.json a tutorial writes passes the same door `mokata spec emit` runs first."""
         import json
         for path in (TUTORIAL, BAD_CHANGE):
             for raw in spec_payloads(_read(path)):
                 with self.subTest(doc=os.path.basename(path)):
-                    spec_for_emit(json.loads(raw))
+                    emit_door(json.loads(raw))
 
 
 if __name__ == "__main__":

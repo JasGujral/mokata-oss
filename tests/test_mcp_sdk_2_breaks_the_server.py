@@ -44,6 +44,7 @@ import _support  # noqa: F401 - puts src/ on the path
 
 import _mcp_sdk                                              # noqa: E402
 from mokata.mcp import server as MS                          # noqa: E402
+from mokata.mcp import sdk
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TESTS = os.path.join(ROOT, "tests")
@@ -56,7 +57,7 @@ def _read(*rel):
 
 def _disposition(state, version=None, detail=""):
     """A synthetic disposition — the planted offender the gate is graded against (§7i)."""
-    return MS.SdkDisposition(state=state, version=version, detail=detail)
+    return sdk.SdkDisposition(state=state, version=version, detail=detail)
 
 
 @contextmanager
@@ -67,7 +68,7 @@ def _patched_sdk_state(state):
     `_public_module()` picks between them by what is in `sys.modules`. Patching one is a coin
     flip decided by test import order; patching the set is deterministic.
     """
-    targets = {MS, MS._public_module()}
+    targets = {sdk, sdk._public_module()}
     originals = [(mod, mod.sdk_state) for mod in targets]
     for mod in targets:
         mod.sdk_state = lambda: state
@@ -112,9 +113,9 @@ class TestPyprojectBoundsTheBreakingMajor(unittest.TestCase):
         self.assertIsNotNone(m, "could not read the declared `mcp` bound out of pyproject.toml")
         declared_min = tuple(int(p) for p in m.group("min").split("."))
         declared_ceiling = int(m.group("max"))
-        self.assertEqual(MS.SDK_MIN_VERSION, declared_min,
+        self.assertEqual(sdk.SDK_MIN_VERSION, declared_min,
                          "SDK_MIN_VERSION drifted from pyproject's declared floor")
-        self.assertEqual(MS.SDK_MAJOR_CEILING, declared_ceiling,
+        self.assertEqual(sdk.SDK_MAJOR_CEILING, declared_ceiling,
                          "SDK_MAJOR_CEILING drifted from pyproject's declared ceiling")
 
 
@@ -125,37 +126,37 @@ class TestFourStatesFourRepresentations(unittest.TestCase):
     `broken` all collapsed to False and the caller could not tell which one it had."""
 
     def test_supported_sdk_reports_supported(self):
-        st = MS.classify_sdk(version="1.30.0", import_error=None)
-        self.assertEqual(st.state, MS.SDK_SUPPORTED)
+        st = sdk.classify_sdk(version="1.30.0", import_error=None)
+        self.assertEqual(st.state, sdk.SDK_SUPPORTED)
         self.assertEqual(st.version, "1.30.0")
 
     def test_incompatible_sdk_is_not_reported_as_absent(self):
         """THE REGRESSION. Under `mcp` 2.0.0 the old code returned False == "not installed"."""
-        st = MS.classify_sdk(version="2.0.0",
+        st = sdk.classify_sdk(version="2.0.0",
                              import_error=ModuleNotFoundError("No module named 'mcp.server.fastmcp'"))
-        self.assertEqual(st.state, MS.SDK_INCOMPATIBLE,
+        self.assertEqual(st.state, sdk.SDK_INCOMPATIBLE,
                          "an SDK installed at an unsupported major must NOT read as absent")
         self.assertEqual(st.version, "2.0.0",
                          "the disposition must carry WHICH version it found (§7g provenance)")
 
     def test_absent_sdk_reports_absent(self):
-        st = MS.classify_sdk(version=None,
+        st = sdk.classify_sdk(version=None,
                              import_error=ModuleNotFoundError("No module named 'mcp'"))
-        self.assertEqual(st.state, MS.SDK_ABSENT)
+        self.assertEqual(st.state, sdk.SDK_ABSENT)
         self.assertIsNone(st.version)
 
     def test_present_but_unimportable_at_a_supported_major_is_broken(self):
         """Reachable TODAY on CI's `jsonschema: absent` leg — `mcp` hard-requires
         `jsonschema>=4.20.0`, and that leg uninstalls it. Neither absent nor incompatible."""
-        st = MS.classify_sdk(version="1.30.0",
+        st = sdk.classify_sdk(version="1.30.0",
                              import_error=ModuleNotFoundError("No module named 'jsonschema'"))
-        self.assertEqual(st.state, MS.SDK_BROKEN)
+        self.assertEqual(st.state, sdk.SDK_BROKEN)
         self.assertIn("jsonschema", st.detail,
                       "a broken SDK must carry the underlying import error, not swallow it")
 
     def test_a_version_below_the_floor_is_incompatible_not_supported(self):
-        st = MS.classify_sdk(version="1.1.0", import_error=None)
-        self.assertEqual(st.state, MS.SDK_INCOMPATIBLE)
+        st = sdk.classify_sdk(version="1.1.0", import_error=None)
+        self.assertEqual(st.state, sdk.SDK_INCOMPATIBLE)
 
     def test_the_floor_is_the_first_release_with_no_known_advisory(self):
         """Users must not be left able to run an SDK with published advisories: the declared floor
@@ -166,12 +167,12 @@ class TestFourStatesFourRepresentations(unittest.TestCase):
         typed here on purpose - the test is offline, so a later advisory means raising BOTH this
         constant and the floor in one reviewed change."""
         first_fixed = (1, 30)
-        self.assertEqual(MS.SDK_MIN_VERSION, first_fixed,
+        self.assertEqual(sdk.SDK_MIN_VERSION, first_fixed,
                          "the floor parted from the first mcp release without known advisories")
-        self.assertEqual(MS.classify_sdk(version="1.30.0", import_error=None).state,
-                         MS.SDK_SUPPORTED)
-        self.assertEqual(MS.classify_sdk(version="1.29.1", import_error=None).state,
-                         MS.SDK_INCOMPATIBLE)
+        self.assertEqual(sdk.classify_sdk(version="1.30.0", import_error=None).state,
+                         sdk.SDK_SUPPORTED)
+        self.assertEqual(sdk.classify_sdk(version="1.29.1", import_error=None).state,
+                         sdk.SDK_INCOMPATIBLE)
 
     def test_an_sdk_lacking_the_module_we_build_on_is_incompatible_whatever_its_version(self):
         """🔴 FOUND BY PROBING THE 2026-07-28 WORLD — and it was a hole in this stage's own fix.
@@ -185,43 +186,43 @@ class TestFourStatesFourRepresentations(unittest.TestCase):
         is the SDK failing to provide the module mokata builds on, which is what *incompatible*
         means. Distinguishing them by the NAME of the missing module makes the detection
         independent of anyone having predicted which version would break."""
-        st = MS.classify_sdk(
+        st = sdk.classify_sdk(
             version="1.99.0",                          # inside the bound — the check cannot help
             import_error=ModuleNotFoundError("No module named 'mcp.server.fastmcp'",
                                              name="mcp.server.fastmcp"))
-        self.assertEqual(st.state, MS.SDK_INCOMPATIBLE,
+        self.assertEqual(st.state, sdk.SDK_INCOMPATIBLE,
                          "an SDK without `mcp.server.fastmcp` is unusable, not merely broken")
 
     def test_a_missing_THIRD_PARTY_dep_is_still_broken_not_incompatible(self):
         # The other side of that discrimination: `jsonschema` is not part of the `mcp` namespace,
         # so its absence is a broken machine, not an unusable SDK. Conflating the two would send
         # a user with a repairable env the "your SDK is wrong" remedy.
-        st = MS.classify_sdk(
+        st = sdk.classify_sdk(
             version="1.30.0",
             import_error=ModuleNotFoundError("No module named 'jsonschema'", name="jsonschema"))
-        self.assertEqual(st.state, MS.SDK_BROKEN)
+        self.assertEqual(st.state, sdk.SDK_BROKEN)
 
     def test_a_totally_absent_sdk_is_still_absent_not_incompatible(self):
         # `No module named 'mcp'` names the `mcp` namespace too, so the discrimination above must
         # not swallow the ABSENT case.
-        st = MS.classify_sdk(
+        st = sdk.classify_sdk(
             version=None, import_error=ModuleNotFoundError("No module named 'mcp'", name="mcp"))
-        self.assertEqual(st.state, MS.SDK_ABSENT)
+        self.assertEqual(st.state, sdk.SDK_ABSENT)
 
     def test_the_ceiling_itself_is_OUTSIDE_the_bound(self):
         # The other boundary: `<2` excludes 2.0.0 exactly, which is the version that shipped.
-        self.assertEqual(MS.classify_sdk("2.0.0", None).state, MS.SDK_INCOMPATIBLE)
-        self.assertEqual(MS.classify_sdk("1.99.99", None).state, MS.SDK_SUPPORTED)
+        self.assertEqual(sdk.classify_sdk("2.0.0", None).state, sdk.SDK_INCOMPATIBLE)
+        self.assertEqual(sdk.classify_sdk("1.99.99", None).state, sdk.SDK_SUPPORTED)
 
     def test_no_metadata_but_importable_is_supported(self):
         # A vendored / path-installed SDK has no distribution metadata. It imports, so it works.
-        st = MS.classify_sdk(version=None, import_error=None)
-        self.assertEqual(st.state, MS.SDK_SUPPORTED)
+        st = sdk.classify_sdk(version=None, import_error=None)
+        self.assertEqual(st.state, sdk.SDK_SUPPORTED)
 
     def test_mcp_available_is_true_only_for_supported(self):
-        self.assertTrue(MS.mcp_available(state=_disposition(MS.SDK_SUPPORTED, "1.30.0")))
-        for bad in (MS.SDK_ABSENT, MS.SDK_BROKEN, MS.SDK_INCOMPATIBLE):
-            self.assertFalse(MS.mcp_available(state=_disposition(bad, "2.0.0")), bad)
+        self.assertTrue(sdk.mcp_available(state=_disposition(sdk.SDK_SUPPORTED, "1.30.0")))
+        for bad in (sdk.SDK_ABSENT, sdk.SDK_BROKEN, sdk.SDK_INCOMPATIBLE):
+            self.assertFalse(sdk.mcp_available(state=_disposition(bad, "2.0.0")), bad)
 
 
 # --- 3. the message: the remedy must exist and must work ----------------------------------
@@ -231,7 +232,7 @@ class TestTheRemedyMustActuallyWork(unittest.TestCase):
     named a remedy that reproduces the break — worse than no remedy, because it loops."""
 
     def _incompatible(self):
-        return _disposition(MS.SDK_INCOMPATIBLE, "2.0.0", "No module named 'mcp.server.fastmcp'")
+        return _disposition(sdk.SDK_INCOMPATIBLE, "2.0.0", "No module named 'mcp.server.fastmcp'")
 
     def test_incompatible_message_does_not_claim_the_sdk_is_missing(self):
         msg = self._incompatible().diagnosis()
@@ -258,18 +259,18 @@ class TestTheRemedyMustActuallyWork(unittest.TestCase):
     def test_absent_message_still_prescribes_the_reinstall(self):
         # For a genuinely ABSENT SDK, reinstalling mokata IS the right remedy — the two states
         # must not be given the same text just because they now differ in code.
-        msg = _disposition(MS.SDK_ABSENT).diagnosis()
+        msg = _disposition(sdk.SDK_ABSENT).diagnosis()
         self.assertRegex(msg, r"pip install -U mokata")
         self.assertNotIn("pip install 'mcp<2'", msg,
                          "the absent remedy must not be the incompatible one")
 
     def test_the_two_messages_are_different(self):
-        self.assertNotEqual(_disposition(MS.SDK_ABSENT).diagnosis(),
+        self.assertNotEqual(_disposition(sdk.SDK_ABSENT).diagnosis(),
                             self._incompatible().diagnosis(),
                             "absent and incompatible must not share one message (§7g)")
 
     def test_broken_message_names_the_underlying_import_error(self):
-        msg = _disposition(MS.SDK_BROKEN, "1.30.0", "No module named 'jsonschema'").diagnosis()
+        msg = _disposition(sdk.SDK_BROKEN, "1.30.0", "No module named 'jsonschema'").diagnosis()
         self.assertIn("jsonschema", msg)
 
 
@@ -290,7 +291,7 @@ class TestMainAndBuildServerUseTheRightDiagnosis(unittest.TestCase):
 
     def test_main_exits_nonzero_and_names_the_incompatible_sdk(self):
         rc, msg = self._main_stderr(
-            _disposition(MS.SDK_INCOMPATIBLE, "2.0.0", "No module named 'mcp.server.fastmcp'"))
+            _disposition(sdk.SDK_INCOMPATIBLE, "2.0.0", "No module named 'mcp.server.fastmcp'"))
         self.assertNotEqual(rc, 0)
         self.assertIn("2.0.0", msg)
         self.assertIn("pip install 'mcp<2'", msg)
@@ -298,16 +299,16 @@ class TestMainAndBuildServerUseTheRightDiagnosis(unittest.TestCase):
                             "main() repeated the wrong cause on stderr — the user's first read")
 
     def test_main_still_fails_loud_when_the_sdk_is_genuinely_absent(self):
-        rc, msg = self._main_stderr(_disposition(MS.SDK_ABSENT))
+        rc, msg = self._main_stderr(_disposition(sdk.SDK_ABSENT))
         self.assertNotEqual(rc, 0)
         self.assertIn("mokata-mcp", msg)
         self.assertRegex(msg, r"pip install -U mokata")
 
     def test_build_server_error_names_the_incompatible_major(self):
         with _patched_sdk_state(
-                _disposition(MS.SDK_INCOMPATIBLE, "2.0.0", "No module named 'mcp.server.fastmcp'")):
+                _disposition(sdk.SDK_INCOMPATIBLE, "2.0.0", "No module named 'mcp.server.fastmcp'")):
             with self.assertRaises(RuntimeError) as caught:
-                MS.build_server()
+                sdk.build_server()
         self.assertIn("2.0.0", str(caught.exception))
         self.assertIn("pip install 'mcp<2'", str(caught.exception))
 
@@ -324,7 +325,7 @@ class TestTheInstalledSdkIsWithinTheBound(unittest.TestCase):
 
     def test_installed_sdk_is_usable_or_the_reason_is_loud(self):
         _mcp_sdk.check_sdk_or_raise()          # AssertionError on INCOMPATIBLE, always
-        self.assertTrue(MS.mcp_available(),
+        self.assertTrue(sdk.mcp_available(),
                         "reached the assertion with an SDK the server cannot use")
 
     def test_the_real_symbols_build_server_imports_are_importable(self):
@@ -339,8 +340,8 @@ class TestTheInstalledSdkIsWithinTheBound(unittest.TestCase):
         it. 61 tools is mokata's largest surface; a resolve that silently removes all of them
         must redden something."""
         _mcp_sdk.check_sdk_or_raise()
-        server = MS.build_server()
-        self.assertGreaterEqual(len(MS.TOOLS), 61,
+        server = sdk.build_server()
+        self.assertGreaterEqual(len(sdk.TOOLS), 61,
                                 "the tool registry shrank — this guard is sized to the surface")
         self.assertIsNotNone(server)
 
@@ -354,7 +355,7 @@ class TestTheGateRefusesRatherThanSkips(unittest.TestCase):
     def test_incompatible_raises_an_assertion_not_a_skip(self):
         with self.assertRaises(AssertionError) as caught:
             _mcp_sdk.check_sdk_or_raise(
-                state=_disposition(MS.SDK_INCOMPATIBLE, "2.0.0", "no fastmcp"), require=False)
+                state=_disposition(sdk.SDK_INCOMPATIBLE, "2.0.0", "no fastmcp"), require=False)
         self.assertIn("2.0.0", str(caught.exception))
 
     def test_incompatible_is_loud_even_without_the_require_env(self):
@@ -362,32 +363,32 @@ class TestTheGateRefusesRatherThanSkips(unittest.TestCase):
         # defect loud, or a dev run would go back to reporting nothing.
         with self.assertRaises(AssertionError):
             _mcp_sdk.check_sdk_or_raise(
-                state=_disposition(MS.SDK_INCOMPATIBLE, "2.0.0"), require=False)
+                state=_disposition(sdk.SDK_INCOMPATIBLE, "2.0.0"), require=False)
 
     def test_absent_skips_when_not_required(self):
         with self.assertRaises(unittest.SkipTest):
-            _mcp_sdk.check_sdk_or_raise(state=_disposition(MS.SDK_ABSENT), require=False)
+            _mcp_sdk.check_sdk_or_raise(state=_disposition(sdk.SDK_ABSENT), require=False)
 
     def test_broken_skips_when_not_required(self):
         with self.assertRaises(unittest.SkipTest):
             _mcp_sdk.check_sdk_or_raise(
-                state=_disposition(MS.SDK_BROKEN, "1.30.0", "no jsonschema"), require=False)
+                state=_disposition(sdk.SDK_BROKEN, "1.30.0", "no jsonschema"), require=False)
 
     def test_absent_FAILS_when_the_leg_declared_the_sdk_required(self):
         """THE POSITIVE CONTROL. Two states still skip, so on a leg that installs the SDK a skip
         is itself the bug. `MOKATA_REQUIRE_MCP_SDK=1` asserts the check RAN."""
         with self.assertRaises(AssertionError):
-            _mcp_sdk.check_sdk_or_raise(state=_disposition(MS.SDK_ABSENT), require=True)
+            _mcp_sdk.check_sdk_or_raise(state=_disposition(sdk.SDK_ABSENT), require=True)
 
     def test_broken_FAILS_when_the_leg_declared_the_sdk_required(self):
         with self.assertRaises(AssertionError):
             _mcp_sdk.check_sdk_or_raise(
-                state=_disposition(MS.SDK_BROKEN, "1.30.0", "no jsonschema"), require=True)
+                state=_disposition(sdk.SDK_BROKEN, "1.30.0", "no jsonschema"), require=True)
 
     def test_supported_returns_quietly_in_both_modes(self):
         for require in (True, False):
             self.assertIsNone(_mcp_sdk.check_sdk_or_raise(
-                state=_disposition(MS.SDK_SUPPORTED, "1.30.0"), require=require))
+                state=_disposition(sdk.SDK_SUPPORTED, "1.30.0"), require=require))
 
     def test_required_reads_the_declared_env_var(self):
         original = os.environ.get(_mcp_sdk.REQUIRE_ENV)
@@ -408,12 +409,12 @@ class TestTheGateRefusesRatherThanSkips(unittest.TestCase):
         def body():
             calls.append(1)
 
-        original = MS.sdk_state
-        MS.sdk_state = lambda: _disposition(MS.SDK_SUPPORTED, "1.30.0")
+        original = sdk.sdk_state
+        sdk.sdk_state = lambda: _disposition(sdk.SDK_SUPPORTED, "1.30.0")
         try:
             body()
         finally:
-            MS.sdk_state = original
+            sdk.sdk_state = original
         self.assertEqual(calls, [1])
 
     def test_the_decorator_evaluates_at_call_time_not_import_time(self):
@@ -423,15 +424,15 @@ class TestTheGateRefusesRatherThanSkips(unittest.TestCase):
         def body():
             return "ran"
 
-        original = MS.sdk_state
-        MS.sdk_state = lambda: _disposition(MS.SDK_INCOMPATIBLE, "2.0.0")
+        original = sdk.sdk_state
+        sdk.sdk_state = lambda: _disposition(sdk.SDK_INCOMPATIBLE, "2.0.0")
         try:
             with self.assertRaises(AssertionError):
                 body()
-            MS.sdk_state = lambda: _disposition(MS.SDK_SUPPORTED, "1.30.0")
+            sdk.sdk_state = lambda: _disposition(sdk.SDK_SUPPORTED, "1.30.0")
             self.assertEqual(body(), "ran")
         finally:
-            MS.sdk_state = original
+            sdk.sdk_state = original
 
 
 # --- 6. the sweep: no test may go back to the two-meanings gate ---------------------------
@@ -441,7 +442,7 @@ class TestNoTestReturnsToTheTwoMeaningsGate(unittest.TestCase):
     OFFENDER = (
         "import unittest\n"
         "class T(unittest.TestCase):\n"
-        "    @unittest.skipUnless(MS.mcp_available(), 'optional MCP SDK not installed')\n"
+        "    @unittest.skipUnless(sdk.mcp_available(), 'optional MCP SDK not installed')\n"
         "    def test_x(self): pass\n"
     )
 
@@ -453,12 +454,12 @@ class TestNoTestReturnsToTheTwoMeaningsGate(unittest.TestCase):
         self.assertIn("skipUnless", found[0][1])
 
     def test_the_sweep_catches_the_bare_and_dotted_spellings(self):
-        for call in ("mcp_available()", "MS.mcp_available()", "M.mcp_available()"):
+        for call in ("mcp_available()", "sdk.mcp_available()", "M.mcp_available()"):
             src = f"import unittest\n@unittest.skipUnless({call}, 'x')\ndef t(): pass\n"
             self.assertEqual(len(_mcp_sdk.skip_unless_offenders(src)), 1, call)
 
     def test_the_sweep_catches_skipIf_too(self):
-        src = "import unittest\n@unittest.skipIf(not MS.mcp_available(), 'x')\ndef t(): pass\n"
+        src = "import unittest\n@unittest.skipIf(not sdk.mcp_available(), 'x')\ndef t(): pass\n"
         self.assertEqual(len(_mcp_sdk.skip_unless_offenders(src)), 1)
 
     def test_the_sweep_does_not_fire_on_unrelated_skips(self):
@@ -521,11 +522,11 @@ class TestTheHomebrewLockAgreesWithTheBound(unittest.TestCase):
     def test_the_pinned_sdk_satisfies_the_declared_bound(self):
         pinned = [r for r in self.lock["resources"] if r["name"] == "mcp"]
         self.assertEqual(len(pinned), 1, "the lockfile does not pin exactly one `mcp` resource")
-        release = MS._parse_version(pinned[0]["version"])
+        release = sdk._parse_version(pinned[0]["version"])
         self.assertTrue(
-            MS._within_declared_bound(release),
+            sdk._within_declared_bound(release),
             f"the Homebrew lockfile vendors `mcp {pinned[0]['version']}`, outside "
-            f"`{MS.SDK_REQUIREMENT}` — brew would ship a server pip refuses to build")
+            f"`{sdk.SDK_REQUIREMENT}` — brew would ship a server pip refuses to build")
 
     def test_refresh_lock_resolves_against_pyprojects_bound_not_a_typed_copy(self):
         """THE ACTUAL DEFECT HERE. `--requirement` defaulted to the literal `"mcp>=1.2"` while

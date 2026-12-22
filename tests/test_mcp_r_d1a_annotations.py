@@ -28,6 +28,7 @@ import _mcp_sdk  # noqa: E402 - the MCP SDK disposition gate
 
 import mokata.mcp.tool_annotations as A                    # noqa: E402
 from mokata.mcp import server as MS                         # noqa: E402
+from mokata.mcp import calls, registration, sdk
 from mokata.mcp import tools_read as TR                     # noqa: E402
 from mokata.mcp.registry import TOOLS, tool_names           # noqa: E402
 
@@ -153,7 +154,7 @@ class TestSdkAttach(unittest.TestCase):
     def test_mcp_r_d1a_annotations_on_fastmcp_tools(self):
         import asyncio
 
-        server = MS.build_server()
+        server = sdk.build_server()
         tools = {t.name: t for t in asyncio.run(server.list_tools())}
         # 55 -> 56 at HANDOFF.G1 (`spec_show`); 56 -> 58 at REVIEW-FIX.R3 (the 6r review loop);
         # 58 -> 59 at WT-LIST (`worktree_list`); 59 -> 61 at M-4/R5 (`consolidate_proposals` +
@@ -205,13 +206,13 @@ class TestSchemaParity(unittest.TestCase):
             srv = FastMCP("parity")
             srv.add_tool(fn, name=name)
             for tool in srv._tool_manager.list_tools():
-                MS._drop_titles(tool.parameters)
+                sdk._drop_titles(tool.parameters)
             return {t.name: t.inputSchema for t in asyncio.run(srv.list_tools())}[name]
 
         raw = {s.name: _raw_schema_untitled(s.fn, s.name) for s in TOOLS if s.name in sample}
 
         # the BUILT schema: through build_server (which now attaches annotations AND _serve)
-        built = {t.name: t.inputSchema for t in asyncio.run(MS.build_server().list_tools())
+        built = {t.name: t.inputSchema for t in asyncio.run(sdk.build_server().list_tools())
                  if t.name in sample}
 
         self.assertEqual(set(built), sample)
@@ -231,13 +232,13 @@ class TestResultsUnchanged(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             _repo(d)
             direct = TR.doctor(path=d)                    # the tool called directly
-            served = MS._serve(TR.doctor, name="doctor", kind="read")(path=d)   # via D0 wrapper
+            served = calls._serve(TR.doctor, name="doctor", kind="read")(path=d)   # via D0 wrapper
             # `_serve` fires a self-registration daemon thread it deliberately never joins (R5).
             # That thread holds an open fd on `…/state/.session_registry.json.lock`; POSIX unlinks
             # an open file happily, Windows raises WinError 32 and the TemporaryDirectory teardown
             # below dies (WIN-LOCKHANDLE). Drain it INSIDE the block — `_await_registrations` is
             # the seam that exists for exactly this race.
-            MS._await_registrations(5.0)
+            registration._await_registrations(5.0)
         # a read tool's output carries NONE of the annotation keys...
         self.assertFalse(annotation_keys & set(direct))
         # ...and the served result is byte-identical to the direct call (annotations are metadata)

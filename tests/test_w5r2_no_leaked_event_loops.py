@@ -43,7 +43,7 @@ DRIVER = textwrap.dedent("""
 def leak_report(module: str, where: str = TESTS) -> str:
     """The stderr of one module run alone, followed by a collection; '' when nothing was warned."""
     env = dict(os.environ, PYTHONPATH=os.pathsep.join((SRC, TESTS, where)), PYTHONDONTWRITEBYTECODE="1")
-    r = subprocess.run([sys.executable, "-c", DRIVER, module], cwd=where, env=env,
+    r = subprocess.run([sys.executable, "-c", DRIVER, module], cwd=where, env=_support.child_env(env),
                        capture_output=True, text=True, timeout=300)
     return "\n".join(l for l in r.stderr.splitlines() if "ResourceWarning" in l or "unclosed" in l)
 

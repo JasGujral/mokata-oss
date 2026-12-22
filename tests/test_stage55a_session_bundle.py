@@ -337,53 +337,55 @@ class TestDegradeClean(unittest.TestCase):
 # ============================================================ in-harness surfaces (MCP + slash)
 class TestMcpSurfaces(unittest.TestCase):
     def test_session_list_is_a_read_tool(self):
-        from mokata import mcp_server as M
-        self.assertIn("session_list", M.read_tool_names())
+        from mokata.mcp import tools_sessions
+        from mokata.mcp import registry as mcp_registry
+        self.assertIn("session_list", mcp_registry.read_tool_names())
         with tempfile.TemporaryDirectory() as d:
             _repo(d)
-            res = M.session_list(path=d)
+            res = tools_sessions.session_list(path=d)
             self.assertEqual(res["count"], 0)
             self.assertEqual(res["bundles"], [])
 
     def test_session_push_is_gated_propose_only_without_approval(self):
-        from mokata import mcp_server as M
-        self.assertIn("session_push", M.write_tool_names())
+        from mokata.mcp import tools_write
+        from mokata.mcp import registry as mcp_registry
+        self.assertIn("session_push", mcp_registry.write_tool_names())
         with tempfile.TemporaryDirectory() as d:
             surface = _repo(d)
             _seed_run(surface)
-            res = M.session_push(path=d, tag="auth")
+            res = tools_write.session_push(path=d, tag="auth")
             self.assertEqual(res["status"], "proposed")
             self.assertNotEqual(res.get("committed"), True)
             self.assertFalse(os.path.exists(SB.bundle_path(d, "auth")))
 
     def test_session_push_commits_with_approval(self):
-        from mokata import mcp_server as M
+        from mokata.mcp import tools_write
         with tempfile.TemporaryDirectory() as d:
             surface = _repo(d)
             _seed_run(surface)
-            res = mcp_commit(M.session_push, path=d, tag="auth")
+            res = mcp_commit(tools_write.session_push, path=d, tag="auth")
             self.assertTrue(res["committed"])
             self.assertTrue(os.path.exists(SB.bundle_path(d, "auth")))
 
     def test_session_pull_is_gated_and_surfaces_mismatch(self):
-        from mokata import mcp_server as M
+        from mokata.mcp import tools_write
         with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
             surface = _repo(a)
             _seed_run(surface)
-            mcp_commit(M.session_push, path=a, tag="auth")
+            mcp_commit(tools_write.session_push, path=a, tag="auth")
             _repo(b)
             os.makedirs(os.path.join(b, "src"), exist_ok=True)  # different codebase
-            res = mcp_commit(M.session_pull, path=a, tag="auth", into=b)
+            res = mcp_commit(tools_write.session_pull, path=a, tag="auth", into=b)
             self.assertEqual(res["status"], "mismatch")
 
     def test_session_pull_round_trips_with_approval(self):
-        from mokata import mcp_server as M
+        from mokata.mcp import tools_write
         with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
             surface = _repo(a)
             _seed_run(surface, passed=("brainstorm", "analysis"))
-            mcp_commit(M.session_push, path=a, tag="auth")
+            mcp_commit(tools_write.session_push, path=a, tag="auth")
             dst = _repo(b)
-            res = mcp_commit(M.session_pull, path=a, tag="auth", into=b)
+            res = mcp_commit(tools_write.session_pull, path=a, tag="auth", into=b)
             self.assertTrue(res["committed"])
             cp = PipelineCheckpoint(dst.state, "auth-refactor")
             self.assertEqual(cp.resume_phase(), "strawman")

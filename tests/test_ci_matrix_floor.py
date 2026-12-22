@@ -190,7 +190,7 @@ class EveryLegSaysWhetherItHasEverRun(unittest.TestCase):
         self.declared = _resolved_provenance(self.floor)
 
     def test_a_the_record_names_exactly_the_legs_the_workflow_runs(self):
-        """Exactness both ways, the treatment `_mutant_driver_contract.DECLARED_NONCONFORMING`
+        """Exactness both ways, the treatment the driver contract's `DECLARED_NONCONFORMING` (deleted at 0.0.32 M0)
         gets. A leg the workflow runs and the record omits is an unaudited leg; a leg the record
         names and the workflow does not run is a claim about nothing. Different failures."""
         configured = _expand(self.ci["jobs"]["test"])

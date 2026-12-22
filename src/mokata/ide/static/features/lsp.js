@@ -26,7 +26,7 @@
   const el = MK.el;
   const S = { status: null, trustBox: null, serversBox: null, answerBox: null, phase: "idle", last: null };
 
-  function btn(label, cls, fn) { const b = el("button", cls || "btn ghost small", label); b.type = "button"; b.onclick = fn; return b; }
+  function btn(label, cls, fn) { const b = el("button", cls || "btn small", label); b.type = "button"; b.onclick = fn; return b; }
   function say(box, kind, text) { box.replaceChildren(el("div", "region-msg " + kind, text)); }
 
   // ------------------------------------------------------------------ the caret in the code view
@@ -80,7 +80,7 @@
     for (const r of runs) box.append(el("div", "small mono lsp-cmd", `${r.language}: ${r.argv.join(" ")}`));
     if (t.trusted) {
       box.append(el("p", "small", `trusted ${t.at || ""} by ${t.by || "?"} · ledgered`));
-      box.append(btn("Revoke trust", "btn ghost small", async () => {
+      box.append(btn("Revoke trust", "btn small", async () => {
         const r = await MK.api("/api/lsp/trust", { decision: "revoke" });
         if (r.error) { say(box, "error", r.note || r.error); return; }
         S.trustWarn = (r.trust && r.trust.ledger_error) || "";
@@ -107,7 +107,7 @@
         });
         inp.onkeydown = (ev) => { if (ev.key === "Enter") go.click(); };
         acts.append(el("span", "small", "A one-time code was printed in the terminal running mokata ide --foreground. "), inp, go,
-                    btn("Cancel", "btn ghost small", () => { S.phase = "idle"; renderTrust(); }));
+                    btn("Cancel", "btn small", () => { S.phase = "idle"; renderTrust(); }));
       }
     } else {
       acts.append(el("span", "small", (t.approve_here && t.approve_here.reason) || ""), document.createTextNode(" "), el("code", "", t.command));
@@ -133,8 +133,8 @@
         if (s.indexing) head.append(el("span", "small dim", ` ${s.indexing.title || ""} ${s.indexing.message || ""}` + (s.indexing.percentage != null ? ` ${s.indexing.percentage}%` : "")));
         if (s.refused_edits) head.append(el("span", "chip small warn", `${s.refused_edits} edit${s.refused_edits === 1 ? "" : "s"} refused`));
         if (s.held) head.append(el("span", "small warn", " " + s.held));
-        head.append(btn("Stop", "btn ghost small", async () => { await MK.api("/api/lsp/stop", { language: l.language }); refresh(); }));
-        if (s.state === "crashed") head.append(btn("Start again", "btn ghost small", () => start(l.language)));
+        head.append(btn("Stop", "btn small", async () => { await MK.api("/api/lsp/stop", { language: l.language }); refresh(); }));
+        if (s.state === "crashed") head.append(btn("Start again", "btn small", () => start(l.language)));
         li.append(head);
         li.append(el("div", "small dim mono", `${s.server} · pid ${s.pid || "-"} · ${s.answered} answers · ${s.open_documents} open`));
       } else {
@@ -167,7 +167,7 @@
     const out = [];
     if (!e) return out;
     if (e.tests != null) out.push(`${e.tests} from tests · ${e.code != null ? e.code : "?"} from code`);
-    if (e.callers != null) out.push(`graph: ${e.callers} callers · blast radius ${e.blast_radius}${e.blast_truncated ? "+" : ""} (${e.blast_basis}) · ${e.verdict}${e.tests_reaching && e.tests_reaching.length ? ` · ${e.tests_reaching.length} tests reach it` : ""}`);
+    if (e.callers != null) out.push(`graph: ${e.callers} callers · impact ${e.blast_radius}${e.blast_truncated ? "+" : ""} (${e.blast_basis}) · ${e.verdict}${e.tests_reaching && e.tests_reaching.length ? ` · ${e.tests_reaching.length} tests reach it` : ""}`);
     if (e.ac && e.ac.length) out.push("ACs anchored here: " + e.ac.map((a) => a.ac + (a.symbol ? ` (${a.symbol})` : "")).join(", "));
     if (e.note) out.push(e.note);
     return out;

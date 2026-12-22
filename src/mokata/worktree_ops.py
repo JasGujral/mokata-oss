@@ -28,8 +28,8 @@ import time
 from typing import Any, Dict, List, Optional
 
 from .repo_identity import canonical_repo_root, same_entry
-from .session_worktrees import (_git, base_commit, bindings, branch_of, head_of, is_git, _gitdir_of,
-                                _session_run, NOT_GIT)
+from .session_worktrees import (_git, _git_user, base_commit, bindings, branch_of, head_of, is_git,
+                                _gitdir_of, _session_run, NOT_GIT)
 
 MAX_ROWS = 50
 DIRTY_DEADLINE_SECS = 8.0
@@ -224,10 +224,10 @@ def sync(root: str, approved: Dict[str, Any]) -> Dict[str, Any]:
             return {"synced": False, "reason": f"the worktree or its base changed since you approved "
                                                f"({k}) — review and approve again"}
     wt = plan["path"]
-    code, out = _git(wt, "rebase", plan["onto_head"], timeout=REBASE_TIMEOUT)
+    code, out = _git_user(wt, "rebase", plan["onto_head"], timeout=REBASE_TIMEOUT)
     if code != 0:
         _, files = _git(wt, "diff", "--name-only", "--diff-filter=U")
-        _git(wt, "rebase", "--abort")
+        _git_user(wt, "rebase", "--abort")
         conflicts = [ln for ln in (files or "").splitlines() if ln.strip()]
         return {"synced": False, "conflicts": conflicts,
                 "reason": ("rebase stopped on conflicts (aborted — the branch is unchanged): "
@@ -270,12 +270,12 @@ def _remove(main: str, path: str, branch: str, force: bool) -> List[str]:
     """Remove the worktree, then its branch. Returns problems ([] = both gone)."""
     problems = []
     args = ["worktree", "remove"] + (["--force"] if force else []) + [os.path.abspath(path)]
-    code, out = _git(main, *args)
+    code, out = _git_user(main, *args)
     if code != 0:
         problems.append(f"worktree not removed: {out.strip()[:300]}")
         return problems
     if branch and _SAFE_BRANCH.match(branch):
-        code, out = _git(main, "branch", "-D" if force else "-d", branch)
+        code, out = _git_user(main, "branch", "-D" if force else "-d", branch)
         if code != 0:
             problems.append(f"branch {branch} kept: {out.strip()[:300]}")
     return problems

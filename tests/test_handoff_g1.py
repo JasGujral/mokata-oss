@@ -46,7 +46,7 @@ from mokata.engine.spec_gate import SPEC_STATE_KEY
 from mokata.govern.resume import PipelineCheckpoint
 from mokata.mcp import registry as REG
 from mokata.mcp import tool_annotations as TA
-from mokata.mcp.tools_read import decompose, spec_show
+from mokata.mcp.tools_review import decompose, spec_show
 from mokata.state import StateStore
 from mokata.tdd_state import state_dir
 

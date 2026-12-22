@@ -207,7 +207,7 @@ class TheChildRunsTHISTreeAndNotTheInstalledPackage(unittest.TestCase):
 
     def _resolved_by(self, env):
         probe = "import mokata, sys; sys.stdout.write(mokata.__file__)"
-        proc = subprocess.run([sys.executable, "-c", probe], cwd=_REPO, env=env,
+        proc = subprocess.run([sys.executable, "-c", probe], cwd=_REPO, env=_support.child_env(env),
                               capture_output=True, text=True,
                               stdin=subprocess.DEVNULL, timeout=60)
         return proc.returncode, (proc.stdout or "").strip()

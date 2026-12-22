@@ -151,6 +151,9 @@ class FeatureContext:
     bad_request: type                              # raise ctx.bad_request("…") -> a 400 answer
     assets: Dict[str, List[str]] = field(default_factory=dict)   # feature scripts / styles
     registry: Optional[Registry] = None
+    #: 0.0.32 H7b (EXPLAIN-HANDOFF-NO-GRANT) — `grant(request)`: this request's session holds a LIVE
+    #: terminal unlock now (the passphrase door's grant, judged at call time; never cached).
+    grant: Callable[[Any], bool] = lambda _request: False
 
 
 def feature_modules(package: str = FEATURES_PACKAGE) -> List[Any]:

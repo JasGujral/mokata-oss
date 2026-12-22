@@ -29,19 +29,21 @@
   }
 
   function css(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+  // a size token (H5a, RD-1) as the number Cytoscape draws with
+  function px(name) { return parseFloat(css(name)) || 12; }
 
   function style() {
     const c = { text: css("--text"), text2: css("--text2"), panel: css("--panel"), line2: css("--line2"),
       accent: css("--accent"), amber: css("--amber"), blue: css("--blue"), add: css("--add"), edge: css("--edge"), sel: css("--sel") };
     return [
       { selector: "node", style: {
-        label: "data(label)", "font-family": "JetBrains Mono, ui-monospace, monospace", "font-size": 11,
+        label: "data(label)", "font-family": css("--mono"), "font-size": px("--fs-1"),
         color: c.text, "text-valign": "center", "text-halign": "center", shape: "round-rectangle",
         // Width from the label length (monospace), not the deprecated label-sized width: that value is
         // only resolved when a layout measures the nodes, so a node placed by position (the ring
         // layout) stayed zero-width — invisible — and the ripple showed the centre alone.
-        width: (n) => Math.max(18, String(n.data("label") || "").length * (n.data("kind") === "center" ? 7.9 : 6.7)), height: 24, padding: "7px", "background-color": c.panel, "border-width": 1, "border-color": c.line2 } },
-      { selector: "node[kind = 'center']", style: { "border-width": 2, "border-color": c.accent, "background-color": c.sel, "font-size": 13 } },
+        width: (n) => Math.max(18, String(n.data("label") || "").length * (n.data("kind") === "center" ? CHAR_W * 13 / 12 : CHAR_W)), height: 24, padding: "7px", "background-color": c.panel, "border-width": 1, "border-color": c.line2 } },
+      { selector: "node[kind = 'center']", style: { "border-width": 2, "border-color": c.accent, "background-color": c.sel, "font-size": px("--fs-2") } },
       { selector: "node[kind = 'test']", style: { shape: "round-rectangle", "border-color": c.add, "corner-radius": 12 } },
       { selector: "node[kind = 'module']", style: { "border-style": "dashed" } },
       { selector: "node[coverage = 'untested']", style: { "border-color": c.amber, color: c.amber } },
@@ -68,7 +70,8 @@
   // and every ring is packed into as many concentric BANDS as it needs, so 150 nodes take a disc,
   // not one huge circle that only fits on screen at an unreadable zoom.
   const LABEL_MAX = 30;
-  const CHAR_W = 6.7;
+  // one monospace character at --fs-1 (12px): ~0.6em
+  const CHAR_W = 7.3;
   function shortLabel(n) {
     let t = String(n.label || n.id);
     if (n.kind === "site" || n.kind === "module") t = t.split("/").pop();
@@ -176,13 +179,13 @@
 
   // What each view answers, in the user's words — shown under the bar so the picture is never a puzzle.
   const VIEW_HINT = {
-    ripple: "What breaks — what is affected if this symbol changes: callers ring by ring (ring 1 = calls it directly), tests on the outer ring, amber = no test reaches it.",
+    ripple: "Impact — what is affected if this symbol changes: callers ring by ring (ring 1 = calls it directly), tests on the outer ring, amber = no test covers it.",
     focus: "Who calls — one step each way: who calls this symbol (left) and what it calls (right).",
     path: "Path — the shortest chain of calls from the first symbol to the second. Fill in both names.",
-    untested: "What breaks, untested only — the caller chains into this symbol that no test runs: where a change could break something unnoticed.",
+    untested: "Impact, untested only — the caller chains into this symbol that no test runs: where a change could break something unnoticed.",
   };
   const EMPTY_TEXT = {
-    ripple: "What breaks then shows everything that would be affected if you changed it.",
+    ripple: "Impact then shows everything that would be affected if you changed it.",
     focus: "Who calls then shows who calls it and what it calls.",
     path: "Path needs two: pick the start in the first box and the end in the second — the shortest chain of calls between them appears here.",
     untested: "Untested only then shows the callers of it that no test runs.",
@@ -427,6 +430,50 @@
     G.cy.layout(layoutFor(data)).run();
     fit();
     status(data);
+    renderList(vis);
+  }
+
+  // 0.0.32 H5b (AX-5): the picture as a keyboard list (same `vis`, same actions, one roving tab stop).
+  function listRows(vis) {
+    const name = new Map(vis.nodes.map((n) => [n.id, n.label || n.id]));
+    const nodes = vis.nodes.map((n) => n.kind === "cluster"
+      ? { id: n.id, text: `${n.label} (group: open it)`, act: () => openCluster(n.id) }
+      : { id: n.id, text: `${n.label} · ${n.kind}${n.coverage ? " · " + n.coverage : ""}`,
+          act: () => select({ ...n, label: n.short, full: n.label }, "node") });
+    const edges = vis.edges.map((e) => ({ id: e.id, text: `${name.get(e.source)} → ${name.get(e.target)} · ${e.kind}`,
+                                          act: () => select(e, "edge") }));
+    return nodes.concat(edges);
+  }
+  function renderList(vis) {
+    const ul = $("g-list");
+    const had = ul.contains(document.activeElement);
+    ul.replaceChildren();
+    const rows = listRows(vis);
+    for (const r of rows) {
+      const b = el("button", "g-row", r.text);
+      b.type = "button";
+      b.tabIndex = -1;
+      b.dataset.gid = r.id;
+      b.onclick = () => { G.listAt = r.id; r.act(); };
+      const li = el("li");
+      li.append(b);
+      ul.append(li);
+    }
+    const btns = [...ul.querySelectorAll(".g-row")];
+    const cur = btns.find((b) => b.dataset.gid === G.listAt) || btns[0];
+    if (cur) cur.tabIndex = 0;
+    if (had && cur) cur.focus();
+    $("g-list-sec").hidden = !rows.length;
+  }
+  function listKeys(ev) {
+    const btns = [...$("g-list").querySelectorAll(".g-row")];
+    const at = btns.indexOf(/** @type {any} */ (document.activeElement));
+    const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: btns.length - 1 }[ev.key];
+    if (at < 0 || to === undefined || to < 0 || to >= btns.length) return;
+    ev.preventDefault();
+    btns.forEach((b, i) => { b.tabIndex = i === to ? 0 : -1; });
+    G.listAt = btns[to].dataset.gid;
+    btns[to].focus();
   }
 
   // A cluster opens into its members, most relevant first, never past the draw limit: when the
@@ -484,7 +531,7 @@
       st.hidden = true;
       const txt = el("span", "g-status-text");
       txt.id = "g-status-text";
-      const all = el("button", "btn ghost small", "fit all");
+      const all = el("button", "btn small", "fit all");
       all.type = "button";
       all.id = "g-fit-all";
       all.onclick = () => { if (G.cy) { if (G.fitAll) fit(); else fit(true); all.textContent = G.fitAll ? "read size" : "fit all"; } };
@@ -532,6 +579,8 @@
   function clearChrome() {
     ensureChrome();
     $("g-status").hidden = true;
+    $("g-list").replaceChildren();               // H5b: no list without its picture
+    $("g-list-sec").hidden = true;
     $("g-legend-basis").replaceChildren();
   }
 
@@ -571,8 +620,8 @@
         // lane S: the list is capped — say so, with the count (or a floor of it) behind it.
         const total = data.untested_chains_total || ch.length;
         chainsH.textContent = total > ch.length
-          ? `showing ${ch.length} of ${data.untested_chains_exact === false ? "at least " : ""}${total} path(s) that reach no test`
-          : `${ch.length} path(s) reach no test`;
+          ? `showing ${ch.length} of ${data.untested_chains_exact === false ? "at least " : ""}${total} path(s) no test covers`
+          : `${ch.length} path(s) no test covers`;
         for (const c of ch) chains.append(el("li", "", c.join(" → ")));
       }
     }
@@ -620,12 +669,12 @@
       const res = await api(`/api/query?kind=defs&target=${encodeURIComponent(d.symbol)}`);
       const r = res && res.references && res.references[0];
       if (r) MK.openFile(r.path, r.line, d.symbol);
-      else { open.disabled = true; open.textContent = "no definition in the graph"; }
+      else { open.disabled = true; open.textContent = "Not in graph"; }
     };
     row.append(open);
     if (d.symbol) {
-      for (const [v, name] of [["ripple", "what breaks"], ["focus", "who calls"]]) {
-        const b = el("button", "btn ghost", name);
+      for (const [v, name] of [["ripple", "impact"], ["focus", "who calls"]]) {
+        const b = el("button", "btn", name);
         b.type = "button";
         b.onclick = () => show(v, d.symbol);
         row.append(b);
@@ -635,6 +684,7 @@
   }
 
   MK.wireGraph = function wireGraph() {
+    $("g-list").addEventListener("keydown", listKeys);
     for (const b of document.querySelectorAll("button[data-gview]")) b.onclick = () => show(b.dataset.gview);
     $("g-go").onclick = () => show();
     for (const id of ["g-symbol", "g-to"]) {

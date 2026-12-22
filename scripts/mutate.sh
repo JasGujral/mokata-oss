@@ -13,7 +13,7 @@
 # Env: PYTHON (default python3) · MUTATE_TESTS_DIR (default tests)
 #
 # ---------------------------------------------------------------------------------------------
-# EXIT CONTRACT — THE SINGLE SOURCE. `tests/_run_mutants.sh` dispatches on exactly these codes.
+# EXIT CONTRACT — THE SINGLE SOURCE. the batch runner (deleted at 0.0.32 M0) dispatches on exactly these codes.
 #
 # THE ONE RULE, and everything below is a consequence of it:
 #

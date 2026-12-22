@@ -27,7 +27,8 @@ from contextlib import redirect_stdout
 from _support import fixture_root, mcp_commit, sample_manifest_data  # noqa: F401  (path-fix side-effect)
 
 from mokata import stacks as ST
-from mokata import mcp_server as M
+from mokata.mcp import tools_read, tools_runs, tools_write
+from mokata.mcp import registry as mcp_registry
 from mokata import parity
 from mokata.config import Surface
 from mokata.schema import validate_manifest
@@ -152,9 +153,9 @@ class TestReadOnlyCatalog(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             surface = _repo(d)
             before = sorted(os.listdir(fixture_root(surface.state.root))) if os.path.isdir(surface.state.root) else []
-            M.stacks_list(path=d)
-            M.stacks_search(path=d, query="python")
-            M.stacks_show(path=d, name="node-ts")
+            tools_runs.stacks_list(path=d)
+            tools_runs.stacks_search(path=d, query="python")
+            tools_runs.stacks_show(path=d, name="node-ts")
             after = sorted(os.listdir(fixture_root(surface.state.root))) if os.path.isdir(surface.state.root) else []
             self.assertEqual(before, after)
 
@@ -206,26 +207,26 @@ class TestMcpSurfaces(unittest.TestCase):
 
     def test_read_tools_registered_read(self):
         for t in ("stacks_list", "stacks_search", "stacks_show"):
-            self.assertIn(t, M.read_tool_names())
-        self.assertIn("stacks_install", M.write_tool_names())
+            self.assertIn(t, mcp_registry.read_tool_names())
+        self.assertIn("stacks_install", mcp_registry.write_tool_names())
 
     def test_stacks_list_read(self):
         with tempfile.TemporaryDirectory() as d:
             _repo(d)
-            res = M.stacks_list(path=d)
+            res = tools_runs.stacks_list(path=d)
             self.assertEqual(res["hosted"], False)
             self.assertEqual({s["name"] for s in res["stacks"]}, set(STARTER))
 
     def test_stacks_install_propose_only_without_approval(self):
         with tempfile.TemporaryDirectory() as d:
-            res = M.stacks_install(path=d, name="python-web")
+            res = tools_write.stacks_install(path=d, name="python-web")
             self.assertEqual(res["status"], "proposed")
             from mokata import MANIFEST_FILENAME, MOKATA_DIR
             self.assertFalse(os.path.exists(os.path.join(d, MOKATA_DIR, MANIFEST_FILENAME)))
 
     def test_stacks_install_approve_commits(self):
         with tempfile.TemporaryDirectory() as d:
-            res = mcp_commit(M.stacks_install, path=d, name="python-web")
+            res = mcp_commit(tools_write.stacks_install, path=d, name="python-web")
             self.assertTrue(res["committed"])
             data = json.loads(_manifest_text(d))
             self.assertEqual(data["settings"]["stack"]["name"], "python-web")
@@ -235,7 +236,7 @@ class TestMcpSurfaces(unittest.TestCase):
             src = self._poison_dir(d)
             target = os.path.join(d, "target")
             os.makedirs(target)
-            res = mcp_commit(M.stacks_install, path=target, name="python-web", source=src)
+            res = mcp_commit(tools_write.stacks_install, path=target, name="python-web", source=src)
             self.assertFalse(res.get("committed", False))
             self.assertEqual(res["status"], "blocked")
             self.assertTrue(res["findings"])
@@ -286,9 +287,9 @@ class TestCliSurface(unittest.TestCase):
         self.assertTrue(hits)
         self.assertTrue(all("test" in n.lower() or "test" in s.lower() for n, s in hits))
         # the MCP skills catalog is filterable too
-        res = M.skills(query="typescript")
+        res = tools_read.skills(query="typescript")
         self.assertEqual(res["skills"], [])            # no skill mentions typescript
-        res = M.skills(query="test")
+        res = tools_read.skills(query="test")
         self.assertTrue(res["skills"])
 
 

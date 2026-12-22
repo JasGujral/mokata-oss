@@ -23,7 +23,7 @@ import sys
 # is two directories up from here.
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 
-from mokata.hook_cli import session_start_main  # noqa: E402
+from mokata.hook_session import session_start_main  # noqa: E402
 
 
 def main() -> int:

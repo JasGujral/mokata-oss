@@ -37,13 +37,13 @@ def cmd_ide(args: argparse.Namespace) -> int:
             return 2
         target = (loc.path, loc.line, loc.col)
     if args.foreground:
-        from ..ide.server import serve
+        from ..ide.serving import serve
         port = args.port or 0
         if not port and not args.demo:
             from ..ide.bus import preferred_port
             port = preferred_port(root)    # ID.S3: the stable port `--ide-bridge` hooks post to
         if not port:
-            from ..ide.server import free_port
+            from ..ide.serving import free_port
             port = free_port()
         # 0.0.30 F1: no credential is made here or passed on. The server mints its own control
         # token and, once it is LISTENING, says its address — and a one-time link only to a
@@ -57,7 +57,7 @@ def cmd_ide(args: argparse.Namespace) -> int:
         launched = open_or_focus(root, args.session, demo=args.demo, browser=not args.no_browser,
                                  terminal=_terminal_wanted(args), target=target)
     except ImportError:
-        from ..ide.server import INSTALL_LINE
+        from ..ide.serving import INSTALL_LINE
         print(INSTALL_LINE, file=sys.stderr)
         return 3
     except RuntimeError as exc:

@@ -20,7 +20,8 @@ import unittest
 
 import _support  # noqa: F401  (puts src/ on the path)
 
-from mokata import mcp_server as M
+from mokata.mcp import tools_read
+from mokata.mcp import registry as mcp_registry
 from mokata import progress
 from mokata.config import Surface
 from mokata.govern import AuditLedger
@@ -68,15 +69,15 @@ def _state_snapshot(surface):
 # ===================================================================== MCP: lanes
 class TestLanesTool(unittest.TestCase):
     def test_registered_read_only(self):
-        self.assertIn("lanes", M.read_tool_names())
-        self.assertNotIn("lanes", M.write_tool_names())
+        self.assertIn("lanes", mcp_registry.read_tool_names())
+        self.assertNotIn("lanes", mcp_registry.write_tool_names())
 
     def test_renders_parallel_lanes(self):
         with tempfile.TemporaryDirectory() as d:
             surface = _repo(d)
             _active_run(surface)
             _parallel_batch(surface)
-            res = M.lanes(path=d, response_format="detailed")    # MCP-R.D1b: block is opt-in
+            res = tools_read.lanes(path=d, response_format="detailed")    # MCP-R.D1b: block is opt-in
             self.assertTrue(res["active"])
             self.assertEqual(res["mode"], "parallel")
             self.assertEqual(len(res["lanes"]), 3)               # 1 done + 1 blocked + 1 running
@@ -85,7 +86,7 @@ class TestLanesTool(unittest.TestCase):
     def test_no_run_degrades_clean(self):
         with tempfile.TemporaryDirectory() as d:
             _repo(d)
-            res = M.lanes(path=d, response_format="detailed")    # MCP-R.D1b: block is opt-in
+            res = tools_read.lanes(path=d, response_format="detailed")    # MCP-R.D1b: block is opt-in
             self.assertFalse(res["active"])
             self.assertTrue(res["block"])                        # a friendly message, not an error
 
@@ -95,20 +96,20 @@ class TestLanesTool(unittest.TestCase):
             _active_run(surface)
             _parallel_batch(surface)
             before = _state_snapshot(surface)
-            M.lanes(path=d)
+            tools_read.lanes(path=d)
             self.assertEqual(before, _state_snapshot(surface))
 
 
 # ===================================================================== MCP: govern
 class TestGovernTool(unittest.TestCase):
     def test_registered_read_only(self):
-        self.assertIn("govern", M.read_tool_names())
-        self.assertNotIn("govern", M.write_tool_names())
+        self.assertIn("govern", mcp_registry.read_tool_names())
+        self.assertNotIn("govern", mcp_registry.write_tool_names())
 
     def test_returns_governance_view(self):
         with tempfile.TemporaryDirectory() as d:
             surface = _repo(d, profile="full")
-            res = M.govern(path=d)
+            res = tools_read.govern(path=d)
             self.assertTrue(os.path.exists(res["path"]))         # the self-contained HTML
             self.assertEqual(res["version"], surface.manifest.mokata_version)
             self.assertIn("profile", res)
@@ -118,7 +119,7 @@ class TestGovernTool(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             surface = _repo(d, profile="full")
             before = _state_snapshot(surface)
-            M.govern(path=d)
+            tools_read.govern(path=d)
             self.assertEqual(before, _state_snapshot(surface))
 
 

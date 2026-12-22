@@ -299,7 +299,8 @@ class TheRoutes(Repo):
     def setUp(self):
         super().setUp()
         from starlette.testclient import TestClient
-        from mokata.ide.server import AppState, build_app
+        from mokata.ide.server import build_app
+        from mokata.ide.appstate import AppState
         state = AppState(self.d, TOKEN, PORT, None, False)
         self.c = TestClient(build_app(state), base_url=BASE, follow_redirects=False)
         _pair(self.c)
@@ -443,12 +444,13 @@ class AWriteIntoAPrivatePathIsRecordedPathOnly(unittest.TestCase):
         import json
         from contextlib import redirect_stdout
         from mokata import hook_cli
+        from mokata import hook_events, hook_gate, hook_io
         from mokata import session_worktrees as SW
         from mokata import git_control as GC
         # The P31 worktree policy is not under test here: the write is ALLOWED, as in a session
         # that entered its worktree, so the gate takes its BEFORE. Neither is the git-control
         # gate: the write is one a human approved (`test_sec_harden` G1 grades the gate itself).
-        with mock.patch.object(hook_cli, "_read_stdin_bounded", return_value=json.dumps(payload)), \
+        with mock.patch.object(hook_io, "_read_stdin_bounded", return_value=json.dumps(payload)), \
                 mock.patch.object(SW, "entry_refusal", return_value=""), \
                 mock.patch.object(GC, "refusal", return_value=""), \
                 redirect_stdout(io.StringIO()):
@@ -456,13 +458,15 @@ class AWriteIntoAPrivatePathIsRecordedPathOnly(unittest.TestCase):
 
     def write_through_the_hooks(self, rel, tool="Write", sid="S1"):
         """What Claude Code does: PreToolUse (gate), the write, PostToolUse (dirty-track)."""
+        from mokata import hook_events
+        from mokata import hook_gate
         from mokata import hook_cli
         env = {"cwd": self.d, "session_id": sid, "tool_name": tool,
                "tool_input": {"file_path": os.path.join(self.d, *rel.split("/")),
                               "content": f"{MARK}-after\n"}}
-        self.hook(hook_cli.gate_guard_main, env)
+        self.hook(hook_gate.gate_guard_main, env)
         write(self.d, rel, f"#!/bin/sh\necho {MARK}-after\n")
-        self.hook(hook_cli.dirty_track_main, env)
+        self.hook(hook_events.dirty_track_main, env)
         return env
 
     def test_a_git_hook_write_is_recorded_flagged_and_its_bytes_never_kept(self):
@@ -561,7 +565,8 @@ class AWriteIntoAPrivatePathIsRecordedPathOnly(unittest.TestCase):
 
     def test_the_session_views_list_the_write_and_serve_no_content_and_reads_stay_refused(self):
         from starlette.testclient import TestClient
-        from mokata.ide.server import AppState, build_app
+        from mokata.ide.server import build_app
+        from mokata.ide.appstate import AppState
         self.write_through_the_hooks(self.HOOK)
         self.write_through_the_hooks(".MOKATA/x")
         c = TestClient(build_app(AppState(self.d, TOKEN, PORT, None, False)), base_url=BASE,

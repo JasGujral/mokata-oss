@@ -23,7 +23,7 @@ DISCLOSURE-TRUTH`, which is a row this project already carries.
 
 WHY A SEPARATE SERVICE AND NOT THE EXISTING ONE
 ------------------------------------------------
-`live-db-legs.yml`'s service is `pgvector/pgvector:pg16` — above the floor, on purpose, because
+`live-db-legs.yml`'s service is `pgvector/pgvector:pg17` — above the floor, on purpose, because
 every other leg needs a modern server and pgvector. A below-floor arm needs a server that is
 genuinely old, so it gets its own job and its own container. ⚠ It needs **no** extension and no
 schema: the whole subject is the version handshake.
@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import importlib.util
 import os
+import re
 import unittest
 
 import _support  # noqa: F401  (puts src/ on the path)
@@ -62,6 +63,12 @@ def below_floor_live():
     if not _have_psycopg():
         return False, "psycopg is not installed (the `postgres` extra)"
     return True, ""
+
+
+def _parts_in(dsn: str, notice: str) -> list:
+    """The parts of `dsn` (scheme, user, host, database) that appear in `notice`."""
+    parts = dsn.replace("://", "/").replace("@", "/").split("/")
+    return [p for p in parts if len(p) > 2 and p in notice]
 
 
 _ON, _REASON = below_floor_live()
@@ -147,6 +154,23 @@ class TheFloorREFUSESIt(unittest.TestCase):
         # would not contain the DSN verbatim and would still have leaked. Derived from the DSN in
         # hand rather than from a list of field names, so a DSN shape this test has not seen is
         # covered too.
-        for part in [p for p in dsn.replace("://", "/").replace("@", "/").split("/") if len(p) > 2]:
-            self.assertNotIn(part, notice, "a DSN component (%r) reached a user-facing notice"
-                             % part)
+        self.assertEqual([], _parts_in(dsn, notice), "a DSN component reached a user-facing notice")
+
+
+class TheFixturesDsnCanBeToldApartFromTheNotice(unittest.TestCase):
+    """Runs everywhere, with no server. The live job was red from the day the floor began to refuse:
+    its throwaway user was `mokata`, and the notice names the product. A DSN part that is already
+    one of the notice's own words cannot show a leak, so the fixture may not use one."""
+
+    WORKFLOW = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".github",
+                            "workflows", "live-db-legs.yml")
+
+    def test_no_part_of_the_workflows_dsn_is_a_word_of_the_notice(self):
+        with open(self.WORKFLOW, encoding="utf-8") as fh:
+            dsns = re.findall(r'^\s*%s:\s*"([^"]+)"' % BELOW_DSN_VAR, fh.read(), re.M)
+        self.assertEqual(1, len(dsns), "expected one %s in live-db-legs.yml" % BELOW_DSN_VAR)
+        for major in range(9, teamdb.MIN_PG_MAJOR):
+            for verdict in (teamdb.FLOOR_WARN, teamdb.FLOOR_REFUSE):
+                notice = teamdb.floor_notice(major, verdict)
+                self.assertTrue(notice)
+                self.assertEqual([], _parts_in(dsns[0], notice))

@@ -622,10 +622,15 @@ def _changed_code(root: str, files: List[Dict[str, Any]], b: _Build, layer_root:
         checkpoint()
         report(done=i, total=n, unit="files", note=f["path"])
         path = f["path"]
-        if f["status"] == "deleted" or f["binary"] and not f["too_large"]:
+        if f["status"] == "deleted" or f["binary"]:
+            # 0.0.32 H7b (ST-11): a too-large file is never read — not from the tree and never
+            # through `git show` — it is named, like a binary one, and judged unknown.
             if f["status"] != "deleted":
-                b.code[_code_id(path, "(binary)")] = _code_row(path, "(binary)", "file", 0, f,
-                                                               COV_UNKNOWN, note="binary file")
+                big = bool(f["too_large"])
+                label = "(too large)" if big else "(binary)"
+                b.code[_code_id(path, label)] = _code_row(
+                    path, label, "file", 0, f, COV_UNKNOWN,
+                    note="too large to read (over the snapshot cap)" if big else "binary file")
             continue
         if head_only:
             text = _head_text(root, head, path)

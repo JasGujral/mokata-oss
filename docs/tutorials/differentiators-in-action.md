@@ -40,7 +40,7 @@ export MOKATA_SESSION_ID=sample     # see the note below
 ```
 
 > The memory demos below reach mokata two ways from a plain terminal: through the **MCP tools**
-> (`mcp_server`) exactly as the agent does — those are the ones that stage a proposal for your
+> (`mokata.mcp.tools_write`) exactly as the agent does — those are the ones that stage a proposal for your
 > approval — and through the **Python API** (`MemoryStore`), which is the *human's* own surface, the
 > one the CLI itself uses. Same engine, different side of the gate.
 >
@@ -199,7 +199,7 @@ terminal, with a passphrase the model never sees; the model may then reference t
 
 ```bash
 python3 -c "
-from mokata import mcp_server as M
+from mokata.mcp import tools_write as M
 r = M.remember(path='.', subject='api.style', value='REST')
 print(r['status'], r['proposal_id'])
 print(r['hint'])"
@@ -236,7 +236,7 @@ It is single-use and expires with this session — nothing to remember to turn o
 
 ```bash
 python3 -c "
-from mokata import mcp_server as M
+from mokata.mcp import tools_write as M
 print(M.remember(path='.', subject='api.style', value='REST', proposal_id='p-6d9f0e8bb43a')['status'])"
 ```
 
@@ -249,7 +249,7 @@ impossible, and a replay is refused:
 
 ```bash
 python3 -c "
-from mokata import mcp_server as M
+from mokata.mcp import tools_write as M
 # same id, TAMPERED value
 print(M.remember(path='.', subject='api.style', value='GraphQL', proposal_id='p-6d9f0e8bb43a')['reason'])
 # same id, second use
@@ -299,11 +299,11 @@ helper (the agent does this over MCP; the loop is identical):
 ```bash
 commit() {  # propose -> you approve -> commit
   ID=$(python3 -c "
-from mokata import mcp_server as M
+from mokata.mcp import tools_write as M
 print(M.remember(path='.', subject='$1', value='$2')['proposal_id'])")
   mokata approve $ID          # shows the write; type your approval passphrase
   python3 -c "
-from mokata import mcp_server as M
+from mokata.mcp import tools_write as M
 print(M.remember(path='.', subject='$1', value='$2', proposal_id='$ID')['status'])"
 }
 commit db.engine postgres
@@ -325,11 +325,11 @@ The heal is a durable write too, so it earns its own human-minted approval:
 
 ```bash
 ID=$(python3 -c "
-from mokata import mcp_server as M
+from mokata.mcp import tools_write as M
 print(M.apply_proposal(path='.', subject='db.engine', decision='approve')['proposal_id'])")
 mokata approve $ID          # shows the write; type your approval passphrase
 python3 -c "
-from mokata import mcp_server as M
+from mokata.mcp import tools_write as M
 print(M.apply_proposal(path='.', subject='db.engine', decision='approve', proposal_id='$ID')['status'])"
 ```
 
@@ -575,7 +575,8 @@ cat > spec.json <<'JSON'
  "tests":    [{"name": "test_idempotent", "ac_ids": ["AC-1"]}],
  "scope": {"authorized": ["payments.py"],
            "deferred":   [{"id": "D1", "item": "batch payments", "markers": ["batch_update"]}]},
- "tasks":    [{"id": "T1", "title": "idempotent retry", "ac_ids": ["AC-1"], "scope": ["payments.py"]}]}
+ "tasks":    [{"id": "T1", "title": "idempotent retry", "ac_ids": ["AC-1"], "scope": ["payments.py"]}],
+ "non_goals": ["batch payments (deferred as D1)"]}
 JSON
 mokata spec emit --file spec.json --yes
 ```
@@ -698,7 +699,7 @@ the deviation gate — and the confirmation is one the model cannot mint for its
 
 ```bash
 python3 -c "
-from mokata import mcp_server as M
+from mokata.mcp import tools_write as M
 r = M.spec_check(path='.', symbols='process_payment')      # touches the saved spec
 print(r['status'], r['proposal_id'])
 print('unrelated:', M.spec_check(path='.', symbols='render_sidebar')['status'])"
@@ -783,7 +784,7 @@ The destructive MCP tools stage a proposal like the rest: `reset` is one of the 
 
 ```bash
 python3 -c "
-from mokata import mcp_server as M
+from mokata.mcp import tools_write as M
 r = M.reset(path='.')
 print(r['status'], r['proposal_id'])
 print(r['hint'])"

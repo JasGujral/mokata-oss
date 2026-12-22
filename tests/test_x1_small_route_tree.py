@@ -360,5 +360,134 @@ class EnforcementPathsDerived(unittest.TestCase):
         self.assertEqual(SR.enforcement_paths(r.main), frozenset())
 
 
+class EnforcementSetNeverShrinks(unittest.TestCase):
+    """0.0.32 SPLIT r1, H1: a split must not blind the small-change route's rule (d). The set on the
+    real tree is a superset of the frozen pre-split set, the human-act and Bash-lane modules are
+    refused, and every module the hook runtime imports (lazily or not) is in it."""
+
+    ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+    def got(self):
+        return SR.enforcement_paths(self.ROOT)
+
+    def test_superset_of_the_frozen_pre_split_set(self):
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "_enforcement_set_0031.txt"),
+                  encoding="utf-8") as fh:
+            frozen = [ln.strip() for ln in fh if ln.strip() and not ln.startswith("#")]
+        self.assertGreater(len(frozen), 80)
+        got = self.got()
+        # STRICT (r2, R1-M1): no path of the frozen set may leave it, not even for a sibling of its
+        # split family. A sibling "carrying" its home let `ide/server.py` (the pairing, Host and Origin
+        # guards) fall out of rule (d) unseen.
+        self.assertEqual([], [rel for rel in frozen if rel not in got])
+
+    def _frozen(self):
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "_enforcement_set_0031.txt"),
+                  encoding="utf-8") as fh:
+            return [ln.strip() for ln in fh if ln.strip() and not ln.startswith("#")]
+
+    def test_a_split_family_enforces_as_one(self):
+        """r2, R1-M1 (the class): every path of the frozen pre-split set, and EVERY member (home and
+        siblings, from the family definition `_split_family` reads) of any family one of whose members
+        is in the set, is refused with rule (d)."""
+        import _split_family as F
+        got = self.got()
+        want = set(self._frozen())
+        for home, sibs in F.families().items():
+            fam = ["src/mokata/" + m for m in [home] + sibs]
+            if any(m in got for m in fam):
+                want.update(fam)
+        self.assertTrue(any(m.startswith("src/mokata/ide/") for m in want))
+        wrong = [(rel, SR.ineligible(rel, got)) for rel in sorted(want)
+                 if SR.ineligible(rel, got) != "(d) a gate or hook enforcement point"]
+        self.assertEqual([], wrong)
+        for rel in ("src/mokata/ide/server.py", "src/mokata/ide/pairing.py", "src/mokata/ide/appstate.py",
+                    "src/mokata/ide/web.py", "src/mokata/ide/serving.py"):
+            self.assertEqual("(d) a gate or hook enforcement point", SR.ineligible(rel, got), rel)
+
+    def test_the_src_family_derivation_matches_an_independent_read_of_the_shipped_tree(self):
+        """`small_route.split_families` (the one derivation the gate and the guards share) against a
+        second, independent read: every SHIPPED module's docstring, through `_support`'s corpus."""
+        import ast
+        fam, bad = {}, []
+        src = os.path.join(_support.REPO, "src", "mokata")
+        for rel, ab in _support.iter_files(src, _support.SHIPS):
+            if not rel.endswith(".py"):
+                continue
+            with open(ab, encoding="utf-8") as fh:
+                doc = ast.get_docstring(ast.parse(fh.read())) or ""
+            if "Split out of" in doc and "0.0.32 SPLIT" in doc:
+                m = SR.SPLIT_SENTENCE.search(doc)
+                (fam.setdefault(m.group(1), []).append(rel) if m else bad.append(rel))
+        self.assertEqual(({h: sorted(v) for h, v in fam.items()}, sorted(bad)), SR.split_families(self.ROOT))
+        self.assertEqual(4, len(fam))
+
+    def test_a_planted_family_member_brings_its_whole_family(self):
+        """A runtime sibling imports ONE member of another split family (the shape that dropped
+        `ide/server.py`): the home and every sibling of that family are in the set."""
+        r = Repo(linked=False)
+        self.addCleanup(r.close)
+        S = "Split out of `{}` (0.0.32 SPLIT).\n"
+        write(r.main, "src/mokata/hook_cli.py", "from .hook_prompt import p\n")
+        write(r.main, "src/mokata/hook_prompt.py",
+              '"""' + S.format("hook_cli.py") + '"""\ndef p():\n    from .ide.serving import LINE\n')
+        write(r.main, "src/mokata/ide/__init__.py", "")
+        write(r.main, "src/mokata/ide/server.py", "X = 1\n")
+        write(r.main, "src/mokata/ide/serving.py", '"""' + S.format("ide/server.py") + '"""\nLINE = 1\n')
+        write(r.main, "src/mokata/ide/web.py", '"""' + S.format("ide/server.py") + '"""\nW = 1\n')
+        got = SR.enforcement_paths(r.main)
+        for rel in ("src/mokata/hook_prompt.py", "src/mokata/ide/serving.py", "src/mokata/ide/server.py",
+                    "src/mokata/ide/web.py"):
+            self.assertIn(rel, got)
+
+    def test_a_name_prefix_is_not_a_family(self):
+        """r2, R1-L2: `hook_wiring` shares the `hook_` prefix but names no split home; the hook runtime
+        imports it (so it is in the set), but ITS imports are not the runtime's."""
+        r = Repo(linked=False)
+        self.addCleanup(r.close)
+        write(r.main, "src/mokata/hook_cli.py", "from .hook_wiring import w\n")
+        write(r.main, "src/mokata/hook_wiring.py", "from .harness_x import h\nw = 1\n")
+        write(r.main, "src/mokata/harness_x.py", "h = 1\n")
+        got = SR.enforcement_paths(r.main)
+        self.assertIn("src/mokata/hook_wiring.py", got)
+        self.assertNotIn("src/mokata/harness_x.py", got)
+
+    def test_human_acts_and_the_bash_lane_are_enforcement_points(self):
+        got = self.got()
+        for rel in ("src/mokata/human_acts.py", "src/mokata/human_acts_scan.py", "src/mokata/bash_lane.py"):
+            with self.subTest(rel=rel):
+                self.assertIn("(d) a gate or hook enforcement point", SR.ineligible(rel, got))
+
+    def test_every_import_of_the_hook_runtime_is_in_the_set(self):
+        import ast
+        import _split_family as F
+        got = self.got()
+        members = ["hook_cli.py"] + [s for s in F.families().get("hook_cli.py", [])]
+        self.assertGreater(len(members), 5)
+        missing = []
+        for rel in members:
+            full = os.path.join(self.ROOT, "src", "mokata", rel)
+            with open(full, "rb") as fh:
+                mod = ast.parse(fh.read())
+            for node in ast.walk(mod):
+                if not (isinstance(node, ast.ImportFrom) and node.level == 1):
+                    continue
+                for n in ([node.module.split(".")[0]] if node.module else [a.name for a in node.names]):
+                    cand = "src/mokata/" + n + ".py"
+                    if os.path.isfile(os.path.join(self.ROOT, *cand.split("/"))) and cand not in got:
+                        missing.append(f"{rel} imports {cand}")
+        self.assertEqual([], missing)
+
+    def test_a_planted_part_imported_in_the_from_x_import_form_is_followed(self):
+        r = Repo(linked=False)
+        self.addCleanup(r.close)
+        write(r.main, "src/mokata/hook_cli.py", "from .hook_gate import gate\n")
+        write(r.main, "src/mokata/hook_gate.py", '"""Split out of `hook_cli.py` (0.0.32 SPLIT)."""\n'
+                                                 "def gate():\n    from .human_acts import act\n")
+        write(r.main, "src/mokata/human_acts.py", "act = 1\n")
+        got = SR.enforcement_paths(r.main)
+        self.assertIn("src/mokata/human_acts.py", got)
+
+
 if __name__ == "__main__":
     unittest.main()

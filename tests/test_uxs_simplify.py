@@ -28,7 +28,8 @@ FULL = ["code-review-graph>=2.3", "model2vec>=0.3", "numpy>=1.24", "pywinpty>=2;
 
 
 def _rows(*states):
-    return [{"key": "k%d" % i, "state": s} for i, s in enumerate(states)]
+    # 0.0.32 H5a (RD-7): a row counts only when it carries something to do, so each carries a fix
+    return [{"key": "k%d" % i, "state": s, "fix": "mokata doctor"} for i, s in enumerate(states)]
 
 
 class AFirstRunIsAStartNotAFault(unittest.TestCase):
@@ -45,6 +46,42 @@ class AFirstRunIsAStartNotAFault(unittest.TestCase):
 
     def test_not_set_up_itself_is_never_a_problem(self):
         self.assertEqual(0, Hh.problems(_rows(Hh.NOT_SET_UP), setup=False))
+
+
+class TheBadgeCountsOnlyWhatThereIsToActOn(unittest.TestCase):
+    """Backs H5a matrix row A7 / RD-7: a wrong row counts only when it carries a `fix`, an `action`
+    or a `retry`; a wrong row with nothing to do is said in the panel, never added to the badge."""
+
+    WRONG = (Hh.BROKEN, Hh.MISSING, Hh.DEGRADED)
+
+    def _row(self, state, **extra):
+        return [dict({"key": "k", "state": state}, **extra)]
+
+    def test_a_wrong_row_with_nothing_to_act_on_counts_zero(self):
+        for setup in (False, True):
+            for st in self.WRONG:
+                self.assertEqual(0, Hh.problems(self._row(st), setup), (st, setup))
+
+    def test_each_of_fix_action_retry_alone_makes_it_count(self):
+        for setup in (False, True):
+            for st in self.WRONG:
+                for k in ("fix", "action", "retry"):
+                    self.assertEqual(1, Hh.problems(self._row(st, **{k: "x"}), setup), (st, k, setup))
+
+    def test_an_empty_string_fix_counts_zero(self):
+        for setup in (False, True):
+            for st in self.WRONG:
+                self.assertEqual(0, Hh.problems(self._row(st, fix=""), setup), (st, setup))
+
+    def test_stale_follows_the_same_rule_once_set_up(self):
+        self.assertEqual(0, Hh.problems(self._row(Hh.STALE), True))
+        for k in ("fix", "action", "retry"):
+            self.assertEqual(1, Hh.problems(self._row(Hh.STALE, **{k: "x"}), True), k)
+            self.assertEqual(0, Hh.problems(self._row(Hh.STALE, **{k: "x"}), False), k)
+
+    def test_an_ok_row_with_a_fix_counts_zero(self):
+        for setup in (False, True):
+            self.assertEqual(0, Hh.problems(self._row(Hh.OK, fix="x"), setup), setup)
 
 
 class TheGraphFixInstallsOnePackage(unittest.TestCase):

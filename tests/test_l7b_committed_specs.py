@@ -155,7 +155,7 @@ class TestL7bTheCommittedCopy(unittest.TestCase):
     def test_L7b_nothing_is_committed_before_the_human_approves(self):
         with _Repo(commit=True) as repo:
             proposed = TW.spec_emit(path=repo.path, title="payments", criteria=CRITERIA,
-                                    tests=TESTS, tasks=TASKS)
+                                    tests=TESTS, tasks=TASKS, non_goals=[])
             self.assertEqual(proposed.get("status"), "proposed", proposed)
             self.assertIsNone(repo.committed())
             from mokata import approval

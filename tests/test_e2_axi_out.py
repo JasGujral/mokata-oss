@@ -143,15 +143,15 @@ class TestRemedyCommand(unittest.TestCase):
         self.assertEqual("mokata sync", out["degraded"]["remedyCommand"])
 
     def test_through_the_mcp_dispatch_wrapper(self):
-        from mokata.mcp.server import _serve
+        from mokata.mcp.calls import _serve
 
         def refuse(path="."):
             return {"status": "refused", "message": "fix it with `mokata doctor`"}
 
         def fine(path="."):
             return {"status": "ok", "message": "see `mokata doctor`"}
-        with mock.patch("mokata.mcp.server._spawn_registration"), \
-                mock.patch("mokata.mcp.server._emit_tool_call"):
+        with mock.patch("mokata.mcp.registration._spawn_registration"), \
+                mock.patch("mokata.mcp.calls._emit_tool_call"):
             self.assertEqual("mokata doctor", _serve(refuse, "refuse")()["remedyCommand"])
             self.assertEqual({"status": "ok", "message": "see `mokata doctor`"},
                              _serve(fine, "fine")())
@@ -180,6 +180,7 @@ class TestEmptyStateLint(unittest.TestCase):
     @unittest.skipUnless(sqlite_disk_ok(), "sandbox cannot back an on-disk SQLite DB")
     def test_the_list_reads_pass_on_an_empty_repo(self):
         from mokata.mcp import tools_read as R
+        from mokata.mcp import tools_sessions
         with tempfile.TemporaryDirectory() as d:
             _init(d)
             cases = [
@@ -190,10 +191,10 @@ class TestEmptyStateLint(unittest.TestCase):
                 (R.skills(path=d), "skills"),
                 (R.suggest(path=d), "hints"),                    # 0.0.27 P14: derived
                 (R.suggest(path=d, spec=True), "suggestions"),   # as you described it
-                (R.sessions(path=d), "sessions"),
-                (R.plan_list(path=d), "plans"),
-                (R.session_list(path=d), "bundles"),
-                (R.session_windows(path=d), "windows"),
+                (tools_sessions.sessions(path=d), "sessions"),
+                (tools_sessions.plan_list(path=d), "plans"),
+                (tools_sessions.session_list(path=d), "bundles"),
+                (tools_sessions.session_windows(path=d), "windows"),
                 (R.audit(path=d), "entries"),
             ]
             for payload, key in cases:

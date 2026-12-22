@@ -32,7 +32,8 @@ class HookTokenIsNeverKeptFromAPlantedRecord(B._Home):
 
     def _client(self):
         from starlette.testclient import TestClient
-        from mokata.ide.server import AppState, build_app
+        from mokata.ide.server import build_app
+        from mokata.ide.appstate import AppState
         return TestClient(build_app(AppState(self.root, "pair", 9999, None, False)),
                           base_url="http://127.0.0.1:9999")
 
@@ -149,8 +150,9 @@ class RefusedRecordSurfaces(B._Home):
 
     def _refused_server_record(self):
         from mokata.ide import server as S
-        S._write_record(self.root, {"port": 1, "pid": os.getpid(), "token": "t", "root": self.root})
-        O.grant_others_read(S.record_path(self.root))
+        from mokata.ide import serving
+        serving._write_record(self.root, {"port": 1, "pid": os.getpid(), "token": "t", "root": self.root})
+        O.grant_others_read(serving.record_path(self.root))
         # H-a round 2 (builder): never a REAL server from this class — under a mutant that lets the
         # refusal through, `open_or_focus` would spawn one that outlives the test (seen twice).
         from mokata.ide import launch
@@ -173,8 +175,9 @@ class RefusedRecordSurfaces(B._Home):
 
     def test_review_window_hook_says_it(self):
         from mokata import hook_cli
+        from mokata import hook_prompt
         self._refused_server_record()
-        line = hook_cli._ide_for_prompt(self.root, "/mokata:review-window", "s1")
+        line = hook_prompt._ide_for_prompt(self.root, "/mokata:review-window", "s1")
         self.assertIn("refused", line or "")
 
 
@@ -189,7 +192,7 @@ class PlainDoctorWithAWeakBridge(B._Home):
         O.grant_others_read(B_.bridge_path(self.root))
         env = dict(os.environ, HOME=self.home, USERPROFILE=self.home, PYTHONPATH=os.path.join(os.path.dirname(__file__), "..", "src"))
         env.pop("CLAUDECODE", None)
-        r = subprocess.run([sys.executable, "-m", "mokata", "doctor", "--path", self.root], env=env,
+        r = subprocess.run([sys.executable, "-m", "mokata", "doctor", "--path", self.root], env=_support.child_env(env),
                            capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=120)
         self.assertNotIn("Traceback", r.stderr + r.stdout, (r.stdout + r.stderr)[-1500:])
         # r2: the round-1 call passed the path positionally, which argparse rejects (rc 2, a usage

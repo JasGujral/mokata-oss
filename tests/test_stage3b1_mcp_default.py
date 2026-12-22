@@ -27,6 +27,7 @@ from unittest import mock
 import _support  # noqa: F401  (puts src/ on the path, and runs the stage-05 provisioning preflight)
 
 from mokata import mcp_server as M
+from mokata.mcp import sdk as mcp_sdk
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -67,7 +68,7 @@ class TestFailLoudNotDead(unittest.TestCase):
         # a bool could not say WHICH failure it was and so every message was written for the wrong
         # one. Simulating "absent" therefore means handing main() an absent DISPOSITION.
         original = M.sdk_state
-        M.sdk_state = lambda: M.SdkDisposition(M.SDK_ABSENT)
+        M.sdk_state = lambda: mcp_sdk.SdkDisposition(mcp_sdk.SDK_ABSENT)
         try:
             err = io.StringIO()
             with redirect_stderr(err):
@@ -84,7 +85,7 @@ class TestFailLoudNotDead(unittest.TestCase):
     def test_main_does_not_raise_when_sdk_absent(self):
         # No uncaught ImportError/RuntimeError may escape — the failure is reported, not thrown.
         original = M.sdk_state
-        M.sdk_state = lambda: M.SdkDisposition(M.SDK_ABSENT)
+        M.sdk_state = lambda: mcp_sdk.SdkDisposition(mcp_sdk.SDK_ABSENT)
         try:
             with redirect_stderr(io.StringIO()):
                 rc = M.main([])          # must return, not raise

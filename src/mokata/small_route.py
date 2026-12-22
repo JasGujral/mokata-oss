@@ -260,8 +260,13 @@ def _older(g: Any, path: str, a: str, b: str) -> Union[str, Unknown]:
 def enforcement_paths(tree: str) -> frozenset:
     """Paths that are enforcement points: every `skill_contracts.GATES` module present in `tree`,
     plus `gate_hook`/`hook_cli` and each `src/mokata` module they import (AST). Empty on a repo
-    that is not mokata."""
+    that is not mokata.
+
+    A split family (`split_families`) is ONE file to this rule (0.0.32 SPLIT r2): a root's imports
+    are those of its whole family, and a family any member of which is in the set is in it whole —
+    home and every sibling. A move between members can then never take a module out of rule (d)."""
     from .skill_contracts import GATES
+    fams = _family_of(tree)
     out = set()
     for ref in GATES.values():
         ep = ref.enforcement_point
@@ -269,11 +274,71 @@ def enforcement_paths(tree: str) -> frozenset:
             out.add(ep)
             out |= _split_out_sources(tree, ep)
     for rel in ("src/mokata/gate_hook.py", "src/mokata/hook_cli.py"):
-        full = os.path.join(tree, *rel.split("/"))
-        if os.path.isfile(full):
-            out.add(rel)
-            out |= _imported_modules(tree, full)
+        if os.path.isfile(os.path.join(tree, *rel.split("/"))):
+            for part in fams.get(rel, (rel,)):
+                out.add(part)
+                out |= _imported_modules(tree, os.path.join(tree, *part.split("/")))
+    for rel in list(out):
+        out.update(fams.get(rel, ()))
     return frozenset(out)
+
+
+#: The one sentence a split sibling's docstring names its home in (0.0.32 SPLIT). The family
+#: definition: `split_families` reads it here and the test guards read it through this function.
+SPLIT_SENTENCE = re.compile(r"Split out of `([A-Za-z0-9_/]+\.py)` \(0\.0\.32 SPLIT\)\.")
+
+
+def split_families(tree: str) -> Tuple[Dict[str, List[str]], List[str]]:
+    """`({home: [siblings…]}, [malformed])`, names under `src/mokata`, read from every module's own
+    docstring in `tree`: a sibling names its home in `SPLIT_SENTENCE`. A docstring that says
+    "Split out of" and "0.0.32 SPLIT" in any other form is MALFORMED (a guard reds on it), so a
+    mistyped sentence never silently drops a module out of its family. Nothing is typed."""
+    fam: Dict[str, List[str]] = {}
+    bad: List[str] = []
+    stack = [(os.path.join(tree, "src", "mokata"), "")]
+    while stack:
+        here, pre = stack.pop()
+        try:
+            entries = list(os.scandir(here))
+        except OSError:
+            continue
+        for e in entries:
+            if e.name.startswith(".") or e.name == "__pycache__":
+                continue
+            if e.is_dir(follow_symlinks=False):
+                stack.append((e.path, pre + e.name + "/"))
+                continue
+            if not e.name.endswith(".py"):
+                continue
+            try:
+                with open(e.path, "rb") as fh:
+                    text = fh.read().decode("utf-8")
+            except (OSError, UnicodeDecodeError):
+                continue
+            if "Split out of" not in text:
+                continue
+            try:
+                doc = ast.get_docstring(ast.parse(text)) or ""
+            except (SyntaxError, ValueError):
+                continue
+            if "Split out of" not in doc or "0.0.32 SPLIT" not in doc:   # older splits say it otherwise
+                continue
+            m = SPLIT_SENTENCE.search(doc)
+            if m:
+                fam.setdefault(m.group(1), []).append(pre + e.name)
+            else:
+                bad.append(pre + e.name)
+    return {h: sorted(v) for h, v in sorted(fam.items())}, sorted(bad)
+
+
+def _family_of(tree: str) -> Dict[str, Tuple[str, ...]]:
+    """Every member (home and sibling) of a split family -> the whole family, as `src/mokata/...`."""
+    out: Dict[str, Tuple[str, ...]] = {}
+    for home, sibs in split_families(tree)[0].items():
+        whole = tuple("src/mokata/" + m for m in [home] + sibs)
+        for m in whole:
+            out[m] = whole
+    return out
 
 
 def _split_out_sources(tree: str, ep: str) -> set:

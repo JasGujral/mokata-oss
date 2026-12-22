@@ -86,7 +86,7 @@ GATES: Dict[str, GateRef] = {
         "src/mokata/gate_hook.py"),
     # `self-protect` is LAYER 0 of `WriteGate.submit` (`govern/gate.py`), running ahead of the trust
     # dial, the secret scan and the human gate, and it is layer 1 of the gate-guard PreToolUse hook
-    # (`hook_cli.gate_guard_main`) where it keys on the TARGET PATH alone — so it runs before
+    # (`hook_gate.gate_guard_main`) where it keys on the TARGET PATH alone — so it runs before
     # `find_mokata_root` and before every run-state gate. A gate that runs FIRST on every durable
     # write is backed by any definition; doc 85 §4 has listed it since 2026-07-26 and this table
     # simply did not have the row. SECURITY-class: non-overridable, no P14 escape, no env switch.
@@ -97,7 +97,7 @@ GATES: Dict[str, GateRef] = {
         "root is refused, and approving it does not lift the refusal",
         "src/mokata/selfprotect.py"),
     # `git-control` (0.0.30 F4, `GIT-CONTROL-UNDOCUMENTED`; Jas J12, 15 → 16): lane 1a of the
-    # gate-guard PreToolUse hook (`hook_cli.gate_guard_main` → `git_control.hits` / `refusal`). An
+    # gate-guard PreToolUse hook (`hook_gate.gate_guard_main` → `git_control.hits` / `refusal`). An
     # agent's write into a git hooks directory or a git config file is refused unless a person
     # approved exactly that write (`mokata approve <id>`); the refusal proposes it so the id is real.
     # `small-route` (0.0.31 X1, SX-6, D23/D32): the small-change route ADDS refusals only. A spec

@@ -31,6 +31,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 
 from __future__ import annotations
 
+from .. import git_parse
 import os
 import re
 import struct
@@ -363,7 +364,7 @@ def _git_size(root: str, rev: str, rel: str) -> Tuple[Optional[int], str]:
     """Bytes of the BLOB `rev:rel` - or None and why not. `--batch-check` reads the name from stdin,
     so nothing from the request is ever an option or a shell word."""
     try:
-        p = subprocess.run(["git", "-C", root, "cat-file", "--batch-check"],
+        p = subprocess.run(git_parse.argv(root, "cat-file", "--batch-check"), env=git_parse.env(root),
                            input=f"{rev}:{rel}\n".encode("utf-8"), capture_output=True,
                            timeout=GIT_TIMEOUT, **hidden())
     except FileNotFoundError:
@@ -390,7 +391,7 @@ def _git_chunks(root: str, rev: str, rel: str, limit: int,
     (restarted by each chunk that arrives); git saying nothing, or stopping part-way, kills it and
     raises `ImageUnavailable("unresponsive")`. `cancelled` (a request that went away) does the same."""
     from ..bounded_io import READ_ANSWERED, READ_CLOSED, READ_ERROR, read_bounded
-    proc = _popen(["git", "-C", root, "cat-file", "blob", f"{rev}:{rel}"],
+    proc = _popen(git_parse.argv(root, "cat-file", "blob", f"{rev}:{rel}"), env=git_parse.env(root),
                   stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                   stderr=subprocess.DEVNULL, **hidden())
     stream = proc.stdout

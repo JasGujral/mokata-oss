@@ -96,11 +96,15 @@ test file here uses). Anchoring is the whole read/mention discriminator:
   * `os.path.join(tmpdir, "docs", "build", "x.md")` builds a FIXTURE the test just made; the
     mirror boundary has no opinion about it. Only the repo root anchors a real read.
 
-Two further shapes are resolved, because the real offenders hide behind them:
+Three further shapes are resolved, because the real offenders hide behind them:
 
   * **accessors.** A module-level `def f(base, ...)` that joins one of its own PARAMETERS with an
     excluded tail is a path accessor (`_mirror_bookkeeping.read_script`). It is not itself a read —
     the caller decides. A CALL to it passing a root name (`mb.read_script(ROOT)`) is.
+  * **path readers.** A module-level `def _read(*parts)` (or `def _read(rel)`) that joins a ROOT name
+    with its own parameter reads whatever path it is CALLED with, so the call is judged by its
+    constant arguments: `_read("scripts", "sync-public.sh")` is a read. Two 0.0.32 tests hid here
+    and red only the public-subset leg of the cut.
   * **taint, to a fixpoint, one hop across modules.** A module-level constant holding an anchored
     path taints it; a module-level function mentioning a tainted name is itself tainted; and
     `import X as A` / `from X import f` carries both across, because the corpus contains the
@@ -123,8 +127,9 @@ DECLARED BLIND SPOTS — this sweep means less than its name unless they are wri
      to UNDECIDABLE; here the entry is simply dropped, which is the LENIENT direction — say so).
   4. **Reads through a subprocess, a chdir, or a fixture tree the test copied from the repo.**
      Only source-level path expressions are seen.
-  5. **A root name that is imported rather than derived.** `_root_names` looks for `__file__` in
-     the module's OWN assignments; `from _support import ROOT` would not be recognised.
+  5. **A root name imported from anywhere but `_support`.** `_root_names` looks for `__file__` in
+     the module's OWN assignments, plus `X = _support.REPO` and `from _support import REPO`
+     (`SUPPORT_ROOTS`). Any other imported root is not recognised.
   6. **What SHIPS is taken from the caller.** This module judges the corpus it is handed; it does
      not decide which files ship. `shipped_test_sources` supplies `tests/` + `tests/integration/`
      because `sync-public.sh` excludes neither, but a caller may supply anything.
@@ -486,13 +491,22 @@ def _join_tail(node):
     return node.args[0].id, "/".join(segments)
 
 
+#: The repo root as `tests/_support.py` names it: a root wherever a test takes it from there.
+SUPPORT_ROOTS = ("REPO",)
+
+
 def _root_names(tree):
-    """Module-level names assigned from an expression mentioning `__file__` (blind spot 5)."""
+    """Module-level names assigned from an expression mentioning `__file__`, or taken from
+    `_support`'s repo root (blind spot 5)."""
     names = set()
     for stmt in tree.body:
+        if isinstance(stmt, ast.ImportFrom) and stmt.module == "_support":
+            names.update(a.asname or a.name for a in stmt.names if a.name in SUPPORT_ROOTS)
+            continue
         if not isinstance(stmt, ast.Assign):
             continue
-        if not any(isinstance(n, ast.Name) and n.id == "__file__" for n in ast.walk(stmt.value)):
+        if not (any(isinstance(n, ast.Name) and n.id == "__file__" for n in ast.walk(stmt.value))
+                or _dotted(stmt.value) in ["_support." + r for r in SUPPORT_ROOTS]):
             continue
         for target in stmt.targets:
             if isinstance(target, ast.Name):
@@ -514,16 +528,18 @@ def _probe_args(node):
 class _Context(object):
     """Everything a scope needs to decide whether it reads across the boundary."""
 
-    __slots__ = ("literals", "roots", "tainted", "accessors", "alias_tainted", "alias_accessors")
+    __slots__ = ("literals", "roots", "tainted", "accessors", "alias_tainted", "alias_accessors",
+                 "readers")
 
     def __init__(self, literals, roots, tainted, accessors, alias_tainted=None,
-                 alias_accessors=None):
+                 alias_accessors=None, readers=frozenset()):
         self.literals = literals
         self.roots = roots
         self.tainted = tainted
         self.accessors = accessors
         self.alias_tainted = alias_tainted or {}
         self.alias_accessors = alias_accessors or {}
+        self.readers = readers
 
 
 def _anchored_path(node, ctx):
@@ -554,6 +570,19 @@ def _accessor_path(node, ctx):
     return None
 
 
+def _reader_path(node, ctx):
+    """The boundary-crossing path a CALL to a known path reader names, or None. A non-constant
+    argument is blind spot 1."""
+    if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+            and node.func.id in ctx.readers and node.args):
+        return None
+    segments = [_const_str(a) for a in node.args]
+    if None in segments:
+        return None
+    path = "/".join(segments)
+    return (path, "%s(...)" % node.func.id) if excluded_match(path, ctx.literals) else None
+
+
 def _reads_in(node, ctx):
     """[(path, via)] — every boundary-crossing read reachable from `node`. Probes excluded."""
     probed = _probe_args(node)
@@ -565,7 +594,7 @@ def _reads_in(node, ctx):
         if anchored:
             hits.append((anchored, ""))
             continue
-        accessed = _accessor_path(child, ctx)
+        accessed = _accessor_path(child, ctx) or _reader_path(child, ctx)
         if accessed:
             hits.append(accessed)
             continue
@@ -598,11 +627,35 @@ def _accessors(tree, literals):
     return found
 
 
+def _path_readers(tree, roots):
+    """Module-level functions that join a ROOT name with their own parameter and nothing else:
+    `os.path.join(ROOT, *parts)` or `os.path.join(ROOT, rel)`."""
+    found = set()
+    for stmt in tree.body:
+        if not isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        var = stmt.args.vararg.arg if stmt.args.vararg else None
+        first = stmt.args.args[0].arg if stmt.args.args else None
+        for child in ast.walk(stmt):
+            if not (isinstance(child, ast.Call) and _dotted(child.func) in _JOIN_NAMES
+                    and len(child.args) == 2 and isinstance(child.args[0], ast.Name)
+                    and child.args[0].id in roots):
+                continue
+            tail, want = child.args[1], first
+            if isinstance(tail, ast.Starred):
+                tail, want = tail.value, var
+            if want is not None and isinstance(tail, ast.Name) and tail.id == want:
+                found.add(stmt.name)
+                break
+    return frozenset(found)
+
+
 def module_taint(tree, literals):
     """({name -> path} for anchored constants and the functions that touch them, {accessors})."""
     roots = _root_names(tree)
     accessors = _accessors(tree, literals)
-    ctx = _Context(literals, roots, {}, accessors)
+    readers = _path_readers(tree, roots)
+    ctx = _Context(literals, roots, {}, accessors, readers=readers)
     tainted = {}
     for stmt in tree.body:
         if not isinstance(stmt, ast.Assign):
@@ -615,7 +668,7 @@ def module_taint(tree, literals):
     changed = True
     while changed:
         changed = False
-        ctx = _Context(literals, roots, tainted, accessors)
+        ctx = _Context(literals, roots, tainted, accessors, readers=readers)
         for stmt in tree.body:
             if not isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 continue
@@ -798,8 +851,9 @@ def resolve(filename, source, excludes, module_taints=None, module_accessors=Non
         tree, module_taints or {}, module_accessors or {})
     tainted = dict(tainted, **from_tainted)
     accessors = dict(accessors, **from_accessors)
-    ctx = _Context(literals, _root_names(tree), tainted, accessors,
-                   alias_tainted, alias_accessors)
+    roots = _root_names(tree)
+    ctx = _Context(literals, roots, tainted, accessors, alias_tainted, alias_accessors,
+                   _path_readers(tree, roots))
 
     reads = []
     for stmt in tree.body:

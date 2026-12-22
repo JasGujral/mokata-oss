@@ -29,8 +29,8 @@ aggregator: the consent boundary is `mcp/consent.py`, and the tools live in per-
 Registration stays REGISTRY-DRIVEN and its ORDER is unchanged: the domain modules define the tool
 functions, and THIS module registers each into the shared `TOOLS` list (via `@_tool`'s `_tool`) in
 the exact historical sequence — so `build_server` sees the identical ordered tool set. `__all__` and
-every tool function remain importable from `mokata.mcp.tools_write` exactly as before (the mcp_server
-shim's `from .mcp.tools_write import *` is unchanged).
+every tool function remain importable from `mokata.mcp.tools_write` exactly as before. (`mokata.mcp_server`
+re-exports none of them since 0.0.32 SPLIT: it is the `mokata-mcp` entry point and binds only that.)
 
 Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """

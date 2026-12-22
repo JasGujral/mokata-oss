@@ -309,7 +309,7 @@ class TheSuiteIsHermetic(unittest.TestCase):
         env = dict(os.environ, MOKATA_TEST_WATCHDOG_S="1")
         env.pop("PYTHONPATH", None)   # an outer harness's sitecustomize must not re-arm the timer
         proc = subprocess.run([sys.executable, "-m", "unittest", "test_o15_planted_hang"],
-                              cwd=tmp, env=env, capture_output=True, text=True, timeout=120,
+                              cwd=tmp, env=_support.child_env(env), capture_output=True, text=True, timeout=120,
                               stdin=subprocess.DEVNULL)
         self.assertIn("test_planted_hang_here", proc.stderr,
                       "a test past the watchdog left no stack behind:\n" + proc.stderr[-2000:])

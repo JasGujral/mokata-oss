@@ -22,6 +22,7 @@ import _support  # noqa: F401  (puts src/ on the path)
 from _ide_pair import pair as _pair  # 0.0.30 F1: a nonce -> a viewer session
 
 from mokata import hook_cli
+from mokata import hook_events, hook_gate, hook_io, hook_prompt
 from mokata import run_intent as RI
 from mokata.govern.resume import PipelineCheckpoint
 from mokata.config import Surface
@@ -60,7 +61,7 @@ def _write(d, rel, text):
 
 
 def _hook(fn, payload):
-    with mock.patch.object(hook_cli, "_read_stdin_bounded", return_value=json.dumps(payload)), \
+    with mock.patch.object(hook_io, "_read_stdin_bounded", return_value=json.dumps(payload)), \
             redirect_stdout(io.StringIO()):
         return fn([])
 
@@ -134,9 +135,9 @@ class TheHooksFeedIt(unittest.TestCase):
             _write(d, "notes.md", "old\n")
             env = {"cwd": d, "session_id": "S1", "tool_name": "Write",
                    "tool_input": {"file_path": os.path.join(d, "notes.md"), "content": "new\n"}}
-            self.assertEqual(0, _hook(hook_cli.gate_guard_main, env))
+            self.assertEqual(0, _hook(hook_gate.gate_guard_main, env))
             _write(d, "notes.md", "new\n")
-            _hook(hook_cli.dirty_track_main, env)
+            _hook(hook_events.dirty_track_main, env)
             kinds = [(s.kind, S.content_of(d, s)) for s in S.timeline(d, session="S1")]
             self.assertEqual([(S.BEFORE, "old\n"), (S.AFTER, "new\n")], kinds)
 
@@ -146,7 +147,7 @@ class TheHooksFeedIt(unittest.TestCase):
             RI.bind_registered(d, "S1", "rA")            # no approach → impl writes blocked
             env = {"cwd": d, "session_id": "S1", "tool_name": "Write",
                    "tool_input": {"file_path": os.path.join(d, "src", "app.py"), "content": "x"}}
-            self.assertEqual(hook_cli.BLOCK_EXIT, _hook(hook_cli.gate_guard_main, env))
+            self.assertEqual(hook_io.BLOCK_EXIT, _hook(hook_gate.gate_guard_main, env))
             self.assertEqual([], S.timeline(d))
 
     def test_parallel_sessions_are_separate_rows_with_their_own_runs(self):
@@ -156,7 +157,7 @@ class TheHooksFeedIt(unittest.TestCase):
             RI.bind_registered(d, "S2", "rB")
             for sid, f in (("S1", "a.md"), ("S2", "b.md")):
                 _write(d, f, "x\n")
-                _hook(hook_cli.dirty_track_main, {"cwd": d, "session_id": sid, "tool_name": "Write",
+                _hook(hook_events.dirty_track_main, {"cwd": d, "session_id": sid, "tool_name": "Write",
                                                   "tool_input": {"file_path": os.path.join(d, f)}})
             rows = {r.id: r for r in SS.sessions(d)}
             self.assertEqual((["a.md"], "rA"), (rows["S1"].files, rows["S1"].run))
@@ -232,7 +233,8 @@ class EveryDiffSource(unittest.TestCase):
 
 def _client(demo=False, root=None, token="tok", port=9999):
     from starlette.testclient import TestClient
-    from mokata.ide.server import AppState, build_app
+    from mokata.ide.server import build_app
+    from mokata.ide.appstate import AppState
     state = AppState(root or tempfile.gettempdir(), token, port, None, demo)
     return TestClient(build_app(state), base_url=f"http://127.0.0.1:{port}"), state
 
@@ -330,17 +332,17 @@ class OpenOrRefocus(unittest.TestCase):
             out = io.StringIO()
             with mock.patch("mokata.ide.launch.open_or_focus",
                             return_value=Launched("http://127.0.0.1:1", False, False)) as o, \
-                    mock.patch.object(hook_cli, "_read_stdin_bounded", return_value=json.dumps(
+                    mock.patch.object(hook_io, "_read_stdin_bounded", return_value=json.dumps(
                         {"cwd": d, "session_id": "S7", "prompt": "/mokata:review-window"})), \
                     redirect_stdout(out):
-                self.assertEqual(0, hook_cli.user_prompt_submit_main([]))
+                self.assertEqual(0, hook_prompt.user_prompt_submit_main([]))
             self.assertEqual("S7", o.call_args.args[1])
             ctx = json.loads(out.getvalue())["hookSpecificOutput"]["additionalContext"]
             self.assertIn("mokata ide re-focused", ctx)
 
     def test_an_ordinary_prompt_never_launches_anything(self):
-        self.assertIsNone(hook_cli._ide_for_prompt("/r", "please idempotently fix it", "S1"))
-        self.assertIsNone(hook_cli._ide_for_prompt("/r", "/mokata:ideas", "S1"))
+        self.assertIsNone(hook_prompt._ide_for_prompt("/r", "please idempotently fix it", "S1"))
+        self.assertIsNone(hook_prompt._ide_for_prompt("/r", "/mokata:ideas", "S1"))
 
     def test_a_second_open_refocuses_the_running_server_instead_of_starting_another(self):
         from mokata.ide import launch as L
@@ -434,8 +436,8 @@ class VerificationFindingsStayFixed(unittest.TestCase):
         self.assertEqual("DENY", r.headers["x-frame-options"])
 
     def test_ide_and_brainstorm_prompts_match_the_whole_command_only(self):
-        self.assertIsNone(hook_cli._IDE_PROMPT.match("/review-window-anything"))
-        self.assertIsNotNone(hook_cli._IDE_PROMPT.match("/mokata:review-window S1"))
+        self.assertIsNone(hook_prompt._IDE_PROMPT.match("/review-window-anything"))
+        self.assertIsNotNone(hook_prompt._IDE_PROMPT.match("/mokata:review-window S1"))
         self.assertIsNone(RI._SLASH.match("/mokata:brainstorm-lite"))
         self.assertIsNotNone(RI._SLASH.match("/mokata:brainstorm a parser"))
 
@@ -487,8 +489,8 @@ class TheCommandExists(unittest.TestCase):
         cmds = os.path.join(HERE, "..", "src", "mokata", "templates", "commands")
         self.assertFalse(os.path.exists(os.path.join(cmds, "ide.md")))
         for prompt in ("/ide", "/mokata:ide", "/ide S1"):
-            self.assertIsNone(hook_cli._IDE_PROMPT.match(prompt), prompt)
-        self.assertIsNotNone(hook_cli._IDE_PROMPT.match("/review-window"))
+            self.assertIsNone(hook_prompt._IDE_PROMPT.match(prompt), prompt)
+        self.assertIsNotNone(hook_prompt._IDE_PROMPT.match("/review-window"))
 
 
 if __name__ == "__main__":

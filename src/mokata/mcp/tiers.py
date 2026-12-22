@@ -5,9 +5,11 @@ client sees first: the CORE tier, plus any group a `tools_load` call has added s
 `FastMCP.list_tools()` and the tool manager keep the whole registry.
 
 CORE IS DERIVED, never typed (D28). It is the union of
-  (a) every registry tool a shipped skill body or command template names outside a fenced block —
-      as `` `name` ``, `` `name( ``, ``mcp__<server>__name`` or "name tool" — because the model is
-      told to call it, and a read-only subagent must never need `tools_load` to follow its brief;
+  (a) every registry tool a shipped SKILL body names outside a fenced block — as `` `name` ``,
+      `` `name( ``, ``mcp__<server>__name`` or "name tool" — because the model is told to call it,
+      and a read-only subagent must never need `tools_load` to follow its brief. A command template
+      (a human typed the command) never makes a tool core: each one that names a tool outside the
+      core loads that tool's group first (`commands_not_loading`, graded by test) — 0.0.32 R2;
   (b) S2/S3's `explain_bundle`, `explain_save`, `review_record`, `review_status`;
   (c) the MCP twins of J2's start-here commands;
   (d) `harness_cert.PROBE_TOOLS` (certification's own first calls), `suggest` and `tools_load`.
@@ -63,13 +65,34 @@ def named_in_bodies(pkg: Path, tools: Iterable[Any], groups: Dict[str, str]) -> 
     return out
 
 
+def commands_not_loading(pkg: Path, tools: Iterable[Any], groups: Dict[str, str],
+                         core: Iterable[str]) -> List[str]:
+    """`<template>: <tool>` for every command template that names a tool outside `core` without
+    calling `tools_load` for THAT tool's group (the listing a typed command must not depend on)."""
+    core = set(core)
+    names = sorted({t.name for t in tools})
+    out: List[str] = []
+    for f in _bodies(pkg):
+        if "templates" not in f.parts:
+            continue
+        text = _FENCE.sub("", f.read_text(encoding="utf-8"))
+        loads = set(_LOAD.findall(text))
+        for n in names:
+            if n in core or groups.get(n) in loads:
+                continue
+            if re.search(r"(`%s`|`%s\(|mcp__[a-z_]*__%s\b|\b%s tool\b)" % ((re.escape(n),) * 4), text):
+                out.append("%s: %s" % (f.name, n))
+    return out
+
+
 def derive_core(pkg: Path, *, tools: Iterable[Any], units: Dict[str, Dict[str, Any]]) -> List[str]:
     from ..catalog import START_HERE
     from ..harness_cert import PROBE_TOOLS
     tools = list(tools)
     have = {t.name for t in tools}
     groups = {t.name: units[t.name.replace("_", "-")]["group"] for t in tools}
-    core = set(named_in_bodies(pkg, tools, groups))
+    core = {n for n, files in named_in_bodies(pkg, tools, groups).items()
+            if any(f.startswith("skills/") for f in files)}
     core |= set(REVIEW_PAGE_TOOLS) | set(PROBE_TOOLS) | set(ROUTER_TOOLS)
     core |= {n for n in START_HERE if n in have}
     return sorted(core & have)

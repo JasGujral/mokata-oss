@@ -20,6 +20,7 @@ from abc import ABC, abstractmethod
 from contextlib import closing, contextmanager
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+from ..errors import MokataError
 from . import edges as _edges
 from ._sqlite import connect_sqlite, is_memory_path
 from .item import DEFAULT_TOP_K, MemoryItem, now_iso
@@ -67,6 +68,48 @@ _LIFECYCLE_BACKFILL_STAMP = 2
 # and the lifecycle window stays backfilled, which is exactly what a second `user_version` field
 # (or a second mechanism) would have put at risk.
 _EDGES_BACKFILL_STAMP = 3
+
+#: 0.0.32 H7b (doc 114 §7.4, schema mismatch) — the newest generation this build can read. A store
+#: stamped above it was written by a newer mokata (or is not mokata's); it is the user's data, so
+#: it is REFUSED by name, never read as empty and never migrated over.
+LOCAL_SCHEMA_GENERATION = _EDGES_BACKFILL_STAMP
+
+
+class StoreSchemaRefused(MokataError):
+    """A local memory store this build cannot read: a newer schema generation, or a file with tables
+    and no `memory` table (not a mokata store). Raised before any DDL touches it."""
+
+
+def refuse_foreign_store(path: str) -> None:
+    """Raise `StoreSchemaRefused` when the file at `path` is not a store this build may read or
+    migrate. Asked over a READ-ONLY connection before the store's own door opens it (that door
+    switches the file to WAL — a write), so a refused file is left byte-identical. No file, or an
+    empty one, passes: the constructor creates it."""
+    try:
+        if os.path.getsize(path) == 0:
+            return
+    except OSError:
+        return
+    from ._sqlite import connect_sqlite_readonly
+    conn = connect_sqlite_readonly(path)
+    try:
+        _refuse_open_store(conn, path)
+    finally:
+        conn.close()
+
+
+def _refuse_open_store(conn: Any, path: str) -> None:
+    gen = int(conn.execute("PRAGMA user_version").fetchone()[0])
+    if gen > LOCAL_SCHEMA_GENERATION:
+        raise StoreSchemaRefused(
+            f"memory store {path} has schema version {gen}; this mokata reads up to version "
+            f"{LOCAL_SCHEMA_GENERATION}. It was left untouched — upgrade mokata to read it.")
+    tables = {r[0] for r in conn.execute(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")}
+    if tables and "memory" not in tables:
+        raise StoreSchemaRefused(
+            f"memory store {path} has an unsupported schema (no `memory` table; found "
+            f"{', '.join(sorted(tables)[:5])}). It was left untouched.")
 
 
 def scope_columns_from_doc(doc: Dict[str, Any]) -> tuple:
@@ -443,6 +486,8 @@ class SQLiteBackend(MemoryBackend):
                 os.makedirs(parent, exist_ok=True)
         # MS.S4 — every connection (this one and every per-op one below) is opened by the ONE
         # factory, so WAL + the bounded busy_timeout can never be missed at a call site.
+        if not self._memory:
+            refuse_foreign_store(path)               # 0.0.32 H7b: before any write touches it
         self._mem_conn = connect_sqlite(path) if self._memory else None
         with self._connect() as conn:
             # TM.S6 — the local table gains the same scope + precedence fields as the shared

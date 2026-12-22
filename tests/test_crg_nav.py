@@ -215,7 +215,7 @@ class TestEveryNavIntentHasAnOp(unittest.TestCase):
         """(b) rides the EXISTING `query` tool — its enum derives from QUERY_KINDS, so no second
         MCP tool was added for navigation."""
         from mokata.mcp import registry as REG
-        from mokata.mcp.tools_read import QUERY_TOOL_KINDS
+        from mokata.mcp.tool_common import QUERY_TOOL_KINDS
         for kind in ("defs", "refs"):
             self.assertIn(kind, QUERY_TOOL_KINDS)
         nav_tools = [t.name for t in REG.TOOLS if t.name in ("defs", "refs", "navigate",
@@ -425,7 +425,7 @@ class TestIntegrationReusesExistingMachinery(unittest.TestCase):
     def test_crg_calls_stay_bounded(self):
         """MCP-ROBUST: the CRG transport carries an explicit timeout (no unbounded hang), and the
         served surface caps every tool call — reused, not re-invented."""
-        from mokata.mcp.server import MCP_SURFACE_TIMEOUT_SECONDS
+        from mokata.mcp.calls import MCP_SURFACE_TIMEOUT_SECONDS
         self.assertGreater(crg_client.CodeReviewGraphClient().timeout, 0)
         self.assertGreater(MCP_SURFACE_TIMEOUT_SECONDS, 0)
 

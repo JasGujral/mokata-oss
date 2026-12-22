@@ -39,6 +39,7 @@ from mokata import baseline as B  # noqa: E402
 from mokata import quiet_spawn as Q  # noqa: E402
 from mokata.knowledge import cancel as C  # noqa: E402
 from mokata.mcp import server as MS  # noqa: E402
+from mokata.mcp import calls, registration
 from mokata.mcp import tools_read as TR  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -236,7 +237,7 @@ class _Mcp(_Suite):
         self.events = []
         self._attached = {}
         self._lock = threading.Lock()
-        real_join = MS._join_or_start
+        real_join = calls._join_or_start
 
         def spy_join(*a, **kw):
             out = real_join(*a, **kw)
@@ -247,10 +248,10 @@ class _Mcp(_Suite):
                           "_emit_tool_call": self._event,
                           "_mcp_timeout_for": lambda _op, _path=".": self.budget,
                           "_join_or_start": spy_join}.items():
-            p = mock.patch.object(MS, name, val)
+            p = mock.patch.object(registration if name == "_spawn_registration" else calls, name, val)
             p.start()
             self.addCleanup(p.stop)
-        self.tool = MS._serve(TR.baseline, name="baseline", kind="read")
+        self.tool = calls._serve(TR.baseline, name="baseline", kind="read")
         self.addCleanup(self._drain)
 
     def _event(self, path, op, kind, result, elapsed_ms):
@@ -266,22 +267,22 @@ class _Mcp(_Suite):
 
     def _drain(self):
         self.release()
-        with MS._INFLIGHT_LOCK:
-            calls = list(MS._INFLIGHT.values())
-        for c in calls:
+        with calls._INFLIGHT_LOCK:
+            live = list(calls._INFLIGHT.values())
+        for c in live:
             c.lever.pull()
             c.done.wait(HANG_S)
-        with MS._INFLIGHT_LOCK:
-            MS._INFLIGHT.clear()
-            getattr(MS, "_TOMBSTONES", {}).clear()
+        with calls._INFLIGHT_LOCK:
+            calls._INFLIGHT.clear()
+            getattr(calls, "_TOMBSTONES", {}).clear()
 
     def call(self, cmd, budget=0.0, fmt="detailed"):
         self.budget = budget
         return self.tool(path=self.root, cmd=cmd, response_format=fmt)
 
     def the_call(self):
-        with MS._INFLIGHT_LOCK:
-            live = [c for c in MS._INFLIGHT.values() if c.op == "baseline"]
+        with calls._INFLIGHT_LOCK:
+            live = [c for c in calls._INFLIGHT.values() if c.op == "baseline"]
         self.assertEqual(1, len(live), "exactly one baseline call is held")
         return live[0]
 
@@ -619,8 +620,8 @@ class AStoppedSuiteSaysSo(_Mcp):
         self.started()
         call = self.the_call()
         self.budget = HANG_S
-        ticket = MS._Ticket()
-        t, box = in_thread(MS._with_ticket, ticket, self.tool, path=self.root, cmd=cmd,
+        ticket = calls._Ticket()
+        t, box = in_thread(calls._with_ticket, ticket, self.tool, path=self.root, cmd=cmd,
                            response_format="detailed")
         self.assertTrue(self._attach_event(ticket).wait(HANG_S), "the re-call never attached")
         self.assertIs(call, ticket.call)
@@ -664,12 +665,12 @@ class RunningSaysProgressNotArgs(_Mcp):
 
     def test_the_render_is_an_allow_list(self):
         """force — a progress dict carrying a note/path renders only numbers and a short unit."""
-        out = MS._still_running("baseline", 60, 61, "c",
+        out = calls._still_running("baseline", 60, 61, "c",
                                 {"done": 5, "total": "x", "note": "/secret/path", "unit": "u" * 99,
                                  "quiet_s": True})
         self.assertEqual({"done": 5, "unit": "u" * 40}, out["progress"])
         self.assertNotIn("/secret/path", json.dumps(out))
-        self.assertNotIn("progress", MS._still_running("spec_check", 60, 61, "c", {}))
+        self.assertNotIn("progress", calls._still_running("spec_check", 60, 61, "c", {}))
 
 
 class TheHintIsTrue(unittest.TestCase):
@@ -678,15 +679,15 @@ class TheHintIsTrue(unittest.TestCase):
         """force — the old hint said only a WRITE could run twice via the CLI; the new one is true
         for every tool, and `baseline` adds how it ends and how it is stopped."""
         for op in ("spec_check", "baseline", "remember"):
-            hint = MS._still_running(op, 60, 61, "c")["hint"]
+            hint = calls._still_running(op, 60, 61, "c")["hint"]
             self.assertIn("never started twice", hint)
             self.assertIn("starts a second run", hint)
             self.assertNotIn("WOULD run it twice", hint)
-        b = MS._still_running("baseline", 60, 61, "c")["hint"]
+        b = calls._still_running("baseline", 60, 61, "c")["hint"]
         for needle in ("no wall clock", "settings.baseline.silence_seconds", "cancel",
                        "end this MCP server"):
             self.assertIn(needle, b)
-        self.assertNotIn("silence_seconds", MS._still_running("spec_check", 60, 61, "c")["hint"])
+        self.assertNotIn("silence_seconds", calls._still_running("spec_check", 60, 61, "c")["hint"])
 
     def test_liveness_lines_say_the_same(self):
         """force — doctor's liveness line: one reply budget; `baseline` has no wall clock."""
@@ -728,7 +729,7 @@ class TheOldKnobIsGoneAndSaid(_Suite):
         data.setdefault("settings", {})["mcp"] = {"test_timeout_seconds": 5}
         with open(path, "w", encoding="utf-8") as fh:
             json.dump(data, fh)
-        self.assertEqual(MS.MCP_SURFACE_TIMEOUT_SECONDS, MS._mcp_timeout_for("baseline", self.root))
+        self.assertEqual(calls.MCP_SURFACE_TIMEOUT_SECONDS, calls._mcp_timeout_for("baseline", self.root))
         found = unused_settings_findings(Surface.load(self.root))
         self.assertEqual(1, len(found))
         for needle in ("settings.mcp.test_timeout_seconds", "no longer read",
@@ -964,14 +965,14 @@ class AnAttachEventIsNeverInherited(_Mcp):
         """guard (pins round 2's M-1 fix) — the helper holds the ticket itself (so its address
         cannot be reused while the test runs), and no fresh ticket, at any address, starts with a
         set Event."""
-        first = MS._Ticket()
+        first = calls._Ticket()
         addr = id(first)
         self._attach_event(first).set()
         self.assertTrue(any(k is first for k in self._attached), "the helper must hold the ticket")
         del first
         fresh = []
         for _ in range(10000):
-            t = MS._Ticket()
+            t = calls._Ticket()
             fresh.append(t)
             self.assertFalse(self._attach_event(t).is_set(), "a new ticket inherited a set Event")
             if id(t) == addr:

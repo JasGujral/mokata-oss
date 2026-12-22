@@ -30,7 +30,7 @@
     return Math.floor(s / 86400) + "d ago";
   }
   function btn(text, cls, title) {
-    const b = el("button", cls || "btn ghost small", text);
+    const b = el("button", cls || "btn small", text);
     b.type = "button";
     if (title) b.title = title;
     return b;
@@ -44,7 +44,7 @@
     if (!into || (host && into.contains(host))) return;
     host = el("section", "rv-tests");
     host.id = "rv-tests";
-    host.setAttribute("aria-label", "Tests by acceptance criterion");
+    host.setAttribute("aria-label", "Tests by criterion");
     into.append(host);
   }
 
@@ -71,7 +71,7 @@
   function runPages(run) {
     const box = el("section", "rv-pages");
     box.id = "rv-pages";
-    box.setAttribute("aria-label", "this run's brainstorm and review pages");
+    box.setAttribute("aria-label", "Run pages");
     if (!run) return box;
     const list = el("ul", "rv-pages-list");
     box.append(el("h3", "small", "Pages"), list);
@@ -154,7 +154,7 @@
     const cmd = d.command || {};
     const bar = el("div", "rv-cmdbar");
     bar.append(el("code", "", cmd.text || "no test command"));
-    const failBtn = btn("Re-run failing", "btn small"), allBtn = btn("Re-run all", "btn ghost small");
+    const failBtn = btn("Re-run failing", "btn small"), allBtn = btn("Re-run all", "btn small");
     failBtn.id = "rv-rerun-failing"; allBtn.id = "rv-rerun-all";
     failBtn.disabled = !cmd.runnable || !t.red; allBtn.disabled = !cmd.runnable || !t.tests;
     failBtn.onclick = () => rerun({ failing: true });
@@ -172,6 +172,7 @@
     for (const [k, label] of [["", "All"], ["untested", "Untested"], ["red", "Red"], ["unrun", "Not run"], ["green", "Green"]]) {
       const p = btn(label, "pill" + (rv.status === k ? " active" : ""));
       p.dataset.status = k;
+      p.setAttribute("aria-pressed", String(rv.status === k));   // H5a: the picked filter is a state
       p.onclick = () => { rv.status = k; rv.page = 1; loadTests(); };
       pills.append(p);
     }
@@ -248,7 +249,7 @@
     if (c.untested) head.append(el("span", "rv-flag", "untested"));
     else {
       head.append(el("span", "dim small", `${c.tests_total} test${c.tests_total === 1 ? "" : "s"}`));
-      const r = btn("Re-run AC", "btn ghost small rv-rerun-ac");
+      const r = btn("Re-run AC", "btn small rv-rerun-ac");
       r.disabled = !cmd.runnable;
       r.onclick = () => rerun({ ac: c.id });
       head.append(r);
@@ -302,7 +303,7 @@
       li.append(f);
     }
     li.append(el("span", "spacer"));
-    const r = btn("Re-run", "btn ghost small rv-rerun-one");
+    const r = btn("Re-run", "btn small rv-rerun-one");
     r.disabled = !cmd.runnable;
     r.onclick = () => rerun({ tests: [t.id] });
     li.append(r);
@@ -410,7 +411,7 @@
     box.setAttribute("role", "dialog");
     box.setAttribute("aria-label", title);
     const head = el("div", "qo-input-row");
-    const close = btn("Close", "btn ghost");
+    const close = btn("Close", "btn");
     close.onclick = () => { overlay.hidden = true; };
     head.append(el("span", "qo-label", title), el("span", "spacer"), close);
     const body = el("div", "rv-dialog-body");
@@ -512,7 +513,7 @@
     }
     rv.mdOn.add(f.path);
     out.hidden = false;
-    b.textContent = "Show the line diff";
+    b.textContent = "Line diff";
     for (const s of body.querySelectorAll("section.hunk")) s.hidden = true;
     out.replaceChildren(el("p", "dim small", "rendering…"));
     const oldPath = f.old_path || f.path;
@@ -528,6 +529,7 @@
   async function toggleBlame(sec, f, h, revs, restore) {
     const key = blameKey(f, h, revs);
     let box = sec.querySelector(".rv-blame");
+    if (box && restore) return;          // already open: restoring it must never close it
     if (box) { box.remove(); rv.blameOpen.delete(key); return; }
     rv.blameOpen.add(key);
     box = el("div", "rv-blame small");

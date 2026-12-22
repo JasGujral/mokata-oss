@@ -128,7 +128,7 @@ def fixture(d: str, *, acs=("AC-1", "AC-2", "AC-3")) -> None:
 
 def client(root: str, demo: bool = False):
     from starlette.testclient import TestClient
-    from mokata.ide.server import AppState, build_app
+    from mokata.ide.server import build_app; from mokata.ide.appstate import AppState
     state = AppState(root, TOKEN, PORT, None, demo)
     app = build_app(state)
     c = TestClient(app, base_url=BASE, follow_redirects=False)

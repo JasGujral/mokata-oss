@@ -35,6 +35,7 @@ import _support  # noqa: F401  (puts src/ on the path)
 from _support import sqlite_disk_ok
 
 from mokata import hook_cli, perf
+from mokata import hook_prompt, hook_session
 from mokata import project as P
 from mokata.config import Surface
 from mokata.init import init_repo
@@ -257,12 +258,12 @@ class TheDevelopEvidenceTimeoutIsSaid(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             d = os.path.realpath(d)
             _repo(d)
-            with mock.patch.object(hook_cli, "_EVIDENCE_BUDGET_SECS", 0.05), \
-                    mock.patch.object(hook_cli, "_develop_evidence",
+            with mock.patch.object(hook_prompt, "_EVIDENCE_BUDGET_SECS", 0.05), \
+                    mock.patch.object(hook_prompt, "_develop_evidence",
                                       side_effect=lambda *a: time.sleep(1.0) or []), \
                     mock.patch.object(GA, "graph_possible", return_value=False):
                 _code, ctx = _run_hook(d)
-        self.assertIn(hook_cli.EVIDENCE_SKIPPED_LINE, ctx)
+        self.assertIn(hook_prompt.EVIDENCE_SKIPPED_LINE, ctx)
 
 
 # ======================================================================================
@@ -359,7 +360,7 @@ class TheR_O12_SessionStartNeverWalksTheTree(unittest.TestCase):
 
     def test_the_session_start_hook_asks_for_the_cached_line(self):
         import inspect
-        self.assertIn("off_path=off", inspect.getsource(hook_cli.session_start_main))
+        self.assertIn("off_path=off", inspect.getsource(hook_session.session_start_main))
 
     def test_the_refresher_walks_and_stores(self):
         with mock.patch("mokata.knowledge.layer.graph_structure_line", return_value="WALKED"):
@@ -470,7 +471,7 @@ class TheR_O12_PromptHookMeetsItsBudgetOnA1MLineRepo(unittest.TestCase):
             body = json.dumps({"session_id": f"S-{i}-{time.time_ns()}", "cwd": self.d,
                                "hook_event_name": "UserPromptSubmit", "prompt": PROMPT})
             t0 = time.perf_counter()
-            p = subprocess.run(argv, input=body, cwd=self.d, env=env, text=True, encoding="utf-8",
+            p = subprocess.run(argv, input=body, cwd=self.d, env=_support.child_env(env), text=True, encoding="utf-8",
                                capture_output=True, timeout=60, **hidden())
             t1 = time.perf_counter()
             subprocess.run([sys.executable, "-c", "pass"], stdin=subprocess.DEVNULL,

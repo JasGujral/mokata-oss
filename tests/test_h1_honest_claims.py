@@ -51,7 +51,7 @@ def _read(rel):
 #: reader), then narrowed only by NAME, each with its reason. What counts as TEXT is decided by the file's bytes
 #: (valid UTF-8, no NUL), never by a typed list of suffixes: a `.rb` formula, a `.css`, a `.sh` launcher and a
 #: file with no suffix are read like a `.md` (verify5 M3). A binary (an image, a video) carries no sentence.
-_HISTORY = ("CHANGELOG.md", "RELEASE_NOTES.md", "docs/releases.md")        # dated records of what was true then
+_HISTORY = ("CHANGELOG.md", "RELEASE_NOTES.md", "docs/releases.md", "src/mokata/ide/releases.md")  # dated records; the ide/ one = docs/releases.md's byte copy (h5c_workspace_server w3)
 _SKIP_TOP = ("tests", "scripts", "evals", "bench", ".github")   # synthetic offenders / internal tooling / eval prompts / CI comments
 _SKIP_DIRS = {".git", ".venv", "node_modules", "__pycache__", "vendor", "out"}   # `vendor/` = third-party scripts
 _SKIP_FILES = ("package-lock.json", ".mutate.lock")        # a lockfile carries no sentence
@@ -672,15 +672,15 @@ class TheProbesAreTrue(unittest.TestCase):
         self.assertTrue(C._deny_rules_written())
 
     def test_each_agent_command_is_refused_by_the_real_verdict(self):
-        from mokata import hook_cli
+        from mokata import hook_cli, hook_gate
         with C._scratch() as d, mock.patch.dict(os.environ, {"CLAUDECODE": "1"}):
             for tool, command in C.AGENT_SPELLINGS:
                 with self.subTest(tool=tool, command=command):
-                    code = hook_cli.pretooluse_verdict(
+                    code = hook_gate.pretooluse_verdict(
                         {"tool_name": tool, "tool_input": {"command": command}, "cwd": d})[0]
                     self.assertEqual(2, code)
             # control: an ordinary command is allowed, so a verdict that refuses everything is not "enforced"
-            self.assertEqual(0, hook_cli.pretooluse_verdict(
+            self.assertEqual(0, hook_gate.pretooluse_verdict(
                 {"tool_name": "Bash", "tool_input": {"command": "ls"}, "cwd": d})[0])
 
     def test_the_hook_alone_is_not_enforced(self):
@@ -692,9 +692,9 @@ class TheProbesAreTrue(unittest.TestCase):
             self.assertEqual(C.VISIBLE, C.probe_agent_approval())
 
     def test_a_verdict_that_allows_approve_reads_visible_and_the_wording_follows(self):
-        from mokata import hook_cli
+        from mokata import hook_gate, hook_cli
         enforced = _render("AP-1", C.facts())
-        with mock.patch.object(hook_cli, "pretooluse_verdict", return_value=(0, "", "allow")):
+        with mock.patch.object(hook_gate, "pretooluse_verdict", return_value=(0, "", "allow")):
             self.assertEqual(C.VISIBLE, C.probe_agent_approval())
             visible = _render("AP-1", C.facts())
         self.assertIn(C.APPROVAL_SENTENCES[3], enforced)
@@ -780,7 +780,7 @@ class TheProbesAreTrue(unittest.TestCase):
 
     def test_the_live_route_table_agrees_with_the_contract_and_the_categories(self):
         try:
-            from mokata.ide.server import AppState, build_app
+            from mokata.ide.server import build_app; from mokata.ide.appstate import AppState
         except ImportError:  # pragma: no cover - the [ide] extra is absent
             self.skipTest("the IDE web stack is not installed")
         from mokata.init import init_repo
@@ -901,7 +901,7 @@ class TheDocsCarryTheAtoms(unittest.TestCase):
                     "src/mokata/templates/commands/review-window.md", "src/mokata/ide/static/index.html"):
             self.assertIn(rel, files)
         self.assertEqual([], [f for f in files if f.startswith(("docs/build/", "docs/launch/"))])
-        self.assertEqual([], [f for f in files if f in ("CHANGELOG.md", "RELEASE_NOTES.md", "docs/releases.md")])
+        self.assertEqual([], [f for f in files if f in _HISTORY])
         self.assertGreater(len(files), 100)
 
     def test_a_hand_edited_block_reds_and_apply_repairs_it_idempotently(self):
@@ -1214,16 +1214,16 @@ class TheRefusalSetIsDriven(unittest.TestCase):
     """M1 — the probe and the test drive the verdict over B's whole lane-0 table."""
 
     def test_every_row_of_bs_table_is_refused_and_every_allow_row_passes(self):
-        from mokata import hook_cli
+        from mokata import hook_gate, hook_cli
         refuse, allow = _b_table()
         with C._scratch() as d, mock.patch.dict(os.environ, {"CLAUDECODE": "1"}):
             for tool, ti in refuse:
                 with self.subTest(tool=tool, input=ti):
-                    self.assertEqual(2, hook_cli.pretooluse_verdict(
+                    self.assertEqual(2, hook_gate.pretooluse_verdict(
                         {"tool_name": tool, "tool_input": ti, "cwd": d})[0])
             for tool, ti in allow:
                 with self.subTest(allow=tool, input=ti):
-                    self.assertEqual(0, hook_cli.pretooluse_verdict(
+                    self.assertEqual(0, hook_gate.pretooluse_verdict(
                         {"tool_name": tool, "tool_input": ti, "cwd": d})[0])
 
     def test_the_probes_spellings_are_rows_of_bs_table(self):
@@ -1242,14 +1242,14 @@ class TheRefusalSetIsDriven(unittest.TestCase):
         self.assertTrue({"Bash", "PowerShell", "Monitor"} <= tools)
 
     def test_a_hook_that_misses_one_family_is_not_enforced(self):
-        from mokata import hook_cli
-        real = hook_cli.pretooluse_verdict
+        from mokata import hook_gate, hook_cli
+        real = hook_gate.pretooluse_verdict
 
         def blind(payload):
             if "wizard" in str(payload):
                 return (0, "", "allow")
             return real(payload)
-        with mock.patch.object(hook_cli, "pretooluse_verdict", side_effect=blind):
+        with mock.patch.object(hook_gate, "pretooluse_verdict", side_effect=blind):
             self.assertEqual(C.VISIBLE, C.probe_agent_approval())
 
     def test_deny_rules_for_every_act_are_required_not_any_one(self):
@@ -1433,7 +1433,7 @@ class _Reach:
 def _ide_stack():
     try:
         import starlette  # noqa: F401
-        from mokata.ide.server import AppState, build_app  # noqa: F401
+        from mokata.ide.server import build_app; from mokata.ide.appstate import AppState  # noqa: F401
         return True
     except ImportError:  # pragma: no cover - the [ide] extra is absent
         return False
@@ -1444,7 +1444,7 @@ class TheRouteLabelsAreGradedAgainstTheHandlers(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        from mokata.ide.server import AppState, build_app
+        from mokata.ide.server import build_app; from mokata.ide.appstate import AppState
         from mokata.init import init_repo
         cls._tmp = tempfile.TemporaryDirectory()
         d = os.path.realpath(cls._tmp.name)
@@ -1673,19 +1673,19 @@ class TheHookProbeIsNotFooled(unittest.TestCase):
     for every shell tool; the secret guard's probe reads the verdict."""
 
     def test_a_hook_that_refuses_everything_is_not_enforced(self):
-        from mokata import hook_cli
-        with mock.patch.object(hook_cli, "pretooluse_verdict", return_value=(2, "BLOCKED", "block")):
+        from mokata import hook_gate, hook_cli
+        with mock.patch.object(hook_gate, "pretooluse_verdict", return_value=(2, "BLOCKED", "block")):
             self.assertEqual(C.VISIBLE, C.probe_agent_approval())
 
     def test_the_act_past_256_kib_is_refused_for_every_shell_tool(self):
-        from mokata import hook_cli
+        from mokata import hook_gate, hook_cli
         from mokata.gate_hook import MAX_SCAN_BYTES
         pad = "echo " + "a" * (MAX_SCAN_BYTES + 10) + "\n"
         self.assertGreater(len(pad), 256 * 1024)
         with C._scratch() as d, mock.patch.dict(os.environ, {"CLAUDECODE": "1"}):
             for tool in ("Bash", "PowerShell", "Monitor"):
                 with self.subTest(tool=tool):
-                    self.assertEqual(2, hook_cli.pretooluse_verdict(
+                    self.assertEqual(2, hook_gate.pretooluse_verdict(
                         {"tool_name": tool, "tool_input": {"command": pad + "mokata approve p-1"}, "cwd": d})[0])
 
     def test_the_probe_drives_the_big_spellings_too(self):
@@ -1694,8 +1694,8 @@ class TheHookProbeIsNotFooled(unittest.TestCase):
         self.assertTrue(all(len(c) > 256 * 1024 for _t, c in big))
 
     def test_a_secret_guard_that_lets_the_key_through_is_not_probed_true(self):
-        from mokata import hook_cli
-        with mock.patch.object(hook_cli, "pretooluse_verdict", return_value=(0, "", "allow")):
+        from mokata import hook_gate, hook_cli
+        with mock.patch.object(hook_gate, "pretooluse_verdict", return_value=(0, "", "allow")):
             self.assertFalse(C.probe_secret_guard())
         self.assertTrue(C.probe_secret_guard())
 
@@ -1753,7 +1753,7 @@ class TheReadLabelledRoutesLeaveTheTreeAlone(unittest.TestCase):
         from starlette.testclient import TestClient
         from _ide_pair import pair
         from _ide_follow import Following
-        from mokata.ide.server import AppState, build_app
+        from mokata.ide.server import build_app; from mokata.ide.appstate import AppState
         from mokata.init import init_repo
         reads = sorted(r.split(" ", 1)[1] for r, cats in C.IDE_WRITE_CATEGORIES.items() if C.IDE_READ in cats)
         self.assertEqual(sorted(self.BODIES), reads, "a read-labelled route needs a driving body here")
@@ -3194,10 +3194,10 @@ class TheTrustDialWordingFollowsTheCode(unittest.TestCase):
         with tempfile.TemporaryDirectory() as home, tempfile.TemporaryDirectory() as repo:
             env["HOME"] = env["USERPROFILE"] = home
             for argv in (["git", "init", "-q"], [sys.executable, "-B", "-m", "mokata", "init", "--profile", "standard", "--yes"]):
-                subprocess.run(argv, cwd=repo, env=env, stdin=subprocess.DEVNULL, capture_output=True, check=False)
+                subprocess.run(argv, cwd=repo, env=_support.child_env(env), stdin=subprocess.DEVNULL, capture_output=True, check=False)
             for key in ("settings.trust.cli", "settings.trust.mcp"):
                 done = subprocess.run([sys.executable, "-m", "mokata", "config", "set", key, "read-only", "--yes"],
-                                      cwd=repo, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True)
+                                      cwd=repo, env=_support.child_env(env), stdin=subprocess.DEVNULL, capture_output=True, text=True)
                 self.assertEqual(0, done.returncode, key + ": " + done.stdout + done.stderr)
                 self.assertNotIn("passphrase", (done.stdout + done.stderr).lower())
             with open(os.path.join(repo, ".mokata", "manifest.json"), encoding="utf-8") as fh:
@@ -3312,8 +3312,8 @@ class TheTranscriptsAreProse(unittest.TestCase):
         with tempfile.TemporaryDirectory() as home, tempfile.TemporaryDirectory() as repo:
             env["HOME"] = env["USERPROFILE"] = home
             for argv in (["g" + "it", "init", "-q"], [sys.executable, "-B", "-m", "mokata", "init", "--profile", "standard", "--yes"]):
-                subprocess.run(argv, cwd=repo, env=env, stdin=subprocess.DEVNULL, capture_output=True, check=False)
-            done = subprocess.run([sys.executable, "-B", "-c", snippet], cwd=repo, env=env, stdin=subprocess.DEVNULL,
+                subprocess.run(argv, cwd=repo, env=_support.child_env(env), stdin=subprocess.DEVNULL, capture_output=True, check=False)
+            done = subprocess.run([sys.executable, "-B", "-c", snippet], cwd=repo, env=_support.child_env(env), stdin=subprocess.DEVNULL,
                                   capture_output=True, text=True, encoding="utf-8")  # mokata prints UTF-8 on Windows
         self.assertEqual(0, done.returncode, done.stderr)
         got = done.stdout.strip().split("\n")
@@ -3343,10 +3343,10 @@ class TheTutorialStepsMatchTheCode(unittest.TestCase):
     accepted parameters are derived from the signature or the argparse tree."""
 
     def test_a_removed_parameter_a_missing_function_and_a_spare_argument_are_red(self):
-        src = "from mokata import mcp_server as M\n"
-        self.assertTrue(python_call_problems(src + "M.remember(path='.', subject='a', value='b', approve=True)\n"))
-        self.assertTrue(python_call_problems(src + "M.no_such_tool(path='.')\n"))
-        self.assertTrue(python_call_problems(src + "M.remember(*[], **{})\nM.remember('.', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k')\n"))
+        src = "from mokata.mcp import tools_write as M\n"   # SPLIT r2: each control reds for ITS reason, not "no such name"
+        self.assertEqual([(2, "M.remember", "unexpected keyword argument 'approve'")], python_call_problems(src + "M.remember(path='.', subject='a', value='b', approve=True)\n"))
+        self.assertEqual([(2, "M.no_such_tool", "no such name in the code")], python_call_problems(src + "M.no_such_tool(path='.')\n"))
+        self.assertRegex(repr(python_call_problems(src + "M.remember(*[], **{})\nM.remember('.', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k')\n")), r"^\[\(3, 'M.remember', 'takes \d+ positional arguments, 12 given'\)\]$")
         self.assertEqual([], python_call_problems(src + "M.remember(path='.', subject='a', value='b', proposal_id='p-1')\n"))
         self.assertEqual([], python_call_problems("x = 1\nprint(x)\nobj.method(approve=True)\n"), "a call on a local is a named limit")
 
@@ -3436,11 +3436,11 @@ class TheTutorialStepsMatchTheCode(unittest.TestCase):
         self.assertTrue(any(rel.startswith("docs/tutorials/") for rel in _step_docs()))
 
     def test_the_original_bad_change_three_step_is_red(self):
-        old = "python3 -c \"\nfrom mokata import mcp_server as M\nr = M.remember(path='.', subject='aws.key', value='k', approve=True)\n\""
+        old = "python3 -c \"\nfrom mokata.mcp import tools_write as M\nr = M.remember(path='.', subject='aws.key', value='k', approve=True)\n\""
         problems = []
         for src in python_snippets("bash", old + "\n"):
             problems += python_call_problems(src)
-        self.assertTrue(problems)
+        self.assertEqual([(3, "M.remember", "unexpected keyword argument 'approve'")], problems)
 
 
 class TheTrustVocabularyIsRedInAnyPosition(unittest.TestCase):

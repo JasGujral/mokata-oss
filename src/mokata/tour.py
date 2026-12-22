@@ -78,14 +78,16 @@ class TourResult:
 # ----------------------------------------------------------------------------- candidates
 def _git_pages(root: str) -> Iterator[List[str]]:
     """Recent paths, newest first, one `PAGE` of commits at a time; nothing when not a git repo."""
+    from . import git_parse
     from .quiet_spawn import run_jobbed
     skip = 0
     while True:
         try:
             rc, out, _err = run_jobbed(
-                ["git", "-C", os.path.abspath(root), "-c", "core.quotepath=off", "log",
-                 "--no-merges", "--name-only", "-z", "--format=%x01", f"--skip={skip}",
-                 "-n", str(PAGE)], timeout=None)
+                git_parse.argv(os.path.abspath(root), "-c", "core.quotepath=off", "log",
+                               "--no-merges", "--name-only", "-z", "--format=%x01",
+                               f"--skip={skip}", "-n", str(PAGE)),
+                env=git_parse.env(os.path.abspath(root)), timeout=None)
         except OSError:
             return
         if rc != 0:

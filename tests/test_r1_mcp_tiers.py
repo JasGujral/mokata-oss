@@ -53,11 +53,46 @@ class CoreIsDerived(unittest.TestCase):
         self.assertEqual(derived, _catalog_core(cat))
         self.assertEqual(derived, tiers.core_tool_names())
 
-    def test_every_tool_a_body_names_is_core(self):
+    def test_every_tool_a_skill_body_names_is_core(self):
         cat = catalog.load()
         groups = {t.name: cat["mcp"][t.name]["group"] for t in TOOLS}
         named = tiers.named_in_bodies(PKG, TOOLS, groups)
-        self.assertEqual([], sorted(set(named) - set(tiers.core_tool_names())))
+        by_skill = {n for n, fs in named.items() if any(f.startswith("skills/") for f in fs)}
+        self.assertEqual([], sorted(by_skill - set(tiers.core_tool_names())))
+
+    def test_a_command_template_never_makes_a_tool_core(self):
+        """R2 (D28): the tool a typed command alone names is on request (core was 38, now 27 of 74)."""
+        pkg = _pkg_copy(self)
+        p = pkg / "templates" / "commands" / "vault.md"
+        p.write_text(p.read_text(encoding="utf-8") + "\nThen call `vault_pull`.\n", encoding="utf-8")
+        self.assertNotIn("vault_pull", tiers.derive_core(pkg, tools=TOOLS, units=catalog.load()["units"]))
+        self.assertLessEqual(len(tiers.core_tool_names()), 27)
+        self.assertGreater(len(TOOLS), 70)
+
+    def test_every_command_naming_an_unlisted_tool_loads_that_tools_group(self):
+        cat = catalog.load()
+        groups = {t.name: cat["mcp"][t.name]["group"] for t in TOOLS}
+        self.assertEqual([], tiers.commands_not_loading(PKG, TOOLS, groups, tiers.core_tool_names()))
+
+    def test_a_command_loading_the_wrong_group_reds(self):
+        pkg = _pkg_copy(self)
+        p = pkg / "templates" / "commands" / "stacks.md"
+        p.write_text(p.read_text(encoding="utf-8").replace('tools_load("team")', 'tools_load("setup")'),
+                     encoding="utf-8")
+        cat = catalog.load()
+        groups = {t.name: cat["mcp"][t.name]["group"] for t in TOOLS}
+        bad = tiers.commands_not_loading(pkg, TOOLS, groups, tiers.core_tool_names())
+        self.assertIn("stacks.md: stacks_list", bad)
+
+    def test_no_tier_is_typed_in_the_source(self):
+        """The class: a tier is derived. No registry decoration or catalog source assigns one."""
+        import re
+        typed = re.compile(r"""["']?\btier["']?\s*[:=]\s*["'](?:core|on-request)["']""")
+        found = []
+        for rel, ab in _support.iter_files(str(PKG), corpus=_support.SHIPS):
+            if rel.endswith(".py") and typed.search(Path(ab).read_text(encoding="utf-8")):
+                found.append(rel)
+        self.assertEqual([], found)
 
     def test_the_fixed_members_are_core(self):
         core = set(tiers.core_tool_names())
@@ -75,13 +110,13 @@ class CoreIsDerived(unittest.TestCase):
     def test_a_body_naming_vault_pull_makes_it_core(self):
         self.assertNotIn("vault_pull", tiers.core_tool_names())
         pkg = _pkg_copy(self)
-        p = pkg / "templates" / "commands" / "vault.md"
+        p = pkg / "skills" / "session" / "SKILL.md"
         p.write_text(p.read_text(encoding="utf-8") + "\nThen call `vault_pull`.\n", encoding="utf-8")
         self.assertIn("vault_pull", tiers.derive_core(pkg, tools=TOOLS, units=catalog.load()["units"]))
 
     def test_a_body_that_loads_the_group_first_keeps_it_on_request(self):
         pkg = _pkg_copy(self)
-        p = pkg / "templates" / "commands" / "vault.md"
+        p = pkg / "skills" / "session" / "SKILL.md"
         p.write_text(p.read_text(encoding="utf-8") + '\nCall `tools_load("team")`, then `vault_pull`.\n',
                      encoding="utf-8")
         self.assertNotIn("vault_pull", tiers.derive_core(pkg, tools=TOOLS,

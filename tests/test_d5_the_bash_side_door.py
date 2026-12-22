@@ -24,6 +24,7 @@ from _plan import (call_planned, commit_planned, emit_planned,  # noqa: F401,E40
 from mokata import bash_lane as BL
 from mokata import gate_hook as G
 from mokata import hook_cli
+from mokata import hook_gate, hook_io
 from mokata import run_intent as RI
 from mokata import tdd_state
 from mokata.config import Surface
@@ -76,9 +77,9 @@ def _in_tdd(d, rid):
 def _bash(d, sid, command):
     payload = {"cwd": d, "session_id": sid, "tool_name": "Bash", "tool_input": {"command": command}}
     err = io.StringIO()
-    with mock.patch.object(hook_cli, "_read_stdin_bounded", return_value=json.dumps(payload)), \
+    with mock.patch.object(hook_io, "_read_stdin_bounded", return_value=json.dumps(payload)), \
             redirect_stderr(err):
-        code = hook_cli.gate_guard_main([])
+        code = hook_gate.gate_guard_main([])
     return code, err.getvalue()
 
 
@@ -86,9 +87,9 @@ def _write(d, sid, rel):
     payload = {"cwd": d, "session_id": sid, "tool_name": "Write",
                "tool_input": {"file_path": os.path.join(d, rel), "content": "x = 1\n"}}
     err = io.StringIO()
-    with mock.patch.object(hook_cli, "_read_stdin_bounded", return_value=json.dumps(payload)), \
+    with mock.patch.object(hook_io, "_read_stdin_bounded", return_value=json.dumps(payload)), \
             redirect_stderr(err):
-        code = hook_cli.gate_guard_main([])
+        code = hook_gate.gate_guard_main([])
     return code, err.getvalue()
 
 
@@ -102,14 +103,14 @@ class TheSideDoorMeetsTheSameGatesAsWrite(unittest.TestCase):
             _repo(d, "rA")
             RI.bind_registered(d, "S1", "rA")          # no approach yet → impl writes blocked
             native_code, native_err = _write(d, "S1", "src/app.py")
-            self.assertEqual(hook_cli.BLOCK_EXIT, native_code)
+            self.assertEqual(hook_io.BLOCK_EXIT, native_code)
             gate = native_err.split("]")[0]
             for cmd in ("echo x > src/app.py", "sed -i s/a/b/ src/app.py",
                         "cp /tmp/x.py src/app.py", "cd src && tee app.py </dev/null",
                         "python3 -c \"open('src/app.py','w').write('x')\""):
                 with self.subTest(cmd=cmd):
                     code, err = _bash(d, "S1", cmd)
-                    self.assertEqual(hook_cli.BLOCK_EXIT, code, err)
+                    self.assertEqual(hook_io.BLOCK_EXIT, code, err)
                     self.assertEqual(gate, err.split("]")[0], "a different gate than Write's")
 
     def test_a_test_file_is_writable_by_bash_as_by_Write(self):
@@ -140,7 +141,7 @@ class RefuseWhatWeCannotRead(unittest.TestCase):
             for name, cmd in UNREADABLE.items():
                 with self.subTest(blind_spot=name):
                     code, err = _bash(d, "S1", cmd)
-                    self.assertEqual(hook_cli.BLOCK_EXIT, code, err)
+                    self.assertEqual(hook_io.BLOCK_EXIT, code, err)
                     self.assertIn(f"BLOCKED [{BL.GATE_UNREADABLE}]", err)
                     self.assertIn("Write/Edit", err, "the way out is named")
 
@@ -193,7 +194,7 @@ class ParallelRunsEachJudgeTheirOwn(unittest.TestCase):
             _in_tdd(d, "rB")                           # rB may write; rA has no approach
             RI.bind_registered(d, "S1", "rA")
             RI.bind_registered(d, "S2", "rB")
-            self.assertEqual(hook_cli.BLOCK_EXIT, _bash(d, "S1", "echo x > src/app.py")[0])
+            self.assertEqual(hook_io.BLOCK_EXIT, _bash(d, "S1", "echo x > src/app.py")[0])
             self.assertEqual(0, _bash(d, "S2", "echo x > src/app.py")[0])
 
 
@@ -210,10 +211,10 @@ class ReadOnlySubagentsAreProvablyReadOnly(unittest.TestCase):
                     payload = {"cwd": d, "session_id": "S1", "agent_id": "a1",
                                "tool_name": "Bash", "tool_input": {"command": cmd}}
                     err = io.StringIO()
-                    with mock.patch.object(hook_cli, "_read_stdin_bounded",
+                    with mock.patch.object(hook_io, "_read_stdin_bounded",
                                            return_value=json.dumps(payload)), redirect_stderr(err):
-                        code = hook_cli.gate_guard_main([])
-                    self.assertEqual(hook_cli.BLOCK_EXIT, code)
+                        code = hook_gate.gate_guard_main([])
+                    self.assertEqual(hook_io.BLOCK_EXIT, code)
                     self.assertIn(SC.GATE_READ_ONLY, err.getvalue())
 
 

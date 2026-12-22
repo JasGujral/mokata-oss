@@ -104,7 +104,7 @@ class _Repo(unittest.TestCase):
     def _hook(self, *argv: str, stdin: str = "", code: str = None) -> subprocess.CompletedProcess:
         cmd = [sys.executable, "-c", code, *argv] if code else [sys.executable, "-m", "mokata_emit",
                                                                 *argv]
-        return subprocess.run(cmd, input=stdin, cwd=self.repo, env=self.env, text=True,
+        return subprocess.run(cmd, input=stdin, cwd=self.repo, env=_support.child_env(self.env), text=True,
                               encoding="utf-8", capture_output=True, timeout=60, **hidden())
 
 
@@ -132,7 +132,7 @@ def _windows_spawn_closure(env, cwd):
                         "import sys\nbefore = set(sys.modules)\nimport subprocess\n"
                         "from mokata.quiet_spawn import detached\n"
                         "print(repr(sorted(set(sys.modules) - before)))"],
-                       env=env, cwd=cwd, text=True, capture_output=True, timeout=60,
+                       env=_support.child_env(env), cwd=cwd, text=True, capture_output=True, timeout=60,
                        stdin=subprocess.DEVNULL, **hidden())
     return frozenset(ast.literal_eval(p.stdout))
 
@@ -145,7 +145,7 @@ class TheEmitterImportsOnlyTheStandardLibrary(_Repo):
         p = subprocess.run([sys.executable, "-c",
                             "import sys\nbefore = set(sys.modules)\nimport mokata_emit\n"
                             "after = sorted(set(sys.modules) - before)\nprint(repr(after))"],
-                           env=self.env, cwd=self.t, text=True, capture_output=True, timeout=60,
+                           env=_support.child_env(self.env), cwd=self.t, text=True, capture_output=True, timeout=60,
                            stdin=subprocess.DEVNULL, **hidden())
         self.assertEqual(0, p.returncode, p.stderr)
         names = ast.literal_eval(p.stdout)
@@ -255,7 +255,7 @@ class NothingThatAnswersIsDeferred(unittest.TestCase):
         body = json.dumps({"tool_name": "Write", "tool_input": {
             "file_path": "a.py", "content": "k = 'AKIAIOSFODNN7EXAMPLE'\n"}})
         p = subprocess.run([sys.executable, "-m", "mokata_emit", "secret-guard"], input=body,
-                           env=dict(os.environ, PYTHONPATH=SRC), text=True, capture_output=True,
+                           env=_support.child_env(dict(os.environ, PYTHONPATH=SRC)), text=True, capture_output=True,
                            timeout=60, **hidden())
         self.assertEqual(2, p.returncode, p.stderr)
 
@@ -506,7 +506,7 @@ class ArrivalOrderIsKept(unittest.TestCase):
                 "E.spool_entry(sys.argv[1], ['stop'], sys.argv[2].encode())")
         env = dict(os.environ, PYTHONPATH=SRC)
         for body in ("S1-a", "S2-a", "S1-b", "S2-b", "S1-c"):
-            subprocess.run([sys.executable, "-c", code, self.spool, body], env=env, check=True,
+            subprocess.run([sys.executable, "-c", code, self.spool, body], env=_support.child_env(env), check=True,
                            capture_output=True, timeout=60, stdin=subprocess.DEVNULL, **hidden())
         seen = self._drained()
         self.assertEqual(["S1-a", "S1-b", "S1-c"], [x for x in seen if x.startswith("S1")])
@@ -516,7 +516,7 @@ class ArrivalOrderIsKept(unittest.TestCase):
         code = ("import sys, mokata_emit as E\n"
                 "E.spool_entry(sys.argv[1], ['stop'], sys.argv[2].encode())")
         env = dict(os.environ, PYTHONPATH=SRC)
-        procs = [subprocess.Popen([sys.executable, "-c", code, self.spool, f"P{i}"], env=env,
+        procs = [subprocess.Popen([sys.executable, "-c", code, self.spool, f"P{i}"], env=_support.child_env(env),
                                   stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                   stderr=subprocess.DEVNULL, **hidden())
                  for i in range(12)]

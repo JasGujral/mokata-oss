@@ -83,6 +83,29 @@ def _default_git(args: List[str], cwd: Optional[str] = None) -> GitResult:
         return GitResult(127, "", str(exc))
 
 
+def _parse_git(args: List[str], cwd: Optional[str] = None) -> GitResult:
+    """A git READ whose output decides something, through the parse door (`git_parse`): the
+    user's and the system's config never shape it (0.0.32 H7b r2, verifier F3'). The dirtiness
+    probe is one — it decides whether `remove` DELETES a worktree, and a user's
+    `status.showUntrackedFiles=no` made `git status --porcelain` print nothing for untracked
+    work. Never raises, like `_default_git`."""
+    from . import git_parse
+    from .quiet_spawn import hidden
+    root = cwd or os.getcwd()
+    try:
+        p = subprocess.run(git_parse.argv(root, *args), env=git_parse.env(root),
+                           capture_output=True, stdin=subprocess.DEVNULL, text=True,
+                           encoding="utf-8", errors="replace", timeout=60, **hidden())
+        return GitResult(p.returncode, p.stdout, p.stderr)
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:  # git missing / bad call
+        return GitResult(127, "", str(exc))
+
+
+#: The dirtiness probe's argv. Every option that could make it UNDER-report is stated, never left
+#: to config: untracked files in full (not `no`, not collapsed), and submodules always looked into.
+DIRTY_PROBE = ["status", "--porcelain", "--untracked-files=all", "--ignore-submodules=none"]
+
+
 # ------------------------------------------------------------------ WT-LIST — READ-ONLY queries
 # FR-WT-1 needs three git FACTS that nothing here asked for before: which worktrees exist, what the
 # repo's default branch is, and which branches are already merged into it. They live beside the
@@ -200,6 +223,9 @@ class WorktreeManager:
         self.root = root
         self.ledger = ledger
         self._git = git or _default_git
+        # The dirtiness probe is a parse call (it decides a DELETE): the door, unless a runner was
+        # injected, which then answers every call (tests, a host-supplied git).
+        self._probe_git = git or _parse_git
         self.enabled = enabled
 
     def _log(self, kind: str, **fields: Any) -> None:
@@ -269,7 +295,7 @@ class WorktreeManager:
         `probe_ok` lets `remove` say WHICH it was in the audit row — "changed" and "we could not
         tell" are different facts and the ledger must not conflate them."""
         try:
-            r = self._git(["status", "--porcelain"], cwd=wt.path)
+            r = self._probe_git(list(DIRTY_PROBE), cwd=wt.path)
         except (OSError, subprocess.SubprocessError):
             return True, False              # can't ask git ⇒ assume dirty (fail closed)
         if not r.ok:

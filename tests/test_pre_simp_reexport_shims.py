@@ -89,12 +89,15 @@ class TestToolsWriteAggregatorShim(unittest.TestCase):
         self.assertIs(TW.spec_emit, tools_spec.spec_emit)
         self.assertIs(TW.spec_amend, tools_spec.spec_amend)
 
-    def test_mcp_server_star_reexport_unchanged(self):
-        # mcp_server does `from .mcp.tools_write import *` (uses __all__). remember is in __all__;
-        # spec_emit is not — byte-identical to pre-split.
+    def test_mcp_server_re_exports_no_tool(self):
+        # 0.0.32 SPLIT r1, M3: `mokata.mcp_server` is the entry point, not a mirror of the tool modules.
+        # `remember` is in tools_write.__all__ and used to be star-imported here; callers import it
+        # from the module that defines it, and the tool is still registered.
         import mokata.mcp_server as MS
-        self.assertTrue(hasattr(MS, "remember"))
+        from mokata.mcp import registry
+        self.assertFalse(hasattr(MS, "remember"))
         self.assertFalse(hasattr(MS, "spec_emit"))
+        self.assertIn("remember", registry.tool_names())
 
 
 if __name__ == "__main__":

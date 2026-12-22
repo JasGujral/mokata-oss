@@ -242,6 +242,25 @@ HOOK_BUDGET_OWNED_GAPS: Dict[str, str] = {
                                     "stored hit; owner: reanchor",
 }
 
+#: 0.0.32 H7b (ST-2) — the cap on ONE tool call's hook cost: every command hook the plugin wires to
+#: fire on a Write / Edit / Bash (`hooks/hooks.json`, read by the test, never typed here) summed at
+#: its darwin ceiling stays within this; off darwin, within it x `OFF_DARWIN_BUFFER`. Each hook is
+#: graded per call against its own ceiling (`test_hb_hook_budget`), so the sum of the ceilings
+#: bounds the measured per-call cost: a hook added to the tool-call path, or a ceiling raised, reds.
+TOOL_CALL_BUDGET_MS = 250.0
+#: The tool calls the cap is asserted for (each starts the hooks whose matcher names it).
+TOOL_CALL_TOOLS = ("Write", "Edit", "Bash")
+
+
+def tool_call_cost_ms(subs: "List[str]", fixture: str, platform: str) -> float:
+    """The summed ceilings of `subs` on `fixture` in `platform`'s column (darwin x the buffer when the
+    column lacks the key, as `hook_budget_ms` grades)."""
+    darwin = HOOK_BUDGET_CEILINGS_MS["darwin"]
+    col = HOOK_BUDGET_CEILINGS_MS.get(platform, {})
+    return sum(col.get(f"{s}@{fixture}", darwin[f"{s}@{fixture}"] * OFF_DARWIN_BUFFER)
+               if platform != "darwin" else darwin[f"{s}@{fixture}"] for s in subs)
+
+
 #: The ceiling rule's two numbers (the 0.0.25 HB rule, re-applied in 0.0.29 F).
 CEILING_HEADROOM = 1.5
 CEILING_STEP_MS = 5.0

@@ -20,6 +20,7 @@ import _support  # noqa: F401  (puts src/ on the path)
 from mokata import bootstrap as B
 from mokata import context_budget as CB
 from mokata import hook_cli
+from mokata import hook_io, hook_session
 from mokata import run_intent as RI
 from mokata.config import Surface
 from mokata.govern.resume import PipelineCheckpoint
@@ -96,10 +97,10 @@ class NoSecondChannelEverythingIsInsideTheBudget(unittest.TestCase):
             _repo(d, None, "rA")
             RI.bind_registered(d, "S1", "rA")
             buf = io.StringIO()
-            with mock.patch.object(hook_cli, "_payload_from_stdin",
+            with mock.patch.object(hook_io, "_payload_from_stdin",
                                    return_value={"cwd": d, "session_id": "S1",
                                                  "source": "compact"}), redirect_stdout(buf):
-                hook_cli.session_start_main([])
+                hook_session.session_start_main([])
             emitted = buf.getvalue()
             self.assertIn("re-anchored after compaction", emitted)
             payload = json.loads(emitted)

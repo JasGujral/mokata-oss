@@ -13,7 +13,7 @@ in this repo:
     rather than degrading to a disk walk, so "the index could not be read" cannot arrive here
     disguised as "nothing to check". `TestTheDetectorIsNotVacuous` then grades the DETECTOR itself
     against synthetic offenders, because a clean tree makes every other test in this file pass by
-    saying nothing (`tests/_mutant_driver_contract.py`'s constraint 1, followed not re-derived).
+    saying nothing (the driver contract (deleted at 0.0.32 M0)'s constraint 1, followed not re-derived).
   * **A sweep that grades only what it can already see.** The corpus is the whole git index minus
     an explicit, reasoned, PATH-keyed deny-list — not a list of directories someone remembered.
     That is `REMOVAL-DRIFT-CORPUS-EXCLUDES-INTERNAL-TREES` (doc 84), whose lesson cost a client
@@ -134,7 +134,7 @@ class TestNoSurfaceStatesAnotherFloor(unittest.TestCase):
 
         `unearned_markers` over the real tree returns `[]`, and it returns `[]` for two completely
         different reasons: no marker has rotted, or the function reports nothing at all. A mutant
-        that emptied it (`_pg_floor_mutants.sh` M15) **SURVIVED** the real-tree assertion above —
+        that emptied it (its mutant driver (deleted at 0.0.32 M0) M15) **SURVIVED** the real-tree assertion above —
         a clean tree had graded the guard away. So the rot is PLANTED here, on a supplied corpus,
         and the detector has to find it."""
         import tempfile
@@ -385,7 +385,7 @@ class TestTheDenyListCannotRotQuietly(unittest.TestCase):
 
     def test_the_internal_partition_is_declared_exactly(self):
         """Which exemptions the mirror is allowed to lack is DECLARED and graded for exactness in
-        both directions, the treatment `_mutant_driver_contract.DECLARED_NONCONFORMING` gets. The
+        both directions, the treatment the driver contract's `DECLARED_NONCONFORMING` (deleted at 0.0.32 M0) gets. The
         two failures are different: an entry wrongly declared internal forgives a real absence
         forever, and one wrongly declared shipping reds the whole guard on the public mirror. The
         set is pinned against `sync-public.sh`'s exclude list — which this file may NOT read,
@@ -398,7 +398,7 @@ class TestTheDenyListCannotRotQuietly(unittest.TestCase):
         the public mirror `docs/build/` does not exist — so grading every absence as rot reds on
         the mirror and passes in the dev tree, which is a guard that disagrees with itself about
         the same code. The internal partition is therefore required PRESENT WHOLE OR ABSENT WHOLE
-        (`tests/_mutant_driver_contract.py`'s idiom, reused not re-derived): a half-present one is
+        (the driver contract (deleted at 0.0.32 M0)'s idiom, reused not re-derived): a half-present one is
         a real finding in either tree, and a shipping exemption that has vanished always is."""
         absent = {e for e, basis, _d in floor.stale_exemptions(_corpus()) if basis == floor.ABSENT}
         internal = floor.internal_entries()

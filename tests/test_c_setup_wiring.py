@@ -264,7 +264,7 @@ class TheRouteAndMarker(unittest.TestCase):
                 "print('mokata.harness_setup' in sys.modules)")
         env = dict(os.environ, PYTHONPATH=str(SRC))
         out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
-                             env=env, check=True).stdout.strip()
+                             env=_support.child_env(env), check=True).stdout.strip()
         self.assertEqual("False", out)
 
     def test_harness_setup_re_exports_the_moved_names(self):

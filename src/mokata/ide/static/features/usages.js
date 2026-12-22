@@ -27,7 +27,7 @@
   const MODES = [["usages", "Usages"], ["in", "Callers"], ["out", "Callees"]];
 
   function btn(label, cls, fn, title) {
-    const b = el("button", cls || "btn ghost small", label);
+    const b = el("button", cls || "btn small", label);
     b.type = "button"; b.onclick = fn;
     if (title) b.title = title;
     return b;
@@ -140,7 +140,7 @@
     p.body.append(p.refRow);
     const strip = MK.jobs.strip(p.body, "p4-strip");
     strip.say("starting…");
-    const stop = btn("Cancel", "btn ghost small p4-cancel", () => {
+    const stop = btn("Cancel", "btn small p4-cancel", () => {
       p.cancelled = true;                       // set at once: nothing after this may copy
       if (p.job) MK.jobs.cancel(p.job);
       closePop();
@@ -161,7 +161,7 @@
     stop.remove();
     if (!r || r.error) {
       p.body.append(el("p", "small error", r && r.cancelled ? "Cancelled — nothing was copied." : `Nothing copied: ${(r && (r.note || r.error)) || "no answer"}`));
-      p.body.append(btn("Close", "btn ghost small", () => closePop())).focus && p.body.lastChild.focus();
+      p.body.append(btn("Close", "btn small", () => closePop())).focus && p.body.lastChild.focus();
       return;
     }
     renderChoice(p, r);
@@ -183,13 +183,13 @@
     const facts = el("div", "small p4-facts");
     facts.append(el("div", "", `Selection: ${kb(r.selection_bytes)} (lines ${r.lines[0]}–${r.lines[1]})`));
     facts.append(el("div", "", r.acs ? `${plural(r.acs, "acceptance criterion", "acceptance criteria")} tied to this file` : `ACs: none — ${r.acs_why}`));
-    if (!r.radii.length) facts.append(el("div", "", "No definition encloses these lines — no blast radius."));
+    if (!r.radii.length) facts.append(el("div", "", "No definition encloses these lines — no impact."));
     for (const x of r.radii) {
       const t = x.truncated ? `${x.count.toLocaleString()} of ${x.total != null ? x.total.toLocaleString() : "unknown"} (CUT)` : x.count.toLocaleString();
       facts.append(el("div", "", `${x.name}: ${t} locations · ${x.basis} via ${x.backend || "the floor"}${x.asked_by === "name" && x.shared > 1 ? ` · ${x.shared} definitions share the name` : ""}`));
     }
     if (r.dropped && r.dropped.length) facts.append(el("div", "dim", `Enclosing ${r.dropped.join(", ")} not included (innermost definitions only).`));
-    if (!r.complete) facts.append(el("div", "warn", "A blast radius was cut — both shapes say so; neither is the whole radius."));
+    if (!r.complete) facts.append(el("div", "warn", "An impact was cut — both shapes say so; neither is the whole impact."));
     b.append(facts);
     const row = el("div", "p4-shapes");
     for (const shape of ["summary", "full"]) {
@@ -201,7 +201,7 @@
     }
     b.append(row);
     b.append(el("p", "small dim", "Summary: every test location, with a count of locations per file. Full: every location."));
-    b.append(btn("Close", "btn ghost small", () => closePop()));
+    b.append(btn("Close", "btn small", () => closePop()));
     row.querySelector("button").focus();
   }
 
@@ -248,7 +248,7 @@
     // or a click selects; the selected tab is the one tab stop.
     P.tabs = el("div", "p4-tabs");
     P.tabs.setAttribute("role", "tablist");
-    P.tabs.setAttribute("aria-label", "Find Usages: usages, callers, callees");
+    P.tabs.setAttribute("aria-label", "Usage views");
     for (const [mode, label] of MODES) {
       const t = el("button", "pill itab p4-tab", label);
       t.type = "button";
@@ -264,7 +264,6 @@
     P.body = el("div", "p4-usages-body");
     P.body.id = "p4-usages-panel";
     P.body.setAttribute("role", "tabpanel");
-    P.body.append(el("p", "small dim", "Shift+F12 on a name in Code (or right-click → Find Usages): every usage, paged, with the backend that answered and what it covers. Callers / Callees: Find Callers / Find Callees in the palette or the right-click menu, or these tabs — the language server's answer, one level at a time."));
     P.box.append(P.body);
     view.append(P.box);
     paintTabs();
@@ -624,7 +623,7 @@
       for (const d of r.candidates) c.append(btn(`${d.path}:${d.line}`, "chip small linkish", () => findUsages({ path: d.path, line: d.line })));
       h.append(c);
     }
-    if (r.basis !== "lexical" && r.basis !== "lsp") h.append(btn("Lexical scan as well", "btn ghost small", () => findUsages({ path: sym.path, line: sym.line }, { lexical: true }), "word matches over every source file — finds values, annotations and strings the graph leaves out"));
+    if (r.basis !== "lexical" && r.basis !== "lsp") h.append(btn("Lexical scan as well", "btn small", () => findUsages({ path: sym.path, line: sym.line }, { lexical: true }), "word matches over every source file — finds values, annotations and strings the graph leaves out"));
     P.body.append(h);
     P.stale = el("div", "small warn p4-stale"); P.stale.hidden = true;
     P.body.append(P.stale);
@@ -682,9 +681,9 @@
     P.pager.replaceChildren();
     const a = pg.first || 0, z = a ? a + pg.rows.length - 1 : 0;
     P.pager.append(el("span", "small dim", pg.total ? `rows ${a.toLocaleString()}–${z.toLocaleString()} of ${pg.total.toLocaleString()}` : ""));
-    const prev = btn("Previous", "btn ghost small p4-prev", () => { const back = P.cursors.pop(); loadPage(back === undefined ? null : back, true); });
+    const prev = btn("Previous", "btn small p4-prev", () => { const back = P.cursors.pop(); loadPage(back === undefined ? null : back, true); });
     prev.disabled = !P.cursors.length;
-    const next = btn("Next", "btn ghost small p4-next", () => { P.cursors.push(after); loadPage(pg.next, true); });
+    const next = btn("Next", "btn small p4-next", () => { P.cursors.push(after); loadPage(pg.next, true); });
     next.disabled = !pg.next;
     P.pager.append(prev, next);
     if (focusFirst) {
@@ -777,7 +776,7 @@
     const why = !live ? "the new side here is not the working tree — open Uncommitted changes"
       : !rg ? "this hunk has no line range" : rg.deletion ? "a pure deletion has no line in the working tree" : "";
     const sel = rg && !rg.deletion ? { path: f.path, lo: rg.lo, hi: rg.hi } : null;
-    return { id: "context", label: "Copy with Context…", title: why || "this hunk's ref, or the hunk with its ACs and blast radius",
+    return { id: "context", label: "Copy with Context…", title: why || "this hunk's ref, or the hunk with its ACs and impact",
              disabled: !!why, run: (at) => copyWithContext(sel, at) };
   }
 
@@ -807,7 +806,7 @@
   window.mokataIDE.register({
     id: "usages",
     commands: [
-      { id: "usages.copyContext", title: "Copy with Context (selection, ACs, blast radius)", keys: "Alt+Shift+X", run: () => copyWithContext() },
+      { id: "usages.copyContext", title: "Copy with Context (selection, ACs, impact)", keys: "Alt+Shift+X", run: () => copyWithContext() },
       { id: "usages.find", title: "Find Usages (paged, every backend labelled)", keys: "Shift+F12", run: usagesHere },
       // G-Q4: palette only — no keybinding.
       { id: "usages.callers", title: "Find Callers (who calls the function at the caret)", run: () => callsHere("in") },

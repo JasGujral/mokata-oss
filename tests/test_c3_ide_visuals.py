@@ -171,7 +171,8 @@ class TheEndpoint(unittest.TestCase):
 
     def _client(self, root, demo=False):
         from starlette.testclient import TestClient
-        from mokata.ide.server import AppState, build_app
+        from mokata.ide.server import build_app
+        from mokata.ide.appstate import AppState
         c = TestClient(build_app(AppState(root, "tok", 9999, None, demo)),
                        base_url="http://127.0.0.1:9999")
         _pair(c)
@@ -195,7 +196,7 @@ class TheEndpoint(unittest.TestCase):
         self.assertEqual((True, []), (demo["sample"], demo["edges"]))
 
     def test_vendor_files_are_whitelisted_and_served_under_the_strict_csp(self):
-        from mokata.ide.server import VENDOR_FILES
+        from mokata.ide.web import VENDOR_FILES
         c = self._client("", demo=True)
         for name in VENDOR_FILES:
             r = c.get("/static/vendor/" + name)
@@ -205,7 +206,8 @@ class TheEndpoint(unittest.TestCase):
         for bad in ("VERSIONS.json", "LICENSE.cytoscape.txt", "..%2F..%2Fserver.py", "nope.js"):
             self.assertEqual(404, c.get("/static/vendor/" + bad).status_code, bad)
         from starlette.testclient import TestClient
-        from mokata.ide.server import AppState, build_app
+        from mokata.ide.server import build_app
+        from mokata.ide.appstate import AppState
         raw = TestClient(build_app(AppState("", "tok", 9999, None, True)),
                          base_url="http://127.0.0.1:9999")
         self.assertEqual(401, raw.get("/static/vendor/cytoscape.min.js").status_code)
@@ -218,7 +220,7 @@ class TheBundleIsReproducible(unittest.TestCase):
             self.pins = json.load(fh)
 
     def test_every_vendored_file_matches_its_pinned_sha256_and_ships_its_mit_license(self):
-        from mokata.ide.server import RENDER_VENDOR_FILES, VENDOR_FILES
+        from mokata.ide.web import RENDER_VENDOR_FILES, VENDOR_FILES
         # 0.0.26 P7: the same pins also hold the Markdown + Mermaid renderers (group "render")
         self.assertEqual(set(VENDOR_FILES) | set(RENDER_VENDOR_FILES),
                          {r["file"] for r in self.pins["files"]})

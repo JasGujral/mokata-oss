@@ -351,10 +351,11 @@ class ReadOnlyPathsNeverFetch(_Repo):
 
     def test_the_mcp_reads(self):
         from mokata.mcp import tools_read as TR
+        from mokata.mcp import tools_runs
         self._measure(lambda: TR.recall(path=self.root, subject="x"))
         self._measure(lambda: TR.recall(path=self.root))
         self._measure(lambda: TR.recall(path=self.root, query="payment retries"))
-        self._measure(lambda: TR.consolidate_proposals(path=self.root))
+        self._measure(lambda: tools_runs.consolidate_proposals(path=self.root))
 
     def test_the_degrade_notices_these_runs_raise_do_not_leak(self):
         """Windows probe 44056866278: the probe runs its modules in ONE process, this file before

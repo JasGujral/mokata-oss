@@ -49,7 +49,8 @@ def _write(d, rel, text):
 
 def _client(root, demo=False):
     from starlette.testclient import TestClient
-    from mokata.ide.server import AppState, build_app
+    from mokata.ide.server import build_app
+    from mokata.ide.appstate import AppState
     state = AppState(root, "tok", 9999, None, demo)
     c = TestClient(build_app(state), base_url="http://127.0.0.1:9999")
     _pair(c)
@@ -767,7 +768,7 @@ class TheRepoDoesNotChooseTheRunner(unittest.TestCase):
         d = os.path.realpath(tempfile.mkdtemp(prefix="mk-p7-explicit-"))
         self.addCleanup(lambda: shutil.rmtree(d, True))
         got = RC.run_tests(d, [sys.executable, "-c", "import sys; sys.exit(0)", "--"], ["t1"],
-                           environ={"PATH": ""})
+                           environ=_support.child_env({"PATH": ""}))
         self.assertEqual("green", got["tests"][0]["state"], got)
 
 

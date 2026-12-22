@@ -46,6 +46,7 @@ from typing import List, Optional
 
 from . import __version__
 from .config import Surface
+from .errors import MokataError
 
 # ---------------------------------------------------------------------------
 # Compat shim (Stage 3d.2): cli.py is now a thin parse+dispatch shell. Every
@@ -323,10 +324,47 @@ def main(argv: Optional[List[str]] = None) -> int:
         # a traceback — wherever in the command it was met (a pre-check, or the write itself).
         print(f"error: {exc}", file=sys.stderr)
         return 1
+    except MokataError as exc:
+        # 0.0.32 H7b: a named mokata refusal (a store under another schema, a refused state key …)
+        # is ONE line on every command, never a traceback. Its message is the name.
+        from .legibility import printable
+        print(f"error: {printable(exc)}", file=sys.stderr)
+        return 1
+    except OSError as exc:
+        # 0.0.32 H7b (doc 114 §7.4): a read-only filesystem, a full disk or a refused permission is
+        # the MACHINE's state, not a mokata bug — ONE named line on every command, never a
+        # traceback. Any other OSError is still raised: a bug keeps its traceback.
+        why = storage_refusal(exc)
+        if why is None:
+            raise
+        print(f"error: {why}", file=sys.stderr)
+        return 1
+
+
+#: errno -> what the user is told. The machine states a write can meet that no retry fixes.
+STORAGE_ERRNOS = {
+    "ENOSPC": "the disk is full",
+    "EDQUOT": "the disk quota is used up",
+    "EROFS": "the filesystem is read-only",
+    "EACCES": "permission denied",
+    "EPERM": "the operation is not permitted",
+}
+
+
+def storage_refusal(exc: OSError) -> Optional[str]:
+    """The named message for an `OSError` that is the filesystem's state (full, read-only, not
+    permitted), or None for any other error. Names the path when the error carries one."""
+    import errno as _errno
+    for name, words in STORAGE_ERRNOS.items():
+        if getattr(_errno, name, None) is not None and exc.errno == getattr(_errno, name):
+            where = f" ({exc.filename})" if exc.filename else ""
+            return (f"mokata could not write{where}: {words}. The write did not complete; free "
+                    "space or fix the permissions and run the command again.")
+    return None
 
 
 __all__ = [
-    "main", "_survive_a_narrow_stdio", "build_parser", "_load_surface", "_review_scope", "_backend_projects",
+    "main", "STORAGE_ERRNOS", "storage_refusal", "_survive_a_narrow_stdio", "build_parser", "_load_surface", "_review_scope", "_backend_projects",
     "_SCOPE_CURRENT", "_cli_ask", "_profile_for", "_ledger_for", "cmd_init", "cmd_tour",
     "cmd_reconfigure", "cmd_setup", "cmd_unsetup", "cmd_bootstrap", "cmd_validate",
     "cmd_release_check", "cmd_route", "cmd_detect", "cmd_status", "cmd_version",

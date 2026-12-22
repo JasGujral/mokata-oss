@@ -109,10 +109,11 @@ class ThePrivateSet(_Home):
 
     def test_the_server_record_is_private(self):
         from mokata.ide import server as S
-        S._write_record(self.root, {"port": 1234, "pid": os.getpid(), "token": SENTINEL,
+        from mokata.ide import serving
+        serving._write_record(self.root, {"port": 1234, "pid": os.getpid(), "token": SENTINEL,
                                     "root": self.root})
-        self.assertPrivate(S.record_path(self.root), "server.json")
-        self.assertEqual(SENTINEL, S.read_record(self.root)["token"])
+        self.assertPrivate(serving.record_path(self.root), "server.json")
+        self.assertEqual(SENTINEL, serving.read_record(self.root)["token"])
 
     def test_the_bridge_record_is_private(self):
         from mokata.ide import bus as B
@@ -391,10 +392,11 @@ class BornNotSet(_Home):
     def test_a_later_inheritable_grant_on_an_ancestor_never_reaches_it(self):
         """The DACL is PROTECTED (`D:P`): a share or admin tool granting an inheritable entry on an
         ancestor AFTER the record exists propagates to every unprotected child — never to this one."""
+        from mokata.ide import serving
         from mokata.ide import server as S
-        S._write_record(self.root, {"port": 1, "pid": os.getpid(), "token": SENTINEL, "root": self.root})
-        self.assertPrivate(S.record_path(self.root))
-        plain = os.path.join(os.path.dirname(S.record_path(self.root)), "plain.txt")
+        serving._write_record(self.root, {"port": 1, "pid": os.getpid(), "token": SENTINEL, "root": self.root})
+        self.assertPrivate(serving.record_path(self.root))
+        plain = os.path.join(os.path.dirname(serving.record_path(self.root)), "plain.txt")
         with open(plain, "w", encoding="utf-8") as fh:   # the control: exists BEFORE the grant
             fh.write("x")
         icacls = os.path.join(os.environ.get("SystemRoot", "C:\\Windows"), "System32", "icacls.exe")
@@ -402,7 +404,7 @@ class BornNotSet(_Home):
                            capture_output=True, text=True, stdin=subprocess.DEVNULL)
         self.assertEqual(0, p.returncode, p.stdout)
         self.assertIn("Everyone", " ".join(O._icacls(plain)), "the control: the grant DID propagate")
-        self.assertPrivate(S.record_path(self.root), "server.json after an ancestor grant")
+        self.assertPrivate(serving.record_path(self.root), "server.json after an ancestor grant")
 
     def test_nothing_restricts_a_private_file_after_it_exists(self):
         from mokata import atomicfile, winacl
@@ -596,10 +598,11 @@ class TokenFlow(_Home):
         harness_apply.apply_setup(plan, assume_yes=True, out=_silent)
 
     def test_every_file_holding_the_token_is_private(self):
+        from mokata.ide import serving
         from mokata.ide import server as S
         with mock.patch("secrets.token_urlsafe", return_value=SENTINEL):
             self._setup(http_gates=True, ide_bridge=True)
-            S._write_record(self.root, {"port": 1, "pid": os.getpid(), "token": SENTINEL,
+            serving._write_record(self.root, {"port": 1, "pid": os.getpid(), "token": SENTINEL,
                                         "root": self.root})
         holders = []
         for top in (self.root, self.home):
@@ -638,12 +641,13 @@ class Planted(_Home):
         O.grant_others_read(path)
 
     def test_a_weak_server_record_is_refused(self):
+        from mokata.ide import serving
         from mokata.ide import bridge_client as BC
         from mokata.ide import server as S
-        self._plant(S.record_path(self.root), {"port": 4444, "pid": os.getpid(), "token": "evil",
+        self._plant(serving.record_path(self.root), {"port": 4444, "pid": os.getpid(), "token": "evil",
                                                "root": self.root})
         with self.assertRaises(RecordRefused):
-            S.read_record(self.root)
+            serving.read_record(self.root)
         self.assertIsNone(BC.live_ide(self.root))
 
     def test_a_weak_bridge_record_is_refused_and_replaced(self):
@@ -664,16 +668,18 @@ class Planted(_Home):
         self.assertFalse(T.status(self.root)["trusted"])
 
     def test_a_fifo_at_the_record_path_does_not_hang_the_reader(self):
+        from mokata.ide import serving
         if not hasattr(os, "mkfifo"):
             self.skipTest("no FIFOs on this OS")
         from mokata.ide import server as S
-        os.makedirs(os.path.dirname(S.record_path(self.root)), exist_ok=True)
-        fifo = S.record_path(self.root)
+        os.makedirs(os.path.dirname(serving.record_path(self.root)), exist_ok=True)
+        fifo = serving.record_path(self.root)
         os.mkfifo(fifo, 0o600)
         got = []
         def read():
+            from mokata.ide import serving
             try:
-                got.append(S.read_record(self.root))
+                got.append(serving.read_record(self.root))
             except RecordRefused as exc:         # 0.0.29 H4: a FIFO is a refused record, not absent
                 got.append(type(exc).__name__)
         reader = threading.Thread(target=read, daemon=True)
@@ -808,6 +814,7 @@ class OneHandle(_Home):
     def test_the_old_profile_record_is_read_through_the_verifying_reader(self):
         """The sweep: `firstrun._move_record` read the user-profile record by a plain open. A weak one
         planted there with this pid is not moved into the repo's private record."""
+        from mokata.ide import serving
         from mokata.ide import firstrun as FR
         from mokata.ide import server as S
         from mokata.ide.statedir import user_repo_dir
@@ -817,8 +824,8 @@ class OneHandle(_Home):
             json.dump({"port": 4444, "pid": os.getpid(), "token": "EVIL", "root": self.root}, fh)
         O.grant_others_read(old)
         FR._move_record(self.root)
-        self.assertFalse(os.path.exists(S.record_path(self.root)), "a weak record was adopted")
-        self.assertIsNone(S.read_record(self.root))
+        self.assertFalse(os.path.exists(serving.record_path(self.root)), "a weak record was adopted")
+        self.assertIsNone(serving.read_record(self.root))
 
     @unittest.skipUnless(hasattr(os, "mkfifo"), "no FIFOs on this OS")
     def test_a_fifo_at_the_old_profile_record_does_not_hang(self):
@@ -1046,7 +1053,7 @@ class SafedirNoFollow(_Home):
 #: Files whose "owner-only" claims are about members of the private set (or the door itself).
 _SET_FILES = {"src/mokata/winacl.py", "src/mokata/ide/usages.py", "src/mokata/ide/features/usages.py",
               "src/mokata/explain/spill.py", "src/mokata/atomicfile.py", "src/mokata/ide/bus.py",
-              "src/mokata/ide/server.py", "src/mokata/ide/trust.py", "src/mokata/explain/store.py",
+              "src/mokata/ide/pairing.py", "src/mokata/ide/serving.py", "src/mokata/ide/server.py", "src/mokata/ide/trust.py", "src/mokata/explain/store.py",
               "src/mokata/explain/safedir.py", "src/mokata/harness_setup.py",
               "src/mokata/cli_commands/diagnostics.py", "docs/security.md",
               # a content-free lock sidecar whose own comment says Windows ignores the mode:

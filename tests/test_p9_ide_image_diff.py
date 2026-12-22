@@ -468,7 +468,8 @@ class TheRoutes(Repo):
     def setUp(self):
         super().setUp()
         from starlette.testclient import TestClient
-        from mokata.ide.server import AppState, build_app
+        from mokata.ide.server import build_app
+        from mokata.ide.appstate import AppState
         write(self.d, "img/a.png", png(30, 20))
         write(self.d, "img/evil.svg", EVIL_SVG)
         write(self.d, "img/fake.png", b"<html><script>alert(1)</script></html>")
@@ -541,7 +542,8 @@ class TheRoutes(Repo):
 
     def test_a_server_error_500_also_carries_nosniff(self):
         from starlette.testclient import TestClient
-        from mokata.ide.server import AppState, build_app
+        from mokata.ide.server import build_app
+        from mokata.ide.appstate import AppState
         c = TestClient(build_app(AppState(self.d, TOKEN, PORT, None, False)), base_url=BASE,
                        raise_server_exceptions=False)
         _pair(c)
@@ -554,7 +556,8 @@ class TheRoutes(Repo):
         """Any error JSON from any route (a refusal, a 404, a 405, an unpaired 401, a bad Host)
         may not be sniffed into something else."""
         from starlette.testclient import TestClient
-        from mokata.ide.server import AppState, build_app
+        from mokata.ide.server import build_app
+        from mokata.ide.appstate import AppState
         paired = [
             ("get", "/api/image/raw", {"params": {"path": "../x.png"}}),
             ("get", "/api/image/info", {"params": {"path": "img/a.txt"}}),
@@ -640,7 +643,8 @@ class TheRoutes(Repo):
 
     def test_the_sample_has_no_files_and_says_so(self):
         from starlette.testclient import TestClient
-        from mokata.ide.server import AppState, build_app
+        from mokata.ide.server import build_app
+        from mokata.ide.appstate import AppState
         st = AppState(tempfile.gettempdir(), TOKEN, PORT, None, True)
         c = TestClient(build_app(st), base_url=BASE, follow_redirects=False)
         _pair(c)
@@ -670,7 +674,7 @@ class ThePageNeverPutsAnImageInTheDom(unittest.TestCase):
         self.assertNotRegex(self.js, r"\.(?:src|href)\s*=\s*[^;]*\b(?:data:|blob:)")
 
     def test_the_worker_script_is_served_same_origin_and_touches_no_dom(self):
-        from mokata.ide.server import STATIC_FILES
+        from mokata.ide.web import STATIC_FILES
         self.assertIn("imagediff-worker.js", STATIC_FILES)
         with open(os.path.join(STATIC, "imagediff-worker.js"), encoding="utf-8") as fh:
             w = fh.read()

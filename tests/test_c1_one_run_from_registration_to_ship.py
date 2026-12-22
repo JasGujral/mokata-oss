@@ -18,7 +18,6 @@ import unittest
 from contextlib import redirect_stdout
 
 import _support  # noqa: F401  (puts src/ on the path)
-import _mutant_driver_contract as MDC
 
 from mokata import progress_events as PE
 from mokata.cli import main
@@ -125,7 +124,7 @@ class BLifeFuTheHarnessHasParity(unittest.TestCase):
         self.assertTrue(report.ok, report)
 
     def test_the_mcp_twins_say_what_the_cli_says(self):
-        from mokata.mcp.tools_read import progress_mark, run_finish
+        from mokata.mcp.tools_runs import progress_mark, run_finish
         from mokata.mcp.validation import ValidationError
         with tempfile.TemporaryDirectory() as d:
             _repo_with_runs(d, "r1")
@@ -145,7 +144,7 @@ class BLifeFuTheHarnessHasParity(unittest.TestCase):
             self.assertEqual("stage", cm.exception.field)
 
     def test_the_mcp_mark_refuses_an_ambiguous_run_like_the_cli(self):
-        from mokata.mcp.tools_read import progress_mark
+        from mokata.mcp.tools_runs import progress_mark
         with tempfile.TemporaryDirectory() as d:
             _repo_with_runs(d, "r1", "r2")
             res = progress_mark(path=d, stage="develop")
@@ -163,33 +162,6 @@ class BLifeFuTheHarnessHasParity(unittest.TestCase):
                 path = os.path.join(SRC, "skills", stage, "SKILL.md")
                 with io.open(path, encoding="utf-8") as fh:
                     self.assertIn("`progress_mark` MCP tool with stage `%s`" % stage, fh.read())
-
-
-class MutantLabelsAreNotCommands(unittest.TestCase):
-
-    def _corpus(self):
-        # the drivers a person can run from this checkout.
-        out = {}
-        for p in _support.files(os.path.join(ROOT, "tests"), "_*mutants*.sh", _support.SHIPS,
-                                recursive=False):
-            with open(p, encoding="utf-8") as fh:
-                out[os.path.basename(p)] = fh.read()
-        return out
-
-    def test_no_mutant_label_runs_a_command_substitution(self):
-        self.assertEqual({}, MDC.label_substitutions(self._corpus()))
-
-    def test_the_check_convicts_the_shape_that_shipped(self):
-        planted = 'mutant "A04 `max_seq` swallows into 0" "$ST" \\\n  a b "$T"\n'
-        self.assertEqual({"d.sh": [1]}, MDC.label_substitutions({"d.sh": planted}))
-        multi = 'mutant "N02 first line\n  then `if` on the second" "$T" a b\n'
-        self.assertEqual({"d.sh": [2]}, MDC.label_substitutions({"d.sh": multi}))
-        dollar = 'mutant "X $(date) y" "$T" a b\n'
-        self.assertEqual({"d.sh": [1]}, MDC.label_substitutions({"d.sh": dollar}))
-
-    def test_an_escaped_backtick_and_the_mutant_body_are_not_labels(self):
-        ok = 'mutant "A04 \\`max_seq\\` swallows" "$ST" \\\n  \'x = `y`\' \'z\' "$T"\n'
-        self.assertEqual({}, MDC.label_substitutions({"d.sh": ok}))
 
 
 if __name__ == "__main__":

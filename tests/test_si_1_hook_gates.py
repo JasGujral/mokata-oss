@@ -58,6 +58,7 @@ from _plan import (call_planned, commit_planned, emit_planned,  # noqa: F401,E40
                    planned, sealed, with_tasks)
 from mokata import gate_hook as G                                  # noqa: E402
 from mokata import hook_cli                                        # noqa: E402
+from mokata import hook_gate, hook_io
 from mokata import tdd_state as T                                  # noqa: E402
 from mokata.config import STATE_DIRNAME, Surface, find_project_root  # noqa: E402
 from mokata.govern import TddGuard                                 # noqa: E402
@@ -134,9 +135,9 @@ def _hook(path, cwd, tool="Write", session_id="cc-session-1", env=None, timeout=
         e.update(env)
     proc = subprocess.run(
         [sys.executable, "-c",
-         "import sys; from mokata.hook_cli import gate_guard_main; sys.exit(gate_guard_main([]))"],
+         "import sys; from mokata.hook_gate import gate_guard_main; sys.exit(gate_guard_main([]))"],
         input=_envelope(path, cwd, tool, session_id), text=True, capture_output=True,
-        env=e, timeout=timeout, cwd=cwd,
+        env=_support.child_env(e), timeout=timeout, cwd=cwd,
     )
     return proc.returncode, proc.stderr
 
@@ -536,9 +537,9 @@ class TestFailOpen(unittest.TestCase):
         for payload in ("", "not json", "[]", '{"tool_input": null}', "{}"):
             proc = subprocess.run(
                 [sys.executable, "-c",
-                 "import sys; from mokata.hook_cli import gate_guard_main; "
+                 "import sys; from mokata.hook_gate import gate_guard_main; "
                  "sys.exit(gate_guard_main([]))"],
-                input=payload, text=True, capture_output=True, env=env, timeout=30)
+                input=payload, text=True, capture_output=True, env=_support.child_env(env), timeout=30)
             self.assertEqual(proc.returncode, 0, f"payload {payload!r} did not fail open")
 
     def test_a_raising_decision_core_still_exits_zero_but_says_so_loudly(self):
@@ -562,7 +563,7 @@ class TestFailOpen(unittest.TestCase):
                     mock.patch.dict(os.environ, {"CLAUDE_PLUGIN_DATA": data}), \
                     contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
                 _repo(d)
-                rc = hook_cli.gate_guard_main(["--path", os.path.join(d, "a.py"), "--cwd", d])
+                rc = hook_gate.gate_guard_main(["--path", os.path.join(d, "a.py"), "--cwd", d])
                 marker = os.path.exists(os.path.join(data, "hooks-down.gate-guard"))
             self.assertEqual(rc, 0, "the fail-open floor must still allow the write")
             msg = _json.loads(out.getvalue())["systemMessage"]
@@ -618,7 +619,7 @@ class TestLatency(unittest.TestCase):
             "print(','.join(sorted(bad)))"
         )
         proc = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True,
-                              env=env, timeout=60)
+                              env=_support.child_env(env), timeout=60)
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertEqual(proc.stdout.strip(), "",
                          f"gate_hook dragged in a heavy import surface: {proc.stdout.strip()}")
@@ -637,7 +638,7 @@ class TestLatency(unittest.TestCase):
         self.assertEqual(G.APPROACH_PREFIX, APPROACH_STATE_KEY + "__")
         self.assertEqual(G.SPEC_PREFIX, SPEC_STATE_KEY + "__")
         self.assertEqual(G.CHECKPOINT_PREFIX, CHECKPOINT_PREFIX)       # PH-GATE.S0: run-registered
-        self.assertEqual(G.BLOCK_EXIT, hook_cli.BLOCK_EXIT)
+        self.assertEqual(G.BLOCK_EXIT, hook_io.BLOCK_EXIT)
         self.assertEqual(T.STATE_DIRNAME, STATE_DIRNAME)
 
     def test_find_mokata_root_agrees_with_config(self):
@@ -687,7 +688,7 @@ class TestRegistration(unittest.TestCase):
             # (0.0.16) parses a shell command for write destinations, because an absolute block on
             # installed code that `sed -i` walks around is theatre. The RUN-STATE gates are
             # unchanged: they still decide from a target path, and a Bash call carries none, so it
-            # exits before them (see hook_cli.gate_guard_main's two numbered lanes).
+            # exits before them (see hook_gate.gate_guard_main's two numbered lanes).
             gate_entry = [e for e in entries
                           if any("gate-guard" in " ".join(list(h.get("args") or []))
                                  for h in e["hooks"])][0]

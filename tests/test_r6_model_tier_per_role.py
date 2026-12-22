@@ -14,6 +14,7 @@ from unittest import mock
 import _support  # noqa: F401  (puts src/ on the path)
 
 from mokata import hook_cli
+from mokata import hook_events, hook_gate, hook_io
 from mokata import model_tiers as MT
 from mokata import run_intent as RI
 from mokata.cli import main as cli_main
@@ -29,7 +30,7 @@ def _silent(_):
 
 def _hook(fn, payload):
     out, err = io.StringIO(), io.StringIO()
-    with mock.patch.object(hook_cli, "_read_stdin_bounded", return_value=json.dumps(payload)), \
+    with mock.patch.object(hook_io, "_read_stdin_bounded", return_value=json.dumps(payload)), \
             redirect_stdout(out), redirect_stderr(err):
         code = fn([])
     return code, out.getvalue(), err.getvalue()
@@ -59,7 +60,7 @@ class _Run(unittest.TestCase):
                       "prompt": "brief", "subagent_type": "general-purpose"}
         if model is not None:
             tool_input["model"] = model
-        return _hook(hook_cli.gate_guard_main,
+        return _hook(hook_gate.gate_guard_main,
                      {"cwd": self.d, "session_id": "S1", "hook_event_name": "PreToolUse",
                       "tool_name": tool, "tool_input": tool_input})
 
@@ -120,10 +121,10 @@ class R6EveryRoleNamesATier(_Run):
                     "role": "assistant", "model": "claude-sonnet-x",
                     "usage": {"input_tokens": 100 + i, "output_tokens": 10}}}) + "\n")
             fh.write("not json\n")
-        _hook(hook_cli.subagent_start_main, {"cwd": self.d, "session_id": "S1", "agent_id": "A1",
+        _hook(hook_events.subagent_start_main, {"cwd": self.d, "session_id": "S1", "agent_id": "A1",
                                              "agent_type": "general-purpose",
                                              "hook_event_name": "SubagentStart"})
-        _hook(hook_cli.subagent_stop_main, {
+        _hook(hook_events.subagent_stop_main, {
             "cwd": self.d, "session_id": "S1", "agent_id": "A1", "stop_hook_active": False,
             "agent_transcript_path": transcript, "hook_event_name": "SubagentStop",
             "last_assistant_message": "HANDBACK\nstatus: done\nsummary: read it\nfiles: none\n"

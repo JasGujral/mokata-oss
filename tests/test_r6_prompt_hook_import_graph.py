@@ -167,7 +167,7 @@ class TheR6_PromptPathLoadsOnlyWhatItUses(unittest.TestCase):
                    PATH=os.path.dirname(sys.executable))
         body = json.dumps({"session_id": "R6-probe", "cwd": d, "prompt": _PROMPTS[0],
                            "hook_event_name": "UserPromptSubmit"})
-        subprocess.run([sys.executable, "-c", _PROBE, out], input=body, cwd=d, env=env,
+        subprocess.run([sys.executable, "-c", _PROBE, out], input=body, cwd=d, env=_support.child_env(env),
                        text=True, encoding="utf-8", capture_output=True, timeout=120,
                        check=True, **hidden())
         with open(out, encoding="utf-8") as fh:

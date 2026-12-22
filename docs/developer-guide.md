@@ -106,6 +106,8 @@ The gates above all fire *inside* mokata's tools; these modules apply to what th
   undeclared scope) resolves to **ALLOW**.
 - `hook_cli.py` — the I/O for all three shipped hooks (`session-start`, `secret-guard`,
   `gate-guard`), launched via the `mokata-hook` console entry point. Blocks with exit code 2.
+  It is the dispatcher; the hook bodies live in its siblings `hook_io.py`, `hook_gate.py`,
+  `hook_secret.py`, `hook_session.py`, `hook_prompt.py`, `hook_events.py` and `hook_statusline.py`.
 - `spec_scope.py` — a spec's authorized surface + its **deferred** items (paths and literal
   markers), and `classify()`, the pure verdict the scope gate reads. Plus the amend record.
 - `tdd_state.py` / `session_state.py` / `session.py` — the persisted RED/GREEN record, the

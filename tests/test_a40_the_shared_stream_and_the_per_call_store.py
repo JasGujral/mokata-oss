@@ -228,7 +228,7 @@ class NotifyIsADoorbellAndDeclaresWhenItCannotRing(unittest.TestCase):
         ⚠ Asserted over the AST, not over the text, and the first draft taught me why: a
         `assertNotIn(".pooled", source)` reds on the DOCSTRING that explains the bug. That is
         `PIN-SUBSTRING-COMMENT-HOLE` — a scanned region containing prose about itself — which this
-        tree has already been bitten by once, in `_mutant_driver_contract`'s `mutator_vars`."""
+        tree has already been bitten by once, in the driver contract (deleted at 0.0.32 M0)'s `mutator_vars`."""
         path = os.path.join(SRC, "team_events.py")
         with io.open(path, encoding="utf-8") as fh:
             tree = ast.parse(fh.read(), filename=path)

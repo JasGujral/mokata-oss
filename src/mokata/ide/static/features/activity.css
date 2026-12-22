@@ -1,7 +1,7 @@
 /* mokata ide — Activity chip, drawer and the in-place job strip (0.0.26 P32). */
-.activity-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 180px; white-space: nowrap;
-  font-size: 12px; color: var(--muted); background: none; border: 1px solid var(--line2); border-radius: 4px;
-  padding: 2px 8px; cursor: pointer; overflow: hidden; }
+.activity-chip { display: inline-flex; align-items: center; gap: var(--sp-1); max-width: 180px; white-space: nowrap;
+  font-size: var(--fs-1); color: var(--muted); background: none; border: 1px solid var(--line2); border-radius: var(--r-1);
+  padding: 1px var(--sp-2); cursor: pointer; overflow: hidden; }
 .activity-chip .act-label { overflow: hidden; text-overflow: ellipsis; }
 .activity-chip .act-count { font-family: var(--mono); display: none; }
 .activity-chip .act-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); flex: none; }
@@ -21,28 +21,28 @@
 }
 
 .act-drawer { position: fixed; top: 52px; right: 14px; width: min(460px, calc(100vw - 28px)); max-height: 70vh;
-  overflow: auto; z-index: 60; background: var(--panel); border: 1px solid var(--line2); border-radius: 6px;
-  box-shadow: 0 8px 28px var(--shadow); padding: 10px 12px; }
+  overflow: auto; z-index: 60; background: var(--panel); border: 1px solid var(--line2); border-radius: var(--r-1);
+  box-shadow: 0 8px 28px var(--shadow); padding: var(--sp-2) var(--sp-3); }
 .act-dhead { display: flex; align-items: center; justify-content: space-between; }
-.act-dhead h2 { font-size: 13px; margin: 0; }
-.act-list { list-style: none; margin: 6px 0 0; padding: 0; }
-.act-sec { margin-top: 8px; text-transform: uppercase; letter-spacing: .04em; }
-.act-row { border-top: 1px solid var(--line); padding: 7px 0; }
-.act-head { display: flex; align-items: baseline; gap: 8px; }
+.act-dhead h2 { font-size: var(--fs-2); margin: 0; }
+.act-list { list-style: none; margin: var(--sp-1) 0 0; padding: 0; }
+.act-sec { margin-top: var(--sp-2); text-transform: uppercase; letter-spacing: .04em; }
+.act-row { border-top: 1px solid var(--line); padding: var(--sp-2) 0; }
+.act-head { display: flex; align-items: baseline; gap: var(--sp-2); }
 .act-head b { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.act-state { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.act-state { font-family: var(--mono); font-size: var(--fs-1); color: var(--muted); }
 .act-row.running .act-state, .act-row.queued .act-state, .act-row.partial .act-state { color: var(--accent-ink); }
 .act-row.failed .act-state { color: var(--del); }
 .act-row.cancelled .act-state { color: var(--amber); }
-.act-bar { height: 3px; background: var(--line); border-radius: 2px; margin: 4px 0; overflow: hidden; }
+.act-bar { height: 3px; background: var(--line); border-radius: var(--r-1); margin: var(--sp-1) 0; overflow: hidden; }
 .act-bar span { display: block; height: 100%; background: var(--accent); }
 .act-note { overflow-wrap: anywhere; }
-.act-acts { display: flex; gap: 6px; margin-top: 4px; align-items: center; }
-.act-empty { padding: 10px 0; }
+.act-acts { display: flex; gap: var(--sp-1); margin-top: var(--sp-1); align-items: center; }
+.act-empty { padding: var(--sp-2) 0; }
 
 /* The strip a view shows IN its own region while its job runs (§5.4: never in a side panel). */
-.job-strip { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text2);
-  background: var(--panel); border: 1px solid var(--line2); border-radius: 4px; padding: 5px 8px; }
+.job-strip { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-1); color: var(--text2);
+  background: var(--panel); border: 1px solid var(--line2); border-radius: var(--r-1); padding: var(--sp-1) var(--sp-2); }
 .job-strip .job-text { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .job-strip.bad { border-color: var(--del); color: var(--del); }
 .job-strip.on-canvas { position: absolute; top: 10px; left: 10px; right: 10px; z-index: 15; }
