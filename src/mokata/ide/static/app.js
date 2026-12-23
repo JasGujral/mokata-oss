@@ -21,6 +21,21 @@ const ui = (MK.ui = {
   impact: {}, outlines: {}, hunkIdx: -1, inspSym: null,
 });
 
+// A press and its release must meet the SAME element (two: the browser fires no click), so what the page
+// draws by itself waits for `await afterPress()`: a task after the release, or once it can no longer
+// see one (a move with no button down, a blur, a hidden page). palette.js reads it too.
+let press = null;
+const afterPress = () => press && press.done;
+document.addEventListener("mousedown", (ev) => {
+  if (ev.button || press) return;
+  press = {};
+  press.done = new Promise((end) => { press.end = end; });
+}, true);
+const released = () => { if (press) setTimeout(press.end, 0); press = null; };
+for (const type of ["mouseup", "dragend", "pointercancel", "visibilitychange"]) document.addEventListener(type, released, true);
+document.addEventListener("mousemove", (ev) => { if (!(ev.buttons & 1)) released(); }, true);
+window.addEventListener("blur", released);
+
 // ------------------------------------------------------------------------------- plumbing
 // 0.0.26 P32 — this page's id: sent with every call, and on the event stream, so the server knows
 // which jobs a page still wants (a job nobody wants is cancelled; index builds keep going).
@@ -753,6 +768,7 @@ async function ensureOutline(f) {
   const ol = await api("/api/outline?path=" + encodeURIComponent(f.path));
   if (ol && !ol.error) {
     ui.outlines[f.path] = ol;
+    await afterPress();
     if (ui.files[ui.sel] === f) { const box = $("diff"); box.replaceChildren(renderFile(f)); }
   }
 }
@@ -840,6 +856,7 @@ async function askImpact(f, fp) {
   impactCache.set(f.path, { fp, im: val, at: Date.now() });
   while (impactCache.size > IMPACT_CACHE_MAX) impactCache.delete(impactCache.keys().next().value);
   if (val.graph_note && MK.noteGraph) MK.noteGraph(val.graph_note);
+  await afterPress();
   const now = ui.files.find((x) => x.path === f.path);
   if (!now || fileFp(now) !== fp) return;          // the file moved on while we asked
   ui.impact[f.path] = val;
@@ -969,6 +986,7 @@ async function calculateImpact(f, im, names, btn, budget) {
   im.pending = (im.pending || []).filter((p) => !got.has(p.name));
   im.symbols_capped = im.pending.length > 0;
   im.status = impactStatus(im);
+  await afterPress();
   if (ui.files[ui.sel] && ui.files[ui.sel].path === f.path) { renderNavigator(); $("diff").replaceChildren(renderFile(ui.files[ui.sel])); renderInspector(); }
 }
 MK.calculateImpact = calculateImpact;
@@ -979,6 +997,7 @@ async function loadBlastList(sym) {
   ul.replaceChildren(el("li", "dim small job-inline", "asking the graph…"));
   const onJob = (j) => { if (ui.inspSym === sym && MK.jobs) ul.firstChild.textContent = MK.jobs.line(j); };
   const res = await api(`/api/query?kind=blast_radius&target=${encodeURIComponent(sym)}&depth=2`, undefined, { onJob }).catch(() => null);
+  await afterPress();
   if (!res || ui.inspSym !== sym) return;
   ul.replaceChildren();
   if (res.error || res.sample) { ul.append(el("li", "dim small", res.note || "unavailable")); return; }
@@ -1075,6 +1094,7 @@ async function refresh() {
   const slow = setTimeout(() => { if (!ui.files.length) regionSay($("diff"), "loading", `Reading ${viewing().label}…`); }, 300);
   const d = await loadDiff().catch((e) => ({ error: "unreachable", note: String(e && e.message || e) }));
   clearTimeout(slow);
+  await afterPress();
   if (ui.view === "session" && ui.focus && !d.error) ui.sessionPaths = { sid: ui.focus, paths: (d.files || []).map((f) => f.path) };
   else if (ui.focus && (!ui.sessionPaths || ui.sessionPaths.sid !== ui.focus)) loadSessionPaths(ui.focus);
   renderViewing();
@@ -1089,6 +1109,7 @@ MK.cmd = (name) => ((ui.state && ui.state.commands && ui.state.commands[name]) |
 // The Viewing session's files when Review shows another source (search scope, R28).
 async function loadSessionPaths(sid) {
   const d = await api("/api/session?id=" + encodeURIComponent(sid)).catch(() => null);
+  await afterPress();
   if (!d || d.error || ui.focus !== sid) return;
   ui.sessionPaths = { sid, paths: (d.files || []).map((f) => f.path) };
   renderViewing();
@@ -1122,7 +1143,7 @@ function deltaRefresh(path) {
     const paths = [...deltaPaths];
     deltaPaths.clear();
     staleViews = true;
-    if (ui.mode === "review" && ui.view !== "pr") acceptDiff(await loadDiff());
+    if (ui.mode === "review" && ui.view !== "pr") { const d = await loadDiff(); await afterPress(); acceptDiff(d); }
     else if (MK.onDeltaNav) MK.onDeltaNav(paths);
   }, 250);
 }
