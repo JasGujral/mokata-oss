@@ -128,7 +128,11 @@ jobs:
     # green. `shard_tests.py absorb` of that run's complete windows-latest-present leg (1..4,
     # 2526-2971 s) re-balanced it to 2693 s per shard; worst on a Windows runner 2993 s with
     # overhead, x1.5 = 75 (`shard_tests.py plan --of 4 --os Windows`).
-    timeout-minutes: 75
+    # 75 -> 78 (0.0.32 cut): 41 modules the record did not know left Windows shard 1/4 far above the others:
+    # 3838 s on mirror run 51133870565, past the 1.2x alarm (4500 / 3838 = 1.17x). `shard_tests.py absorb` of
+    # run 51145181719's complete windows-latest-present leg (1..4, all green, 2527-3552 s) re-balanced it to
+    # 2816 s per shard; worst on a Windows runner 3116 s with overhead, x1.5 = 78.
+    timeout-minutes: 78
     # Every `run:` step uses bash on both OSes — windows-latest defaults to pwsh, which would
     # break the `mktemp -d` / `|| true` POSIX steps. windows-latest ships Git Bash.
     defaults:
