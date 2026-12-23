@@ -901,14 +901,14 @@ class CallLinesBound(unittest.TestCase):
     def test_a_giant_single_line_is_read_in_bounded_pieces(self):
         import tempfile
         import tracemalloc
-        d = tempfile.mkdtemp(prefix="mk-g-giant-")
-        p = os.path.join(d, "bundle.js")
+        p = os.path.join(d := tempfile.mkdtemp(prefix="mk-g-giant-"), "bundle.js")
         with open(p, "wb") as fh:
             fh.write(b"function caller(){return parse(1)}" + b";x=1" * 2_000_000 + b"\n")
             fh.write(b"function after(){}\n")
-        (lines := LR.CallLines(d)).load()       # nothing wanted yet: its own imports are not the line's cost
+        lines = LR.CallLines(d)
         lines.want(p, 0)
         lines.want(p, 1)
+        lines.load()       # once unmeasured: what the first open imports is not the line's cost
         tracemalloc.start()
         try:
             lines.load()
