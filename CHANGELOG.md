@@ -112,6 +112,10 @@ Nothing in this entry is a measured gain. The router's precision on its held-out
   drawn, and a picked suggestion could be lost on refresh.
 - **A configured command shown in mokata's output can no longer carry terminal control codes** to your
   terminal.
+- **An open Blame in Review closed by itself** when the page refreshed or the Viewing menu opened. It now
+  stays open while the hunk is unchanged, and choosing Blame works after a refresh under the open menu.
+- **A click in Review could do nothing** when an answer redrew the page while the mouse button was down.
+  Redraws now wait for the button to come up.
 - **The review window server keeps its error output in a `server.log` file** in its state folder instead of
   discarding it.
 

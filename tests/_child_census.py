@@ -350,9 +350,9 @@ def _is_launcher(argv):
 
 
 _LAUNCHER_BLOCKS = (
-    re.compile(r"\benv\s+(?:-\S*i\b|--ignore-environment|-\s)"),                 # `env -i ...` drops everything
-    re.compile(r"\benv\s+(?:-\S+\s+\S+\s+)*?(?:-u|--unset)[ =](?:PYTHONPATH|MOKATA_CHILD_SITE)\b"),
-    re.compile(r"\bpython[\d.]*(?:\.exe)?\s+(?:-\S+\s+)*?-\w*[IES]"),            # a Python inside the command with -I/-E/-S
+    re.compile(r"\b(?i:env(?:\.exe)?)\s+(?:-\S*i\b|--ignore-environment|-\s)"),                 # `env -i ...` drops everything
+    re.compile(r"\b(?i:env(?:\.exe)?)\s+(?:-\S+\s+\S+\s+)*?(?:-u|--unset)[ =](?:PYTHONPATH|MOKATA_CHILD_SITE)\b"),
+    re.compile(r"\bpython[\d.]*(?:\.exe)?\"?\s+(?:-\S+\s+)*?-\w*[IES]"),            # a Python inside the command with -I/-E/-S
     re.compile(r"\bunset\s+(?:MOKATA_CHILD_SITE|PYTHONPATH)\b"),
 )
 
@@ -413,11 +413,64 @@ def python_category(argv):
     return "entry-point" if (os.sep + "src" + os.sep) in (os.sep + word.replace("/", os.sep)) else "script"
 
 
-def _spawn_argv(args):
-    argv = args[1]
+def windows_argv(line):
+    """The argv a Windows command LINE means, by the C runtime's own rules (the inverse of
+    `subprocess.list2cmdline`): on Windows every spawn's audit event carries the line, never the list.
+    Total: a line with an odd quote is an argv too, because Windows runs it. `shlex` is not this parser: it
+    raises on `\\"` inside quotes, and that broke every spawn of a snippet holding a double quote.
+    For `cmd /c <command>` the command is ONE word, as written (cmd reads it itself; its outer quotes go)."""
+    words, cur, started, quoted, i, n = [], [], False, False, 0, len(line)
+    while i < n:
+        ch = line[i]
+        if ch == "\\":
+            j = i
+            while j < n and line[j] == "\\":
+                j += 1
+            run = j - i
+            started = True
+            if j < n and line[j] == '"':
+                cur.append("\\" * (run // 2))
+                if run % 2:
+                    cur.append('"')
+                    j += 1
+            else:
+                cur.append("\\" * run)
+            i = j
+            continue
+        if ch == '"':
+            started = True
+            if quoted and i + 1 < n and line[i + 1] == '"':
+                cur.append('"')                        # `""` inside quotes is one quote
+                i += 1
+            else:
+                quoted = not quoted
+        elif ch in " \t" and not quoted:
+            if started:
+                words.append("".join(cur))
+                cur, started = [], False
+                if words[-1].lower() in ("/c", "/k") and _is_cmd(words[0]):
+                    rest = line[i:].strip()
+                    if len(rest) > 1 and rest[0] == rest[-1] == '"':
+                        rest = rest[1:-1]
+                    return words + [rest]
+        else:
+            started = True
+            cur.append(ch)
+        i += 1
+    if started:
+        words.append("".join(cur))
+    return words
+
+
+def _is_cmd(word):
+    return word.replace("\\", "/").rsplit("/", 1)[-1].lower().removesuffix(".exe") == "cmd"
+
+
+def spawn_argv(argv):
+    """The argv of a `subprocess.Popen` audit event: a list, or on Windows the command line."""
     if isinstance(argv, (str, bytes)):
-        import shlex
-        argv = shlex.split(os.fsdecode(argv), posix=os.name != "nt")
+        line = os.fsdecode(argv)
+        argv = windows_argv(line) if os.name == "nt" else [line]
     return [os.fsdecode(a) if isinstance(a, bytes) else str(a) for a in (argv or [])]
 
 
@@ -453,7 +506,7 @@ def _site_of(frame):
 
 def census_child(args):
     """Classify a spawn from its audit event `(executable, args, cwd, env)`."""
-    argv = _spawn_argv(args)
+    argv = spawn_argv(args[1])
     env = args[3] if len(args) > 3 else None
     named = child_kind(argv, env)
     if named is None:

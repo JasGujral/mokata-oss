@@ -39,8 +39,13 @@ def _norm(p):
 
 
 def posix_rel(path, root):
-    """`path` relative to `root`, `/`-spelled (a repo name, never an OS path)."""
-    return os.path.relpath(_norm(path), root).replace(os.sep, "/")
+    """`path` relative to `root`, `/`-spelled (a repo name, never an OS path). A path on another Windows drive
+    has no relative spelling (`relpath` raises): it is outside the repo, so it answers as itself."""
+    p = _norm(path)
+    try:
+        return os.path.relpath(p, root).replace(os.sep, "/")
+    except ValueError:
+        return p.replace(os.sep, "/")
 
 
 def is_active(environ=None):
@@ -67,11 +72,11 @@ class LineRecorder:
         self._wanted = {}
 
     def _want(self, code):
-        w = self._wanted.get(code)
+        fn = code.co_filename                            # never the code: two files' codes can compare equal
+        w = self._wanted.get(fn)
         if w is None:
-            fn = code.co_filename
             w = fn[:1] != "<" and _norm(fn).startswith(self.prefix)
-            self._wanted[code] = w
+            self._wanted[fn] = w
         return w
 
     def _local(self, frame, event, arg):
@@ -132,14 +137,18 @@ def _stdlib_dirs():
 
 
 def _make_kind_of(in_repo, stdlib, loader_file, shutil_file, code_dirs, importlib_dir):
-    """The frame classifier: exempt | skip | offend | src, cached per code object."""
+    """The frame classifier: exempt | skip | offend | src, cached per file and function name:
+    two code objects from different files compare equal when their bodies do."""
     kinds = {}
+    #: `pip install .` puts the product under site-packages, where it would read as library code
+    installed = tuple(os.path.join(d, p, "") for d in stdlib for p in ("mokata", "mokata_emit"))
 
     def kind_of(code):
-        k = kinds.get(code)
+        fn = code.co_filename
+        key = (fn, code.co_name)
+        k = kinds.get(key)
         if k is not None:
             return k
-        fn = code.co_filename
         if fn.startswith("<frozen importlib") or fn.startswith("<frozen zipimport"):
             k = "exempt"
         elif fn.startswith("<frozen"):
@@ -152,13 +161,13 @@ def _make_kind_of(in_repo, stdlib, loader_file, shutil_file, code_dirs, importli
                 k = "exempt"
             elif f.startswith(code_dirs):
                 k = "offend"
-            elif in_repo(f):
+            elif in_repo(f) or f.startswith(installed):
                 k = "src"                                # the product's own walker contract
             elif f.startswith(stdlib):
                 k = "exempt" if f.startswith(importlib_dir) else "skip"
             else:
                 k = "offend"                             # a script outside the repo walking the repo
-        kinds[code] = k
+        kinds[key] = k
         return k
     return kind_of
 

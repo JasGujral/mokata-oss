@@ -91,5 +91,17 @@ class TheHelperRunDecodesAsUtf8(unittest.TestCase):
         self.assertEqual("a \u2014 b", proc.stdout)
 
 
+class TheFloorClearsTheCoreTier(unittest.TestCase):
+    """The probe's floor stayed at 30 when 0.0.32 cut the first tool list from 38 to 27, and nothing but a
+    probe branch could say so."""
+
+    def test_the_floor_is_below_the_core_tier_and_above_half_of_it(self):
+        import windows_e2e_check as C
+        from mokata.mcp import tiers
+        core = len(tiers.core_tool_names())
+        self.assertLessEqual(C.MIN_TOOLS, core, "the probe would call a whole server broken")
+        self.assertGreater(C.MIN_TOOLS, core // 2, "the probe would pass a server that lost most tools")
+
+
 if __name__ == "__main__":
     unittest.main()

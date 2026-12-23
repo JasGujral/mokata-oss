@@ -64,7 +64,7 @@ class _Window(unittest.TestCase):
     def write(self, rel, text):
         p = os.path.join(self.repo, rel)
         os.makedirs(os.path.dirname(p), exist_ok=True)
-        with open(p, "w", encoding="utf-8") as fh:
+        with open(p, "w", encoding="utf-8", newline="\n") as fh:     # the bytes the test names, on every OS
             fh.write(text)
         return p
 
@@ -206,10 +206,9 @@ class AFileChangedOnDiskIsReadAgain(_Window):
     tab reloads — is `tests/e2e_ide/`.)"""
 
     def test_the_file_route_reflects_each_change_on_disk(self):
-        p = self.write("w.py", "a = 1\n")
+        self.write("w.py", "a = 1\n")
         self.assertEqual(self.c.get("/api/file", params={"path": "w.py"}).json()["text"], "a = 1\n")
-        with open(p, "w", encoding="utf-8") as fh:
-            fh.write("a = 2\nb = 3\n")
+        self.write("w.py", "a = 2\nb = 3\n")
         got = self.c.get("/api/file", params={"path": "w.py"}).json()
         self.assertEqual(got["text"], "a = 2\nb = 3\n")
         self.assertEqual(got["lines"], 2)

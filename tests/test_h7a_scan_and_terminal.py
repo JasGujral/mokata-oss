@@ -107,7 +107,11 @@ class EscapesInTestOutput(unittest.TestCase):
 
     def test_the_baseline_report_for_a_failing_suite_carries_no_control_byte(self):
         repo, home = H.initialized_repo(self.tmp)
-        cmd = "printf 'FAIL \\033]0;pwned\\007\\033[2J\\033[31mx\\033[0m\\n' >&2; exit 1"
+        suite = os.path.join(self.tmp, "suite.py")          # a file, not `printf`: cmd.exe runs it too
+        with open(suite, "w", encoding="utf-8") as fh:
+            fh.write("import sys\nsys.stderr.write('FAIL \\x1b]0;pwned\\x07\\x1b[2J\\x1b[31mx\\x1b[0m\\n')\n"
+                     "sys.exit(1)\n")
+        cmd = '"%s" "%s"' % (sys.executable, suite)
         rc, out = H.mokata(repo, home, "baseline", "--cmd", cmd)
         self.assertEqual(rc, 1, out)
         self.assertIn("baseline: RED", out)

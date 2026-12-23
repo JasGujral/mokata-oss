@@ -67,9 +67,8 @@ def main(argv):
         # env carries the site AND the sentinel, and no `-I`/`-E`/`-S` stops it. Anything else is "not proven".
         env = k.get("env")
         if isinstance(popen_args, (str, bytes)):
-            import shlex
             text = os.fsdecode(popen_args)
-            argv = ["/bin/sh", "-c", text] if k.get("shell") else shlex.split(text, posix=os.name != "nt")
+            argv = ["/bin/sh", "-c", text] if k.get("shell") else _child_census.spawn_argv(text)
         else:
             argv = [os.fsdecode(x) for x in popen_args]
         if k.get("shell") and argv and not _child_census._is_launcher(argv):

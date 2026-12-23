@@ -132,7 +132,7 @@ def _windows_spawn_closure(env, cwd):
                         "import sys\nbefore = set(sys.modules)\nimport subprocess\n"
                         "from mokata.quiet_spawn import detached\n"
                         "print(repr(sorted(set(sys.modules) - before)))"],
-                       env=env, cwd=cwd, text=True, capture_output=True, timeout=60,
+                       env=_support.child_env(env), cwd=cwd, text=True, capture_output=True, timeout=60,
                        stdin=subprocess.DEVNULL, **hidden())
     return frozenset(ast.literal_eval(p.stdout))
 

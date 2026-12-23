@@ -102,7 +102,7 @@ class TheCorpusNetInChildren(_Base):
         code = "import sys;sys.path[:0]=[%r, %r];import _support;_support.CORPUS_LATCH.clear()" % (tests, self.tmp)
         r = _run(["-c", code + ";import probe_mod"], latch=self.latch)       # `<string>` + a tmp module: still red
         self.assertNotEqual(r.returncode, 0, r.stderr)
-        self.assertTrue(os.path.exists(self.latch))
+        self.assertTrue(os.path.exists(self.latch), r.stderr)
         planted = os.path.join(tests, "_t1_nested_probe.py")
         with open(planted, "w", encoding="utf-8") as fh:
             fh.write("import os\nos.listdir(%r)\n" % REPO)
@@ -210,23 +210,24 @@ class TheCensus(_Base):
             self.assertEqual(_child_census.CHILD_CENSUS[-1][1:3], ("launcher", "launcher"), label)
 
     def test_M3_a_launcher_that_keeps_the_site_is_reached_and_a_walk_through_it_is_caught(self):
+        import shlex
         before = len(_child_census.CHILD_CENSUS)
         for label, kw in {
             "shell=True, inherited env": {"args": "%s -c pass" % sys.executable, "shell": True},
             "shell=True, child_env": {"args": "%s -c pass" % sys.executable, "shell": True,
                                           "env": _support.child_env({"PATH": os.environ.get("PATH", "")})},
-            "sh -c": dict(args=[SH, "-c", "%s -c pass" % sys.executable]),
+            "sh -c": dict(args=[SH, "-c", "%s -c pass" % shlex.quote(sys.executable)]),
         }.items():
             with self.subTest(label), self.none():
                 self.assertEqual(subprocess.run(capture_output=True, stdin=subprocess.DEVNULL, **kw).returncode, 0)
         self.assertEqual(before, len(_child_census.CHILD_CENSUS))
         env = _support.child_env({"PATH": os.environ.get("PATH", "")})
         env["MOKATA_CHILD_LATCH"] = self.latch
-        import shlex
-        r = subprocess.run("%s -c %s" % (sys.executable, shlex.quote("import os;list(os.walk(%r))" % REPO)),
+        walk = [sys.executable, "-c", "import os;list(os.walk(%r))" % REPO]
+        r = subprocess.run(subprocess.list2cmdline(walk) if os.name == "nt" else shlex.join(walk),
                            shell=True, env=env, capture_output=True, text=True, stdin=subprocess.DEVNULL)
         self.assertNotEqual(r.returncode, 0)
-        self.assertTrue(os.path.exists(self.latch))
+        self.assertTrue(os.path.exists(self.latch), r.stderr)
 
     def test_env_unsetting_an_unrelated_variable_keeps_the_site(self):
         with self.none():
@@ -260,6 +261,91 @@ class TheCensus(_Base):
                 names = {f.name for f in ast.walk(ast.parse(src.read()))
                          if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef))}
             self.assertIn(func, names, "row %d names a function that is gone: %s" % (n, site))
+
+
+class AWindowsCommandLineIsAnArgv(unittest.TestCase):
+    """0.0.32 release: on Windows the audit event carries the command LINE. `shlex` read it and raised on the
+    first snippet with a double quote in it, so every such spawn died with "No closing quotation" (52 tests of
+    the release PR's Windows cells). The parser is graded here on every OS."""
+
+    HARD = ['', 'a b', '"', 'print("x")', "it's", 'odd " quote', 'C:\\Program Files\\py.exe', 'ends\\', 'ends sp\\',
+            '\\"', '\\\\"', 'a\tb', '\n', '{"k": "v w"}', "import os;os.walk('D:\\\\a')", 'é', '%PATH%', '^&|']
+
+    def test_it_is_the_inverse_of_list2cmdline(self):
+        import random
+        rng = random.Random(32)
+        cases = [["py.exe", w] for w in self.HARD] + [["py.exe", *self.HARD]]
+        cases += [["py.exe", *("".join(rng.choice('ab "\\\'\t') for _ in range(rng.randrange(9)))
+                               for _ in range(rng.randrange(1, 5)))] for _ in range(4000)]
+        for argv in cases:
+            self.assertEqual(_child_census.windows_argv(subprocess.list2cmdline(argv)), argv)
+
+    def test_no_line_raises(self):
+        for line in ('"', 'py -c "x', "cmd /c '", '\\', '', '   ', 'cmd /c', 'cmd.exe /c "'):
+            with self.subTest(line=line):
+                self.assertIsInstance(_child_census.windows_argv(line), list)
+
+    def test_a_cmd_line_keeps_its_command_whole(self):
+        inner = 'python -I -c "print(1)" > out.txt'
+        for head in ("cmd /c ", "C:\\Windows\\system32\\cmd.exe /c ", "cmd.exe /d /s /c "):
+            for body in ('"%s"' % inner, inner):
+                argv = _child_census.windows_argv(head + body)
+                self.assertEqual(argv[-1], inner)
+                self.assertEqual(argv[-2], "/c")
+        self.assertTrue(_child_census._launcher_blocks(["cmd.exe", "/c", inner]), "an isolated Python is named")
+
+    def test_a_quoted_isolated_python_under_cmd_is_named(self):
+        self.assertTrue(_child_census._launcher_blocks(["cmd.exe", "/c", '"C:\\x y\\python.exe" -I -c pass']))
+        self.assertFalse(_child_census._launcher_blocks(["cmd.exe", "/c", '"C:\\x y\\python.exe" -c pass']))
+
+    def test_the_tree_tool_net_reads_a_cmd_command_with_its_paths_whole(self):
+        for head in (["cmd.exe", "/c"], ["cmd.exe", "/d", "/s", "/c"]):
+            self.assertEqual(_support._segments(head + [r'"C:\g it\grep.exe" -r x C:\tmp\fx && dir']),
+                             [[r"C:\g it\grep.exe", "-r", "x", r"C:\tmp\fx"], ["dir"]])
+
+    def test_a_pip_installed_mokata_is_the_product_not_a_library(self):
+        """`windows-probe.yml` runs `pip install .`: the product's own walk was named as `<stdlib only>`."""
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("_t1_site2", os.path.join(SITE, "sitecustomize.py"))
+        site = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(site)
+        lib = os.path.join(site._norm(tempfile.gettempdir()), "site-packages", "")
+        kind = site._make_kind_of(lambda p: False, (lib,), "", "", ("/no-tests/", "/no-scripts/"), "/no-importlib/")
+        for rel, want in (("mokata/detect.py", "src"), ("mokata_emit/x.py", "src"), ("mokata_other/x.py", "skip"), ("rich/x.py", "skip")):
+            code = compile("0", os.path.join(lib, *rel.split("/")), "exec")
+            self.assertEqual(kind(code), want, rel)
+
+    def test_two_files_with_the_same_code_are_judged_apart(self):
+        here = compile("def f(): pass", __file__, "exec")
+        away = compile("def f(): pass", os.path.join(tempfile.gettempdir(), "away.py"), "exec")
+        self.assertEqual(here, away, "the premise: Python calls these two code objects equal")
+        self.assertEqual([_support._kind_of(here), _support._kind_of(away)], ["tests", "other"])
+
+    def test_a_file_on_another_drive_is_outside_the_repo_not_a_crash(self):
+        """The runner's temp is on C: and the checkout on D:. `relpath` raises between the two, so the child's
+        net died before it wrote the latch, and the walk it had caught was told to no one."""
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("_t1_site", os.path.join(SITE, "sitecustomize.py"))
+        site = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(site)
+        tmp = tempfile.mkdtemp(prefix="mk-t1-drive-")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        latch = os.path.join(tmp, "latch.jsonl")
+        with mock.patch.object(site.sys, "addaudithook"):
+            audit = site.install_corpus_net(REPO, latch)
+        walker = {}
+        exec(compile("def walk(audit, repo):\n    audit('os.listdir', (repo,))\n",       # a file outside the repo
+                     os.path.join(tmp, "probe_mod.py"), "exec"), walker)
+        with mock.patch.object(site.os.path, "relpath", side_effect=ValueError("path is on mount 'C:'")):
+            with self.assertRaises(site.ChildCorpusWalk):
+                walker["walk"](audit, REPO)
+        self.assertTrue(os.path.exists(latch))
+
+    def test_env_exe_that_drops_the_site_is_named(self):
+        for exe in ("/usr/bin/env", r"C:\Program Files\Git\usr\bin\env.EXE"):
+            self.assertTrue(_child_census._launcher_blocks([exe, "-i", "python", "-c", "pass"]), exe)
+            self.assertTrue(_child_census._launcher_blocks([exe, "-u", "PYTHONPATH", "python"]), exe)
+            self.assertFalse(_child_census._launcher_blocks([exe, "-u", "CLAUDECODE", "python"]), exe)
 
 
 class TheSiteFailsLoudAndStaysTestOnly(_Base):

@@ -527,8 +527,14 @@
   }
 
   async function toggleBlame(sec, f, h, revs, restore) {
+    if (!sec.isConnected) {    // redrawn under its open menu
+      const now = MK.ui.files[MK.ui.sel];
+      sec = now && now.path === f.path && [...document.querySelectorAll("#diff section.hunk")].find((s) => now.hunks[+s.dataset.k].header === h.header);
+      if (!sec) return MK.toast("This hunk changed: open its menu again");
+    }
     const key = blameKey(f, h, revs);
     let box = sec.querySelector(".rv-blame");
+    if (box && restore) return;          // already open: restoring it must never close it
     if (box) { box.remove(); rv.blameOpen.delete(key); return; }
     rv.blameOpen.add(key);
     box = el("div", "rv-blame small");

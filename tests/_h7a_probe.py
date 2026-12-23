@@ -49,15 +49,22 @@ def pin_process(case, home):
     case.addCleanup(patcher.stop)
 
 
+def write_gitconfig(path, settings):
+    """`settings` as a git config file, escaped the way git writes one: a bare backslash (every Windows path)
+    is a bad escape, and git refuses the whole file. Returns `path`."""
+    with open(path, "w", encoding="utf-8", newline="\n") as fh:
+        for key, value in settings.items():
+            section, name = key.rsplit(".", 1)
+            fh.write("[%s]\n\t%s = %s\n" % (section, name, value.replace("\\", "\\\\")))
+    return path
+
+
 def user_gitconfig(home, settings):
     """A USER git config (`{"diff.noprefix": "true"}`) for the in-process subjects, the way a user's
     `~/.gitconfig` reaches them: use as `with H.user_gitconfig(home, {...}):` after `pin_process`."""
     from unittest import mock
     path = os.path.join(home, "user.gitconfig")
-    with open(path, "w", encoding="utf-8") as fh:
-        for key, value in settings.items():
-            section, name = key.rsplit(".", 1)
-            fh.write("[%s]\n\t%s = %s\n" % (section, name, value))
+    write_gitconfig(path, settings)
     return mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": path})
 
 

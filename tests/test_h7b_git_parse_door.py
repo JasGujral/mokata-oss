@@ -63,12 +63,7 @@ HOSTILE = {
 }
 
 
-def _write_config(path, settings):
-    with open(path, "w", encoding="utf-8") as fh:
-        for key, value in settings.items():
-            section, name = key.rsplit(".", 1)
-            fh.write("[%s]\n\t%s = %s\n" % (section, name, value))
-    return path
+_write_config = H.write_gitconfig
 
 
 class _Fixture(unittest.TestCase):
@@ -218,7 +213,7 @@ class TheMeaningKeysStillCount(_Fixture):
     def test_a_user_marked_safe_dubious_repo_is_read(self):
         from mokata import live_context
         cfg = _write_config(os.path.join(self.home, "u.gitconfig"),
-                            {"safe.directory": os.path.realpath(self.repo)})
+                            {"safe.directory": os.path.realpath(self.repo).replace(os.sep, "/")})
         with mock.patch.dict(os.environ, {"GIT_TEST_ASSUME_DIFFERENT_OWNER": "1"}):
             refused = live_context.git_line(self.repo)
             with mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": cfg}):
@@ -294,8 +289,7 @@ class AFilterDriverStillApplies(_Plain):
 
     def test_a_filter_managed_file_is_not_modified(self):
         H.commit_file(self.repo, ".gitattributes", "*.dat filter=up\n")
-        with open(os.path.join(self.repo, "big.dat"), "w", encoding="utf-8") as fh:
-            fh.write("hello\n")
+        _rewrite(os.path.join(self.repo, "big.dat"), b"hello\n")
         H.git(self.repo, *[x for k, v in self.DRIVER.items() for x in ("-c", "%s=%s" % (k, v))],
               "add", "big.dat")
         H.git(self.repo, "commit", "-q", "-m", "dat")
@@ -359,7 +353,8 @@ class TheRepoConfigOutranksTheUsers(_Plain):
         inc = _write_config(os.path.join(self.home, "work.gitconfig"), {"core.autocrlf": "input"})
         cfg = os.path.join(self.home, "user.gitconfig")
         with open(cfg, "w", encoding="utf-8") as fh:
-            fh.write('[includeIf "gitdir:%s/"]\n\tpath = %s\n' % (self.repo, inc))
+            fh.write('[includeIf "gitdir:%s/"]\n\tpath = %s\n' % tuple(
+                p.replace(os.sep, "/") for p in (self.repo, inc)))
         self._crlf("-c", "core.autocrlf=input")
         self.assertIn("crlf.txt", _users_git(self.repo, "status", "--porcelain"), "anti-vacuity")
         with mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": cfg}):
@@ -381,8 +376,8 @@ class TheSanitisedGlobal(_Plain):
             path = self._file()
         with open(path, encoding="utf-8") as fh:
             body = fh.read()
-        for want in ('autocrlf = "input"', 'excludesfile = "%s"' % os.path.join(
-                os.path.expanduser("~"), "g-ignore"), '[filter "lfs"]',
+        for want in ('autocrlf = "input"', 'excludesfile = "%s"' % os.path.expanduser(
+                "~/g-ignore").replace("\\", "\\\\"), '[filter "lfs"]',
                 'process = "git-lfs filter-process"', 'fetchexclude = "x"',
                 'directory = "/srv/a"'):
             self.assertIn(want, body)

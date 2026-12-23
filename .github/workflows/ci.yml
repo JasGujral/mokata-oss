@@ -128,7 +128,11 @@ jobs:
     # green. `shard_tests.py absorb` of that run's complete windows-latest-present leg (1..4,
     # 2526-2971 s) re-balanced it to 2693 s per shard; worst on a Windows runner 2993 s with
     # overhead, x1.5 = 75 (`shard_tests.py plan --of 4 --os Windows`).
-    timeout-minutes: 75
+    # 75 -> 78 (0.0.32 cut): 41 modules the record did not know left Windows shard 1/4 far above the others:
+    # 3838 s on mirror run 51133870565, past the 1.2x alarm (4500 / 3838 = 1.17x). `shard_tests.py absorb` of
+    # run 51145181719's complete windows-latest-present leg (1..4, all green, 2527-3552 s) re-balanced it to
+    # 2816 s per shard; worst on a Windows runner 3116 s with overhead, x1.5 = 78.
+    timeout-minutes: 78
     # Every `run:` step uses bash on both OSes — windows-latest defaults to pwsh, which would
     # break the `mktemp -d` / `|| true` POSIX steps. windows-latest ships Git Bash.
     defaults:
@@ -365,7 +369,10 @@ jobs:
     # grading here once E2 removed its waste (whole-screen retries, shots thrown away for a red: it was
     # >180s and cancelled this job on mirror runs 43869782006 / 43883056679 / 43896526038). The job's
     # last step re-grades it (exit 1 when under 1.2x) so suite growth reds a PR, not a cut.
-    timeout-minutes: 12
+    # 12 -> 19 (0.0.32 cut): the 0.0.32 flows took it to 443 and the ceiling cancelled this job with every
+    # flow green (mirror run 51086813961, job 157746079025: 728s, "OK" printed one second before the
+    # cancel) -> ceil(728 x 1.5 / 60) = 19.
+    timeout-minutes: 19
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
@@ -431,7 +438,9 @@ jobs:
     # leg (275 -> 332 flows; the focus audit is ~110s of real grading in Firefox after E2, >165s
     # before). The job's last step re-grades it (exit 1 when under 1.2x) so suite growth reds a PR,
     # not a cut.
-    timeout-minutes: 15
+    # 15 -> 22 (0.0.32 cut): 443 flows, mirror run 51086813961, job 157746079153 ran 844s of the 900 it
+    # had -> ceil(844 x 1.5 / 60) = 22.
+    timeout-minutes: 22
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
