@@ -438,12 +438,14 @@ def tracked_ending(root: str, rel: str) -> List[str]:
     """The tracked files whose path ENDS in `/<rel>` — a rootdir-relative path's candidates, from
     ONE pathspec query of git's index (no filesystem walk). [] without git, or for a path that
     carries glob characters (it cannot be asked literally)."""
+    from . import git_parse
     import subprocess
     from .quiet_spawn import hidden
     if not rel or any(c in rel for c in "*?[]") or rel.startswith("/"):
         return []
     try:
-        p = subprocess.run(["git", "-C", root, "ls-files", "-z", "--", f":(glob)**/{rel}"],
+        p = subprocess.run(git_parse.argv(root, "ls-files", "-z", "--", f":(glob)**/{rel}"),
+                           env=git_parse.env(root), 
                            capture_output=True, stdin=subprocess.DEVNULL, **hidden())
     except OSError:
         return []

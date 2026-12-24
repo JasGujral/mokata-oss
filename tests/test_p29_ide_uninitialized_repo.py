@@ -56,7 +56,8 @@ def stranger_repo(d: str) -> None:
 
 def _client(root: str, features=None):
     from starlette.testclient import TestClient
-    from mokata.ide.server import AppState, build_app
+    from mokata.ide.server import build_app
+    from mokata.ide.appstate import AppState
     state = AppState(root, P0.TOKEN, P0.PORT, None, False)
     app = build_app(state) if features is None else build_app(state, features=features)
     c = TestClient(app, base_url=P0.BASE, follow_redirects=False, raise_server_exceptions=False)
@@ -231,13 +232,14 @@ class NothingIsWrittenIntoTheRepo(_Stranger):
 
     def test_ide_state_goes_to_the_user_profile_keyed_by_repo(self):
         from mokata.ide import server, statedir, workspace
+        from mokata.ide import serving
         r = self.c.post("/api/workspace", json={"tabs": [{"kind": "file", "path": "README.md"}]},
                         headers=P0.ORIGIN)
         self.assertEqual(200, r.status_code, r.text)
         self.assertEqual(200, self.c.post("/api/context/clear", json={},
                                           headers=P0.ORIGIN).status_code)
         self.c.get("/api/query", params={"kind": "callers", "target": "total"})   # followed
-        server._write_record(self.d, {"port": 1, "pid": os.getpid()})
+        serving._write_record(self.d, {"port": 1, "pid": os.getpid()})
         try:
             self.assertNothingWrittenInRepo()
             base = statedir.user_repo_dir(self.d)
@@ -248,7 +250,7 @@ class NothingIsWrittenIntoTheRepo(_Stranger):
             # cache stay in this process — only the server record (process liveness) is written
             self.assertFalse(os.path.exists(workspace.workspace_path(self.d)))
             self.assertEqual(["file:README.md"], [t["key"] for t in workspace.load(self.d)[0]["tabs"]])
-            self.assertTrue(os.path.isfile(server.record_path(self.d)))
+            self.assertTrue(os.path.isfile(serving.record_path(self.d)))
             self.assertFalse(os.path.exists(os.path.join(base, "knowledge_ast")))
             self.assertEqual("", statedir.ast_cache_dir(self.d))
             with open(os.path.join(base, "repo.txt"), encoding="utf-8") as fh:
@@ -257,7 +259,7 @@ class NothingIsWrittenIntoTheRepo(_Stranger):
             from mokata.ide import bridge_client
             self.assertEqual({"port": 1, "pid": os.getpid()}, bridge_client.live_ide(self.d))
         finally:
-            os.remove(server.record_path(self.d))
+            os.remove(serving.record_path(self.d))
 
     def test_a_governed_repo_keeps_ide_state_in_its_own_temp_local(self):
         from mokata.ide import statedir, workspace

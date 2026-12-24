@@ -319,7 +319,7 @@ class TestTheMcpSurface(unittest.TestCase):
     """Contracts 11, 12, 13 — the same two phases where the agent actually lives."""
 
     def test_phase1_tool_returns_the_request_and_the_same_instruction(self):
-        from mokata.mcp.tools_read import consolidate_proposals
+        from mokata.mcp.tools_runs import consolidate_proposals
         with tempfile.TemporaryDirectory() as d:
             _repo_with_turns(d)
             resp = consolidate_proposals(path=d)
@@ -335,7 +335,7 @@ class TestTheMcpSurface(unittest.TestCase):
         drafting request that is recorded on one surface and invisible on the other would make the
         audit trail depend on which door the request came through."""
         from mokata.govern import AuditLedger
-        from mokata.mcp.tools_read import consolidate_proposals
+        from mokata.mcp.tools_runs import consolidate_proposals
 
         def _records(d):
             led = AuditLedger.from_mokata_dir(Surface.load(d).mokata_dir)
@@ -359,7 +359,7 @@ class TestTheMcpSurface(unittest.TestCase):
     def test_the_drafting_request_writes_no_memory_state(self):
         """The ledger record above is PROVENANCE, not a memory write. Asking what to draft must
         leave the store itself untouched — no item, no status change, on either surface."""
-        from mokata.mcp.tools_read import consolidate_proposals
+        from mokata.mcp.tools_runs import consolidate_proposals
 
         def _snapshot(d):
             return sorted((i.id, i.value, i.status) for i in _store(d).backend.all())

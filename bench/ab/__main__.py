@@ -57,12 +57,54 @@ def live_tree_problem(cwd: str, porcelain: str) -> Optional[str]:
     return None
 
 
+def _shipped_upgrade_ids(repo: str) -> List[str]:
+    """Every `Upgrade: <id>` trailer in HEAD's history whose commit is still shipped."""
+    import re
+    body = _git(repo, "log", "-E", "--grep=^Upgrade: ", "--format=%B")
+    ids = sorted(set(re.findall(r"^Upgrade: (\S+)$", body, re.M)))
+    return [u for u in ids if still_shipped(u, repo)]
+
+
+def _carried_verdict(out: str, repo: str) -> "tuple[Optional[str], Optional[str]]":
+    """A release with no verdict of its own is governed by the newest EARLIER `<ver>-gain` verdict —
+    but only when that verdict grades every upgrade still shipped. Returns (out dir, refusal)."""
+    import re
+    m = re.match(r"^(\d+(?:\.\d+)*)-gain$", os.path.basename(os.path.normpath(out)))
+    parent = os.path.dirname(os.path.normpath(out))
+    if not m or not os.path.isdir(parent):
+        return None, None
+    mine = tuple(int(x) for x in m.group(1).split("."))
+    earlier = []
+    for name in os.listdir(parent):
+        n = re.match(r"^(\d+(?:\.\d+)*)-gain$", name)
+        v = tuple(int(x) for x in n.group(1).split(".")) if n else None
+        if v and v < mine and os.path.isfile(os.path.join(parent, name, "verdict.json")):
+            earlier.append((v, os.path.join(parent, name)))
+    if not earlier:
+        return None, None
+    prev = max(earlier)[1]
+    with open(os.path.join(prev, "verdict.json"), encoding="utf-8") as fh:
+        graded = set(json.load(fh))
+    ungraded = [u for u in _shipped_upgrade_ids(repo) if u not in graded]
+    if ungraded:
+        return None, (f"refused: {', '.join(ungraded)} shipped since {os.path.basename(prev)} and no "
+                      f"verdict grades it — run the gain suite and `verdict` for {os.path.basename(out)}")
+    return prev, None
+
+
 def _verdict(out: str, repo: str, check: bool) -> int:
     path = os.path.join(out, "verdict.json")
     if check:
         if not os.path.isfile(path):
-            print(f"refused: {path} is missing — run the gain suite and `verdict` first")
-            return 1
+            prev, refusal = _carried_verdict(out, repo)
+            if refusal:
+                print(refusal)
+                return 1
+            if prev is None:
+                print(f"refused: {path} is missing — run the gain suite and `verdict` first")
+                return 1
+            print(f"no upgrade since {os.path.basename(prev)}: its verdict still governs")
+            out, path = prev, os.path.join(prev, "verdict.json")
         with open(path, encoding="utf-8") as fh:
             result = json.load(fh)
         exc_path = os.path.join(out, "exceptions.json")

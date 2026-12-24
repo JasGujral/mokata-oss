@@ -149,7 +149,7 @@
     box.append(why);
     if (shown.length > 1) box.append(el("span", "dim", ` · +${shown.length - 1} more`));
     box.append(asOf(ans));
-    const x = el("button", "btn ghost small ap-next-x", "×");
+    const x = el("button", "btn small ap-next-x", "×");
     x.type = "button";
     x.setAttribute("aria-label", "Dismiss this hint");
     x.title = "dismiss — it comes back when its own fact changes";
@@ -214,7 +214,7 @@
     const head = el("div", "ap-head");
     const dot = el("span", "ap-dot " + (s.activity && s.activity.state || "unknown"));
     dot.title = (s.activity && s.activity.text) || "";
-    head.append(dot, el("b", "mono", s.short || s.id.slice(0, 8)), el("span", "ap-prompt", s.prompt || "(no prompt recorded)"));
+    head.append(dot, el("b", "mono", s.short || s.id.slice(0, 8)), el("span", "ap-prompt", s.title || "(no prompt recorded)"));
     const st = el("span", "small dim ap-status", s.status + (s.branch ? " · " + s.branch : ""));
     st.title = s.status_basis || "";
     head.append(st);
@@ -245,7 +245,7 @@
     c.append(nextLine(s));
     if (s.status === "live") {
       const acts = el("div", "ap-acts");
-      const b = el("button", "btn ghost small", "Follow");
+      const b = el("button", "btn small", "Follow");
       b.type = "button";
       b.title = "open each file this session edits as it edits it";
       b.onclick = () => { if (MK.setFollow) MK.setFollow(true); };
@@ -272,7 +272,7 @@
   // P14 at the Review file header (§5 #44): the Viewing session's next step, where the decision is
   // made. Painted from the answer the session header asked for; Review asks once if none is known.
   function paintReviewNext() {
-    const box = document.getElementById("rv-next");
+    const box = P.el.next;            // the Review header's next-step line: a slot this component claims
     if (!box) return;
     const sid = MK.ui.focus;
     const ans = sid ? P.hints[sid] : null;
@@ -293,7 +293,7 @@
 
   // ------------------------------------------------------------------------- the timeline
   function select(sid) {
-    if (!sid) return;
+    if (!sid || !P.el.scroll) return;
     P.sel = sid; P.items = []; P.next = null; P.total = null; P.picked = null;
     const s = (P.data && P.data.sessions || []).find((x) => x.id === sid || (x.chain || []).includes(sid));
     P.chain = s ? (s.chain || [sid]) : [sid];
@@ -324,7 +324,7 @@
     P.items.sort((a, b) => b.t - a.t);
     P.next = d.next;
     const t = P.total || {};
-    P.el.tlNote.textContent = `${P.items.length} shown · ${t.events || 0} event(s) · ${t.writes || 0} write(s)` + ((d.joined || []).length > 1 ? ` · joined ${d.joined.length} session(s)` : "") + (d.next ? " · scroll for older" : " · complete");
+    P.el.tlNote.textContent = `${P.items.length} shown · ${t.events || 0} event(s) · ${t.writes || 0} write(s)` + ((d.joined || []).length > 1 ? ` · following ${d.joined.length} session(s)` : "") + (d.next ? " · scroll for older" : " · complete");
     if (d.sample) MK.markSample(d);
     renderRows();
   }
@@ -368,7 +368,11 @@
     const last = Math.min(n, Math.ceil((sc.scrollTop + sc.clientHeight) / ROW) + OVERSCAN);
     rows.style.transform = `translateY(${first * ROW}px)`;
     rows.replaceChildren();
-    if (!n) rows.append(el("div", "dim small ap-empty", P.loading ? "" : P.sel ? "Nothing recorded for this session yet." : "Pick a session on the left to see its timeline."));
+    if (!n) {                                   // H5b (AX-6): a list holds list items, the empty line too
+      const e = el("div", "dim small ap-empty", P.loading ? "" : P.sel ? "Nothing recorded for this session yet." : "Pick a session on the left to see its timeline.");
+      e.setAttribute("role", "listitem");
+      rows.append(e);
+    }
     for (let k = first; k < last; k++) rows.append(row(P.items[k]));
     // older pages: fetched as the user nears the end (server-paged, never capped)
     if (P.next && !P.loading && last >= n - OVERSCAN) loadPage();
@@ -389,11 +393,11 @@
     box.append(dl);
     const d = i.detail || {};
     const acts = el("div", "ap-acts");
-    if (d.path && MK.openFile) { const b = el("button", "btn ghost small", "Open file"); b.type = "button"; b.onclick = () => MK.openFile(d.path, 1, null); acts.append(b); }
-    if (d.snap && d.path && MK.pickSnapshot) { const b = el("button", "btn ghost small", "Diff this write"); b.type = "button"; b.onclick = () => MK.pickSnapshot({ id: d.snap, path: d.path }); acts.append(b); }
+    if (d.path && MK.openFile) { const b = el("button", "btn small", "Open file"); b.type = "button"; b.onclick = () => MK.openFile(d.path, 1, null); acts.append(b); }
+    if (d.snap && d.path && MK.pickSnapshot) { const b = el("button", "btn small", "Diff this write"); b.type = "button"; b.onclick = () => MK.pickSnapshot({ id: d.snap, path: d.path }); acts.append(b); }
     // 0.0.31 S4 (b): a stored page opens through the Explain door (its script-less frame) — the id
     // is the sidecar's, given by the server; an unreadable page is said, never opened
-    if (i.type === "explainer" && d.review && d.state !== "unreadable" && MK.explain) { const b = el("button", "btn ghost small", "Open page"); b.type = "button"; b.onclick = () => MK.explain.open(d.review); acts.append(b); }
+    if (i.type === "explainer" && d.review && d.state !== "unreadable" && MK.explain) { const b = el("button", "btn small", "Open page"); b.type = "button"; b.onclick = () => MK.explain.open(d.review); acts.append(b); }
     if (d.command) acts.append(el("code", "ap-cmd", d.command));
     if (acts.childNodes.length) box.append(acts);
     renderRows();
@@ -426,9 +430,11 @@
 
   // ------------------------------------------------------------------------- loading + live
   async function load() {
+    if (!P.el.scroll) return;         // unmounted
     P.loadingLive = true;
     const d = await MK.api("/api/activity").catch((e) => ({ error: "unreachable", note: String(e && e.message || e) }));
     P.loadingLive = false;
+    if (!P.el.scroll) return;         // unmounted while the read was in flight
     if (!d || d.error) { P.el.tlNote.textContent = MK.whyFailed(d, "read the activity"); return; }
     P.data = d;
     MK.markSample(d);
@@ -456,7 +462,12 @@
   // is loading. What a test (or a caller) waits on before counting requests.
   function settled() { return !!P.data && !P.loadingLive && !P.reloadTimer && !P.loading; }
   // The Sessions screen is in view (its header shows the card; Timeline the history).
-  function visible() { const v = document.getElementById("sessions-head"); return !!v && !v.hidden; }
+  // The same predicate setMode writes to #sessions-head (the core's), read from the state — never the DOM.
+  function visible() {
+    if (!P.el.scroll) return false;   // unmounted
+    const v = MK.resolveView ? MK.resolveView(MK.ui.mode) : null;
+    return MK.ui.tab === "sessions" && !(v && v.overlay);
+  }
   function touchCard(sid, fn) {
     if (!P.data) return false;
     const s = P.data.sessions.find((x) => x.id === sid || (x.chain || []).includes(sid));
@@ -522,14 +533,17 @@
   }
 
   // ------------------------------------------------------------------------- mount
-  function mount(_side, view) {
-    P.el.cards = document.getElementById("s1-card");
+  // The component (doc 115 §4.3): it writes only inside its host and its two slots — the session header's card
+  // (#s1-card) and the Review header's next-step line (#rv-next) — and dispose() releases everything mount created.
+  function mount(view, ctx) {
+    P.el.cards = ctx.slots["s1-card"];
+    P.el.next = ctx.slots["rv-next"];
     P.el.bridge = el("p", "small ap-bridge"); P.el.bridge.hidden = true;
     view.append(P.el.bridge);
     P.el.busNote = el("p", "small ap-busdown");
     P.el.busNote.setAttribute("role", "status");
     P.el.busNote.append(el("span", "", "live updates off — the next step shown may be out of date. "));
-    const rb = el("button", "btn ghost small", "Refresh"); rb.type = "button"; rb.onclick = () => load();
+    const rb = el("button", "btn small", "Refresh"); rb.type = "button"; rb.onclick = () => load();
     P.el.busNote.append(rb);
     P.el.busNote.hidden = !P.busDown;
     view.append(P.el.busNote);
@@ -553,12 +567,51 @@
     view.append(sc);
     P.el.detail = el("div", "ap-detail");
     view.append(P.el.detail);
-    if (typeof ResizeObserver === "function") new ResizeObserver(() => renderRows()).observe(sc);
-  }
-  function onShow() {
-    // events pushed while the view was hidden were not prepended: the first page is re-read
-    if (P.sel) { P.items = []; P.next = null; P.total = null; }
-    load();
+    const ro = typeof ResizeObserver === "function" ? new ResizeObserver(() => renderRows()) : null;
+    if (ro) ro.observe(sc);
+    // The live stream: the hook runs for every stream app.js opens; a mount after the connect attaches now.
+    const streams = [];
+    const hook = (es) => {
+      es.addEventListener("bus", onBus);
+      es.addEventListener("job", onJob);
+      es.addEventListener("open", onOpen);
+      es.addEventListener("error", onError);
+      streams.push(es);
+    };
+    (MK.liveHooks = MK.liveHooks || []).push(hook);
+    const open = ctx.core.liveStream ? ctx.core.liveStream() : null;
+    if (open && open.readyState !== 2) hook(open);
+    // Coming back to the window or the tab: whatever was recorded meanwhile with no push (or while
+    // the stream was down) is re-asked once — never a timer at idle.
+    const onFocus = () => askShown("focus");
+    const onVisible = () => { if (!document.hidden) askShown("visible"); };
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisible);
+    return {
+      update() {
+        // events pushed while the view was hidden were not prepended: the first page is re-read
+        if (P.sel) { P.items = []; P.next = null; P.total = null; }
+        load();
+      },
+      dispose() {
+        if (ro) ro.disconnect();
+        const i = MK.liveHooks.indexOf(hook);
+        if (i >= 0) MK.liveHooks.splice(i, 1);
+        for (const es of streams) {
+          es.removeEventListener("bus", onBus);
+          es.removeEventListener("job", onJob);
+          es.removeEventListener("open", onOpen);
+          es.removeEventListener("error", onError);
+        }
+        window.removeEventListener("focus", onFocus);
+        document.removeEventListener("visibilitychange", onVisible);
+        clearTimeout(P.reloadTimer); P.reloadTimer = 0;
+        if (P.el.cards) P.el.cards.replaceChildren();          // undo its writes to its slots
+        if (P.el.next) { P.el.next.replaceChildren(); P.el.next.hidden = true; }
+        P.el = {};
+        P.data = null; P.sel = null; P.items = []; P.next = null; P.total = null;
+      },
+    };
   }
   // Any Sessions view (Plan & spec, Worktree) shows the header card: one read when it has none.
   MK.onModeSessionCard = (mode) => {
@@ -575,25 +628,16 @@
     else if (!focusRow()) load();
   };
 
-  (MK.liveHooks = MK.liveHooks || []).push((es) => {
-    es.addEventListener("bus", onBus);
-    es.addEventListener("job", (ev) => {
-      // an IDE test re-run that FINISHED recorded the facts a hint reads (other jobs — an index
-      // build, a search — record none, and re-asking on them is noise)
-      let j = null; try { j = JSON.parse(ev.data); } catch (_e) { /* not a job snapshot */ }
-      if (j && JOB_RECORDS.has(j.kind) && JOB_ENDED.has(j.state)) askShown("job");
-    });
-    es.addEventListener("open", () => { setBusDown(false); if (visible()) load(); });    // (re)connected: catch up
-    es.addEventListener("error", () => setBusDown(true));
-  });
+  function onJob(ev) {
+    // an IDE test re-run that FINISHED recorded the facts a hint reads (other jobs — an index
+    // build, a search — record none, and re-asking on them is noise)
+    let j = null; try { j = JSON.parse(ev.data); } catch (_e) { /* not a job snapshot */ }
+    if (j && JOB_RECORDS.has(j.kind) && JOB_ENDED.has(j.state)) askShown("job");
+  }
+  function onOpen() { setBusDown(false); if (visible()) load(); }    // (re)connected: catch up
+  function onError() { setBusDown(true); }
   const JOB_ENDED = new Set(["done", "failed", "cancelled"]);
   const JOB_RECORDS = new Set(["tests.run"]);
-  // Coming back to the window or the tab: whatever was recorded meanwhile with no push (or while
-  // the stream was down) is re-asked once — never a timer at idle.
-  if (typeof window.addEventListener === "function") window.addEventListener("focus", () => askShown("focus"));
-  if (typeof document.addEventListener === "function") {
-    document.addEventListener("visibilitychange", () => { if (!document.hidden) askShown("visible"); });
-  }
   function setBusDown(v) {
     const was = P.busDown;
     P.busDown = v;
@@ -613,6 +657,6 @@
     id: "activity-panel",
     commands: [{ id: "activity.panel", title: "Sessions: the picked session's timeline", run: () => MK.setMode("activity") }],
     panels: typeof document.createElement !== "function" ? [] : [{
-      id: "activity", title: "Timeline", tab: "sessions", order: 10, mount, onShow }],
+      id: "activity", title: "Timeline", tab: "sessions", order: 10, slots: ["s1-card", "rv-next"], mount }],
   });
 })();

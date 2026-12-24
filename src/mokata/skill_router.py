@@ -298,6 +298,11 @@ def _boost(unit: Dict[str, Any], ctx: RouteContext) -> Tuple[float, List[str]]:
     return add, why
 
 
+def _phase_part(unit: Dict[str, Any], ctx: RouteContext) -> float:
+    """What `_boost` added for the stage alone (the one boost that may not clear FLOOR)."""
+    return PHASE_BOOST if ctx.stage and ctx.stage in _signals(unit).get("phase", ()) else 0.0
+
+
 def invocation(unit: Dict[str, Any]) -> str:
     """How a person runs the unit: its slash command AS INSTALLED (`plugin_runtime.slash_command`,
     the one door), else its CLI form."""
@@ -327,9 +332,11 @@ def route(prompt: str, ctx: Optional[RouteContext] = None, catalog: Optional[Dic
         if raw not in STOPWORDS and len(raw) >= 2:
             words.setdefault(stem(raw), raw)
     scored: List[Tuple[str, float, List[str]]] = []
+    phase_only: Dict[str, float] = {}
     for name in sorted(model.pos):
         s = model._score(seq, ts, bi, name)
         add, why = _boost(units[name], ctx)
+        phase_only[name] = _phase_part(units[name], ctx)
         matched = [raw for t, raw in words.items() if t in model.pos[name]]
         if matched:
             why = ["matched: " + " ".join(matched)] + why
@@ -339,10 +346,17 @@ def route(prompt: str, ctx: Optional[RouteContext] = None, catalog: Optional[Dic
     ranking = [(n, s) for n, s, _w in scored[:5]]
     first, second = scored[0][1], (scored[1][1] if len(scored) > 1 else 0.0)
     # A tie is never confident (RT-9), whatever MARGIN the floor file carries.
-    if first >= floor and first > second and first - second >= margin:
+    # R2 (H3R1-CUT-LOWS): the stage is the weakest fact there is. It may rank and break ties, but the
+    # FLOOR, the MARGIN and the candidate list are all judged on scores WITHOUT it; measured with the
+    # live hook's context it was the one boost that created wrong fires (held-out precision .8984).
+    base = {n: s - phase_only[n] for n, s, _w in scored}
+    top_name = scored[0][0]
+    rest = max((v for n, v in base.items() if n != top_name), default=0.0)
+    if (base[top_name] >= floor and first > second and first - second >= margin
+            and base[top_name] - rest >= margin):
         cands = [{"name": n, "invocation": invocation(units[n]), "why": "; ".join(w),
                   "gate": units[n].get("gate")}
-                 for n, s, w in top if s >= floor or n == top[0][0]]
+                 for n, s, w in top if base[n] >= floor or n == top[0][0]]
         return Answer(MATCH, cands[:MAX_CANDIDATES], [], "", ranking)
     a, b = scored[0][0], scored[1][0]
     sep = f"{a}: {units[a].get('for', '')} | {b}: {units[b].get('for', '')}"

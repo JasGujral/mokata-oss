@@ -57,7 +57,9 @@ from mokata import session_registry as SR                          # noqa: E402
 from mokata import degrade as D                                    # noqa: E402
 from mokata.config import Surface                                  # noqa: E402
 from mokata.mcp import server as MS                                # noqa: E402
+from mokata.mcp import calls, registration, sdk
 from mokata.mcp import tools_read as TR                            # noqa: E402
+from mokata.mcp import tools_sessions
 from mokata.state import StateStore                                # noqa: E402
 
 # Readable, low-entropy run ids (a run id is just a state-key suffix / registry key).
@@ -94,18 +96,18 @@ def _registry(root):
     return _raw_store(root).read(SR.SESSION_REGISTRY_KEY) or {"sessions": {}}
 
 
-def _self_register(root, run_id, tool=TR.sessions):
+def _self_register(root, run_id, tool=tools_sessions.sessions):
     """Do what the MCP server does on a tool call: pin this run's identity and invoke a tool
     THROUGH the production self-registration wrapper. Registers `run_id` with THIS live pid."""
     os.environ[S.SESSION_ID_ENV] = run_id
     S.reset_for_test()
     try:
-        result = MS._with_registration(tool)(path=root)
+        result = calls._with_registration(tool)(path=root)
         # MCP-R.D0 · R5: self-registration is now FIRE-AND-FORGET (off the served path), so the
         # registry side effect is asynchronous. Drain it here — while env is still pinned — so these
         # tests can observe it deterministically (the production hook path reads the registry later,
         # after the write has long landed; this removes the inherent read-after-spawn race in-test).
-        MS._await_registrations()
+        registration._await_registrations()
         return result
     finally:
         os.environ.pop(S.SESSION_ID_ENV, None)
@@ -141,9 +143,9 @@ def _hook(path, cwd, session_id="cc-session-1", env=None, timeout=30):
         e.update(env)
     proc = subprocess.run(
         [sys.executable, "-c",
-         "import sys; from mokata.hook_cli import gate_guard_main; sys.exit(gate_guard_main([]))"],
+         "import sys; from mokata.hook_gate import gate_guard_main; sys.exit(gate_guard_main([]))"],
         input=_envelope(path, cwd, session_id), text=True, capture_output=True,
-        env=e, timeout=timeout, cwd=cwd)
+        env=_support.child_env(e), timeout=timeout, cwd=cwd)
     return proc.returncode, proc.stderr
 
 
@@ -202,8 +204,8 @@ class TestSelfRegistration(_Base):
             orig = SR.touch
             SR.touch = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom"))
             try:
-                result = MS._with_registration(TR.sessions)(path=d)
-                MS._await_registrations()   # R5: drain the fire-and-forget registration so its
+                result = calls._with_registration(tools_sessions.sessions)(path=d)
+                registration._await_registrations()   # R5: drain the fire-and-forget registration so its
                                             # swallowed failure + D5 notice are observable here
             finally:
                 SR.touch = orig
@@ -401,7 +403,7 @@ class TestPriorStages(_Base):
         self.assertEqual(SR._ENTRY_FIELDS[:6],
                          ("session_id", "started_at", "pid", "repo_root", "last_seen", "phase"))
         self.assertTrue(hasattr(G, "resolve_run") and hasattr(G, "check_write"))
-        self.assertTrue(callable(getattr(MS, "build_server", None)))
+        self.assertTrue(callable(getattr(sdk, "build_server", None)))
 
 
 if __name__ == "__main__":

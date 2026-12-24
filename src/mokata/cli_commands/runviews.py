@@ -783,7 +783,7 @@ def _watch_in_ide(root: str, run: Optional[str], browser: bool) -> int:
     try:
         launched = open_or_focus(root, session, browser=browser, screen="sessions")
     except ImportError:
-        from ..ide.server import INSTALL_LINE
+        from ..ide.serving import INSTALL_LINE
         print(INSTALL_LINE, file=sys.stderr)
         return 3
     except RecordRefused as exc:      # 0.0.29 H-a round 2 (M4): named, never a traceback

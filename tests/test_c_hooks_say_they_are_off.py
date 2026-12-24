@@ -29,6 +29,7 @@ from unittest import mock
 import mokata_emit as E
 from mokata import __version__, perf
 from mokata import hook_cli as H
+from mokata import hook_gate, hook_statusline
 from mokata import plugin_runtime as PR
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -76,7 +77,7 @@ class _Tmp(unittest.TestCase):
         env.update(PATH="", MOKATA_PYTHON_DIRS="", MOKATA_UV_DIRS="", **self.env)
         env.update(extra)
         return subprocess.run([shell or SHELLS[0], str(SHIM)] + args, input=stdin,
-                              capture_output=True, text=True, env=env, cwd=self.d, timeout=300)
+                              capture_output=True, text=True, env=_support.child_env(env), cwd=self.d, timeout=300)
 
 
 @needs_sh
@@ -368,7 +369,7 @@ class FrontDoor(_Tmp):
         p = subprocess.run([sys.executable, "-c",
                             "import sys, mokata_emit; print(sorted(m for m in sys.modules "
                             "if m == 'mokata' or m.startswith('mokata.')))"],
-                           env=dict(os.environ, PYTHONPATH=SRC), capture_output=True, text=True,
+                           env=_support.child_env(dict(os.environ, PYTHONPATH=SRC)), capture_output=True, text=True,
                            timeout=120)
         self.assertEqual("[]", p.stdout.strip(), p.stderr)
 
@@ -447,9 +448,9 @@ class StatusLine(_Tmp):
 
     def test_any_marker_outranks_the_badge(self):
         with mock.patch.dict(os.environ, self.env):
-            self.assertNotIn("hook failing", H._mokata_segment(self.d, None))
+            self.assertNotIn("hook failing", hook_statusline._mokata_segment(self.d, None))
             E.note_hooks_down("gate-guard", "engine-error", "")
-            seg = H._mokata_segment(self.d, None)
+            seg = hook_statusline._mokata_segment(self.d, None)
         self.assertIn("gate-guard hook failing", seg)
         self.assertIn("doctor", seg)
 
@@ -562,7 +563,7 @@ class GateGuardSays(_Tmp):
                 mock.patch("mokata.gate_hook.find_mokata_root", side_effect=OSError(canary)), \
                 mock.patch.object(sys, "stdin", io.StringIO(payload)), \
                 contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
-            rc = H.gate_guard_main([])
+            rc = hook_gate.gate_guard_main([])
         self.assertEqual(0, rc, "still fails open, as ruled")
         msg = json.loads(out.getvalue())["systemMessage"]
         self.assertIn("engine-error, OSError", msg)
@@ -571,7 +572,7 @@ class GateGuardSays(_Tmp):
                          self.marker("gate-guard"))
         with mock.patch.dict(os.environ, self.env), \
                 mock.patch("mokata.gate_hook.find_mokata_root", side_effect=OSError(canary)):
-            code, message, decision = H.pretooluse_verdict({"tool_name": "NotebookEdit",
+            code, message, decision = hook_gate.pretooluse_verdict({"tool_name": "NotebookEdit",
                                                             "cwd": self.d, "tool_input": {
                                                                 "notebook_path": "n.ipynb"}})
         from mokata.ide import gate_door as G

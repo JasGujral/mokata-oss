@@ -39,9 +39,9 @@
     <span class="qo-ph">Go to, search or run a command…</span><kbd>⌘K</kbd>
   </button>
   <!-- 0.0.31 S4 (J13): while the terminal is unlocked this is always here (the server decides) -->
-  <button type="button" id="term-unlocked" class="term-unlocked" aria-label="Terminal unlocked. Lock it now" hidden>Terminal unlocked · Lock</button>
+  <button type="button" id="term-unlocked" class="term-unlocked" aria-label="Lock terminal" title="Terminal unlocked. Lock it now" hidden>Terminal unlocked · Lock</button>
   <span id="term-lock-status" class="term-lock-status small" role="status"></span>
-  <button type="button" id="health-chip" class="health-chip" aria-haspopup="dialog" title="What is missing, degraded or out of sync — and updates"><span id="health-label">health</span> <b id="health-n">…</b></button>
+  <button type="button" id="health-chip" class="health-chip" aria-haspopup="dialog" title="What is missing, degraded or out of sync — and updates"><b id="health-n" hidden></b> <span id="health-label">Health</span></button>
 </header>
 
 <!-- ============ Waiting on you — the ONE place a decision waiting on you is shown ============ -->
@@ -51,7 +51,7 @@
     <span id="wait-n" class="wait-n mono"></span>
     <span id="wait-top" class="wait-top"></span>
     <code id="wait-cmd" class="wait-cmd" hidden></code>
-    <button type="button" id="wait-copy" class="btn ghost small" hidden>Copy</button>
+    <button type="button" id="wait-copy" class="btn small" hidden>Copy</button>
     <span class="spacer"></span>
     <button type="button" id="wait-toggle" class="btn small" aria-expanded="false" aria-controls="wait-list">Show</button>
   </div>
@@ -65,14 +65,14 @@
 <div id="viewing-pop" class="viewing-pop" role="dialog" aria-label="Viewing" hidden>
   <div class="lp-head"><h2>Viewing</h2><span class="spacer"></span><button type="button" id="viewing-close" class="link small">close</button></div>
   <ul class="list views">
-    <li><button type="button" data-view="live" class="view">Uncommitted changes <span class="sub">working tree vs HEAD</span></button></li>
-    <li><button type="button" data-view="session" class="view" id="view-session">This session's changes <span class="sub" id="view-session-sub">no session selected</span></button></li>
-    <li><button type="button" id="viewing-pick" class="view">Pick a session… <span class="sub">every session, on the Sessions screen</span></button></li>
+    <li><button type="button" data-view="live" class="view" aria-label="Uncommitted changes" aria-describedby="view-live-sub">Uncommitted changes <span class="sub" id="view-live-sub">working tree vs HEAD</span></button></li>
+    <li><button type="button" data-view="session" class="view" id="view-session" aria-label="This session's changes" aria-describedby="view-session-sub">This session's changes <span class="sub" id="view-session-sub">no session selected</span></button></li>
+    <li><button type="button" id="viewing-pick" class="view" aria-label="Pick a session" aria-describedby="viewing-pick-sub">Pick a session… <span class="sub" id="viewing-pick-sub">every session, on the Sessions screen</span></button></li>
   </ul>
   <p class="small dim pad-x" id="viewing-between" hidden></p>
   <div class="lp-head"><h2>Live sessions</h2><span class="spacer"></span>
     <button type="button" id="follow" class="follow" aria-pressed="false" title="Follow: open each file a session edits as it edits it">Follow edits</button>
-    <button type="button" id="join-leave" class="link small">leave</button></div>
+    <button type="button" id="join-leave" class="link small">Stop following</button></div>
   <ul id="join-list" class="list join-list"></ul>
   <p class="small dim pad-x">Follow keeps the window on a session, opens its files as they change, and makes it the target of what you send with <b>Send to session</b>.</p>
   <div class="lp-head"><h2>Compare branches</h2></div>
@@ -103,9 +103,9 @@
 <!-- ============ ? — every key (§5.5) ============ -->
 <div id="keys-help" class="qo-overlay" hidden>
   <div class="qo-dialog keys-dialog" role="dialog" aria-modal="true" aria-label="Keyboard">
-    <div class="qo-input-row"><span class="qo-label">Keys</span><span class="dim small">no key here is one your browser keeps for itself</span><span class="spacer"></span><button type="button" class="btn ghost" id="keys-close">Close</button></div>
+    <div class="qo-input-row"><span class="qo-label">Keys</span><span class="dim small">no key here is one your browser keeps for itself</span><span class="spacer"></span><button type="button" class="btn" id="keys-close">Close</button></div>
     <label class="check keys-single"><input type="checkbox" id="single-keys" checked> single-key shortcuts (<kbd>]</kbd> <kbd>j</kbd> <kbd>g</kbd> <kbd>?</kbd> <kbd>.</kbd> …) — turn off if they get in the way of speech input or another tool</label>
-    <div class="qo-results"><table class="keys-table" id="keys-table"></table></div>
+    <div class="qo-results" tabindex="0" role="region" aria-label="Every key"><table class="keys-table" id="keys-table"></table></div>
   </div>
 </div>
 
@@ -127,7 +127,6 @@
       </div>
       <ul id="nav-list" class="nav-list" data-rows></ul>
       <p class="empty" id="nav-empty" hidden></p>
-      <p class="small dim pad-x keys-hint"><kbd>?</kbd> every key · <kbd>]</kbd> <kbd>[</kbd> file · <kbd>j</kbd> <kbd>k</kbd> hunk</p>
     </section>
 
     <!-- ============ Sessions' side: every session, in one list ============ -->
@@ -143,12 +142,11 @@
           <button type="button" class="pill" data-s1filter="nochange" aria-pressed="false">No changes</button>
         </div>
         <div class="s1-tools"><p class="small dim" id="s1-count"></p><span class="spacer"></span>
-          <button type="button" id="s1-clean" class="btn ghost small" title="Remove every merged, clean session worktree — you approve it (Sessions › Worktree)">Clean merged</button></div>
+          <button type="button" id="s1-clean" class="btn small" title="Remove every merged, clean session worktree — you approve it (Sessions › Worktree)">Clean merged</button></div>
       </div>
       <ul id="s1-rows" class="list s1-rows" data-rows></ul>
       <p class="empty" id="s1-empty" hidden></p>
-      <button type="button" id="s1-more" class="btn ghost s1-more-btn" hidden>Show more</button>
-      <p class="small dim pad-x keys-hint"><kbd>&lt;</kbd> <kbd>&gt;</kbd> switch · <kbd>!</kbd> most urgent</p>
+      <button type="button" id="s1-more" class="btn s1-more-btn" hidden>Show more</button>
     </section>
 
     <!-- ============ Code's side: Files · Search · Outline ============ -->
@@ -165,9 +163,10 @@
         </div>
         <input id="tree-filter" class="filter-input" placeholder="filter files" aria-label="filter files">
         <div class="tree-tools" role="toolbar" aria-label="explorer">
-          <button type="button" class="btn ghost small" id="tree-expand" title="Open every visible closed folder (press again for one level deeper)">Expand all</button>
-          <button type="button" class="btn ghost small" id="tree-collapse" title="Close every open folder">Collapse all</button>
+          <button type="button" class="btn small" id="tree-expand" title="Open every visible closed folder (press again for one level deeper)">Expand all</button>
+          <button type="button" class="btn small" id="tree-collapse" title="Close every open folder">Collapse all</button>
           <label class="check" title="Show a chain of single-child folders as one row"><input type="checkbox" id="tree-compact"> compact</label>
+          <label class="check" title="Also list the files git ignores"><input type="checkbox" id="tree-ignored"> ignored</label>
         </div>
         <div class="tree-job small dim" id="tree-job" role="status" hidden></div>
         <ul id="tree" class="tree" data-rows></ul>
@@ -220,10 +219,11 @@
         <div class="s1-titlerow">
           <h2 id="s1-title" class="s1-title"></h2>
           <span class="spacer"></span>
-          <button type="button" id="s1-review" class="btn" title="open everything this session changed in Review">Review changes</button>
-          <button type="button" id="s1-resume" class="btn ghost" title="copy the command that resumes this session">Copy resume command</button>
+          <button type="button" id="s1-review" class="btn primary" title="open everything this session changed in Review">Review changes</button>
+          <button type="button" id="s1-resume" class="btn" title="copy the command that resumes this session">Copy resume command</button>
         </div>
-        <p id="s1-meta" class="small dim mono"></p>
+        <p id="s1-line" class="s1-line"></p>
+        <details class="s1-details"><summary>Details</summary><p id="s1-meta" class="small dim mono"></p></details>
         <!-- the focused run's lifecycle (C5) -->
         <div id="lifecycle" class="lc-strip" aria-label="run lifecycle" hidden>
           <button type="button" id="lc-run" class="lc-run mono" title="open the run's plan and spec"></button>
@@ -248,11 +248,12 @@
         <span id="cur-status" class="st-badge"></span>
         <span class="spacer"></span>
         <span id="hunk-count" class="dim small"></span>
-        <button type="button" id="explain-changes" class="btn ghost" title="ask Claude Code for a cited page explaining these changes (Review › Explain)">Explain changes</button>
-        <button type="button" id="send-diff" class="btn ghost" title="send this file's uncommitted diff to the session's next turn">Send diff to session</button>
-        <button type="button" id="open-nav" class="btn ghost" title="open this file in Code (e)">Open file</button>
+        <button type="button" id="explain-changes" class="btn primary" title="ask Claude Code for a cited page explaining these changes (Review › Explain)">Explain changes</button>
+        <button type="button" id="send-diff" class="btn" title="send this file's uncommitted diff to the session's next turn">Send to session</button>
+        <button type="button" id="open-nav" class="btn" title="open this file in Code (e)">Open file</button>
         <button type="button" id="mark-seen" class="btn">Mark seen · next</button>
       </div>
+      <p id="proof-line" class="proof-line" aria-live="polite"></p>
       <p id="rv-next" class="rv-next small" hidden></p>
       <div class="scroll" id="review-scroll">
         <div id="review-done" class="review-done" role="status" tabindex="-1" hidden></div>
@@ -285,7 +286,7 @@
         <button type="button" id="send-ctx" class="pill-link" title="send the selected lines (or the whole file) to the session's next turn">Send to session</button>
         <button type="button" id="as-diff" class="pill-link" hidden>view as diff</button>
       </div>
-      <div class="scroll code-scroll" id="code-scroll">
+      <div class="scroll code-scroll" id="code-scroll" tabindex="0" role="region" aria-label="Source">
         <p class="empty big" id="code-empty">Open a file from Files, ⌘P, or a reference.</p>
         <p class="note" id="code-note" hidden></p>
         <div id="code" class="code" aria-label="file contents"></div>
@@ -301,9 +302,9 @@
     <!-- ============ the graph (C3) — opened over a screen by "Expand graph"; Esc returns ============ -->
     <section id="view-graph" class="view-pane" role="region" aria-label="Graph" hidden>
       <div class="bar">
-        <button type="button" id="g-back" class="btn ghost" title="back to where you were (Esc)">← Back</button>
+        <button type="button" id="g-back" class="btn" title="back to where you were (Esc)">← Back</button>
         <div class="tabs-inline" role="radiogroup" aria-label="graph view">
-          <button type="button" class="pill" data-gview="ripple" role="radio" aria-checked="true" title="What is affected if this symbol changes — callers, ring by ring, and the tests that reach them">What breaks</button>
+          <button type="button" class="pill" data-gview="ripple" role="radio" aria-checked="true" title="What is affected if this symbol changes — callers, ring by ring, and the tests that cover them">Impact</button>
           <button type="button" class="pill" data-gview="focus" role="radio" aria-checked="false" title="One step each way: its callers (left) and what it calls (right)">Who calls</button>
           <button type="button" class="pill" data-gview="path" role="radio" aria-checked="false" title="The shortest chain of calls from one symbol to another">Path</button>
         </div>
@@ -313,13 +314,13 @@
         <span id="g-to-wrap" hidden>→ <label for="g-to" class="sr-only">to symbol</label><span class="g-pick"><input id="g-to" class="g-input" placeholder="to function or class" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="g-sug"></span></span>
         <div class="check">depth <div class="combo" id="g-depth" data-label="depth" data-options="1,2,3,4,5" data-value="2"></div></div>
         <button type="button" id="g-go" class="btn">Show</button>
-        <button type="button" id="g-help" class="btn ghost" title="How the graph works" aria-label="How the graph works" aria-expanded="false" aria-controls="g-guide">?</button>
+        <button type="button" id="g-help" class="btn" title="How the graph works" aria-label="Graph help" aria-expanded="false" aria-controls="g-guide">?</button>
       </div>
       <p id="g-hint" class="small dim g-hint"></p>
       <div class="graph-wrap">
         <div class="graph-stage">
           <ul id="g-sug" class="g-sug" role="listbox" aria-label="symbols" hidden></ul>
-          <div id="cy" class="cy" role="img" aria-label="graph"></div>
+          <div id="cy" class="cy" role="img" aria-label="graph" aria-describedby="g-list-h"></div>
           <div id="g-empty" class="empty big g-start">
             <h3>Pick a symbol to start</h3>
             <p id="g-empty-text" class="small"></p>
@@ -348,10 +349,10 @@
             </ol>
             <h3>The views</h3>
             <dl class="g-views">
-              <dt>What breaks</dt><dd>“If I change this, what else is affected?” The symbol sits in the middle;
+              <dt>Impact</dt><dd>“If I change this, what else is affected?” The symbol sits in the middle;
                 each ring further out is one more hop of callers. Tests sit on the outer ring.</dd>
               <dt>Who calls</dt><dd>One step each way: who calls it (left) and what it calls (right).</dd>
-              <dt>Path</dt><dd>“How does A reach B?” The shortest chain of calls between two symbols.</dd>
+              <dt>Path</dt><dd>“How does A get to B?” The shortest chain of calls between two symbols.</dd>
               <dt>Untested only</dt><dd>The caller chains into the symbol that <b>no test</b> runs —
                 where a change could break something unnoticed.</dd>
             </dl>
@@ -359,7 +360,7 @@
             <ul class="g-read">
               <li><span class="lg-edge solid"></span> solid arrow — the call graph proved this call or import.</li>
               <li><span class="lg-edge dashed"></span> dashed arrow — only a name match (a hint, not proof).</li>
-              <li><span class="lg-dot amber"></span> amber dot — on a chain no test reaches.</li>
+              <li><span class="lg-dot amber"></span> amber dot — on a chain no test covers.</li>
               <li><span class="lg-dot test"></span> ringed dot — a test.</li>
               <li><b>depth</b> — how many hops out to look. Start at 2; raise it to see further,
                 lower it if the picture gets crowded.</li>
@@ -372,7 +373,11 @@
           <p id="g-summary" class="small"></p>
           <h3 id="g-chains-h" hidden>Paths no test runs</h3>
           <ul id="g-chains" data-rows class="g-chains"></ul>
-          <div id="g-sel" class="g-sel" hidden></div>
+          <div id="g-sel" class="g-sel" aria-live="polite" hidden></div>
+          <section id="g-list-sec" class="g-list-sec" aria-labelledby="g-list-h" hidden>
+            <h3 id="g-list-h">Nodes and edges</h3>
+            <ul id="g-list" class="g-list" aria-labelledby="g-list-h"></ul>
+          </section>
           <p id="g-note" class="small dim"></p>
         </aside>
       </div>
@@ -430,14 +435,14 @@
       </div>
       <div id="ipane-impact" role="tabpanel" aria-labelledby="itab-impact">
         <div class="insp-block">
-          <h2>Blast radius</h2>
+          <h2>Impact</h2>
           <div id="insp-sym" class="mono big-sym"></div>
           <div id="insp-chips" class="chips"></div>
           <div class="combo" id="insp-pick" data-label="changed symbol" data-placeholder="find a changed symbol…" hidden></div>
         </div>
         <div class="insp-block"><h3>Called by</h3><ul id="insp-callers" data-rows class="refs"></ul></div>
         <div class="insp-block"><h3>Covered by</h3><p id="insp-notests" class="warn" hidden></p><ul id="insp-tests" data-rows class="refs"></ul></div>
-        <div class="insp-block"><h3>Reaches (blast radius)</h3><ul id="insp-blast" data-rows class="refs"></ul></div>
+        <div class="insp-block"><h3>Impact</h3><ul id="insp-blast" data-rows class="refs"></ul></div>
         <button type="button" id="insp-ripple" class="btn wide">Expand graph</button>
         <p class="small dim">Each link says where it comes from: <b class="b-struct">call graph</b> when the graph proved it, <b class="b-lex">name match</b> when it could only match the name.</p>
       </div>
@@ -467,18 +472,19 @@
   <div id="term-split" class="term-split"></div>
   <div class="term-bar">
     <button type="button" id="term-claude" class="btn">claude</button>
-    <button type="button" id="term-shell" class="btn ghost">shell</button>
+    <button type="button" id="term-shell" class="btn">shell</button>
     <div id="term-tabs" class="term-tabs" role="tablist" aria-label="Terminals" hidden></div>
     <span id="term-state" class="term-state small"></span>
+    <span id="term-leave" class="small dim">Ctrl+` goes back to the page</span>
     <span class="spacer"></span>
-    <button type="button" id="term-close" class="btn ghost" hidden>Close</button>
+    <button type="button" id="term-close" class="btn" hidden>Close</button>
   </div>
   <!-- 0.0.30 F1b (J17) + 0.0.31 S4 (J3, J13): the passphrase unlocks the terminal (B's masked field) -->
   <div id="term-pass" class="term-pass" hidden>
     <p id="term-pass-note" class="small" hidden></p>
     <p id="term-pass-why" class="small">The embedded terminal needs your approval passphrase once per window session; it locks again after 10 minutes without typing or when you press Lock, a running program keeps running, and closing the window ends its terminals after 45 seconds. While it is unlocked, an agent driving your browser, or another process running as you, can use it, and the terminal is a shell the gates do not see.</p>
   </div>
-  <div id="term-screen" class="term-screen mono" tabindex="0" data-keys="text" aria-label="terminal output and input">
+  <div id="term-screen" class="term-screen mono" tabindex="0" data-keys="text" aria-label="Terminal" aria-describedby="term-leave">
   </div>
 </section>
 
@@ -489,7 +495,7 @@
       <span class="qo-label" id="hp-label">Health</span>
       <span class="dim small" id="hp-sub">what is missing, degraded or out of sync</span>
       <span class="spacer"></span>
-      <button type="button" class="btn ghost" id="hp-close" aria-label="Close">Close</button>
+      <button type="button" class="btn" id="hp-close" aria-label="Close">Close</button>
     </div>
     <div class="qo-results hp-body">
       <section id="hp-welcome" class="hp-sec" aria-label="Get started" hidden></section>
@@ -510,7 +516,7 @@
           <pre class="mono cmd" id="hp-cmd"></pre>
           <p class="small dim" id="hp-cmd-why"></p>
           <div class="row"><button type="button" class="btn" id="hp-run" hidden>Update now</button>
-            <button type="button" class="btn ghost small" id="hp-copy">Copy</button></div>
+            <button type="button" class="btn small" id="hp-copy">Copy</button></div>
           <div id="hp-delta" class="small" hidden></div>
           <div id="hp-then" class="small" hidden></div>
         </div>

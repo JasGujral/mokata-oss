@@ -63,7 +63,7 @@ pins both halves against a transcript taken before this stage. Nor is any of thi
 preflight: a script may not be its own grader, and `release.sh` is untouched.
 
 WHY A GREEN RUN IS NOT THIS FILE'S DELIVERABLE (§7i). Every class here is shown RED against a
-mutated subject; `tests/_b1_mutants.sh` is the driver and the stage report pastes the failures. A
+mutated subject; its mutant driver (deleted at 0.0.32 M0) is the driver and the stage report pastes the failures. A
 harness that has only ever seen a healthy tree grades nothing, and 0.0.18's close booked that exact
 shape twice on one release.
 
@@ -213,7 +213,7 @@ def _run_modules(root, modules):
     proc = subprocess.run([sys.executable, "-m", "unittest", *names],
                           cwd=os.path.join(root, "tests"),
                           stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                          env=_child_env())
+                          env=_support.child_env(_child_env()))
     output = _redact(proc.stdout + proc.stderr)
     ran = re.search(r"^Ran (\d+) tests?", output, re.MULTILINE)
     skipped = re.search(r"skipped=(\d+)", output)
@@ -229,7 +229,7 @@ def _inventory(root):
     proc = subprocess.run([sys.executable, os.path.join(root, "tests", "skip_inventory.py"),
                            "--json"],
                           cwd=root, stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                          env=_child_env())
+                          env=_support.child_env(_child_env()))
     if proc.returncode != 0:
         raise RuntimeError(_redact(proc.stdout + proc.stderr))
     return json.loads(proc.stdout)
@@ -722,7 +722,7 @@ class TestTheSyncHarnessGradesTheSubjects(unittest.TestCase):
                            capture_output=True, text=True, env=_child_env())
         proc = subprocess.run(
             _support.bash_argv(_support.as_posix(SYNC_SH), _support.as_posix(dest)),
-            stdin=subprocess.DEVNULL, capture_output=True, text=True, env=_child_env())
+            stdin=subprocess.DEVNULL, capture_output=True, text=True, env=_support.child_env(_child_env()))
         cls.mirror = dest
         cls.build_rc = proc.returncode
         cls.build_log = _redact(proc.stdout + proc.stderr)
@@ -855,6 +855,8 @@ class TestTheBoundaryIsUnchangedByThisStage(unittest.TestCase):
         "editors/vscode/out", "push-to-github.command", "scripts/check-tracker-tables.py",
         "scripts/release.sh", "scripts/sync-public.sh", "scripts/verify-mirror.sh", "site",
         "/.worktreeinclude",                                   # 0.0.29 D9 (lane C)
+        "/requirements/tsc/node_modules",                      # 0.0.32 P0I: narrower (the tsc job's install)
+        "/requirements/axe/node_modules",                      # 0.0.32 H5b: narrower (the e2e jobs' axe install)
     })
 
     #: `INTERNAL_PATHS=( … )`, at `b9b203b`, plus `scripts/verify-mirror.sh` at 0.0.21 stage 02.
@@ -866,6 +868,8 @@ class TestTheBoundaryIsUnchangedByThisStage(unittest.TestCase):
         "release-backup-*", "scripts/check-tracker-tables.py", "scripts/release.sh",
         "scripts/sync-public.sh", "scripts/verify-mirror.sh", "site",
         ".worktreeinclude",                                    # 0.0.29 D9 (lane C)
+        "requirements/tsc/node_modules",                       # 0.0.32 P0I: narrower (the tsc job's install)
+        "requirements/axe/node_modules",                       # 0.0.32 H5b: narrower (the e2e jobs' axe install)
     })
 
     def setUp(self):

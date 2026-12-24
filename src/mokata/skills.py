@@ -1011,6 +1011,8 @@ _SKILLS: List[Skill] = [
             "spelling a deferred marker, and the way to widen it is `spec_amend`, which stages a proposal. "
             "Write down what you are NOT building, in the words the code would use — a deferral "
             "you do not declare is a deferral nothing can enforce."
+            " Send what this change will NOT do as `non_goals`, one item each (`[]` when "
+            "there is nothing): the emit refuses a spec without the key."
             + SPEC_AWARENESS_CLAUSE
             + SPEC_QUALITY_LOOP
             + UPGRADE_U_CHANGE_FORM

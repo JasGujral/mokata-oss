@@ -20,6 +20,7 @@ import _support  # noqa: F401  (puts src/ on the path)
 import _mcp_sdk
 
 from mokata.mcp import server as MS  # noqa: E402
+from mokata.mcp import sdk
 from mokata.mcp.registry import TOOLS  # noqa: E402
 
 SRC = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "src", "mokata"))
@@ -96,7 +97,7 @@ _INTERNAL_ID = re.compile(
 
 
 def _tools():
-    return MS.build_server()._tool_manager.list_tools()
+    return sdk.build_server()._tool_manager.list_tools()
 
 
 def _kind():
@@ -232,10 +233,10 @@ class TestI2_CallerFaultIsRefusedNotError(unittest.TestCase):
         ("tools_evidence", "evidence_commit"):
             "the run's machine-local ledger or evidence cannot be read whole",
         ("tools_ide", "ide_open"): "the running IDE window did not accept the open",
-        ("tools_read", "review_record"): "the verdict could not be written (storage fault)",
-        ("tools_read", "progress_mark"): "the stage mark could not be written (storage fault)",
-        ("tools_read", "run_finish"): "the finish event could not be written (storage fault)",
-        ("tools_read", "working_set"): "the working set could not be read (storage fault)",
+        ("tools_review", "review_record"): "the verdict could not be written (storage fault)",
+        ("tools_runs", "progress_mark"): "the stage mark could not be written (storage fault)",
+        ("tools_runs", "run_finish"): "the finish event could not be written (storage fault)",
+        ("tools_runs", "working_set"): "the working set could not be read (storage fault)",
         ("tools_share", "vault_push"):
             "VaultError mixes vault faults with caller faults and its text names the value; "
             "splitting it is disclosed as a Low, not done here",

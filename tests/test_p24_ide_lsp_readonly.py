@@ -238,7 +238,7 @@ class UntrustedMeansNoProcess(_Repo):
 
 def boot(root, tty=False, demo=False):
     from starlette.testclient import TestClient
-    from mokata.ide.server import AppState, build_app
+    from mokata.ide.server import build_app; from mokata.ide.appstate import AppState
     state = AppState(root, TOKEN, PORT, None, demo, False, approve_here=False)
     if tty:
         state.approve_tty = (True, "")

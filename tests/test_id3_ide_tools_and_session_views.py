@@ -243,7 +243,8 @@ class TheReplayScrubberIsDeletedNotHidden(_Repo):
 
 def _client(root, demo=False, token="tok", port=9999):
     from starlette.testclient import TestClient
-    from mokata.ide.server import AppState, build_app
+    from mokata.ide.server import build_app
+    from mokata.ide.appstate import AppState
     state = AppState(root, token, port, None, demo)
     return TestClient(build_app(state), base_url=f"http://127.0.0.1:{port}"), state
 
@@ -507,7 +508,7 @@ class ThePageHasTheSessionsMode(unittest.TestCase):
     def test_the_sessions_tab_list_waiting_bar_and_script_are_served(self):
         """UX-SIMPLIFY: Sessions is a top tab whose list sits in the side panel; what waits on a
         human is the ONE waiting bar in the top bar (no needs-you strip, no time-lapse range)."""
-        from mokata.ide.server import STATIC_FILES
+        from mokata.ide.web import STATIC_FILES
         html = (STATIC / "index.html").read_text(encoding="utf-8")
         for needle in ('id="tab-sessions"', 'id="panel-sessions"', 'id="s1-rows"', 'id="waiting"',
                        '/static/sessions.js'):

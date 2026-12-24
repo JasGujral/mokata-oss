@@ -76,7 +76,10 @@ _REENTRY_PHRASES = ("re-entry:", "ALREADY at origin", "already PASSED", "CONVERG
 _OVERRIDES = r'''
 # ---- test harness overrides (tests/test_a1_release_sh_converges.py) -------------------------------
 __trace() { printf '%s\n' "$*" >> "$A1_TRACE"; }
-run_test_preflight()          { __trace "PREFLIGHT run_test_preflight"; }
+run_test_preflight()          { __trace "PREFLIGHT run_test_preflight $1"; }
+# 0.0.32 M0: the order is DERIVED by `shard_tests.py legs` (graded in tests/test_m0_cut_legs.py);
+# this tree carries no suite to cost, so the harness fixes one order and grades what follows it.
+leg_order()                   { printf '%s\n' public hostile absent present; }
 run_hostile_path_preflight()  { __trace "PREFLIGHT run_hostile_path_preflight"; }
 run_public_subset_preflight() { __trace "PREFLIGHT run_public_subset_preflight"; }
 verify_branch_protection()    { __trace "GATE verify_branch_protection"; }
@@ -117,13 +120,15 @@ case "$1 $2" in
   "run list")    if [ -f "$S/run" ]; then cat "$S/run"; exit 0; fi; exit 1 ;;
 esac
 if [ "$1" = "api" ]; then
-  method=GET; path=""; desc=""; state=""
+  method=GET; path=""; desc=""; state=""; ctx=""; jq=""
   shift
   while [ "$#" -gt 0 ]; do
     case "$1" in
       -X) method="$2"; shift ;;
-      -f) case "$2" in description=*) desc="${2#description=}" ;; state=*) state="${2#state=}" ;; esac; shift ;;
-      --jq|--paginate) [ "$1" = "--jq" ] && shift ;;
+      -f) case "$2" in description=*) desc="${2#description=}" ;; state=*) state="${2#state=}" ;;
+                         context=*) ctx="${2#context=}" ;; esac; shift ;;
+      --jq) jq="$2"; shift ;;
+      --paginate) ;;
       *) [ -z "$path" ] && path="$1" ;;
     esac
     shift
@@ -131,11 +136,12 @@ if [ "$1" = "api" ]; then
   case "$method $path" in
     "POST repos/"*"/statuses/"*)
       [ -f "$S/statuses-unwritable" ] && exit 1
-      sha="${path##*/}"; printf '%s\t%s\n' "$state" "$desc" > "$S/status-$sha"; exit 0 ;;
+      sha="${path##*/}"; printf '%s\t%s\n' "$state" "$desc" > "$S/status-$sha-${ctx##*/}"; exit 0 ;;
     "GET repos/"*"/commits/"*"/statuses"*)
       [ -f "$S/statuses-unreadable" ] && exit 1
       sha="${path#*/commits/}"; sha="${sha%%/*}"
-      if [ -f "$S/status-$sha" ]; then cat "$S/status-$sha"; else printf '\t\n'; fi; exit 0 ;;
+      leg="${jq#*release-preflight/}"; leg="${leg%%\"*}"
+      if [ -f "$S/status-$sha-$leg" ]; then cat "$S/status-$sha-$leg"; else printf '\t\n'; fi; exit 0 ;;
     "GET repos/"*"/issues/"*"/events"*)
       [ -f "$S/events-unreadable" ] && exit 1
       cat "$S/events" 2>/dev/null; exit 0 ;;
@@ -318,6 +324,9 @@ class TheCloseReasonIsReadNotInferred(unittest.TestCase):
 
 
 # ============================================================== 1 · re-entry, driven end to end
+_LEGS = ("public", "hostile", "absent", "present")
+
+
 class _ReleaseHarness(_Git):
     """A synthetic dev repo carrying an INSTRUMENTED copy of the real `release.sh`, a mirror
     checkout, two local bare remotes and a fake `gh`. See the module docstring.
@@ -381,9 +390,25 @@ class _ReleaseHarness(_Git):
     def push_master(self):
         self.git("push", "-q", "origin", "master", cwd=self.dev)
 
-    def record(self, sha, state="success", names=None):
-        self.write(os.path.join(self.state, f"status-{sha}"),
-                   f"{state}\tpreflight passed at {names or sha}\n")
+    def want(self, leg, sha):
+        """The description release.sh writes for `leg` at `sha` — computed by ITS OWN functions,
+        in the harness's tree, with the run's interpreter and mirror (the key's other halves)."""
+        funcs = os.path.join(self.tmp(), "legs.sh")
+        self.write(funcs, _pure(("leg_description", "leg_jsonschema", "leg_key"), _read(self.release_script)))
+        proc = subprocess.run(
+            _support.bash_argv("-c", f"source '{_support.as_posix(funcs)}'; "
+                                     f'leg_description {leg} "$(leg_key {leg} {sha})" {sha}'),
+            cwd=self.dev, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+            env={**_hermetic_git.git_env(), "PYTHON": sys.executable, "PUB_CHECKOUT": self.mirror})
+        assert proc.returncode == 0, proc.stderr
+        return proc.stdout.strip()
+
+    def record(self, sha, state="success", names=None, legs=_LEGS):
+        for leg in legs:
+            want = self.want(leg, sha)
+            if names:
+                want = want.rsplit(" at ", 1)[0] + " at " + names
+            self.write(os.path.join(self.state, f"status-{sha}-{leg}"), f"{state}\t{want}\n")
 
     def publish_and_merge(self):
         """The mirror as a run that died AFTER the merge leaves it: the release content is on
@@ -435,8 +460,11 @@ class _ReleaseHarness(_Git):
         return _read(self.gh_log).splitlines() if os.path.exists(self.gh_log) else []
 
 
-_PREFLIGHTS = ["PREFLIGHT run_test_preflight", "PREFLIGHT run_hostile_path_preflight",
-               "PREFLIGHT run_public_subset_preflight"]
+#: The legs in the harness's fixed order (its `leg_order`), each run once.
+_PREFLIGHTS = ["PREFLIGHT run_public_subset_preflight", "PREFLIGHT run_hostile_path_preflight",
+               "PREFLIGHT run_test_preflight absent", "PREFLIGHT run_test_preflight present"]
+#: Asked once per cut whose master is not yet at HEAD: the branch that carries the leg records.
+_BRANCH_CONFIRM_PREFIX = "CONFIRM Push HEAD to origin preflight/"
 _GATES = ["GATE verify_branch_protection", "GATE verify_mirror_gate",
           "GATE verify_disclosure_resolves", "GATE verify_gain_verdict",
           "GATE verify_codeql_baseline"]
@@ -453,12 +481,16 @@ class ReEntryIsDerivedFromTheRemotes(_ReleaseHarness, unittest.TestCase):
 
     def test_release_sh_has_no_resume_a_fresh_run_takes_todays_preflight_path(self):
         """NEGATIVE. Nothing on the remote proves anything: master at origin is the PREVIOUS
-        commit. The three preflights run, in order, the record is never even asked for, and the
-        run prints none of the new re-entry lines — so this path is the one that existed before."""
-        proc = self.run_release(answers=("no",))
+        commit. The four legs run, in order; with the record branch declined no record is even
+        asked for, and the run prints none of the re-entry lines."""
+        proc = self.run_release(answers=("no", "no"))
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertEqual(self.traced("PREFLIGHT"), _PREFLIGHTS)
-        self.assertEqual(self.traced("CONFIRM"), ["CONFIRM Push master?"])
+        confirms = self.traced("CONFIRM")
+        self.assertEqual(len(confirms), 2, confirms)
+        self.assertTrue(confirms[0].startswith(_BRANCH_CONFIRM_PREFIX), confirms)
+        self.assertEqual(confirms[1], "CONFIRM Push master?")
+        self.assertIn("no leg can be recorded", proc.stdout)
         self.assertTrue(proc.stdout.rstrip().endswith("stopped."), proc.stdout[-400:])
         self.assertFalse([c for c in self.gh_calls() if "statuses" in c],
                          "a fresh run asked for a preflight record it cannot have")
@@ -473,7 +505,8 @@ class ReEntryIsDerivedFromTheRemotes(_ReleaseHarness, unittest.TestCase):
         self.record(self.head)
         proc = self.run_release(answers=("no",))
         self.assertEqual(self.traced("PREFLIGHT"), [], proc.stdout)
-        self.assertIn("remote fact: commit status 'mokata/release-preflight'", proc.stdout)
+        for leg in _LEGS:
+            self.assertIn(f"remote fact: status 'mokata/release-preflight/{leg}' = success", proc.stdout)
         self.assertIn(self.head, proc.stdout, "the skip must name the sha it was proven at")
         self.assertNotIn("CONFIRM Push master?", self.traced("CONFIRM"))
         self.assertIn("master is ALREADY at origin", proc.stdout)
@@ -494,7 +527,7 @@ class ReEntryIsDerivedFromTheRemotes(_ReleaseHarness, unittest.TestCase):
         self.push_master()
         proc = self.run_release(answers=("no",))
         self.assertEqual(self.traced("PREFLIGHT"), _PREFLIGHTS)
-        self.assertIn("records no 'mokata/release-preflight' status on it", proc.stdout)
+        self.assertIn("records no 'mokata/release-preflight/present' status on HEAD", proc.stdout)
 
     def test_release_sh_has_no_resume_a_record_naming_another_sha_runs_preflight(self):
         """The comparison is explicit, not left to the URL: a success whose description names a
@@ -503,7 +536,25 @@ class ReEntryIsDerivedFromTheRemotes(_ReleaseHarness, unittest.TestCase):
         self.record(self.head, names="0" * 40)
         proc = self.run_release(answers=("no",))
         self.assertEqual(self.traced("PREFLIGHT"), _PREFLIGHTS)
-        self.assertIn("does not name HEAD", proc.stdout)
+        self.assertIn("is for another sha, tier file, interpreter or environment", proc.stdout)
+
+    def test_a_leg_proven_at_HEAD_is_skipped_and_only_the_others_run(self):
+        """R5: the record is PER LEG. Three legs passed at HEAD before a fourth redded; the re-run
+        at the same sha pays only the fourth."""
+        self.push_master()
+        self.record(self.head, legs=("public", "hostile", "absent"))
+        proc = self.run_release(answers=("no",))
+        self.assertEqual(self.traced("PREFLIGHT"), ["PREFLIGHT run_test_preflight present"], proc.stdout)
+
+    def test_a_record_for_another_environment_runs_the_leg(self):
+        """The key holds the interpreter: a record written under another Python is OTHER-KEY."""
+        self.push_master()
+        for leg in _LEGS:
+            want = self.want(leg, self.head)
+            other = want.split(" key ")[0] + " key " + "f" * 16 + " at " + self.head
+            self.write(os.path.join(self.state, f"status-{self.head}-{leg}"), f"success\t{other}\n")
+        proc = self.run_release(answers=("no",))
+        self.assertEqual(self.traced("PREFLIGHT"), _PREFLIGHTS)
 
     def test_release_sh_has_no_resume_a_record_that_is_not_success_runs_preflight(self):
         self.push_master()
@@ -523,23 +574,44 @@ class ReEntryIsDerivedFromTheRemotes(_ReleaseHarness, unittest.TestCase):
         self.assertIn("could not be read", proc.stdout)
 
     def test_release_sh_has_no_resume_the_record_is_written_only_after_the_preflight_and_the_push(self):
-        """The record is what a later run will trust, so it is written at the last moment it is
-        true: every preflight passed at HEAD, and HEAD is on origin."""
-        proc = self.run_release(answers=("yes", "no"))
+        """The record is what a later run will trust, so each leg's is written the moment it is
+        true: that leg passed at HEAD, and HEAD is on origin (the record branch). The branch goes
+        once master holds HEAD; the records stay on the commit."""
+        proc = self.run_release(answers=("yes", "yes", "no"))
         self.assertEqual(self.traced("PREFLIGHT"), _PREFLIGHTS, proc.stdout + proc.stderr)
         posts = [c for c in self.gh_calls() if c.startswith("api -X POST")]
-        self.assertEqual(1, len(posts), self.gh_calls())
-        self.assertIn(f"statuses/{self.head}", posts[0])
-        self.assertIn(f"description=preflight passed at {self.head}", posts[0])
+        self.assertEqual(4, len(posts), self.gh_calls())
+        for post, leg in zip(posts, _LEGS):
+            self.assertIn(f"statuses/{self.head}", post)
+            self.assertIn(f"context=mokata/release-preflight/{leg}", post)
+            self.assertIn(f"description={self.want(leg, self.head)}", post)
         self.assertEqual(self.sha("master", cwd=self.dev_bare), self.head)
-        # and a re-run now derives it
+        branches = self.git("for-each-ref", "--format=%(refname)", "refs/heads", cwd=self.dev_bare).stdout
+        self.assertNotIn("preflight/", branches, "the record branch outlived the master push")
+        # and a re-run now derives every leg
         proc = self.run_release(answers=("no",))
         self.assertEqual(self.traced("PREFLIGHT"), [], proc.stdout)
 
+    def test_a_leg_that_redded_records_nothing_and_the_green_ones_before_it_stay(self):
+        """A leg that fails exits the cut BEFORE its record; the legs before it were recorded."""
+        self.write(os.path.join(self.dev, "scripts", "release.sh"),
+                   _read(os.path.join(self.dev, "scripts", "release.sh")).replace(
+                       'run_test_preflight()          { __trace "PREFLIGHT run_test_preflight $1"; }',
+                       'run_test_preflight()          { __trace "PREFLIGHT run_test_preflight $1"; '
+                       '[ "$1" = "present" ] || return 0; echo "REFUSING TO RELEASE: red" >&2; exit 1; }'))
+        self.git("commit", "-qam", "harness: present leg reds", cwd=self.dev)
+        self.head = self.sha("HEAD", cwd=self.dev)
+        proc = self.run_release(answers=("yes",))
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        posts = [c for c in self.gh_calls() if c.startswith("api -X POST")]
+        self.assertEqual([f"context=mokata/release-preflight/{leg}" in p for p, leg in
+                          zip(posts, ("public", "hostile", "absent"))], [True] * 3, posts)
+        self.assertEqual(3, len(posts), posts)
+
     def test_release_sh_has_no_resume_a_failed_record_write_is_loud_and_not_fatal(self):
         self.write(os.path.join(self.state, "statuses-unwritable"), "")
-        proc = self.run_release(answers=("yes", "no"))
-        self.assertIn("could not record the preflight", proc.stderr)
+        proc = self.run_release(answers=("yes", "yes", "no"))
+        self.assertIn("could NOT be recorded", proc.stderr)
         self.assertIn("CONFIRM Release branch", " ".join(self.traced("CONFIRM")),
                       "a failed record write stopped the cut")
 
@@ -547,7 +619,7 @@ class ReEntryIsDerivedFromTheRemotes(_ReleaseHarness, unittest.TestCase):
         """⭐ P22's answer as an assertion. Master pushed and preflighted, the PR merged, both tags
         published: re-running the ONE command converges — no confirm is asked, nothing is pushed,
         and EVERY step of the tail the 0.0.21 hand-finish skipped runs. FAIL-ON-OLD: the old script
-        re-runs all three preflights and stops at the "Push master?" confirm."""
+        re-runs every preflight and stops at the "Push master?" confirm."""
         self.push_master()
         self.record(self.head)
         self.publish_and_merge()
@@ -556,7 +628,10 @@ class ReEntryIsDerivedFromTheRemotes(_ReleaseHarness, unittest.TestCase):
         proc = self.run_release(answers=())
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertEqual(self.traced("CONFIRM"), [], "a converged re-run asked a question")
-        self.assertEqual(self.traced("PREFLIGHT"), [])
+        # 0.0.32 M0: the public-subset leg's key holds the MIRROR'S TAG SET (that leg reads it), and
+        # this cut's own tag changed it after the leg was recorded — so that one leg, and only it,
+        # runs again. Every other leg is proven at HEAD by its record.
+        self.assertEqual(self.traced("PREFLIGHT"), ["PREFLIGHT run_public_subset_preflight"])
         self.assertEqual(self.traced("GATE"), _GATES)
         tail = self.traced("TAIL")
         for step in ("TAIL verify_versions the dev checkout (HEAD)",
@@ -617,7 +692,7 @@ class ThereIsNoWayToTalkPastThePreflight(unittest.TestCase):
                          ["1"])
 
     def test_release_sh_has_no_resume_the_skip_rests_on_a_remote_read_and_nothing_local(self):
-        body = RR.shell_function_source(self.text, "read_preflight_record")
+        body = RR.shell_function_source(self.text, "read_leg_record")
         self.assertIn('gh api "repos/${DEV_REPO}/commits/$1/statuses', body)
         for local in ("cat ", "< ", "[ -f", "mktemp", ".mokata"):
             self.assertNotIn(local, "\n".join(ln for _n, ln in RR.code_lines(body)))
@@ -627,15 +702,16 @@ class ThereIsNoWayToTalkPastThePreflight(unittest.TestCase):
         self.addCleanup(shutil.rmtree, tmp, True)
         path = os.path.join(tmp, "f.sh")
         with io.open(path, "w", encoding="utf-8") as fh:
-            fh.write(_pure(("preflight_record_state", "remote_head_state"), self.text))
-        for args, want in ((("0", "success", "preflight passed at abc", "abc"), "PROVEN"),
-                           (("0", "", "", "abc"), "ABSENT"),
-                           (("0", "pending", "preflight passed at abc", "abc"), "NOT-SUCCESS"),
-                           (("0", "success", "preflight passed at def", "abc"), "OTHER-SHA"),
-                           (("0", "success", "preflight passed at ", ""), "OTHER-SHA"),
-                           (("1", "success", "preflight passed at abc", "abc"), "UNREADABLE")):
+            fh.write(_pure(("leg_record_state", "remote_head_state"), self.text))
+        k = "leg present key 0123456789abcdef at abc"
+        for args, want in ((("0", "success", k, k), "PROVEN"),
+                           (("0", "", "", k), "ABSENT"),
+                           (("0", "pending", k, k), "NOT-SUCCESS"),
+                           (("0", "success", k.replace("abc", "def"), k), "OTHER-KEY"),
+                           (("0", "success", k, ""), "OTHER-KEY"),
+                           (("1", "success", k, k), "UNREADABLE")):
             with self.subTest(args=args):
-                self.assertEqual(_call(path, "preflight_record_state " +
+                self.assertEqual(_call(path, "leg_record_state " +
                                        " ".join(f"'{a}'" for a in args)), want)
         for args, want in ((("0", "abc", "abc"), "AT-HEAD"), (("0", "def", "abc"), "ELSEWHERE"),
                            (("2", "", "abc"), "ABSENT"), (("128", "", "abc"), "UNREADABLE"),

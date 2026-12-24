@@ -309,7 +309,7 @@ class TheSurfaceScanReadsTheAstNotTheProse(unittest.TestCase):
 class TheDeclarationModuleDerivesItsOwnRelease(unittest.TestCase):
     """⭐ FOUND BY A SURVIVING MUTANT, not by reading the code.
 
-    `_stage9_removal_mutants.sh` A05 replaces `REMOVAL_RELEASE = removal_target(...)` with a
+    its mutant driver (deleted at 0.0.32 M0) A05 replaces `REMOVAL_RELEASE = removal_target(...)` with a
     literal. It had never been graded, because the batch aborted on a stale pattern seven mutants
     earlier; once 0.0.20 stage 09 unblocked the batch it ran and **survived**. It survives for the
     reason a literal always does: today's literal equals today's derived value, so no behavioural

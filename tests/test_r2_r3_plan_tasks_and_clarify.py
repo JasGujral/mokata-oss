@@ -40,6 +40,7 @@ from mokata.engine.emit import spec_for_emit, spec_from_payload    # noqa: E402
 from mokata.govern.ledger import AuditLedger                       # noqa: E402
 from mokata.init import init_repo                                  # noqa: E402
 from mokata.mcp import tools_read as TR                            # noqa: E402
+from mokata.mcp import tools_runs
 from mokata.mcp import tools_write as TW                           # noqa: E402
 from mokata.progress_events import record_review_verdict, ship_review_gate  # noqa: E402
 from mokata.session_save import save_session                       # noqa: E402
@@ -62,7 +63,7 @@ CLARIFY = [{"id": "Q1", "question": "Which date format?", "recommended": "ISO-86
 def _payload(**kw):
     p = {"title": "items api", "criteria": [{"id": i, "text": t} for i, t in ACS],
          "tests": [{"name": n, "ac_ids": a} for n, a in TESTS], "scope": SCOPE,
-         "tasks": TASKS, "clarifications": CLARIFY, "assumptions": []}
+         "tasks": TASKS, "clarifications": CLARIFY, "assumptions": [], "non_goals": []}
     p.update(kw)
     return p
 
@@ -171,7 +172,7 @@ class TestR2ThePlanIsRequired(unittest.TestCase):
             with self.assertRaises(ValidationError) as cm:
                 TW.spec_emit(path=repo.path, title=p["title"], approach="rest",
                              criteria=p["criteria"], tests=p["tests"], tasks=[],
-                             scope=p["scope"])
+                             scope=p["scope"], non_goals=[])
             self.assertIn("task plan", cm.exception.reason)
             self.assertIsNone(repo.spec(), "refused before any human is asked")
 
@@ -274,14 +275,14 @@ class TestR2PlanHashAttestation(unittest.TestCase):
     def test_R2_entering_a_stage_attests_the_plan(self):
         with _Repo() as repo:
             _in_develop(repo)
-            ok = TR.progress_mark(path=repo.path, stage="develop", run=RUN)
+            ok = tools_runs.progress_mark(path=repo.path, stage="develop", run=RUN)
             self.assertTrue(ok["recorded"], ok)
             from mokata.progress_events import STAGE_ENTER, ProgressLog
             ev = [e for e in ProgressLog.from_surface(repo.surface).read_events()
                   if e["type"] == STAGE_ENTER][-1]
             self.assertEqual(ev["data"].get("plan_hash"), repo.spec()["plan_hash"])
             repo.tamper(_widen_t1)
-            refused = TR.progress_mark(path=repo.path, stage="review", run=RUN)
+            refused = tools_runs.progress_mark(path=repo.path, stage="review", run=RUN)
             self.assertFalse(refused["recorded"])
             self.assertEqual(refused["status"], "refused")
             self.assertIn("CHANGED after approval", refused["message"])

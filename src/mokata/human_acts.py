@@ -52,6 +52,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from . import MOKATA_DIR
+from . import filemode
 from .errors import MokataError
 
 # ======================================================================================= the acts
@@ -396,7 +397,7 @@ def write_caller_path(path: str, data: Any, *, root: str, own: Sequence[str] = (
                   else os.lstat(real))
         except FileNotFoundError:
             st = None
-        mode = 0o666
+        mode = None                                   # a new file: what a plain open() gives (filemode)
         if st is not None:
             if not stat.S_ISREG(st.st_mode):              # a FIFO, folder, device, socket, link
                 raise ProtectedDestination(path, ProtectedDestination.NOT_A_FILE)
@@ -404,11 +405,14 @@ def write_caller_path(path: str, data: Any, *, root: str, own: Sequence[str] = (
             mode = stat.S_IMODE(st.st_mode)
         tmp = f".{name}.{os.getpid()}.{hashlib.sha256(os.urandom(8)).hexdigest()[:12]}.tmp"
         flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | nofollow | getattr(os, "O_BINARY", 0)
-        fd = (os.open(tmp, flags, mode, dir_fd=dir_fd) if dir_fd is not None
-              else os.open(os.path.join(parent, tmp), flags, mode))
+        born = 0o600 if mode is None else mode
+        fd = (os.open(tmp, flags, born, dir_fd=dir_fd) if dir_fd is not None
+              else os.open(os.path.join(parent, tmp), flags, born))
         done = False
         try:
             with os.fdopen(fd, "wb") as fh:
+                if mode is None:
+                    filemode.set_plain(fh.fileno())
                 fh.write(data)
                 fh.flush()
                 os.fsync(fh.fileno())

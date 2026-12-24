@@ -8,6 +8,8 @@ group: pipeline
 
 # mokata · decompose (split the work, confirm, then fan out)
 
+Before the first MCP call below, call `tools_load("pipeline")`: those tools are listed on request, not in the first listing.
+
 The fan-out *engine* already exists (isolation, two-stage review, the parallel-vs-sequential
 ask, the cost estimate). What this adds is **splitting the approved work into the tasks it
 runs**: from the emitted spec's acceptance criteria it proposes **one independent subtask per

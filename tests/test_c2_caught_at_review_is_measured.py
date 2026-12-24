@@ -20,6 +20,7 @@ import _support  # noqa: F401  (puts src/ on the path)
 
 from mokata import gate_hook as G
 from mokata import hook_cli
+from mokata import hook_gate, hook_io
 from mokata import progress_events as PE
 from mokata.cli import main
 from mokata.config import Surface
@@ -49,11 +50,11 @@ def _repo(d, *runs):
 
 
 def _block(d, path=IMPL, sid="S1"):
-    with mock.patch.object(hook_cli, "_read_stdin_bounded", return_value=json.dumps(
+    with mock.patch.object(hook_io, "_read_stdin_bounded", return_value=json.dumps(
             {"session_id": sid, "cwd": d, "tool_name": "Write",
              "tool_input": {"file_path": os.path.join(d, path), "content": "x"}})), \
             mock.patch("sys.stderr", new_callable=io.StringIO):
-        return hook_cli.gate_guard_main([])
+        return hook_gate.gate_guard_main([])
 
 
 class SlS3AGateBlockIsAnInLoopCatchForItsRun(unittest.TestCase):
@@ -206,7 +207,7 @@ class ReviewLibSweepAVerdictCannotContradictItsOwnCount(unittest.TestCase):
         self.assertEqual("", PE.verdict_contradiction(True, None), "no count, no check")
 
     def test_the_mcp_twin_refuses_the_same_way(self):
-        from mokata.mcp.tools_read import review_record
+        from mokata.mcp.tools_review import review_record
         from mokata.mcp.validation import ValidationError
         with tempfile.TemporaryDirectory() as d:
             surface = _repo(d, "r1")
@@ -223,7 +224,7 @@ class ReviewLibSweepAVerdictCannotContradictItsOwnCount(unittest.TestCase):
 class EverySurfaceSaysTheSameNumber(unittest.TestCase):
 
     def test_the_mcp_twins_record_and_report_it(self):
-        from mokata.mcp.tools_read import review_record, review_status
+        from mokata.mcp.tools_review import review_record, review_status
         with tempfile.TemporaryDirectory() as d:
             surface = _repo(d, "r1")
             PE.record_gate_block(state_dir(d), "r1", G.GATE_TDD, "src/a.py")

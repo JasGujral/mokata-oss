@@ -60,6 +60,18 @@ class LockTimeout(MokataError, TimeoutError):
     contended lock path so a stuck concurrent window is diagnosable, not mysterious."""
 
 
+class LockUnsupported(MokataError, OSError):
+    """0.0.32 H7b (ST-15) — the filesystem refused the lock itself (not because someone holds it):
+    NFS, SMB and some FUSE mounts raise ENOLCK / ENOTSUP / EINVAL / EBADF from `flock`. ONE named
+    error, raised at once (never retried, never a raw `OSError` from deep in a state write)."""
+
+    def __init__(self, lock_path: str, exc: OSError) -> None:
+        super().__init__(exc.errno, f"this filesystem does not support the file lock mokata needs "
+                         f"({exc.strerror or exc}): {lock_path} — keep the repository's `.mokata/` "
+                         f"on a local disk")
+        self.lock_path = lock_path
+
+
 def backend_name() -> str:
     """The lock primitive in force on this host: ``"fcntl"`` (POSIX) or ``"msvcrt"`` (Windows).
     Exposed so callers/tests can assert the platform-appropriate branch is selected."""
@@ -129,7 +141,7 @@ def _poll(prim: Any, handle: Any, lock_path: str, timeout: float, deadline: floa
             return
         except OSError as exc:
             if exc.errno not in _CONTENDED:
-                raise
+                raise LockUnsupported(lock_path, exc) from exc
             if clock() >= deadline:
                 raise LockTimeout(
                     f"timed out after {timeout}s acquiring lock (held by another "

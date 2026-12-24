@@ -19,6 +19,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional, Tuple
 
+
 SUGGESTED = "suggested"
 ENGAGED = "engaged"
 KINDS = (SUGGESTED, ENGAGED)
@@ -97,8 +98,53 @@ def _emit(root: str, kind: str, unit: Optional[str], via: str, readable: bool) -
     is not a mokata repo, and never raises (a failed write is recorded by the errors door)."""
     from .events.schema import RouteDecision
     from .events.store import emit
-    return emit(root, RouteDecision(kind=kind, unit=unit or "", via=via,
-                                    readable=readable)) is not None
+    if emit(root, RouteDecision(kind=kind, unit=unit or "", via=via,
+                                readable=readable)) is not None:
+        return True
+    _mark_failure(root)
+    return False
+
+
+# ================================================================ this repo's failed writes (G1)
+#: 0.0.32 G1 (`ROUTE-REPORT-READS-USER-WIDE-COUNTS`) — one mark per failed route write, in the user
+#: cache under a folder keyed by the repo root's hashed real path, so the report counts THIS repo's
+#: failures only (never the errors door's user-wide rows). Pruned to the newest `MARK_KEEP`.
+MARK_KEEP = 64
+_SEQ = [0]
+
+
+def _marks_folder(root: str) -> Optional[str]:
+    import hashlib
+    import os
+    from . import swallow
+    base = swallow._base(os)
+    if base is None:
+        return None
+    key = hashlib.sha256(os.path.realpath(root).encode("utf-8", "surrogateescape")).hexdigest()
+    return os.path.join(base, "mokata", "route-failures", key[:16])
+
+
+def _mark_failure(root: str) -> None:
+    """A route write for `root` came back empty: mark it, if `root` is a repo with events on (an
+    events-off repo or a non-repo writes nothing by design, so nothing failed). Best effort."""
+    import os
+    import time
+    try:
+        from .config import Surface
+        from .events.store import enabled_for_root
+        if not (Surface.is_initialized(root) and enabled_for_root(root)):
+            return
+        folder = _marks_folder(root)
+        if folder is None:
+            return
+        os.makedirs(folder, mode=0o700, exist_ok=True)
+        _SEQ[0] += 1
+        name = "%020d-%d-%d" % (time.time_ns(), os.getpid(), _SEQ[0])
+        os.close(os.open(os.path.join(folder, name), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+        for old in sorted(os.listdir(folder))[:-MARK_KEEP]:
+            os.unlink(os.path.join(folder, old))
+    except OSError:                  # a mark is a diagnostic, never a decision
+        return
 
 
 # ================================================================================ the report
@@ -154,7 +200,7 @@ def report(root: str, days: int = 30) -> str:
     b = pair(rows)
     from .catalog import load
     never = [u for u in sorted(load()["units"]) if u not in b["units_seen"]]
-    failed = write_failures(start)
+    failed = write_failures(root, start)
     lines = [f"routes since {since[:10]} ({len(rows)} record(s); names only, no prompt text)",
              f"  followed:    {b['followed']}",
              f"  overridden:  {b['overridden']}",
@@ -163,7 +209,8 @@ def report(root: str, days: int = 30) -> str:
              f"{max(0, b['engaged'] - b['followed'] - b['overridden'])}",
              f"  unreadable Skill calls: {b['unreadable']}"]
     if failed:
-        lines.append(f"  never fired: not certain: {failed} event write(s) failed in this window")
+        n = f"at least {failed}" if failed >= MARK_KEEP else str(failed)
+        lines.append(f"  never fired: not certain: {n} event write(s) failed in this window")
     else:
         lines.append(f"  never fired ({len(never)}): {', '.join(never) or 'none'}")
     lines.append("not observed: a skill the model followed without calling `Skill`, prompts "
@@ -171,36 +218,18 @@ def report(root: str, days: int = 30) -> str:
     return "\n".join(lines)
 
 
-#: The module whose swallowed failures are event-store writes (`events.store.emit`'s handler).
-EVENTS_MODULE = "mokata.events.store"
 
 
-def write_failures(start: float, folder: Optional[str] = None) -> int:
-    """Event-store write failures the errors door (`mokata.swallow`) recorded since `start` (epoch
-    seconds): the `count` column of its rows for `EVENTS_MODULE`, in files named after `start`."""
+def write_failures(root: str, start: float) -> int:
+    """This repo's failed route writes since `start` (epoch seconds): its marks (`_mark_failure`)
+    stamped at or after `start`. Another repo's marks, and the errors door's rows, are not read."""
     import os
+    folder = _marks_folder(root)
     if folder is None:
-        from . import swallow
-        base = swallow._base(os)
-        if base is None:
-            return 0
-        folder = os.path.join(base, "mokata", "swallowed")
+        return 0
     try:
-        names = [n for n in os.listdir(folder) if n.endswith(".log")]
+        names = os.listdir(folder)
     except OSError:
         return 0
     floor = int(start * 1e9)
-    n = 0
-    for name in names:
-        stamp = name.split("-", 1)[0]
-        if not stamp.isdigit() or int(stamp) < floor:
-            continue
-        try:
-            with open(os.path.join(folder, name), encoding="utf-8", errors="replace") as fh:
-                for row in fh:
-                    f = row.rstrip("\n").split("\t")
-                    if len(f) == 5 and f[0] == EVENTS_MODULE and f[4].isdigit():
-                        n += int(f[4])
-        except OSError:
-            continue
-    return n
+    return sum(1 for n in names if n.split("-", 1)[0].isdigit() and int(n.split("-", 1)[0]) >= floor)

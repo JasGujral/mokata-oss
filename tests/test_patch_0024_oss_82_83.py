@@ -152,9 +152,10 @@ class SpecEmitRedeemsWithTheIdAlone(unittest.TestCase):
             with self.assertRaises(ValidationError) as cm:
                 TW.spec_emit(path=repo.path, title="only a title")
             self.assertEqual("criteria", cm.exception.field)
-            for name in ("criteria", "tests", "tasks"):
+            for name in ("criteria", "tests", "tasks", "non_goals"):     # non_goals: 0.0.32 G1
                 self.assertIn(name, cm.exception.reason)
-            self.assertEqual({"criteria", "tests", "tasks"}, set(cm.exception.retry_with))
+            self.assertEqual({"criteria", "tests", "tasks", "non_goals"},
+                             set(cm.exception.retry_with))
 
 
 class ADegradedSaveNamesItsCause(unittest.TestCase):
@@ -165,12 +166,13 @@ class ADegradedSaveNamesItsCause(unittest.TestCase):
         # was saved; an OSError gets the disk remedy (re-call, then doctor). The 0.0.24 "upgrade"
         # sentence is deleted (the Windows retry it pointed at shipped in 0.0.23).
         from mokata.mcp import tools_read
+        from mokata.mcp import tools_sessions
         d = _repo()
         self.addCleanup(d.cleanup)
         boom = PermissionError(13, "Access is denied: C:\\secret\\path")
         with mock.patch("mokata.session_flow.save_session", side_effect=boom), \
                 mock.patch("mokata.session_flow.note_persist_failure"):
-            out = tools_read.session_save(d.name, brainstorm={"topic": "x"})
+            out = tools_sessions.session_save(d.name, brainstorm={"topic": "x"})
         self.assertIs(False, out["ok"])
         self.assertEqual("degraded", out["status"])
         self.assertTrue(out["error"].startswith("PermissionError ["), out["error"])

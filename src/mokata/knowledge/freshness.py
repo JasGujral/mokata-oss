@@ -381,7 +381,7 @@ def drain_dirty(root: str, *, session_id: Optional[str] = None) -> List[str]:
 # And the justification was false on its own terms: neither reader's output is human-facing or
 # logged; both are split on NUL and consumed. Pre-1.0 a redundant defence is deleted, not
 # documented (§7d), and `-z` is now the single graded defence — see Q01/Q02 in
-# `tests/_stage14_review3_mutants.sh`.
+# its mutant driver (deleted at 0.0.32 M0).
 
 
 # ==========================================================================================

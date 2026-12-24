@@ -21,7 +21,7 @@
   const T = (MK.table = MK.table || {});
 
   function btn(text, cls, title) {
-    const b = el("button", cls || "btn ghost small", text);
+    const b = el("button", cls || "btn small", text);
     b.type = "button";
     if (title) b.title = title;
     return b;
@@ -67,17 +67,17 @@
     const root = el("div", "tb"); host.append(root);
     const bar = el("div", "tb-bar");
     const meta = el("span", "tb-meta"), chips = el("span", "tb-chips");
-    const bCopy = btn("Copy", "btn ghost small", "copy the selected rows (or the rows in view) as CSV — formulas are neutralised");
-    const bExp = btn("Export loaded", "btn ghost small", "download the loaded rows as CSV — formulas are neutralised with a leading apostrophe");
+    const bCopy = btn("Copy", "btn small", "copy the selected rows (or the rows in view) as CSV — formulas are neutralised");
+    const bExp = btn("Export loaded", "btn small", "download the loaded rows as CSV — formulas are neutralised with a leading apostrophe");
     bar.append(meta, chips, el("span", "spacer"), bCopy, bExp);
     const fbar = el("form", "tb-filter small"); fbar.setAttribute("aria-label", "filter rows");
     const fCol = el("select", "tb-key"); fCol.setAttribute("aria-label", "filter column");
     const fOp = el("select", "tb-key"); fOp.setAttribute("aria-label", "filter operator");
     for (const [v, t] of [["contains", "contains"], ["equals", "equals"], ["starts", "starts with"], ["empty", "is empty"], ["notempty", "is not empty"], ["gt", "> (number)"], ["gte", "≥ (number)"], ["lt", "< (number)"], ["lte", "≤ (number)"]]) fOp.append(new Option(t, v));
     const fVal = el("input", "tb-fval"); fVal.type = "text"; fVal.placeholder = "value"; fVal.setAttribute("aria-label", "filter value");
-    const bFilter = btn("Filter", "btn ghost small", "scan the whole file for matching rows (a job you can cancel)");
+    const bFilter = btn("Filter", "btn small", "scan the whole file for matching rows (a job you can cancel)");
     bFilter.type = "submit";
-    const bClear = btn("Clear", "btn ghost small", "back to the file as it is, in file order"); bClear.hidden = true;
+    const bClear = btn("Clear", "btn small", "back to the file as it is, in file order"); bClear.hidden = true;
     fbar.append(fCol, fOp, fVal, bFilter, bClear);
     const jobBox = el("div", "tb-job");
     const note = el("div", "tb-note small"); note.hidden = true;
@@ -411,12 +411,12 @@
     bodyEl.prepend(barEl); barEl.after(out);
     b.onclick = () => {
       if (!out.hidden) { out.hidden = true; keySel.hidden = true; b.textContent = "Table diff"; on.delete(f.path); for (const s of bodyEl.querySelectorAll("section.hunk")) s.hidden = false; return; }
-      on.add(f.path); out.hidden = false; b.textContent = "Show the line diff";
+      on.add(f.path); out.hidden = false; b.textContent = "Line diff";
       for (const s of bodyEl.querySelectorAll("section.hunk")) s.hidden = true;
       runDiff(f, revs, "", out, keySel);
     };
     keySel.onchange = () => runDiff(f, revs, keySel.value, out, keySel);
-    if (revs && on.has(f.path)) b.onclick(), (b.textContent = "Show the line diff");
+    if (revs && on.has(f.path)) b.onclick(), (b.textContent = "Line diff");
   }
   async function runDiff(f, revs, key, out, keySel) {
     out.replaceChildren();

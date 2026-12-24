@@ -186,12 +186,13 @@ class TestRoundTripAcrossRepos(unittest.TestCase):
 
 class TestMcpMemoryShare(unittest.TestCase):
     def setUp(self):
-        from mokata import mcp_server
-        self.M = mcp_server
+        from mokata.mcp import registry, tools_write
+        self.M = tools_write
+        self.registry = registry
 
     def test_registered_as_write_tools(self):
-        self.assertIn("memory_export", self.M.write_tool_names())
-        self.assertIn("memory_import", self.M.write_tool_names())
+        self.assertIn("memory_export", self.registry.write_tool_names())
+        self.assertIn("memory_import", self.registry.write_tool_names())
 
     def test_export_propose_only_without_confirm(self):
         import glob

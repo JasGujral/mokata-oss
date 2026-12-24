@@ -91,18 +91,19 @@
     return combo.split("+").map((p) => sym[p] || p).join("");
   }
 
-  MK.palette = { parse, score, rankCommands, lineTarget, keyLabel };
+  // Every mode the palette answers (the e2e asks each one: a mode added here is a mode it must cover).
+  const MODES = Object.keys(LABEL);
+  MK.palette = { parse, score, rankCommands, lineTarget, keyLabel, MODES };
 
   if (typeof document === "undefined" || !document.getElementById) return;   // node tests
 
   // --------------------------------------------------------------------------- state
-  // `pressed`/`owed`/`shown`/`keep`: 0.0.28 D — the list is never replaced under the person's hand.
-  // A press on a row and its release must meet the SAME element (two elements: the browser fires no
-  // click), so an answer that lands while the button is down is held (`owed`) and drawn once it comes
-  // up; and a refresh of the query already shown keeps the row the person picked (`keep`) instead of
+  // `owed`/`shown`/`keep`: 0.0.28 D — the list is never replaced under the person's hand.
+  // An answer that lands while the button is down is held (`owed`) and drawn once it comes up
+  // (app.js `afterPress`); and a refresh of the query already shown keeps the row the person picked (`keep`) instead of
   // jumping back to the first. Both were reached by the index's "done" re-ask (P32 `whenSymbols`).
   const pal = { open: false, changedOnly: false, rows: [], idx: 0, gen: 0, timer: 0,
-                slash: null, outlines: {}, pressed: false, owed: false, shown: null, keep: null };
+                slash: null, outlines: {}, owed: false, shown: null, keep: null };
   const mac = typeof navigator !== "undefined" && /Mac|iP(hone|ad)/.test(navigator.platform || "");
   const ui = () => MK.ui || {};
 
@@ -117,7 +118,7 @@
   function openPalette(prefix) {
     const inp = $("qo-input");
     if (!inp) return;
-    if (!pal.open) { pal.opener = document.activeElement; pal.open = true; pal.changedOnly = false; $("qo").hidden = false; }
+    if (!pal.open) { pal.open = true; pal.changedOnly = false; $("qo").hidden = false; }
     inp.value = prefix || "";
     inp.focus();
     inp.setSelectionRange(inp.value.length, inp.value.length);
@@ -133,10 +134,9 @@
   MK.openPalette = openPalette;
   // P6: Escape and a run command hand the keyboard back to where it was (never to <body>), so a
   // theme switch from the palette leaves focus on the editor; a jump to a file focuses its own view.
-  function close(restore) {
-    const back = pal.opener;
-    pal.open = false; pal.opener = null; $("qo").hidden = true; pal.shown = null; pal.owed = false; pal.pressed = false;
-    if (restore && back && back.isConnected && back !== document.body && typeof back.focus === "function") back.focus({ preventScroll: true });
+  // The ONE modal trap (app.js, H5b AX-2) does that hand-back, synchronously, as `hidden` flips.
+  function close() {
+    pal.open = false; $("qo").hidden = true; pal.shown = null; pal.owed = false; released();
   }
 
   // --------------------------------------------------------------------------- rows
@@ -159,15 +159,16 @@
   function addRow(ul, li, act) {
     const k = pal.rows.length;
     li.onclick = (ev) => act(ev.altKey);
-    li.onmousemove = () => { if (pal.idx !== k) { pal.idx = k; paint(); } };
+    li.onmousemove = () => { if (pal.idx !== k) { pal.idx = k; pal.keep = null; paint(); } };
     pal.rows.push({ li, act });
     ul.append(li);
   }
   function paint() {
     if (pal.keep !== null) {                           // a refresh: the picked row stays picked
+      // kept until the row is drawn: it may be in a section drawn after the first paint (the
+      // router's, 0.0.32 FR); a pick of the person's own (arrows, hover) drops it
       const k = pal.rows.findIndex((r) => r.li.textContent === pal.keep);
-      if (k >= 0) pal.idx = k;
-      pal.keep = null;
+      if (k >= 0) { pal.idx = k; pal.keep = null; }
     }
     pal.rows.forEach((r, k) => r.li.classList.toggle("active", k === pal.idx));
     const cur = pal.rows[pal.idx];
@@ -211,37 +212,55 @@
   function empty(box, text) { box.append(el("p", "empty", text)); }
 
   // --------------------------------------------------------------------------- modes
+  // 0.0.32 FR (FRESH-HAS-SIDE-EFFECTS): two names, two contracts. `rc.stale()` only ASKS "has a
+  // newer query started?" and writes nothing — ask it after every await. `rc.claimBox()` CLEARS the
+  // result box for this run's answer: a runner calls it ONCE, before its first row, as the condition
+  // of an early return (false = stale, or a press holds the list). tests/test_fr_claim_box_once.py
+  // holds every static script to that; the 0.0.31 cut's second clear wiped the `>` list's own rows.
+  const RUNNERS = { files: runFiles, symbol: runSymbol, workspace: runWorkspace, line: runLine,
+                    command: runCommands, slash: runCommands };
+
   async function run() {
     const gen = ++pal.gen;
     const q = $("qo-input").value;
     const { mode, needle } = parse(q);
     paintChrome(mode);
     const box = $("qo-results");
-    const fresh = () => {
-      if (gen !== pal.gen) return false;
-      if (pal.pressed) { pal.owed = true; return false; }            // drawn when the button comes up
-      const cur = pal.rows[pal.idx];
-      pal.keep = q === pal.shown && cur ? cur.li.textContent : null;
-      pal.shown = q; pal.owed = false;
-      box.dataset.q = q;                               // the query this list answers (the e2e waits on it)
-      box.replaceChildren(); pal.rows = []; pal.idx = 0; return true;
+    let claimed = false;
+    const stale = () => gen !== pal.gen;
+    const rc = {
+      gen, q, mode, box, stale,
+      claimBox() {
+        if (stale()) return false;
+        const up = afterPress();
+        if (up) {                             // drawn when the button comes up
+          pal.owed = true;
+          up.then(() => { if (pal.owed) { pal.owed = false; if (pal.open) run(); } });
+          return false;
+        }
+        const cur = pal.rows[pal.idx];
+        pal.keep = q === pal.shown && cur ? cur.li.textContent : null;
+        pal.shown = q; pal.owed = false;
+        box.dataset.q = q;                             // the query this list answers (the e2e waits on it)
+        box.replaceChildren(); pal.rows = []; pal.idx = 0;
+        claimed = true;
+        return true;
+      },
     };
-    if (mode === "files") return runFiles(gen, needle, fresh);
-    if (mode === "workspace") return runWorkspace(gen, needle, fresh);
-    if (mode === "symbol") return runSymbol(gen, needle, fresh);
-    if (mode === "line") { if (fresh()) { runLine(box, needle); paint(); } return; }
-    return runCommands(gen, needle, mode === "slash", fresh);
+    await RUNNERS[mode](rc, needle);
+    // the page has finished answering `q` (every section drawn): the e2e waits on this, never a sleep
+    if (claimed && !stale()) box.dataset.settled = q;
   }
 
-  async function runFiles(gen, needle, fresh) {
+  async function runFiles(rc, needle) {
     const u = ui();
     const changed = (u.files || []).filter((f) => f.status !== "deleted").map((f) => f.path);
     const res = await MK.api("/api/quickopen", { q: needle, changed }).catch(() => null);
-    if (!res || !fresh()) return;
-    const box = $("qo-results");
+    if (!res || !rc.claimBox()) return;
+    const box = rc.box;
     if (pal.changedOnly) { res.files = []; res.symbols = []; }
-    await locatorRow(box, needle, gen);
-    if (gen !== pal.gen) return;
+    await locatorRow(rc, needle);
+    if (rc.stale()) return;
     if ((res.changed || []).length) {
       const ul = section(box, u.focus ? "Changed in this session" : "Changed", "always ranked first");
       for (const r of res.changed) {
@@ -276,17 +295,18 @@
     }
     if (!pal.rows.length) empty(box, res.error ? `could not search: ${res.note || res.error}` : "No match.");
     paint();
-    $("qo-matcher").textContent = res.matcher ? `matcher: ${res.matcher}${res.matcher === "python-floor" ? " (pure-Python floor — pip install rapidfuzz)" : ""}${pal.changedOnly ? " · changed only" : ""}` : "";
-    if (res.symbols_state === "building" && !pal.changedOnly) whenSymbols(gen);
+    $("qo-matcher").textContent = res.matcher ? `matcher: ${res.matcher}${res.matcher === "python-floor" ? " (built-in)" : ""}${pal.changedOnly ? " · changed only" : ""}` : "";
+    if (res.symbols_state === "building" && !pal.changedOnly) whenSymbols(rc);
   }
 
   // 0.0.27 P11 — a pasted `path:line:col` (src/a.py:42:7, /abs/in/workspace/a.py:3, C:\\x\\y.py:3:1)
   // is a place, not a search: the server parses and contains it, and the row says where it goes —
   // or why it will not (a path outside the workspace is refused, never opened).
-  async function locatorRow(box, needle, gen) {
+  async function locatorRow(rc, needle) {
     if (!MK.locatorLooks || !MK.locatorLooks(needle)) return;
     const r = await MK.api("/api/locate", { text: needle }).catch(() => null);
-    if (gen !== pal.gen || !r) return;
+    if (rc.stale() || !r) return;
+    const box = rc.box;
     const ul = section(box, "Location");
     const li = el("li", "qo-row");
     if (r.error) {
@@ -300,10 +320,10 @@
 
   // P32 — the symbol index builds as an Activity job (n/N files there): the palette asks again when
   // that job is DONE, from the event stream, instead of polling every 1.5 s while it is open.
-  function whenSymbols(gen) {
-    if (!MK.jobs || pal.waitingSymbols === gen) return;
-    pal.waitingSymbols = gen;
-    const again = () => { if (gen === pal.gen && pal.open) run(); };
+  function whenSymbols(rc) {
+    if (!MK.jobs || pal.waitingSymbols === rc.gen) return;
+    pal.waitingSymbols = rc.gen;
+    const again = () => { if (!rc.stale() && pal.open) run(); };
     const running = MK.jobs.all().some((j) => j.kind === "index.symbols" && ["queued", "running", "partial"].includes(j.state));
     // Not seen running yet (its first event is on its way): one more ask shortly, never a loop.
     if (running) MK.jobs.whenDone("index.symbols", again); else setTimeout(again, 1500);
@@ -312,11 +332,11 @@
   // `#`: the WORKSPACE symbols. There is no public graph `definitions()` accessor in this build,
   // so this asks the ⌘P symbol index (the graph layer's, AST floor beneath) through /api/quickopen
   // with its symbols-only form "@x" — every row still carries its basis.
-  async function runWorkspace(gen, needle, fresh) {
-    if (!needle) { if (fresh()) empty($("qo-results"), "Type a symbol name — every definition in the workspace."); return; }
-    const res = await MK.api("/api/quickopen", { q: "@" + needle, changed: [] }).catch(() => null);
-    if (!res || !fresh()) return;
-    const box = $("qo-results");
+  async function runWorkspace(rc, needle) {
+    const res = needle ? await MK.api("/api/quickopen", { q: "@" + needle, changed: [] }).catch(() => null) : {};
+    if (!res || !rc.claimBox()) return;
+    const box = rc.box;
+    if (!needle) { empty(box, "Type a symbol name — every definition in the workspace."); return; }
     if ((res.symbols || []).length) {
       const ul = section(box, "Workspace symbols");
       for (const s of res.symbols) addRow(ul, symRow(s, needle, `${s.path}:${s.line}`), () => { close(); MK.openFile(s.path, s.line, s.name); });
@@ -324,19 +344,19 @@
     if (res.symbols_note) section(box, "Symbols", res.symbols_note);
     if (!pal.rows.length && !res.symbols_note) empty(box, res.error ? `could not search: ${res.note || res.error}` : "No symbol matches.");
     paint();
-    if (res.symbols_state === "building") whenSymbols(gen);
+    if (res.symbols_state === "building") whenSymbols(rc);
   }
 
-  async function runSymbol(gen, needle, fresh) {
+  async function runSymbol(rc, needle) {
     const path = currentPath();
-    if (!path) { if (fresh()) empty($("qo-results"), "Open a file first — or type # to search every file's symbols."); return; }
-    let ol = MK.nav && MK.nav.path === path && MK.nav.outline ? MK.nav.outline : pal.outlines[path];
-    if (!ol) {
+    let ol = !path ? null : MK.nav && MK.nav.path === path && MK.nav.outline ? MK.nav.outline : pal.outlines[path];
+    if (path && !ol) {
       ol = await MK.api("/api/outline?path=" + encodeURIComponent(path)).catch(() => null);
       if (ol && !ol.error) pal.outlines[path] = ol;
     }
-    if (!fresh()) return;
-    const box = $("qo-results");
+    if (!rc.claimBox()) return;
+    const box = rc.box;
+    if (!path) { empty(box, "Open a file first — or type # to search every file's symbols."); return; }
     const syms = ((ol && ol.symbols) || [])
       .map((s) => ({ s, sc: score(needle, s.name) })).filter((r) => r.sc !== null);
     if (needle) syms.sort((a, b) => b.sc - a.sc || a.s.line - b.s.line);
@@ -348,7 +368,9 @@
     paint();
   }
 
-  function runLine(box, needle) {
+  async function runLine(rc, needle) {
+    if (!rc.claimBox()) return;
+    const box = rc.box;
     const path = currentPath();
     if (!path) { empty(box, "Open a file first, then : and a line number."); return; }
     const text = MK.nav && MK.nav.path === path && MK.nav.file && typeof MK.nav.file.text === "string" ? MK.nav.file.text : null;
@@ -358,6 +380,7 @@
     const ul = section(box, "Line");
     const li = el("li", "qo-row"); li.append(el("span", "nm mono", `Go to line ${n}`), el("span", "dim small mono", path));
     addRow(ul, li, () => { close(); MK.openFile(path, n, null); });
+    paint();
   }
 
   async function loadSlash() {
@@ -369,10 +392,11 @@
 
   function keysOf(c) { return (c.keys || []).map((k) => keyLabel(k, mac)); }
 
-  async function runCommands(gen, needle, slashOnly, fresh) {
+  async function runCommands(rc, needle) {
+    const slashOnly = rc.mode === "slash";
     const sl = await loadSlash();
-    if (!fresh()) return;
-    const box = $("qo-results");
+    if (!rc.claimBox()) return;
+    const box = rc.box;
     const ide = slashOnly || !window.mokataIDE ? [] : window.mokataIDE.commands();
     const rows = rankCommands(needle, ide, sl.commands);
     const ulIde = rows.some((r) => r.type === "ide") && !needle ? section(box, "IDE") : null;
@@ -384,7 +408,7 @@
         const nm = el("span", "nm"); nm.append(hl(r.c.title, needle)); li.append(nm);
         li.append(el("span", "dim small", r.c.feature));
         for (const k of keysOf(r.c)) li.append(el("kbd", "", k));
-        addRow(ulAll || ulIde, li, () => { close(true); window.mokataIDE.run(r.c.id); });
+        addRow(ulAll || ulIde, li, () => { close(); window.mokataIDE.run(r.c.id); });
       } else {
         const nm = el("span", "nm mono"); nm.append(hl(r.c.slash, needle)); li.append(nm);
         li.append(el("span", "dim small desc", r.c.description));
@@ -394,20 +418,21 @@
       }
     }
     paint();                                    // the local rows never wait on the router
-    // `fresh()` CLEARS the box: call it once per answer. Past an await, ask only "still current?"
-    await suggested(box, needle, sl, gen);
-    if (gen !== pal.gen) return;
+    // the box is claimed once, above: past an await, ask only `rc.stale()`
+    await suggested(rc, needle, sl);
+    if (rc.stale()) return;
     if (!pal.rows.length) empty(box, "No command matches.");
     paint();
   }
 
   // RT-12 — two words or more: up to 3 "Suggested" rows from the router (the same answer as
   // `mokata suggest`), or its two nearest when it is not sure. Copied on pick, never sent (P2).
-  async function suggested(box, needle, sl, gen) {
+  async function suggested(rc, needle, sl) {
     const words = String(needle || "").trim().split(/\s+/).filter(Boolean);
     if (words.length < 2) return;
     const res = await MK.api("/api/palette/route?q=" + encodeURIComponent(needle)).catch(() => null);
-    if (gen !== pal.gen || !res) return;
+    if (rc.stale() || !res) return;
+    const box = rc.box;
     const sure = res.status === "match" && (res.candidates || []).length > 0;
     const picks = sure ? res.candidates.slice(0, 3)
       : (res.nearest || []).slice(0, 2).map((n) => ({ name: n, invocation: "/mokata:" + n, why: res.separator || "" }));
@@ -439,7 +464,7 @@
   }
   function copySlash(slash, sl) {
     copyText(slash).then((ok) => {
-      const who = sl.joined ? ` (joined: ${String(sl.joined).slice(0, 8)})` : "";
+      const who = sl.joined ? ` (following: ${String(sl.joined).slice(0, 8)})` : "";
       toast(ok ? `Copied ${slash} — paste it into your Claude Code session${who}.`
                : `Run ${slash} in your Claude Code session${who} — the copy was blocked by the browser.`);
     });
@@ -459,28 +484,13 @@
     $("qo-open").onclick = () => MK.openQuick();
     $("qo-input").oninput = () => { clearTimeout(pal.timer); pal.timer = setTimeout(run, 70); };
     $("qo").onclick = (ev) => { if (ev.target === $("qo")) close(); };
-    // a press in the list holds any answer that lands before the button comes up; it is drawn a task
-    // AFTER the release, so the click (dispatched with the mouseup) reaches the row it was pressed on
-    $("qo-results").addEventListener("mousedown", (ev) => { if (ev.button === 0) pal.pressed = true; });
-    const released = () => {
-      if (!pal.pressed) return;
-      pal.pressed = false;
-      setTimeout(() => { if (pal.owed) { pal.owed = false; if (pal.open) run(); } }, 0);
-    };
-    for (const type of ["mouseup", "dragend", "pointercancel"]) document.addEventListener(type, released, true);
-    // a press whose release this page never saw (it came up outside the window) ends at the next
-    // move with no button down: it must not hold the list for good
-    document.addEventListener("mousemove", (ev) => { if (!(ev.buttons & 1)) released(); }, true);
-    // ...nor at a window that lost focus or a page that was hidden: neither gets the mouseup back
-    window.addEventListener("blur", released);
-    document.addEventListener("visibilitychange", released);
     // The palette's own keys, on its input: handled (and preventDefault'ed) here before the
     // registry and app.js see them.
     $("qo-input").addEventListener("keydown", (ev) => {
       if (!pal.open) return;
-      if (ev.key === "Escape") { ev.preventDefault(); close(true); }
-      else if (ev.key === "ArrowDown") { ev.preventDefault(); pal.idx = Math.min(pal.rows.length - 1, pal.idx + 1); paint(); }
-      else if (ev.key === "ArrowUp") { ev.preventDefault(); pal.idx = Math.max(0, pal.idx - 1); paint(); }
+      if (ev.key === "Escape") { ev.preventDefault(); close(); }
+      else if (ev.key === "ArrowDown") { ev.preventDefault(); pal.keep = null; pal.idx = Math.min(pal.rows.length - 1, pal.idx + 1); paint(); }
+      else if (ev.key === "ArrowUp") { ev.preventDefault(); pal.keep = null; pal.idx = Math.max(0, pal.idx - 1); paint(); }
       else if (ev.key === "Enter") { ev.preventDefault(); const r = pal.rows[pal.idx]; if (r) r.act(ev.altKey); }
     });
   };

@@ -234,13 +234,13 @@ def _small_route_cli(root: str, run_id: Any, spec: Any, route: str,
 def cmd_spec_emit(args: argparse.Namespace) -> int:
     """Emit the spec through the real gates — completeness, then the human write gate."""
     from .. import approval
-    from ..engine.emit import EMIT_TOOL, emit_spec, spec_for_emit
+    from ..engine.emit import EMIT_TOOL, emit_door, emit_spec
     from ..prompt import read_yes_no
 
     surface = _load_surface(args.path)
     try:
         payload = _read_payload(args)
-        spec, tests = spec_for_emit(payload, surface.root)
+        spec, tests = emit_door(payload, surface.root)
     except (OSError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
@@ -631,13 +631,17 @@ def cmd_spec_migrate(args: argparse.Namespace) -> int:
     tasks = migration_plan(data)
     spec = Spec.from_dict(data)
     spec.tasks = tasks
+    if spec.non_goals is None:
+        spec.non_goals = []             # 0.0.32 G1 — shown below and approved as a stated "none"
     t = tasks[0]
     preview = (f"migrate run {run_id}: '{spec.title}' gets a task plan (0.0.26) — the criteria and "
                f"scope are unchanged.\n  task {t.id}: {t.title} [{', '.join(t.ac_ids)}] scope "
-               f"{', '.join(t.scope)}\n  approving seals the plan hash; this run's implementation "
-               f"writes are then allowed again.")
+               f"{', '.join(t.scope)}\n  non-goals: "
+               f"{'; '.join(spec.non_goals) or 'none (amend the spec to state any)'}\n  approving "
+               f"seals the plan hash; this run's implementation writes are then allowed again.")
     print(preview)
-    margs = {"path": surface.root, "run": run_id, "tasks": [x.to_dict() for x in tasks]}
+    margs = {"path": surface.root, "run": run_id, "tasks": [x.to_dict() for x in tasks],
+             "non_goals": list(spec.non_goals)}
     pid = approval.proposal_id_for(run_id, approval.content_hash(MIGRATE_TOOL, margs))
     asked: list = []
 
@@ -674,7 +678,7 @@ def _amend_committed(args: argparse.Namespace, surface, ledger) -> int:
     the developer is in a fresh clone. The amended spec replaces the committed copy it names by
     title, through the same gates and the same human gate; the only other write is its audit-ledger record."""
     from ..engine.amend import begin_amend, finish_amend
-    from ..engine.emit import spec_for_emit
+    from ..engine.emit import emit_door
     from ..prompt import read_yes_no
 
     if not args.file:
@@ -682,7 +686,7 @@ def _amend_committed(args: argparse.Namespace, surface, ledger) -> int:
               file=sys.stderr)
         return 1
     try:
-        spec, tests = spec_for_emit(_read_payload(args), surface.root)
+        spec, tests = emit_door(_read_payload(args), surface.root)
     except (OSError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
@@ -729,7 +733,7 @@ def cmd_spec_amend(args: argparse.Namespace) -> int:
     """SI-DEV — the FORCED PHASE REGRESSION. Not a text edit to the spec: the run leaves `develop`,
     the new scope re-earns every gate, and the spec lands as vN+1 with vN superseded."""
     from ..engine.amend import abort_amend, begin_amend, finish_amend
-    from ..engine.emit import spec_for_emit
+    from ..engine.emit import emit_door
     from ..prompt import read_yes_no
 
     surface = _load_surface(args.path)
@@ -759,7 +763,7 @@ def cmd_spec_amend(args: argparse.Namespace) -> int:
         return 1
 
     try:
-        spec, tests = spec_for_emit(_read_payload(args), surface.root)
+        spec, tests = emit_door(_read_payload(args), surface.root)
     except (OSError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1

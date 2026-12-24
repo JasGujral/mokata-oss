@@ -15,6 +15,30 @@ are in the changelog only.
 
 Refactors, tests, internal tooling, CI, doc edits and low-severity fixes never appear here.
 
+## 0.0.32 — 2026-12-21
+**The review window is readable and works from the keyboard.**
+
+The window reads plainly, passes an accessibility check on every screen, and opens a change as the whole file.
+
+**New**
+
+- **Panels that resize and remember their size,** with the terminal below or beside your code.
+- **A Full file view** of a change, with the changed lines marked in place.
+- **Keyboard and screen-reader access:** one key out of the terminal, focus kept in dialogs, a keyboard list for the graph.
+
+**Fixed**
+
+- **Data loss:** Removing a worktree no longer deletes untracked work your git config hid.
+- **Wrong result:** Your git config no longer changes what mokata reads from git; LFS files read correctly.
+- **Security:** Explaining a change starts a model run only from an unlocked terminal.
+
+**Before you upgrade**
+
+- A spec must state its non-goals (`[]` for none); `spec_emit` refuses one without them.
+- The first MCP tool list is the core 27 of 74 tools; `tools_load` adds the rest.
+
+[Full changelog and 51 known limitations](https://github.com/JasGujral/mokata-oss/blob/main/CHANGELOG.md#0032--2026-12-21)
+
 ## 0.0.31 — 2026-12-08
 **mokata suggests the right skill and gets a second review.**
 

@@ -14,6 +14,6 @@
 /* High contrast never leans on colour alone: keywords and names of things are also bold. */
 :root[data-theme^="hc-"] .tk-kw, :root[data-theme^="hc-"] .tk-fn, :root[data-theme^="hc-"] .tk-cls { font-weight: 600; }
 @media (forced-colors: active) { [class^="tk-"] { color: CanvasText; } .tk-kw { font-weight: 700; } }
-.hl-lang { color: var(--muted); white-space: nowrap; margin-left: 8px; }
-pre.md-code { font: 12px/1.55 var(--mono); background: var(--panel2); border: 1px solid var(--line);
-  border-radius: 6px; padding: 8px 10px; overflow: auto; white-space: pre; color: var(--text2); }
+.hl-lang { color: var(--muted); white-space: nowrap; margin-left: var(--sp-2); }
+pre.md-code { font: var(--fs-1)/1.55 var(--mono); background: var(--panel2); border: 1px solid var(--line);
+  border-radius: var(--r-1); padding: var(--sp-2) var(--sp-2); overflow: auto; white-space: pre; color: var(--text2); }

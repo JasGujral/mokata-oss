@@ -242,7 +242,7 @@ def suite_jobs_missing(ci_text, required="requirements/ci.txt"):
     doc = safe_load(ci_text)
     if not isinstance(doc, dict) or not isinstance(doc.get("jobs"), dict):
         return []
-    # ⚠ Spelled differently from `ci_requirements` ON PURPOSE: `_stage27_mutants.sh` addresses that
+    # ⚠ Spelled differently from `ci_requirements` ON PURPOSE: its mutant driver (deleted at 0.0.32 M0) addresses that
     # function by exact text, and a second copy of the same lines would make its patterns ambiguous.
     out = []
     for job_id, job in doc["jobs"].items():

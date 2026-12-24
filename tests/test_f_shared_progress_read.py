@@ -271,6 +271,7 @@ class TheScopeIsTheHooksAlone(unittest.TestCase):
 
     def test_session_start_runs_inside_it(self):
         from mokata import hook_cli
+        from mokata import hook_io, hook_session
         seen = []
 
         class Stop(Exception):
@@ -279,12 +280,12 @@ class TheScopeIsTheHooksAlone(unittest.TestCase):
         def first_step(*a, **k):                         # the hook body's first call
             seen.append(SCOPE.SHARED is not None)
             raise Stop
-        with mock.patch.object(hook_cli, "_parse_flags", first_step):
+        with mock.patch.object(hook_io, "_parse_flags", first_step):
             with self.assertRaises(Stop):
-                hook_cli.session_start_main([])
+                hook_session.session_start_main([])
         self.assertEqual([True], seen)
         self.assertIsNone(SCOPE.SHARED)
-        self.assertEqual("session_start_main", hook_cli.session_start_main.__name__)
+        self.assertEqual("session_start_main", hook_session.session_start_main.__name__)
 
 
 # ============================================================== round 4 — the per-line cost
@@ -662,6 +663,8 @@ class OneProcessSnapshotPerStart(unittest.TestCase):
     on macOS were ~50 ms of every start)."""
 
     def test_the_hook_takes_one_and_hands_it_to_both(self):
+        from mokata import hook_io
+        from mokata import hook_session
         from mokata import hook_cli, session_ancestry, session_index
         from mokata.init import init_repo
         t = tempfile.TemporaryDirectory()
@@ -680,9 +683,9 @@ class OneProcessSnapshotPerStart(unittest.TestCase):
                                   lambda *a, **k: got.__setitem__("index", k.get("lookup"))), \
                 mock.patch.object(session_ancestry, "record_session",
                                   lambda *a, **k: got.__setitem__("ancestry", k.get("lookup"))), \
-                mock.patch.object(hook_cli, "_payload_from_stdin", lambda: payload), \
-                mock.patch.object(hook_cli, "_emit", lambda *a, **k: None):
-            hook_cli.session_start_main([])
+                mock.patch.object(hook_io, "_payload_from_stdin", lambda: payload), \
+                mock.patch.object(hook_io, "_emit", lambda *a, **k: None):
+            hook_session.session_start_main([])
         self.assertEqual(1, len(calls))
         self.assertEqual({"index": snap, "ancestry": snap}, got)
 

@@ -69,7 +69,7 @@ def _sh_rule(env, msys=False):
     full.update(env)
     if msys:
         full["MSYSTEM"] = "MINGW64"
-    p = subprocess.run(_support.bash_argv("-c", script, "sh", ENV_SH), env=full,
+    p = subprocess.run(_support.bash_argv("-c", script, "sh", ENV_SH), env=_support.child_env(full),
                        capture_output=True, text=True, stdin=subprocess.DEVNULL, **hidden())
     assert p.returncode == 0, p.stderr
     prefix, dont = p.stdout.split("|")
@@ -189,7 +189,7 @@ class RelativeXdgWritesNothingHere(_Plugin):
                 env = self._base_env(XDG_CACHE_HOME=xdg, HOME=home, USERPROFILE=home)
                 p = subprocess.run(_support.bash_argv(self.launcher, "secret-guard", "--text",
                                                       "print(1)", "--path", "ok.py"),
-                                   env=env, cwd=proj, capture_output=True, text=True,
+                                   env=_support.child_env(env), cwd=proj, capture_output=True, text=True,
                                    stdin=subprocess.DEVNULL, **hidden())
                 self.assertEqual(0, p.returncode, p.stderr)
                 self.assertEqual([], os.listdir(proj), "the hook wrote under the project")
@@ -210,7 +210,7 @@ class NoCacheIsGradedByState(_Plugin):
                      '"${PYTHONDONTWRITEBYTECODE-<unset>}"\n')
         os.chmod(probe, 0o755)
         p = subprocess.run(_support.bash_argv(self.launcher, "stop"),
-                           env=self._base_env(MOKATA_HOOK=probe, **env), cwd=self.t,
+                           env=_support.child_env(self._base_env(MOKATA_HOOK=probe, **env)), cwd=self.t,
                            capture_output=True, text=True, stdin=subprocess.DEVNULL, **hidden())
         self.assertEqual(0, p.returncode, p.stderr)
         return p.stdout.split("|")
@@ -228,7 +228,7 @@ class NoCacheIsGradedByState(_Plugin):
         proj = tempfile.mkdtemp(dir=self.t, prefix="nobase-")
         p = subprocess.run(_support.bash_argv(self.launcher, "secret-guard", "--text", "print(1)",
                                               "--path", "ok.py"),
-                           env=self._base_env(HOME="relhome", USERPROFILE="relhome"), cwd=proj, capture_output=True,
+                           env=_support.child_env(self._base_env(HOME="relhome", USERPROFILE="relhome")), cwd=proj, capture_output=True,
                            text=True, stdin=subprocess.DEVNULL, **hidden())
         self.assertEqual(0, p.returncode, p.stderr)
         self.assertEqual([], self._pycs(self.src))
@@ -244,7 +244,7 @@ class TheFirstRunIsGraded(_Plugin):
 
     def _timed(self, argv, env, cwd):
         t0 = time.perf_counter()
-        p = subprocess.run(argv, env=env, cwd=cwd, capture_output=True, stdin=subprocess.DEVNULL,
+        p = subprocess.run(argv, env=_support.child_env(env), cwd=cwd, capture_output=True, stdin=subprocess.DEVNULL,
                            **hidden())
         ms = (time.perf_counter() - t0) * 1000.0
         self.assertEqual(0, p.returncode, p.stderr[-2000:])

@@ -252,7 +252,7 @@ def read_script(root):
 # =================================================================================================
 #
 # 0.0.18 stage 8. THE FOURTH CONSUMER of this module (`_public_counts`, `_shipped_reads` and
-# `_mutant_driver_contract` are the first three), and deliberately not a new mechanism: the row's
+# the driver contract (deleted at 0.0.32 M0) are the first three), and deliberately not a new mechanism: the row's
 # own remedy is *"DERIVE the list rather than retype it"*, and a second exclude parser beside the
 # audited one would be the mistake `_shipped_reads` already refuses by name.
 #

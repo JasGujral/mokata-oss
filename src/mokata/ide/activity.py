@@ -54,6 +54,7 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from ..errors import MokataError
 from . import snapshots as S
+from ..session_index import title_of
 
 PAGE = 200                   # events per history page (the cursor reaches every row)
 PAGE_MAX = 2000
@@ -387,6 +388,7 @@ def live(root: str, *, bus_events: Optional[Iterable[Dict[str, Any]]] = None,
             act["state"], act["text"] = "ended", _STATE_TEXT["ended"]
         files = r.get("files") or []
         rows.append({"id": r["id"], "short": r["short"], "prompt": r.get("prompt", ""),
+                     "title": title_of(r.get("prompt", "")),
                      "status": r["status"], "status_basis": r["status_basis"], "run": r["run"],
                      "branch": r.get("branch", ""), "worktree": r.get("worktree", ""),
                      "chain": chain, "resumed_from": r.get("resumed_from", ""),

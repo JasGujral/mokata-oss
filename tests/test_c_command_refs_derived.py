@@ -375,7 +375,7 @@ class EverySurfaceNamesTheRoutesCommand(unittest.TestCase):
 
     def test_the_ide_state_payload_carries_the_commands_the_pages_name(self):
         import test_p0_ide_api_contract as P0
-        from mokata.ide.server import PAGE_COMMANDS
+        from mokata.ide.web import PAGE_COMMANDS
         _bare_command(self.root, "spec")
         for plugin, want in ((False, {"brainstorm": "/mokata:brainstorm", "spec": "/spec"}),
                              (True, {"brainstorm": "/mokata:brainstorm", "spec": "/mokata:spec"})):

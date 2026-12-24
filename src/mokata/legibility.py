@@ -35,6 +35,30 @@ _ANSI_GREEN, _ANSI_RED, _ANSI_DIM, _ANSI_RESET = "\033[32m", "\033[31m", "\033[2
 _ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
 
 
+#: 0.0.32 H7b — every C0 control byte but newline and tab, DEL, and the C1 controls: the bytes a
+#: terminal acts on. A value mokata did not write (a configured command, a reason, a recap) passes
+#: through `printable` before it is shown, so a cloned manifest cannot replay `ESC [2J` or an OSC
+#: into the user's terminal. mokata's own colour (`_ANSI_RE`) survives only where `keep_color`.
+_CONTROL_RE = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f]")
+
+
+def printable(text: Any, *, keep_color: bool = False) -> str:
+    """`text` with every control byte shown as `\\xNN` instead of sent to the terminal (the display
+    door). `keep_color=True` keeps mokata's own SGR colour sequences (`ESC[..m`) exactly, for lines
+    this module already painted; any other escape is still neutralized."""
+    s = str(text)
+    if not keep_color:
+        return _CONTROL_RE.sub(lambda m: "\\x%02x" % ord(m.group()), s)
+    out: List[str] = []
+    pos = 0
+    for m in _ANSI_RE.finditer(s):
+        out.append(printable(s[pos:m.start()]))
+        out.append(m.group())
+        pos = m.end()
+    out.append(printable(s[pos:]))
+    return "".join(out)
+
+
 def _color_enabled(*, ascii_only: bool = False, stream: Any = None) -> bool:
     """The single colour gate: True only when output is a real TTY AND `NO_COLOR` is unset AND
     not ascii_only. Anything else (piped/redirected, NO_COLOR, ascii, a broken stream) -> False,
@@ -94,7 +118,8 @@ def box(lines: Iterable[str], *, title: Optional[str] = None,
     """A bordered box around already-formatted `lines`, with an optional title row. Unicode
     box-drawing, ASCII fallback when `ascii_only`. Padding is ANSI-aware (visible width)."""
     b = _BOX_ASCII if ascii_only else _BOX
-    rows = [str(x) for x in lines]
+    rows = [printable(x, keep_color=True) for x in lines]
+    title = None if title is None else printable(title, keep_color=True)
     inner = max([_visible_len(r) for r in rows] + ([_visible_len(title)] if title else []) + [0])
     bar = lambda l, r: l + b["h"] * (inner + 2) + r          # noqa: E731
     cell = lambda s: f'{b["v"]} {s}{" " * (inner - _visible_len(s))} {b["v"]}'  # noqa: E731
@@ -113,8 +138,8 @@ def table(headers: Sequence[Any], rows: Iterable[Sequence[Any]], *,
     `ascii_only`. Column widths are ANSI-aware so a coloured cell still lines up. No truncation
     — the full cell text is always shown."""
     b = _BOX_ASCII if ascii_only else _BOX
-    head = [str(h) for h in headers]
-    body = [[str(c) for c in row] for row in rows]
+    head = [printable(h, keep_color=True) for h in headers]
+    body = [[printable(c, keep_color=True) for c in row] for row in rows]
     cols = len(head)
     widths = [_visible_len(head[i]) for i in range(cols)]
     for row in body:
@@ -148,6 +173,8 @@ def gate_verdict(name: str, passed: bool, reason: str, *, action: Optional[str] 
     never fires in `ascii_only` mode, so the plain string stays byte-identical to today. Callers
     pass `color=_color_enabled(...)` so ANSI only reaches a real terminal."""
     color = color and not ascii_only
+    name, reason = printable(name), printable(reason)
+    action = None if action is None else printable(action)
     if passed:
         head = _PASS_ASCII if ascii_only else _PASS_GLYPH
         return f"{green(head, color=color)} {name} passed ({reason})"
@@ -253,6 +280,7 @@ def stage_recap(stage: str, recap: str, *, ascii_only: bool = False,
     terminal stage). Read-only; the recap text is supplied by the caller. `color` (opt-in, gated)
     tints the ✓ green — the plain string is unchanged."""
     color = color and not ascii_only
+    stage, recap = printable(stage), printable(recap)
     head = _PASS_ASCII if ascii_only else _PASS_GLYPH
     head = green(head, color=color)
     line = f"{head} {stage} done — {recap}."

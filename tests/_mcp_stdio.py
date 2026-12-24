@@ -6,7 +6,7 @@ newline-delimited JSON-RPC, many requests in flight at once.
 
 **The hang verdict comes from the server's own contract, never from a test-chosen timeout.** The
 server promises every tool call an answer within that tool's reply budget
-(`server._mcp_timeout_for(op, path)`, read LIVE from the server module: 60 s, `baseline` up to
+(`calls._mcp_timeout_for(op, path)`, read LIVE from the server module: 60 s, `baseline` up to
 600 s); after it, a call still working answers `running`, which is an answer. So the harness keeps a
 request ledger and judges each outstanding request against that promise:
 
@@ -64,6 +64,7 @@ SRC = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "src"))
 LAUNCHER = r"""
 import functools, os, subprocess, sys, time
 from mokata.mcp import registry, server
+from mokata.mcp import calls, registration
 
 def _gated(orig, gate, count):
     @functools.wraps(orig)
@@ -111,18 +112,18 @@ for spec in registry.TOOLS:
 
 startup = os.environ.get("I_STARTUP_CHILD")
 if startup:
-    _orig_reg = server._register_this_window
+    _orig_reg = registration._register_this_window
     def _reg(path, _o=_orig_reg):
         subprocess.run([sys.executable, "-c", _READER, startup], capture_output=True)
         return _o(path)
-    server._register_this_window = _reg
+    registration._register_this_window = _reg
 
 sys.exit(server.main(sys.argv[1:]))
 """
 
 
 def _server_module():
-    from mokata.mcp import server as MS
+    from mokata.mcp import calls as MS
     return MS
 
 
@@ -244,7 +245,7 @@ class McpStdio:
         if os.name != "nt":
             kw["start_new_session"] = True              # its own group: the tree ends with it
         self.p = subprocess.Popen(argv, cwd=repo, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                  stderr=subprocess.PIPE, env=e, **kw)
+                                  stderr=subprocess.PIPE, env=_support.child_env(e), **kw)
         self._job = _Job(self.p.pid) if os.name == "nt" else None
         self.cv = threading.Condition()          # an RLock: `start` may run inside `settle`
         self.eof = False

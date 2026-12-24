@@ -60,7 +60,8 @@ def _repo(d):
 
 def _client(root, demo=False):
     from starlette.testclient import TestClient
-    from mokata.ide.server import AppState, build_app
+    from mokata.ide.server import build_app
+    from mokata.ide.appstate import AppState
     state = AppState(root, "tok", 9999, None, demo)
     c = TestClient(build_app(state), base_url="http://127.0.0.1:9999")
     _pair(c)

@@ -235,7 +235,7 @@ def register(sub, common):
 
     p_decomp = add_command(sub, "decompose", group="pipeline", parents=[common],
         help="propose an independent-subtask split of the emitted spec's ACs; --run "
-             "asks you to confirm, then feeds the existing exec flow (Stage 54f)",
+             "asks you to confirm, then feeds the existing exec flow",
     )
     p_decomp.add_argument("--run", action="store_true",
                           help="confirm the split (asks first) and run it via the existing "

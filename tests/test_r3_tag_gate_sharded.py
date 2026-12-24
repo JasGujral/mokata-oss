@@ -184,14 +184,30 @@ def selection(text, job_id="test"):
 
 
 _EXPR = re.compile(r"^\$\{\{\s*matrix\.(\w+)\s*==\s*'([^']*)'\s*&&\s*'([^']*)'\s*\|\|\s*'([^']*)'\s*\}\}$")
+#: 0.0.32 M0 — ci.yml's tier, chosen by TRIGGER: `(github.event_name == 'E' &&
+#: !startsWith(github.head_ref, 'P')) && 'a' || 'b'`.
+_TRIGGER_EXPR = re.compile(
+    r"^\$\{\{\s*\(github\.event_name\s*==\s*'([^']*)'\s*&&\s*!startsWith\(github\.head_ref,\s*'([^']*)'\)\)"
+    r"\s*&&\s*'([^']*)'\s*\|\|\s*'([^']*)'\s*\}\}$")
+#: The trigger the TAG gate runs on (`release.yml`'s `on: push: tags`): a push has no head_ref.
+TAG_TRIGGER = {"event_name": "push", "head_ref": ""}
+#: What a suite step that does not set the variable gets — `shard_tests.py run --tier`'s default
+#: (`TheTierDefaultIsWhatAnUnsetGateGets` holds this to the parser).
+UNSET = {"MOKATA_SUITE_TIER": "all"}
 
 
-def env_value(raw, leg):
-    """A step env value as the runner sees it on `leg`. Literals, and the one expression shape
-    the gates use (`matrix.X == 'v' && 'a' || 'b'`); anything else fails LOUDLY — teach it."""
+def env_value(raw, leg, trigger=TAG_TRIGGER):
+    """A step env value as the runner sees it on `leg`, under `trigger`. Literals, and the two
+    expression shapes the gates use (`matrix.X == 'v' && 'a' || 'b'`, and ci.yml's tier by
+    trigger); anything else fails LOUDLY — teach it."""
     raw = str(raw)
     if "${{" not in raw:
         return raw
+    m = _TRIGGER_EXPR.match(raw.strip())
+    if m:
+        event, prefix, yes, no = m.groups()
+        hit = trigger["event_name"] == event and not trigger["head_ref"].startswith(prefix)
+        return yes if hit else no
     m = _EXPR.match(raw.strip())
     if not m:
         raise AssertionError("env expression %r is beyond this grader — teach it" % raw)
@@ -221,10 +237,25 @@ def env_faults(ci_job, tag_job):
         for var, raw in sorted((ci_step.get("env") or {}).items()):
             for leg in legs(tag_job):
                 want = env_value(raw, leg)
-                got = env_value(tag_env[var], leg) if var in tag_env else None
+                got = env_value(tag_env[var], leg) if var in tag_env else UNSET.get(var)
                 if got != want:
                     faults.append((kind, var, leg.get("jsonschema"), want, got))
     return faults
+
+
+class TheTierDefaultIsWhatAnUnsetGateGets(unittest.TestCase):
+    """The tag gate runs the tier ci.yml runs on a push: `all`, by leaving the variable unset."""
+
+    def test_the_parser_default_is_the_unset_value(self):
+        self.assertEqual(ST.DEFAULT_TIER, UNSET["MOKATA_SUITE_TIER"])
+
+    def test_a_pr_runs_product_and_a_push_or_release_pr_runs_all(self):
+        raw = ("${{ (github.event_name == 'pull_request' && !startsWith(github.head_ref, 'release/'))"
+               " && 'product' || 'all' }}")
+        self.assertEqual(env_value(raw, {}, {"event_name": "pull_request", "head_ref": "feat/x"}), "product")
+        self.assertEqual(env_value(raw, {}, {"event_name": "pull_request", "head_ref": "release/0.0.32"}), "all")
+        self.assertEqual(env_value(raw, {}, {"event_name": "push", "head_ref": ""}), "all")
+        self.assertEqual(env_value(raw, {}, {"event_name": "schedule", "head_ref": ""}), "all")
 
 
 class _Tree(unittest.TestCase):

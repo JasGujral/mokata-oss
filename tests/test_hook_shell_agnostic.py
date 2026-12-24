@@ -550,7 +550,7 @@ class TestDoubleFireIsAKnownFact(unittest.TestCase):
             proc = subprocess.run(
                 [sys.executable, "-m", "mokata.hook_cli", "secret-guard"],
                 input=payload, capture_output=True, text=True,
-                cwd=str(ROOT), env={**os.environ, "PYTHONPATH": str(ROOT / "src")})
+                cwd=str(ROOT), env=_support.child_env({**os.environ, "PYTHONPATH": str(ROOT / "src")}))
             codes.append(proc.returncode)
         self.assertEqual(codes, [BLOCK_EXIT, BLOCK_EXIT],
                          "a doubled secret-guard must block identically both times")

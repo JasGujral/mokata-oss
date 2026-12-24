@@ -127,7 +127,8 @@ class _Repo(unittest.TestCase):
 
     def ide(self):
         from starlette.testclient import TestClient
-        from mokata.ide.server import AppState, build_app
+        from mokata.ide.server import build_app
+        from mokata.ide.appstate import AppState
         state = AppState(self.root, "tok", PORT, None, False)
         c = TestClient(build_app(state), base_url=f"http://127.0.0.1:{PORT}",
                        follow_redirects=False)

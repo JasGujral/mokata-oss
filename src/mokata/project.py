@@ -41,10 +41,12 @@ GitRunner = Callable[[List[str], str], "tuple"]
 
 
 def _default_git(args: List[str], cwd: str) -> "tuple":
+    from . import git_parse
     import subprocess
     try:
         # UTF-8, NAMED (GIT-READERS-DECODE-WITH-THE-LOCALE): never the locale codec.
-        p = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True,
+        p = subprocess.run(git_parse.argv(cwd, *args),
+                           env=git_parse.env(cwd), cwd=cwd, capture_output=True, text=True,
                            encoding="utf-8", errors="replace", timeout=30)
         return (p.returncode, p.stdout)
     except (OSError, ValueError, subprocess.SubprocessError):

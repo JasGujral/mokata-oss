@@ -56,7 +56,7 @@ UNBOUND_MODULES = (
     "mokata.claims",
     "mokata.govern", "mokata.govern.cache", "mokata.govern.ledger", "mokata.govern.rules",
     # 0.0.31 X2b2: the pure-move split of govern/secrets; `scan` (loaded per turn) now lives in this sibling
-    "mokata.govern.secrets", "mokata.govern.secrets_scan", "mokata.hook_cli", "mokata.ide", "mokata.ide.context",
+    "mokata.govern.secrets", "mokata.govern.secrets_scan", "mokata.hook_io", "mokata.hook_prompt", "mokata.hook_session", "mokata.ide", "mokata.ide.context",
     "mokata.ide.statedir", "mokata.injection_ledger", "mokata.manifest", "mokata.memory",
     "mokata.memory._sqlite", "mokata.memory.access", "mokata.memory.backends", "mokata.memory.backends_postgres",
     "mokata.memory.brain", "mokata.memory.edges", "mokata.memory.embed", "mokata.memory.episodic",
@@ -153,7 +153,7 @@ def _fixture(kind):
 _PROBE = (
     "import io, json, sys\n"
     "out = sys.argv[1]\n"
-    "from mokata.hook_cli import user_prompt_submit_main\n"
+    "from mokata.hook_prompt import user_prompt_submit_main\n"
     "sys.stdin = io.StringIO(sys.argv[2])\n"
     "rc = user_prompt_submit_main([])\n"
     "with open(out, 'w', encoding='utf-8') as fh:\n"
@@ -170,7 +170,7 @@ def _prompt_hook_modules(d):
                           "permission_mode": "default", "hook_event_name": "UserPromptSubmit",
                           "prompt": "fix the parser bug"})
     env = dict(scrub(os.environ), PYTHONPATH=_SRC, CLAUDE_PROJECT_DIR=d)
-    p = subprocess.run([sys.executable, "-c", _PROBE, out, payload], cwd=d, env=env,
+    p = subprocess.run([sys.executable, "-c", _PROBE, out, payload], cwd=d, env=_support.child_env(env),
                        capture_output=True, text=True, encoding="utf-8",
                        stdin=subprocess.DEVNULL, **hidden())
     if p.returncode != 0 or not os.path.exists(out):

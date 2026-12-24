@@ -19,7 +19,7 @@ still named the provider.
 `_removable_tools`' second clause landed at 0.0.18 stage 14, so the live assertion passes today and
 would pass if the clause were the only thing keeping it true. `TheOldBehaviourWouldBeCaught` plants
 a channel that is neither offered NOR unknown-to-the-catalog and requires `NO_OP`, and
-`_a16_remedy_runnability_mutants.sh` removes the clause outright and requires RED.
+its mutant driver (deleted at 0.0.32 M0) removes the clause outright and requires RED.
 
 §7e — DRIVE THE BOUNDARY, NOT THE READER
 -----------------------------------------

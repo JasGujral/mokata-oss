@@ -67,7 +67,7 @@ def _run(argv, cwd, bound="1.5"):
     env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
     env.update(MOKATA_TEST_HARD_BOUND_S=bound, PYTHONDONTWRITEBYTECODE="1")
     t0 = time.monotonic()
-    p = subprocess.run([sys.executable, *argv], cwd=cwd, env=env, capture_output=True, text=True,
+    p = subprocess.run([sys.executable, *argv], cwd=cwd, env=_support.child_env(env), capture_output=True, text=True,
                        stdin=subprocess.DEVNULL, timeout=90)
     return p, time.monotonic() - t0
 
@@ -120,7 +120,7 @@ class TheRealHookExitsOnAnOpenPipeWithNoWriter(unittest.TestCase):
                            MOKATA_HOOK_SPOOL=os.path.join(d, "sp"), PYTHONDONTWRITEBYTECODE="1")
                 with open(os.path.join(d, "out"), "wb") as out, open(os.path.join(d, "err"), "wb") as err:
                     p = subprocess.Popen([sys.executable, "-m", module, sub], stdin=subprocess.PIPE,
-                                         stdout=out, stderr=err, env=env)
+                                         stdout=out, stderr=err, env=_support.child_env(env))
                     try:
                         try:
                             rc = p.wait(timeout=90)

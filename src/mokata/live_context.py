@@ -37,9 +37,11 @@ _INSTRUCTION_FILES = ("CLAUDE.md", "AGENTS.md", os.path.join(".claude", "CLAUDE.
 
 def git_line(root: str, timeout: float = GIT_TIMEOUT_SECS) -> Optional[str]:
     """`git: <branch> (ahead N, behind M) · K modified · U untracked`, or None."""
+    from . import git_parse
     import subprocess          # O12b: only the background refresher / `mokata bootstrap` runs git
     try:
-        p = subprocess.run(["git", "-C", root, "status", "--porcelain=v1", "--branch"],
+        p = subprocess.run(git_parse.argv(root, "status", "--porcelain=v1", "--branch"),
+                           env=git_parse.env(root), 
                            capture_output=True, text=True, encoding="utf-8", errors="replace",
                            timeout=timeout, stdin=subprocess.DEVNULL)
     except (OSError, subprocess.SubprocessError):

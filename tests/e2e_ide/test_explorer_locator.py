@@ -430,7 +430,7 @@ class TheExplorerHoldsAtScale(H.IdeFlow):
         self.text_until("#tree-job", "Cancelled", "the refresh to say it was cancelled")
         n = p.evaluate(cancelled)
         self.assertGreater(n, 1, "the construction must cancel more than one listing")
-        retry = p.locator("#tree .tree-row.more", has_text="not refreshed (cancelled)")
+        retry = p.locator("#tree .tree-row.more", has_text="Retry refresh")
         self.assertGreater(retry.count(), 0, "a cancelled listing shows no retry row")
         rid = retry.first.get_attribute("data-rid")
         d = rid[2:]
@@ -595,7 +595,7 @@ class TheExplorerHoldsAtScale(H.IdeFlow):
                          "the window the old IDLE read in: settled, not painted, render pending")
         self.until(IDLE + " && !!MK.nav.dirErr['t0/m0']", "t0/m0's refresh to fail and be painted")
         self.assertIsNotNone(self.row_top("x|t0/m0"), "a failed refresh shows no retry row")
-        self.assertIn("could not list", p.locator("#tree [data-rid='x|t0/m0']").text_content())
+        self.assertEqual("Retry listing", p.locator("#tree [data-rid='x|t0/m0']").text_content())
         self.assertEqual(0, p.locator("#tree [data-rid='d|t0/m0/l0']").count(), "the failed folder's old rows are still shown")
         self.assertFalse(p.evaluate("'t0/m0' in MK.nav.dirs"), "the failed folder's old listing is kept")
         self.assertFalse(p.evaluate("MK.nav.stale.has('t0/m0')"), "the failed folder is still counted as merely stale")

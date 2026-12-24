@@ -606,18 +606,15 @@ class EveryFocusableSurfaceShowsAFocusRing(H.IdeFlow):
         for e in excluded:
             self.assertIn("[role=separator]", e, "%s: only a resize handle (role=separator) is excluded, not %s" % (where, e))
 
-    @unittest.expectedFailure      # IDE-FOCUS-RING-UA-AUTO (doc 84): a product finding
     def test_1_review(self):
         self.go("review")
         self.page.wait_for_selector("#nav-list li", state="attached")
         self.audit("Review", ("#tab-review", "#subtab-review", "#nav-list button"), roving=3)
 
-    @unittest.expectedFailure      # IDE-FOCUS-RING-UA-AUTO (doc 84): a product finding
     def test_2_sessions(self):
         self.go("activity")
         self.audit("Sessions", ("#tab-sessions", "#s1-q"))
 
-    @unittest.expectedFailure      # IDE-FOCUS-RING-UA-AUTO (doc 84): a product finding
     def test_3_code_with_the_find_bar_and_the_terminal(self):
         p = self.page
         self.open_file("shop/text.py")
@@ -640,13 +637,11 @@ class EveryFocusableSurfaceShowsAFocusRing(H.IdeFlow):
             self.press("Escape")
             p.wait_for_selector("#qo", state="hidden")
 
-    @unittest.expectedFailure      # IDE-FOCUS-RING-UA-AUTO (doc 84): a product finding
     def test_5_the_table_view(self):
         self.open_file("data/people.csv")
         self.page.wait_for_selector("#tb-code .tb-row .tb-td")
         self.audit("the table view", (".tb-sort",))
 
-    @unittest.expectedFailure      # IDE-FOCUS-RING-UA-AUTO (doc 84): a product finding
     def test_6_the_table_diff(self):
         p = self.page
         self.go("review")
@@ -660,7 +655,6 @@ class EveryFocusableSurfaceShowsAFocusRing(H.IdeFlow):
                    "the keyed table diff")
         self.audit("the table diff", (".tb-key", ".tb-dbtn"))
 
-    @unittest.expectedFailure      # IDE-FOCUS-RING-UA-AUTO (doc 84): a product finding
     def test_7_the_hint_card(self):
         p = self.page
         p.evaluate("document.activeElement && document.activeElement.blur()")
@@ -670,7 +664,6 @@ class EveryFocusableSurfaceShowsAFocusRing(H.IdeFlow):
         self.until("MK.activityPanel.hintSettled()", "the hints to answer")
         self.audit("the hint card", ("#s1-card button",))
 
-    @unittest.expectedFailure      # IDE-FOCUS-RING-UA-AUTO (doc 84): a product finding
     def test_8_the_approval_card(self):
         from mokata import approval
         p = self.page
@@ -683,7 +676,6 @@ class EveryFocusableSurfaceShowsAFocusRing(H.IdeFlow):
         p.wait_for_selector("#approvals-bar .ap-card[data-pid='%s']" % pr.proposal_id)
         self.audit("the approval card", ("#approvals-bar .ap-card button", "#wait-toggle"))
 
-    @unittest.expectedFailure      # IDE-FOCUS-RING-UA-AUTO (doc 84): a product finding
     def test_9_welcome(self):
         self.go("welcome")
         self.audit("welcome", ("#hp-welcome button, #hp-welcome a, #hp-welcome [tabindex]",))

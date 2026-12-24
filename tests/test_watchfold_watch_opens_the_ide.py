@@ -28,6 +28,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
 
 import _support  # noqa: F401  (puts src/ on the path)
+from _ide_pair import stop_server
 
 from mokata import cli
 from mokata import run_intent as RI
@@ -52,9 +53,8 @@ def _repo(d, *runs):
 
 
 def _stop_ide(d):
-    rec = L.running(d)
-    if rec:
-        L._stop(int(L._pinged_pid(rec) or rec.get("pid") or 0), d, wait=10.0)
+    got = stop_server(d)
+    assert got in (None, "stopped"), f"the review window outlived its test: {got}"
 
 
 def _watch(d, *extra, browser=None):
@@ -262,6 +262,7 @@ class WatchOpenLandsOnSessions(unittest.TestCase):
         """`--run rB` focuses the Claude session that is working on run rB — the Sessions screen
         opens on that run's session, not on whichever was focused before."""
         from mokata import hook_cli
+        from mokata import hook_events, hook_io
         d = self._tmp()
         _repo(d, "rA", "rB")
         RI.bind_registered(d, "S1", "rA")
@@ -271,10 +272,10 @@ class WatchOpenLandsOnSessions(unittest.TestCase):
                 fh.write("x\n")
             payload = {"cwd": d, "session_id": sid, "tool_name": "Write",
                        "tool_input": {"file_path": os.path.join(d, f)}}
-            with mock.patch.object(hook_cli, "_read_stdin_bounded",
+            with mock.patch.object(hook_io, "_read_stdin_bounded",
                                    return_value=json.dumps(payload)), \
                     redirect_stdout(io.StringIO()):
-                hook_cli.dirty_track_main([])
+                hook_events.dirty_track_main([])
         code, out, handed = _watch(d, "--open", "--run", "rB")
         self.assertEqual(0, code, out)
         rec = L.running(d)

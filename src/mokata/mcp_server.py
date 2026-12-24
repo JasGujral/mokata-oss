@@ -1,38 +1,29 @@
-"""Compat shim — `mokata.mcp_server` now re-exports the `mokata.mcp` package.
+"""`mokata.mcp_server` — the `mokata-mcp` console entry point (`mokata.mcp_server:main`, see pyproject
+[project.scripts]) and `python -m mokata.mcp_server`.
 
-The MCP surface was split into the `mokata/mcp/` package (registry + tools_read + tools_write +
-server) in 0.0.9 Stage 3d.3 (re-audit advisory #2). This module keeps the historical import
-path and the console entry point (`mokata.mcp_server:main`, see pyproject [project.scripts])
-working UNCHANGED: every previously-public name is re-exported here, and `main`/`mcp_available`
-stay monkeypatchable on `mokata.mcp_server` exactly as before (server.main resolves them through
-this module).
+It is NOT a re-export of the `mokata.mcp` package: the tool functions, the registry and the SDK
+disposition live in `mokata.mcp.tools_*`, `mokata.mcp.registry` and `mokata.mcp.sdk`, and callers import
+them there. What stays here is what the entry point itself needs:
 
-The MCP SDK is still imported LAZILY (inside `mokata.mcp.server.build_server`), so importing this
-shim never imports the SDK — the core and CLI keep importing it even in a stripped/broken env
-where the SDK is absent.
+  * `main`, the console entry point;
+  * `sdk_state`, `mcp_available` and `build_server`, the three names `main` resolves THROUGH this module
+    (`mcp.sdk._public_module`), so a caller can still substitute one of them on the module that is running;
+  * the tool modules, imported only for their side effect — importing a tool module registers its tools
+    into `TOOLS`, and the server must start with the full set.
+
+The MCP SDK is still imported LAZILY (inside `mokata.mcp.sdk.build_server`), so importing this module never
+imports the SDK — the core and CLI keep importing it even in a stripped/broken env where the SDK is absent.
 
 Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
 
-from .mcp import tools_read, tools_write  # noqa: F401 - register tools into TOOLS
-from .mcp.registry import (SERVER_NAME, TOOLS, ToolSpec, read_tool_names,
-                           tool_names, write_tool_names)
-from .mcp.server import (SDK_ABSENT, SDK_BROKEN, SDK_INCOMPATIBLE, SDK_MAJOR_CEILING,
-                         SDK_MIN_VERSION, SDK_REQUIREMENT, SDK_SUPPORTED, SdkDisposition,
-                         build_server, classify_sdk, main, mcp_available, sdk_state)
-from .mcp.tools_read import *   # noqa: F401,F403 - re-export the read tool functions
-from .mcp.tools_write import *  # noqa: F401,F403 - re-export the write tool functions
+from .mcp import tools_read, tools_review, tools_runs, tools_sessions, tools_write  # noqa: F401 - register every tool into TOOLS
+from .mcp.sdk import build_server, mcp_available, sdk_state  # noqa: F401 - the names `main` resolves through this module
+from .mcp.server import main
 
-__all__ = [
-    "SERVER_NAME", "TOOLS", "ToolSpec", "tool_names", "read_tool_names",
-    "write_tool_names", "build_server", "main", "mcp_available",
-    # MCP-SDK-2-BREAKS-THE-SERVER — the SDK's disposition, in four representations (§7g).
-    "sdk_state", "classify_sdk", "SdkDisposition", "SDK_SUPPORTED", "SDK_ABSENT",
-    "SDK_INCOMPATIBLE", "SDK_BROKEN", "SDK_MIN_VERSION", "SDK_MAJOR_CEILING", "SDK_REQUIREMENT",
-    *tools_read.__all__, *tools_write.__all__,
-]
+__all__ = ["build_server", "main", "mcp_available", "sdk_state"]
 
 
 if __name__ == "__main__":

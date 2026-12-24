@@ -51,6 +51,7 @@ from mokata.init import init_repo
 
 from mokata import session_flow as FLOW          # the module under test (SS.S1)
 from mokata.mcp import tools_read as TR           # the agent-facing MCP surface
+from mokata.mcp import tools_sessions
 
 
 def _repo(d, profile="standard"):
@@ -115,19 +116,19 @@ class TestRegressionZeroManualSaves(_Base):
             # `session_save` MCP tool — never `SAVE.save_session(...)` directly.
             s = BrainstormSession("add a caching layer")
             s.set_anchor("add a caching layer")
-            TR.session_save(path=d, brainstorm=s.to_dict())                 # (c) anchor
+            tools_sessions.session_save(path=d, brainstorm=s.to_dict())                 # (c) anchor
             s.ask("read/write ratio?")
             s.answer("read-heavy")
             s.update_synthesis(goal="cache reads without staleness")
-            TR.session_save(path=d, brainstorm=s.to_dict())                 # (c) synthesis
+            tools_sessions.session_save(path=d, brainstorm=s.to_dict())                 # (c) synthesis
             s.propose_approaches([
                 Approach("cache-aside", "read-through cache", pros=["simple"], cons=["stale"]),
                 Approach("write-through", "writes via cache", pros=["fresh"], cons=["slow"]),
             ])
-            TR.session_save(path=d, brainstorm=s.to_dict())                 # (c) approaches
+            tools_sessions.session_save(path=d, brainstorm=s.to_dict())                 # (c) approaches
             approve_with_lenses(s, "jas", "cache-aside")
-            TR.session_save(path=d, brainstorm=s.to_dict())                 # (a) approval
-            TR.session_save(path=d, passed=["brainstorm", "analysis"])      # (b) gate-pass
+            tools_sessions.session_save(path=d, brainstorm=s.to_dict())                 # (a) approval
+            tools_sessions.session_save(path=d, passed=["brainstorm", "analysis"])      # (b) gate-pass
 
             # --- simulate kill −9: in-memory state + objects gone, fresh process ---
             del s
@@ -343,7 +344,7 @@ class TestAntiOrphanWiring(_Base):
             _repo(d)
             FLOW.SessionFlow.checkpoint = spy
             try:
-                out = TR.session_save(path=d, brainstorm=_mid_brainstorm().to_dict(),
+                out = tools_sessions.session_save(path=d, brainstorm=_mid_brainstorm().to_dict(),
                                       passed=["brainstorm"])
             finally:
                 FLOW.SessionFlow.checkpoint = orig

@@ -384,44 +384,44 @@ class TestCliVault(unittest.TestCase):
 
 class TestMcpVaultTools(unittest.TestCase):
     def test_vault_push_proposes_without_confirm(self):
-        from mokata import mcp_server as M
+        from mokata.mcp import tools_write
         with _TempRepo() as r:
             from mokata import cli
             cli.main(["init", "--path", r.d, "--yes"])
             src = r.file("plan.md", BRAINSTORM)
-            res = M.vault_push(path=r.d, name="payments-redesign", file=src, author="alice")
+            res = tools_write.vault_push(path=r.d, name="payments-redesign", file=src, author="alice")
             self.assertEqual(res["status"], "proposed")
             self.assertFalse(os.path.exists(
                 os.path.join(r.d, MOKATA_DIR, "vault", "payments-redesign.md")))
 
-            res = mcp_commit(M.vault_push, path=r.d, name="payments-redesign", file=src,
+            res = mcp_commit(tools_write.vault_push, path=r.d, name="payments-redesign", file=src,
                              author="alice")
             self.assertTrue(res["committed"])
             self.assertEqual(res["version"], 1)
 
     def test_vault_read_tools(self):
-        from mokata import mcp_server as M
+        from mokata.mcp import tools_runs, tools_write
         with _TempRepo() as r:
             from mokata import cli
             cli.main(["init", "--path", r.d, "--yes"])
             V.commit_push(r.d, V.plan_push(r.d, "payments-redesign",
                                            r.file("a.md", BRAINSTORM)),
                           author="alice", now="2026-06-27T00:00:00+00:00")
-            self.assertEqual(M.vault_list(path=r.d)["count"], 1)
-            hits = M.vault_search(path=r.d, query="idempotent ledger")
+            self.assertEqual(tools_runs.vault_list(path=r.d)["count"], 1)
+            hits = tools_runs.vault_search(path=r.d, query="idempotent ledger")
             self.assertEqual(hits["hits"][0]["name"], "payments-redesign")
-            pulled = M.vault_pull(path=r.d, name="payments-redesign")
+            pulled = tools_write.vault_pull(path=r.d, name="payments-redesign")
             self.assertEqual(pulled["content"], BRAINSTORM)
             self.assertEqual(pulled["author"], "alice")
 
     def test_vault_push_conflict_without_force(self):
-        from mokata import mcp_server as M
+        from mokata.mcp import tools_write
         with _TempRepo() as r:
             from mokata import cli
             cli.main(["init", "--path", r.d, "--yes"])
             V.commit_push(r.d, V.plan_push(r.d, "p", r.file("a.md", BRAINSTORM)),
                           author="a", now="2026-06-27T00:00:00+00:00")
-            res = mcp_commit(M.vault_push, path=r.d, name="p",
+            res = mcp_commit(tools_write.vault_push, path=r.d, name="p",
                              file=r.file("b.md", BRAINSTORM + "\nx\n"))
             self.assertEqual(res["status"], "conflict")
             self.assertFalse(res["committed"])

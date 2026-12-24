@@ -21,6 +21,7 @@ from _plan import (call_planned, commit_planned, emit_planned,  # noqa: F401,E40
 
 from mokata import gate_hook as G
 from mokata import hook_cli
+from mokata import hook_events, hook_io, hook_session
 from mokata import reanchor as RA
 from mokata import run_intent as RI
 from mokata.config import Surface
@@ -50,15 +51,15 @@ def _bind(d, sid, rid):
 
 
 def _stdin(payload):
-    return mock.patch.object(hook_cli, "_read_stdin_bounded", return_value=json.dumps(payload))
+    return mock.patch.object(hook_io, "_read_stdin_bounded", return_value=json.dumps(payload))
 
 
 def _session_start(d, sid, source):
     buf = io.StringIO()
-    with mock.patch.object(hook_cli, "_payload_from_stdin",
+    with mock.patch.object(hook_io, "_payload_from_stdin",
                            return_value={"cwd": d, "session_id": sid, "source": source}), \
             redirect_stdout(buf):
-        hook_cli.session_start_main([])
+        hook_session.session_start_main([])
     return buf.getvalue()
 
 
@@ -162,7 +163,7 @@ class H1bThePreCompactAnchorMakesTheRoundTripCheckable(unittest.TestCase):
             _repo(d, "rA")
             _bind(d, "S1", "rA")
             with _stdin({"session_id": "S1", "cwd": d, "hook_event_name": "PreCompact"}):
-                self.assertEqual(0, hook_cli.pre_compact_main([]))
+                self.assertEqual(0, hook_events.pre_compact_main([]))
             self.assertTrue(StateStore(state_dir(d)).exists(RA.ANCHOR_PREFIX + "S1"))
             self.assertIn("unchanged (pre-compaction anchor matches)",
                           RA.build_reanchor(d, "S1", "compact"))

@@ -20,12 +20,15 @@ import tempfile
 import unittest
 
 import _support  # noqa: F401  (puts src/ on the path)
+import _split_family as _F
 
 from mokata.config import Surface
 from mokata.knowledge import QUERY_KINDS
-from mokata.mcp import server as SRV
+from mokata.mcp import calls as SRV
+from mokata.mcp import calls, registration
 from mokata.mcp import status as ST
 from mokata.mcp import tools_read as TR
+from mokata.mcp import tool_common
 from mokata.mcp import tools_spec as TSP
 from mokata.mcp import validation as V
 
@@ -50,7 +53,7 @@ def _repo():
     try:
         yield d
     finally:
-        SRV._await_registrations(5.0)
+        registration._await_registrations(5.0)
         shutil.rmtree(d, ignore_errors=True)
 
 
@@ -174,7 +177,7 @@ class TestQueryKindEnum(unittest.TestCase):
     def test_mcp_r_d1d_query_tool_kinds_are_the_grounded_set(self):
         # Grounded, not hard-coded: QUERY_KINDS from the knowledge layer + `semantic`, which
         # `run_query` routes itself. A drift in either is a failure here, not a runtime surprise.
-        self.assertEqual(TR.QUERY_TOOL_KINDS, tuple(QUERY_KINDS) + ("semantic",))
+        self.assertEqual(tool_common.QUERY_TOOL_KINDS, tuple(QUERY_KINDS) + ("semantic",))
         # CRG-NAV added the two NAVIGATION kinds (`defs`/`refs`) to the grounded set — the enum
         # follows QUERY_KINDS, which is exactly why no new MCP tool was needed for them.
         self.assertEqual(tuple(QUERY_KINDS),
@@ -186,18 +189,18 @@ class TestQueryKindEnum(unittest.TestCase):
         # allowed set — through `_serve`, which is how every agent reaches this tool.
         with _repo() as d:
             _init(d)
-            out = SRV._serve(TR.query, name="query")(path=d, kind="callerz", target="x")
+            out = calls._serve(TR.query, name="query")(path=d, kind="callerz", target="x")
         self.assertEqual(out["status"], ST.REFUSED)
         self.assertEqual(out["field"], "kind")
-        self.assertEqual(out["allowed"], list(TR.QUERY_TOOL_KINDS))
+        self.assertEqual(out["allowed"], list(tool_common.QUERY_TOOL_KINDS))
         self.assertFalse(out["committed"])
         self.assertEqual(out["reason_code"], V.INVALID_INPUT)
 
     def test_mcp_r_d1d_query_every_valid_kind_is_accepted(self):
         with _repo() as d:
             _init(d)
-            for kind in TR.QUERY_TOOL_KINDS:
-                out = SRV._serve(TR.query, name="query")(path=d, kind=kind, target="x")
+            for kind in tool_common.QUERY_TOOL_KINDS:
+                out = calls._serve(TR.query, name="query")(path=d, kind=kind, target="x")
                 self.assertNotEqual(out.get("status"), ST.REFUSED, kind)
 
     def test_mcp_r_d1d_query_valid_kind_is_byte_identical(self):
@@ -222,14 +225,14 @@ class TestCommaListTools(unittest.TestCase):
     def test_mcp_r_d1d_ci_check_malformed(self):
         with _repo() as d:
             _init(d)
-            out = SRV._serve(TR.ci_check, name="ci_check")(path=d, files=",,,")
+            out = calls._serve(TR.ci_check, name="ci_check")(path=d, files=",,,")
         self.assertEqual(out["status"], ST.REFUSED)
         self.assertEqual(out["field"], "files")
         self.assertNotIn("allowed", out)                  # open-valued field: no set is offered
         # …and the symbols field refuses under its OWN name, not the first field's.
         with _repo() as d:
             _init(d)
-            out = SRV._serve(TR.ci_check, name="ci_check")(path=d, files="a.py", symbols=" , ")
+            out = calls._serve(TR.ci_check, name="ci_check")(path=d, files="a.py", symbols=" , ")
         self.assertEqual(out["field"], "symbols")
 
     def test_mcp_r_d1d_ci_check_valid(self):
@@ -239,7 +242,7 @@ class TestCommaListTools(unittest.TestCase):
             _init(d)
             for kwargs in ({}, {"files": ""}, {"files": "a.py,b.py"},
                            {"files": "a.py", "symbols": "f,g"}):
-                out = SRV._serve(TR.ci_check, name="ci_check")(path=d, **kwargs)
+                out = calls._serve(TR.ci_check, name="ci_check")(path=d, **kwargs)
                 self.assertNotEqual(out.get("status"), ST.REFUSED, kwargs)
                 self.assertIn("blocked", out)
 
@@ -261,7 +264,7 @@ class TestCommaListTools(unittest.TestCase):
     def test_mcp_r_d1d_spec_check_malformed(self):
         with _repo() as d:
             _init(d)
-            out = SRV._serve(TSP.spec_check, name="spec_check")(path=d, symbols=", ,")
+            out = calls._serve(TSP.spec_check, name="spec_check")(path=d, symbols=", ,")
         self.assertEqual(out["status"], ST.REFUSED)
         self.assertEqual(out["field"], "symbols")
 
@@ -269,7 +272,7 @@ class TestCommaListTools(unittest.TestCase):
         with _repo() as d:
             _init(d)
             for kwargs in ({}, {"symbols": ""}, {"symbols": "f,g"}, {"files": "a.py"}):
-                out = SRV._serve(TSP.spec_check, name="spec_check")(path=d, **kwargs)
+                out = calls._serve(TSP.spec_check, name="spec_check")(path=d, **kwargs)
                 self.assertNotEqual(out.get("status"), ST.REFUSED, kwargs)
 
 
@@ -286,7 +289,7 @@ class TestPathTraversal(unittest.TestCase):
             prev = os.getcwd()
             os.chdir(inner)
             try:
-                out = SRV._serve(TR.status, name="status")(path="../../etc/passwd")
+                out = calls._serve(TR.status, name="status")(path="../../etc/passwd")
             finally:
                 os.chdir(prev)
         self.assertEqual(out["status"], ST.REFUSED)
@@ -321,8 +324,8 @@ class TestPathTraversal(unittest.TestCase):
             import builtins
             builtins.open = spy_open
             try:
-                out = SRV._serve(TR.status, name="status")(path="../../../etc")
-                SRV._await_registrations(2.0)     # drain R5 — it must never have been spawned
+                out = calls._serve(TR.status, name="status")(path="../../../etc")
+                registration._await_registrations(2.0)     # drain R5 — it must never have been spawned
             finally:
                 builtins.open = real_open
                 CFG.Surface.load = real_load
@@ -337,14 +340,14 @@ class TestPathTraversal(unittest.TestCase):
         # The other half of the pair — the guard must not be overbroad.
         with _repo() as d:
             _init(d)
-            absolute = SRV._serve(TR.status, name="status")(path=d)      # legit absolute repo path
+            absolute = calls._serve(TR.status, name="status")(path=d)      # legit absolute repo path
             self.assertNotEqual(absolute.get("status"), ST.REFUSED)
 
             prev = os.getcwd()
             os.chdir(d)
             try:
-                dot = SRV._serve(TR.status, name="status")(path=".")     # the default
-                nokw = SRV._serve(TR.status, name="status")()            # …and omitted entirely
+                dot = calls._serve(TR.status, name="status")(path=".")     # the default
+                nokw = calls._serve(TR.status, name="status")()            # …and omitted entirely
             finally:
                 os.chdir(prev)
         self.assertNotEqual(dot.get("status"), ST.REFUSED)
@@ -361,7 +364,7 @@ class TestPathTraversal(unittest.TestCase):
             os.chdir(inner)
             try:
                 for spec in TOOLS:
-                    out = SRV._serve(spec.fn, name=spec.name)(path="../../..")
+                    out = calls._serve(spec.fn, name=spec.name)(path="../../..")
                     self.assertEqual(out["status"], ST.REFUSED, spec.name)
                     self.assertEqual(out["field"], "path", spec.name)
             finally:
@@ -377,7 +380,7 @@ class TestReturnsThroughServe(unittest.TestCase):
     def test_mcp_r_d1d_refusal_is_a_dict_not_an_exception(self):
         with _repo() as d:
             _init(d)
-            out = SRV._serve(TR.query, name="query")(path=d, kind="bogus", target="x")
+            out = calls._serve(TR.query, name="query")(path=d, kind="bogus", target="x")
         self.assertIsInstance(out, dict)
         self.assertEqual(out["status"], ST.REFUSED)
 
@@ -386,7 +389,7 @@ class TestReturnsThroughServe(unittest.TestCase):
         # alone. Pre-D1d a bad kind surfaced as `error` (the backend's ValueError, reclaimed).
         with _repo() as d:
             _init(d)
-            out = SRV._serve(TR.query, name="query")(path=d, kind="bogus", target="x")
+            out = calls._serve(TR.query, name="query")(path=d, kind="bogus", target="x")
         self.assertNotEqual(out["status"], ST.ERROR)
         self.assertNotIn("isError", out)          # a refusal is not a server fault
         self.assertIn(out["status"], ST.STATUS_VOCAB)
@@ -399,14 +402,14 @@ class TestReturnsThroughServe(unittest.TestCase):
 
         d = tempfile.mkdtemp()                    # never "." — the cwd may be a real repo's store
         self.addCleanup(shutil.rmtree, d, True)
-        out = SRV._serve(boom, name="boom")(path=d)
+        out = calls._serve(boom, name="boom")(path=d)
         self.assertEqual(out["status"], ST.ERROR)
         self.assertTrue(out["isError"])
 
     def test_mcp_r_d1d_refusal_names_the_operation(self):
         with _repo() as d:
             _init(d)
-            out = SRV._serve(TR.ci_check, name="ci_check")(path=d, files=",")
+            out = calls._serve(TR.ci_check, name="ci_check")(path=d, files=",")
         self.assertEqual(out["operation"], "ci_check")
         self.assertIn("ci_check", out["hint"])
 
@@ -425,7 +428,7 @@ class TestSecretSafety(unittest.TestCase):
             prev = os.getcwd()
             os.chdir(inner)
             try:
-                out = SRV._serve(TR.status, name="status")(path=f"../../{secret}/repo")
+                out = calls._serve(TR.status, name="status")(path=f"../../{secret}/repo")
             finally:
                 os.chdir(prev)
         blob = json.dumps(out)
@@ -436,7 +439,7 @@ class TestSecretSafety(unittest.TestCase):
         secret = "Bearer-abcdef123456"
         with _repo() as d:
             _init(d)
-            out = SRV._serve(TR.ci_check, name="ci_check")(path=d, files=f", {secret}\n,")
+            out = calls._serve(TR.ci_check, name="ci_check")(path=d, files=f", {secret}\n,")
         self.assertNotIn(secret, json.dumps(out))
         self.assertEqual(out["field"], "files")
 
@@ -444,7 +447,7 @@ class TestSecretSafety(unittest.TestCase):
         # An ALLOWED set is mokata's own vocabulary and is safe to render; the caller's value is not.
         with _repo() as d:
             _init(d)
-            out = SRV._serve(TR.query, name="query")(path=d, kind="tok-9f3c-secret", target="x")
+            out = calls._serve(TR.query, name="query")(path=d, kind="tok-9f3c-secret", target="x")
         blob = json.dumps(out)
         self.assertNotIn("tok-9f3c-secret", blob)
         self.assertIn("blast_radius", blob)
@@ -477,7 +480,7 @@ class TestSharedMechanism(unittest.TestCase):
 
     def test_mcp_r_d1d_single_refusal_conversion_site(self):
         # Exactly one function in the whole MCP package turns a ValidationError into a result.
-        src = inspect.getsource(SRV)
+        src = _F.source_of_file(SRV.__file__)     # calls AND its family siblings (SPLIT r1, M1)
         self.assertEqual(src.count("refusal(bad, op)") + src.count('refusal(box["exc"], op)'), 2)
         self.assertIn("except ValidationError", src)
 
@@ -506,8 +509,8 @@ class TestSharedMechanism(unittest.TestCase):
             prev = os.getcwd()
             os.chdir(inner)
             try:
-                bad = SRV._serve(newtool, name="newtool")(path="../..")
-                ok = SRV._serve(newtool, name="newtool")(path=".", thing="x")
+                bad = calls._serve(newtool, name="newtool")(path="../..")
+                ok = calls._serve(newtool, name="newtool")(path=".", thing="x")
             finally:
                 os.chdir(prev)
         self.assertEqual(bad["status"], ST.REFUSED)
@@ -523,7 +526,7 @@ class TestResponseFormatEnum(unittest.TestCase):
     def test_mcp_r_d1d_unknown_response_format_refuses(self):
         with _repo() as d:
             _init(d)
-            out = SRV._serve(TR.doctor, name="doctor")(path=d, response_format="verbose")
+            out = calls._serve(TR.doctor, name="doctor")(path=d, response_format="verbose")
         self.assertEqual(out["status"], ST.REFUSED)
         self.assertEqual(out["field"], "response_format")
         self.assertEqual(out["allowed"], ["concise", "detailed"])
@@ -531,8 +534,8 @@ class TestResponseFormatEnum(unittest.TestCase):
     def test_mcp_r_d1d_both_valid_formats_are_unaffected(self):
         with _repo() as d:
             _init(d)
-            concise = SRV._serve(TR.doctor, name="doctor")(path=d)
-            detailed = SRV._serve(TR.doctor, name="doctor")(path=d, response_format="detailed")
+            concise = calls._serve(TR.doctor, name="doctor")(path=d)
+            detailed = calls._serve(TR.doctor, name="doctor")(path=d, response_format="detailed")
         self.assertNotIn("report", concise)          # D1b's concise default, unchanged
         self.assertIn("report", detailed)            # …and detailed still carries the render
 
@@ -569,7 +572,7 @@ class TestSchemaUnchanged(unittest.TestCase):
     def test_mcp_r_d1d_serve_stays_signature_transparent(self):
         # The pre-step must not disturb D0's `__wrapped__` transparency, which the FastMCP schema
         # is built from (D1a/b/c all depend on it).
-        wrapped = SRV._serve(TR.query, name="query")
+        wrapped = calls._serve(TR.query, name="query")
         self.assertEqual(inspect.signature(wrapped), inspect.signature(TR.query))
 
 

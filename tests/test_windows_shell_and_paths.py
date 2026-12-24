@@ -192,7 +192,7 @@ class TestNoSpawnResolvesThroughSystem32(unittest.TestCase):
         names = WP.all_spawned_bare_names(_sources())
         # `ps` (0.0.23 F1, `session_ancestry._ps_lookup`): spawned ONLY on darwin/BSD — Windows takes
         # the ctypes Toolhelp path and never reaches it — and System32 ships no `ps.exe` anyway.
-        # `grep` left at 0.0.31 M0: its one spawn was `test_mutant_driver_contract`'s `grep -rl` tree
+        # `grep` left at 0.0.31 M0: its one spawn was the driver-contract test's (deleted at 0.0.32 M0) `grep -rl` tree
         # walk, now Python over the door (D11).
         self.assertEqual({"git", "gh", "notify-send", "osascript", "ps"}, set(names),
                          "the set of bare program names this tree spawns has changed; if the new "

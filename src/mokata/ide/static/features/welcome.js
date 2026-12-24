@@ -28,7 +28,7 @@
   const W = { view: null, data: null, consent: null, job: null, poll: 0 };
 
   function copyBtn(text) {
-    const b = el("button", "btn ghost small", "Copy");
+    const b = el("button", "btn small", "Copy");
     b.type = "button";
     b.onclick = () => { try { navigator.clipboard.writeText(text); b.textContent = "Copied"; } catch (_e) { b.textContent = "select + copy"; } };
     return b;
@@ -65,7 +65,7 @@
       acts.append(b);
     }
     for (const e of r.enables || []) {
-      const b = el("button", "btn ghost small wl-open", "Open " + e.label);
+      const b = el("button", "btn small wl-open", "Open " + e.label);
       b.type = "button";
       b.dataset.screen = e.screen;
       b.disabled = !openable(r, e);
@@ -152,7 +152,7 @@
     const go = el("button", "btn small wl-confirm", "Confirm — start");
     go.type = "button";
     go.onclick = () => run(c);
-    const no = el("button", "btn ghost small wl-cancel", "Not now");
+    const no = el("button", "btn small wl-cancel", "Not now");
     no.type = "button";
     no.onclick = () => { W.consent = null; render(); };
     box.append(go, document.createTextNode(" "), no);

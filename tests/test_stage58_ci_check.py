@@ -294,10 +294,11 @@ class TestAction(unittest.TestCase):
 # ============================================================ parity
 class TestParity(unittest.TestCase):
     def test_ci_check_in_matrix_and_read_tool_and_parity_passes(self):
-        from mokata import parity, mcp_server as M
+        from mokata import parity
+        from mokata.mcp import registry as mcp_registry
         self.assertIn("ci-check", parity.SURFACE_MATRIX)
         self.assertIn("ci_check", parity.SURFACE_MATRIX["ci-check"].mcp_read)
-        self.assertIn("ci_check", M.read_tool_names())
+        self.assertIn("ci_check", mcp_registry.read_tool_names())
         self.assertTrue(parity.verify_parity().ok, parity.verify_parity().render())
 
 

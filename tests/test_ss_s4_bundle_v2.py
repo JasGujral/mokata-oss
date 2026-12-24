@@ -33,7 +33,7 @@ from _support import approve_with_lenses, mcp_commit
 from mokata import session as S
 from mokata import session_bundle as SB
 from mokata import session_save as SAVE
-from mokata import mcp_server as M
+from mokata.mcp import tools_write
 from mokata.brainstorm import (
     APPROACH_STATE_KEY,
     BRAINSTORM_PROGRESS_KEY,
@@ -106,7 +106,7 @@ class TestFullHandoffV2(_Base):
 
             # one atomic action: snapshot-then-share an in-progress session, consented (SI.3: the
             # consent is a HUMAN-minted approval redeemed by id — never a model-typed flag)
-            res = mcp_commit(M.session_push, path=a, tag="handoff",
+            res = mcp_commit(tools_write.session_push, path=a, tag="handoff",
                              save_first=True, allow_in_progress=True)
             self.assertEqual(res["status"], "committed", res)
             self.assertTrue(res["committed"])
@@ -115,7 +115,7 @@ class TestFullHandoffV2(_Base):
             # --- receiver: a DIFFERENT window/session pulls into a DIFFERENT repo ---
             _pin("sessB")
             _repo(b)
-            pres = mcp_commit(M.session_pull, path=a, tag="handoff", into=b)
+            pres = mcp_commit(tools_write.session_pull, path=a, tag="handoff", into=b)
             self.assertTrue(pres["committed"], pres)
 
             # the receiver has ALL k answered turns in resumable state
@@ -148,7 +148,7 @@ class TestAllowInProgressFlag(_Base):
             src = _repo(a)
             SAVE.save_session(src, brainstorm=_in_progress(n=3).to_dict())
 
-            res = mcp_commit(M.session_push, path=a, tag="handoff")   # NO allow_in_progress
+            res = mcp_commit(tools_write.session_push, path=a, tag="handoff")   # NO allow_in_progress
             self.assertEqual(res["status"], "in_progress", res)
             self.assertFalse(res.get("committed"))
             self.assertFalse(os.path.exists(SB.bundle_path(a, "handoff")),
@@ -166,7 +166,7 @@ class TestAllowInProgressFlag(_Base):
             src = _repo(a)
             SAVE.save_session(src, brainstorm=_in_progress(n=3).to_dict())
 
-            res = M.session_push(path=a, tag="handoff", allow_in_progress=True)  # no approve
+            res = tools_write.session_push(path=a, tag="handoff", allow_in_progress=True)  # no approve
             self.assertEqual(res["status"], "proposed", res)
             self.assertNotEqual(res.get("committed"), True)
             self.assertFalse(os.path.exists(SB.bundle_path(a, "handoff")))
@@ -178,7 +178,7 @@ class TestAllowInProgressFlag(_Base):
             _pin("sessA")
             src = _repo(a)
             SAVE.save_session(src, brainstorm=_approved().to_dict(), passed=["brainstorm"])
-            res = mcp_commit(M.session_push, path=a, tag="done")   # no flag at all
+            res = mcp_commit(tools_write.session_push, path=a, tag="done")   # no flag at all
             self.assertEqual(res["status"], "committed", res)
             self.assertTrue(res["committed"])
 
@@ -193,13 +193,13 @@ class TestSaveFirst(_Base):
             src = _repo(a)
             SAVE.save_session(src, brainstorm=_in_progress(n=2).to_dict())
 
-            res = mcp_commit(M.session_push, path=a, tag="atomic",
+            res = mcp_commit(tools_write.session_push, path=a, tag="atomic",
                              save_first=True, allow_in_progress=True)
             self.assertTrue(res["committed"], res)
 
             _pin("sessB")
             _repo(b)
-            self.assertTrue(mcp_commit(M.session_pull, path=a, tag="atomic", into=b)["committed"])
+            self.assertTrue(mcp_commit(tools_write.session_pull, path=a, tag="atomic", into=b)["committed"])
             _pin("sessB")
             bs = restore_brainstorm_progress(Surface.load(b).state)
             self.assertEqual(len(bs.answered_questions), 2)
@@ -241,7 +241,7 @@ class TestRequirementsOnly(_Base):
             _pin("sessA")
             src = _repo(a)
             SAVE.save_session(src, brainstorm=_in_progress(n=3).to_dict())
-            push = mcp_commit(M.session_push, path=a, tag="reqs", requirements_only=True)
+            push = mcp_commit(tools_write.session_push, path=a, tag="reqs", requirements_only=True)
             self.assertTrue(push["committed"], push)
 
             _pin("sessB")
@@ -252,7 +252,7 @@ class TestRequirementsOnly(_Base):
                 fh.write("# a totally different project\n")
 
             # a NORMAL bundle would mismatch here; the requirements-only one is cross-repo by design
-            pres = mcp_commit(M.session_pull, path=a, tag="reqs", into=b)
+            pres = mcp_commit(tools_write.session_pull, path=a, tag="reqs", into=b)
             self.assertTrue(pres["committed"], pres)
             self.assertTrue(pres["cross_repo"])
             self.assertTrue(pres["origin_repo"])              # the receiver SEES the origin label
@@ -268,7 +268,7 @@ class TestRequirementsOnly(_Base):
             SAVE.save_session(src, brainstorm=s.to_dict())
 
             # even WITH a real human approval, the WriteGate hard-blocks the secret
-            res = mcp_commit(M.session_push, path=a, tag="reqleak", requirements_only=True)
+            res = mcp_commit(tools_write.session_push, path=a, tag="reqleak", requirements_only=True)
             self.assertEqual(res["status"], "blocked", res)
             self.assertFalse(res["committed"])
             self.assertIn(SB.SESSION_REQUIREMENTS_KEY, res["blocked_keys"])
@@ -308,7 +308,7 @@ class TestTranscriptBounds(_Base):
             s.questions[-1].answer = _SECRET_DSN          # a KEPT (tail) turn, index 2
             SAVE.save_session(src, brainstorm=s.to_dict())
 
-            res = mcp_commit(M.session_push, path=a, tag="tleak", allow_in_progress=True)
+            res = mcp_commit(tools_write.session_push, path=a, tag="tleak", allow_in_progress=True)
             self.assertEqual(res["status"], "blocked", res)
             self.assertIn(2, res["blocked_turns"])          # named by TURN INDEX
             self.assertNotIn(_SECRET_DSN, json.dumps(res))
@@ -376,8 +376,8 @@ class TestSecretSafety(_Base):
                                      (False, {"allow_in_progress": True}),
                                      (True, {"requirements_only": True}),
                                      (True, {})):
-                res = (mcp_commit(M.session_push, path=a, tag="sweep", **kwargs) if approved
-                       else M.session_push(path=a, tag="sweep", **kwargs))
+                res = (mcp_commit(tools_write.session_push, path=a, tag="sweep", **kwargs) if approved
+                       else tools_write.session_push(path=a, tag="sweep", **kwargs))
                 blob = json.dumps(res)
                 self.assertNotIn(_SECRET_DSN, blob)
                 self.assertNotIn("tok3n_pw", blob)

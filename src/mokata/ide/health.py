@@ -217,9 +217,14 @@ def problems(rows: List[Dict[str, Any]], setup: bool) -> int:
     "Not set up" is never a fault — it is the start of a stranger's first run, and Get started
     (Health's first section) says what setup adds. On a repo mokata has not set up, an index that
     has not been built yet ("out of sync") is the same: not done, not broken. Broken, missing and
-    degraded always count; once set up, out of sync counts too."""
-    return sum(1 for r in rows if r["state"] in (BROKEN, MISSING, DEGRADED)
-               or (setup and r["state"] == STALE))
+    degraded always count; once set up, out of sync counts too.
+
+    0.0.32 H5a (RD-7): the badge counts what the person must ACT on, so a row counts only when it
+    carries something to do — a command to run (`fix`), a button (`action`) or a Retry. A wrong row
+    with nothing to do is said in the panel, never added to the number on the badge."""
+    return sum(1 for r in rows if (r["state"] in (BROKEN, MISSING, DEGRADED)
+                                   or (setup and r["state"] == STALE))
+               and (r.get("fix") or r.get("action") or r.get("retry")))
 
 
 def _setup_row() -> Dict[str, Any]:
@@ -580,7 +585,7 @@ def start(root: str, layer: Any, action: str, confirm: str, jobs: Any) -> Dict[s
     `done` with the result's message, or `failed` with why (an action that reports `ok: False`
     is a failure, said in its own words)."""
     if action not in ACTIONS:
-        from .server import BadRequest
+        from .web import BadRequest
         raise BadRequest(f"action must be one of {', '.join(ACTIONS)}")
     fn: Callable[[], Dict[str, Any]] = {
         "rebuild-graph": lambda: _rebuild_graph(root, layer),

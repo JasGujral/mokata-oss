@@ -5,10 +5,6 @@
 #   func<TAB>path<TAB>qualname  over 100 today; may grow (D26); a row is deleted once the function is <= 100.
 #   total<TAB>N                 the func-row count at the base; raising it is a visible edit.
 total	99
-file	src/mokata/hook_cli.py	2791
-file	src/mokata/ide/server.py	2368
-file	src/mokata/mcp/server.py	1900
-file	src/mokata/mcp/tools_read.py	1907
 file	tests/_support.py	1709
 file	tests/test_b29_cancel_really_stops.py	2773
 file	tests/test_b_one_process_door.py	1921
@@ -43,7 +39,6 @@ func	src/mokata/db_doctor.py	classify
 func	src/mokata/engine/amend.py	begin_amend
 func	src/mokata/engine/emit.py	reemit_verdict
 func	src/mokata/gate_hook.py	_decide_for_run
-func	src/mokata/gate_hook.py	check_write
 func	src/mokata/govern/doctor.py	diagnose
 func	src/mokata/govern/gate.py	WriteGate.submit
 func	src/mokata/govern/secrets.py	KeyWalk.feed
@@ -51,10 +46,10 @@ func	src/mokata/harness_setup.py	plan_setup
 func	src/mokata/harness_setup.py	render_setup_plan
 func	src/mokata/hints.py	_ladder
 func	src/mokata/hints.py	_scan_log
-func	src/mokata/hook_cli.py	dirty_track_main
-func	src/mokata/hook_cli.py	gate_guard_main
-func	src/mokata/hook_cli.py	session_start_main
-func	src/mokata/hook_cli.py	user_prompt_submit_main
+func	src/mokata/hook_events.py	dirty_track_main
+func	src/mokata/hook_gate.py	gate_guard_main
+func	src/mokata/hook_session.py	session_start_main
+func	src/mokata/hook_prompt.py	user_prompt_submit_main
 func	src/mokata/ide/activity.py	history
 func	src/mokata/ide/features/approvals.py	routes
 func	src/mokata/ide/features/diffview.py	routes

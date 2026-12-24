@@ -548,18 +548,20 @@ class TestTheRemovedKindIsRefusedNotDegraded(unittest.TestCase):
 
     def test_stage13_the_mcp_listing_reports_removed_rather_than_unavailable(self):
         from mokata.mcp import tools_read as TR
+        from mokata.mcp import tools_sessions
         with tempfile.TemporaryDirectory() as d:
             _repo(d)
-            res = TR.session_list(path=d, transport="vault")
+            res = tools_sessions.session_list(path=d, transport="vault")
             self.assertEqual(res["status"], "removed")
             self.assertIn("was REMOVED in mokata", res["message"])
 
     def test_stage13_the_mcp_listing_reports_stranded_bundles(self):
+        from mokata.mcp import tools_sessions
         from mokata.mcp import tools_read as TR
         with tempfile.TemporaryDirectory() as d:
             _repo(d)
             _plant_bundles(d, ("alpha", "beta"))
-            res = TR.session_list(path=d)
+            res = tools_sessions.session_list(path=d)
             self.assertEqual(res["removed_channel"]["stranded"], 2)
             self.assertIn("was REMOVED in mokata", res["removed_channel"]["message"])
 

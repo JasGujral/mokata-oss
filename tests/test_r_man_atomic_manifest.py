@@ -262,6 +262,8 @@ OUT_OF_SCOPE = {
         "Not the manifest. 0.0.31 H3 - the maintainer `python -m mokata.catalog --write` regenerates the GENERATED templates, SKILL.md files, catalog.json and README / cli.md blocks in a checkout.",
     ("claims.py", "drive_cli"):
         "Not the manifest. 0.0.30 A r4 - the derived-cli_direct probe writes a probe file inside a SCRATCH repo copy under the OS temp dir.",
+    ("git_parse.py", "_write"):
+        "Not the manifest. Already atomic (mkstemp + os.replace). 0.0.32 H7b r2 - the git parse door's sanitised global config, a 0600 file in a private OS-temp directory removed at exit.",
     ("merge_run.py", "_checkout"):
         "Not the manifest. 0.0.27 P21 — the gated merge copies `.git/index` to a private temp index "
         "beside it (`mokata-merge-<id>.index`) for `read-tree -m -u`; it is removed after, and only "
@@ -277,6 +279,8 @@ OUT_OF_SCOPE = {
         "Already atomic (temp + os.replace). 0.0.26 P37 — a job handoff record under temp_local/ide/jobs/ (or the user-dir twin on an un-set-up repo), not the manifest.",
     ("explain/safedir.py", "SafeDir.write"):
         "Already atomic (O_EXCL|O_NOFOLLOW temp in the same directory fd, fsync, os.replace). 0.0.27 P46 — explainer pages, sidecars and cached fact bundles under temp_local/reviews/ (gitignored, refused on an un-set-up repo), not the manifest.",
+    ("ide/layout.py", "save"):
+        "Already atomic (temp + os.replace). 0.0.32 H5c — the IDE's panel sizes and layout under temp_local/ide/ (memory only on an un-set-up repo, P39), not the manifest.",
     ("ide/workspace.py", "save"):
         "Already atomic (temp + os.replace). 0.0.26 P2 — the IDE's restore state (tabs, scroll, focus) under temp_local/ide/ (or ~/.mokata/ide-repos/<hash>/ on an un-set-up repo, P29), not the manifest.",
 
@@ -301,6 +305,9 @@ OUT_OF_SCOPE = {
     ("ide/statedir.py", "note_repo"):
         "0.0.26 P29 — a one-line `repo.txt` label in the USER's ~/.mokata/ide-repos/<key>/ naming the "
         "repo an un-set-up repo's IDE state belongs to. Never the manifest; never in the repo.",
+    ("ide/launch.py", "_fault_log"):
+        "0.0.32 H7b (IE-2) — the detached review window's stderr log beside its server record "
+        "under the IDE state dir (0600, O_NOFOLLOW, truncated per start). Never the manifest.",
     # 0.0.30 C (ST-8) — the state door's own bare writes. `team_events.save_mark` and
     # `govern/lifecycle._write_tombstone` left this list: they now write through `state.rmw_json`.
     ("atomicfile.py", "_exclusive_copy"):

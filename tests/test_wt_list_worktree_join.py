@@ -431,7 +431,8 @@ class TestEmptyState(_Base):
             os.makedirs(d)
             _mokata_git_repo(d)
             from mokata.mcp import tools_read as TR
-            payload = TR.worktree_list(path=d)
+            from mokata.mcp import tools_runs, tools_sessions
+            payload = tools_sessions.worktree_list(path=d)
             self.assertTrue(payload["ok"])
             self.assertIs(payload["empty"], True)
             self.assertEqual(payload["linked_count"], 0)
@@ -521,10 +522,11 @@ class TestDegradesClean(_Base):
             self.assertEqual(_row(report, "done").verdict, WL.VERDICT_MERGED)
 
     def test_no_surface_raises_on_a_bare_directory(self):
+        from mokata.mcp import tools_sessions
         with tempfile.TemporaryDirectory() as d:
             self._bare(d)
             from mokata.mcp import tools_read as TR
-            payload = TR.worktree_list(path=d)
+            payload = tools_sessions.worktree_list(path=d)
             self.assertFalse(payload["ok"])
             self.assertEqual(payload["worktrees"], [])
             self.assertIn("not a git repository", payload["message"])
@@ -538,6 +540,7 @@ class TestDegradesClean(_Base):
 class TestReadOnly(_Base):
 
     def test_neither_surface_changes_the_repo(self):
+        from mokata.mcp import tools_sessions
         with tempfile.TemporaryDirectory() as parent:
             d = os.path.join(parent, "repo")
             os.makedirs(d)
@@ -546,7 +549,7 @@ class TestReadOnly(_Base):
             before = _repo_shape(d)
             WL.build_worktree_report(surface)
             from mokata.mcp import tools_read as TR
-            TR.worktree_list(path=d)
+            tools_sessions.worktree_list(path=d)
             rc, _out = run_cli(["worktree", "list", "--path", d])
             self.assertEqual(rc, 0)
             self.assertEqual(_repo_shape(d), before,
@@ -575,6 +578,7 @@ class TestReadOnly(_Base):
         `list_sessions(prune=False)`, rides the shared locked read-modify-write and writes back
         IDENTICAL content; it invents no row and reaps none, which is the property that matters.)
         """
+        from mokata.mcp import tools_sessions
         with tempfile.TemporaryDirectory() as parent:
             d = os.path.join(parent, "repo")
             os.makedirs(d)
@@ -586,7 +590,7 @@ class TestReadOnly(_Base):
             before = store.read(SR.SESSION_REGISTRY_KEY)
             WL.build_worktree_report(surface)
             from mokata.mcp import tools_read as TR
-            TR.worktree_list(path=d)
+            tools_sessions.worktree_list(path=d)
             self.assertEqual(store.read(SR.SESSION_REGISTRY_KEY), before)
             rows = [r for r in SR.list_sessions(surface, prune=False)
                     if r.session_id == "run-alpha"]
@@ -643,10 +647,11 @@ class TestBothSurfaces(_Base):
         return d, surface, res
 
     def test_the_mcp_tool_returns_the_same_join_the_cli_renders(self):
+        from mokata.mcp import tools_sessions
         with tempfile.TemporaryDirectory() as parent:
             d, surface, res = self._repo_with_worktrees(parent)
             from mokata.mcp import tools_read as TR
-            payload = TR.worktree_list(path=d)
+            payload = tools_sessions.worktree_list(path=d)
             rc, out = run_cli(["worktree", "list", "--path", d])
             self.assertEqual(rc, 0)
             self.assertEqual(payload["message"], WL.build_worktree_report(surface).render(),
@@ -685,11 +690,12 @@ class TestBothSurfaces(_Base):
             self.assertNotIn("↳", out)
 
     def test_the_payload_is_json_serializable(self):
+        from mokata.mcp import tools_sessions
         import json
         with tempfile.TemporaryDirectory() as parent:
             d, _s, _r = self._repo_with_worktrees(parent)
             from mokata.mcp import tools_read as TR
-            json.dumps(TR.worktree_list(path=d))
+            json.dumps(tools_sessions.worktree_list(path=d))
 
     def test_the_join_agrees_with_run_for_branch_on_every_row(self):
         """The single-sourcing that matters: the report's binding IS `run_for_branch`'s answer,
@@ -711,9 +717,10 @@ class TestRegisteredTheSameWay(_Base):
         self.assertNotIn("worktree_list", write_tool_names())
 
     def test_it_is_exported_the_same_single_sourced_way_as_session_windows(self):
+        from mokata.mcp import tools_sessions
         from mokata.mcp import tools_read as TR
-        self.assertIn("worktree_list", TR.__all__)
-        self.assertIn("session_windows", TR.__all__)
+        self.assertIn("worktree_list", tools_sessions.__all__)
+        self.assertIn("session_windows", tools_sessions.__all__)
 
     def test_the_command_now_has_an_in_harness_read_surface(self):
         from mokata import parity

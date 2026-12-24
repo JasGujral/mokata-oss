@@ -1,6 +1,7 @@
 """brainstorm / onboard / query / spec-check / ci-check — capture typed project knowledge, query the graph, and check changes against the specs."""
 from __future__ import annotations
 
+from .. import git_parse
 from ._common import add_command
 
 import argparse
@@ -312,7 +313,7 @@ def _git_changed_files(root: str, base: str) -> list:
     for spec in (f"{base}...HEAD", base):
         try:
             out = subprocess.run(
-                ["git", "-C", root, "diff", "--name-only", "-z", spec],
+                git_parse.argv(root, "diff", "--name-only", "-z", spec), env=git_parse.env(root),
                 capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
         except (OSError, subprocess.SubprocessError):
             return None

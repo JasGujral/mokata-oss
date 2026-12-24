@@ -86,9 +86,11 @@
 
   // ----------------------------------------------------------------------------- the lists
   async function load() {
+    if (!S.view) return;              // unmounted
     const q = "";                     // every session's pages, newest first (each row names its own)
     if (!S.data) MK.regionSay(S.list, "loading", "reading the explainer pages…");
     const d = await MK.api("/api/explain/list" + q).catch((e) => ({ error: "unreachable", note: String(e) }));
+    if (!S.view) return;              // unmounted while the read was in flight: schedule nothing
     if (d.error) { MK.regionSay(S.list, "error", MK.whyFailed(d, "list the explainer pages"), { retry: load, cli: "mokata explain" }); return; }
     MK.markSample(d);
     S.data = d;
@@ -157,7 +159,7 @@
     const baseBox = el("section", "xp-base");
     baseBox.hidden = true;
     baseBox.tabIndex = -1;
-    baseBox.setAttribute("aria-label", "the base side of a cite (read-only)");
+    baseBox.setAttribute("aria-label", "Base side");
     const dropped = el("details", "xp-dropped");
     const frame = document.createElement("iframe");
     frame.className = "xp-frame";
@@ -263,7 +265,8 @@
     const lines = r.lines || [];
     if (!lines.length) { MK.regionSay(body, "empty", `${c.path} at base @ ${sh} has no line ${lo}`); return; }
     const t = el("table", "xp-base-t");
-    t.setAttribute("aria-label", `${c.path} at base @ ${sh}, lines ${r.start}-${r.start + lines.length - 1}`);
+    t.setAttribute("aria-label", "Base lines");
+    t.title = `${c.path} at base @ ${sh}, lines ${r.start}-${r.start + lines.length - 1}`;
     lines.forEach((text, i) => {
       const n = r.start + i;
       const tr = el("tr", n >= lo && n <= hi ? "hit" : "");
@@ -314,7 +317,8 @@
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([html], { type: "text/html" }));
     a.download = "mokata-explain-" + id.replace(/[^A-Za-z0-9_.-]/g, "_") + ".html";
-    document.body.append(a);
+    if (!S.view) return;
+    S.view.append(a);                 // inside this component's own host (doc 115 §4.3), never document.body
     a.click();
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
   }
@@ -324,7 +328,7 @@
     const box = el("div", "xp-commit");
     const inp = el("input", "xp-input");
     inp.value = "docs/reviews/" + id.replace("/", "-") + ".html";
-    inp.setAttribute("aria-label", "repository path for the page");
+    inp.setAttribute("aria-label", "Page path");
     const out = el("p", "xp-why", "");
     box.append(inp, btn("Propose", "", async () => {
       const r = await MK.api("/api/explain/commit", { review: id, dest: inp.value.trim() }).catch((e) => ({ error: "unreachable", note: String(e) }));
@@ -336,11 +340,13 @@
   }
 
   // ----------------------------------------------------------------------------- mount
-  function mount(side, view) {
+  /** @param {HTMLElement} view @param {MokataMountContext} ctx */
+  function mount(view, ctx) {
+    const side = ctx.side;
     S.side = side; S.view = view;
     side.append(el("h2", "", "Explain"));
     const f = el("form", "xp-form");
-    f.setAttribute("aria-label", "explain a change set");
+    f.setAttribute("aria-label", "Explain changes");
     const kind = el("select", "xp-input");
     kind.name = "kind";
     kind.setAttribute("aria-label", "what to explain");
@@ -360,12 +366,20 @@
     const stripHost = el("div", "");
     S.strip = MK.jobs ? MK.jobs.strip(stripHost) : { say() {}, set() {}, done() {} };
     S.reqs = el("ul", "xp-reqs"); S.reqs.setAttribute("aria-label", "requests");
-    S.jobs = el("ul", "xp-reqs"); S.jobs.setAttribute("aria-label", "bundle jobs Claude Code is running");
+    S.jobs = el("ul", "xp-reqs"); S.jobs.setAttribute("aria-label", "Running jobs");
     S.list = el("ul", "xp-list"); S.list.setAttribute("aria-label", "explainer pages");
     S.size = el("p", "xp-fine", "");
     side.append(f, stripHost, S.note, S.reqs, S.jobs, el("h3", "", "Pages"), S.list, S.size);
     view.append(el("p", "xp-empty", "Pick a page on the left, or Explain changes to ask Claude Code for one."));
-    if (MK.jobs && MK.jobs.onUpdate) MK.jobs.onUpdate(onJob);
+    const off = MK.jobs && MK.jobs.onUpdate ? MK.jobs.onUpdate(onJob) : null;
+    return {
+      update() { load(); },
+      dispose() {
+        clearTimeout(S.timer); S.timer = 0;
+        if (off) off();
+        S.view = null; S.side = null; S.data = null;
+      },
+    };
   }
 
   MK.explain = { ask, open, load };
@@ -379,7 +393,7 @@
         run: () => { window.mokataIDE.show("explain"); ask(MK.ui.focus ? "session " + MK.ui.focus : "live"); } },
     ],
     panels: typeof document.createElement !== "function" ? [] : [{
-      id: "explain", title: "Explain", tab: "review", side: true, order: 20, mount, onShow: load,
+      id: "explain", title: "Explain", tab: "review", side: true, order: 20, mount,
     }],
   });
 })();

@@ -29,6 +29,7 @@ from _plan import (call_planned, commit_planned, emit_planned,  # noqa: F401,E40
 
 from mokata import gate_hook as G
 from mokata import hook_cli
+from mokata import hook_events, hook_gate, hook_io, hook_session
 from mokata import run_intent as RI
 from mokata import run_resolver as RR
 from mokata import session_resume as SR
@@ -57,7 +58,7 @@ def _hook(fn, payload):
     # fact instead of inheriting it (at a real terminal all 12 tests here failed).
     import _support
     with _support.stdin_is(_support.NoTtyStdin()), \
-            mock.patch.object(hook_cli, "_read_stdin_bounded", return_value=json.dumps(payload)), \
+            mock.patch.object(hook_io, "_read_stdin_bounded", return_value=json.dumps(payload)), \
             redirect_stdout(io.StringIO()):
         return fn([])
 
@@ -67,12 +68,12 @@ def _write(d, sid, rel, text):
     env = {"cwd": d, "session_id": sid, "tool_name": "Write",
            "tool_input": {"file_path": os.path.join(d, rel), "content": text}}
     with redirect_stdout(io.StringIO()), mock.patch("sys.stderr", io.StringIO()):
-        rc = _hook(hook_cli.gate_guard_main, env)
+        rc = _hook(hook_gate.gate_guard_main, env)
     if rc == 0:
         os.makedirs(os.path.dirname(os.path.join(d, rel)), exist_ok=True)
         with open(os.path.join(d, rel), "w", encoding="utf-8", newline="\n") as fh:
             fh.write(text)
-        _hook(hook_cli.dirty_track_main, env)
+        _hook(hook_events.dirty_track_main, env)
     return rc
 
 
@@ -88,7 +89,7 @@ def _resume(d, sid, transcript=None, source="resume"):
     payload = {"cwd": d, "session_id": sid, "source": source}
     if transcript:
         payload["transcript_path"] = transcript
-    return _hook(hook_cli.session_start_main, payload)
+    return _hook(hook_session.session_start_main, payload)
 
 
 def _repo(d, stage):

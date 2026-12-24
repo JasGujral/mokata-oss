@@ -34,6 +34,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 
 from __future__ import annotations
 
+from .. import git_parse
 import ast
 import hashlib
 import json
@@ -320,7 +321,8 @@ def _git_z(cwd: str, *args: str) -> Optional[bytes]:
     """A git command's raw stdout (no decode). Read through `_Pipe`: bounded by silence
     (`GIT_STALL_S`) and by the job's Cancel, never by size."""
     try:
-        proc = subprocess.Popen(["git", "-C", cwd, *args], stdin=subprocess.DEVNULL,
+        proc = subprocess.Popen(git_parse.argv(cwd, *args),
+                                env=git_parse.env(cwd), stdin=subprocess.DEVNULL,
                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, **hidden())
     except OSError:
         return None
@@ -354,7 +356,7 @@ def base_objects(cwd: str, sha: str, rels: Sequence[str]) -> Dict[str, str]:
     if not (isinstance(sha, str) and SHA_RE.match(sha) and rev(cwd, sha) == sha):
         return {r: "unavailable" for r in want}
     try:
-        proc = subprocess.run(["git", "-C", cwd, "cat-file", "--batch-check"],
+        proc = subprocess.run(git_parse.argv(cwd, "cat-file", "--batch-check"), env=git_parse.env(cwd),
                               input="".join(f"{sha}:{r}\n" for r in want).encode("utf-8"),
                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=60,
                               **hidden())
@@ -382,7 +384,8 @@ def cat_blobs(cwd: str, items: Sequence[Tuple[str, str]], limit: int) -> Dict[Tu
     if not todo:
         return out
     try:
-        proc = subprocess.Popen(["git", "-C", cwd, "cat-file", "--batch"], stdin=subprocess.PIPE,
+        proc = subprocess.Popen(git_parse.argv(cwd, "cat-file", "--batch"),
+                                env=git_parse.env(cwd), stdin=subprocess.PIPE,
                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, **hidden())
     except OSError:
         return {k: ("unreadable", 0) for k in items}
@@ -1120,7 +1123,7 @@ def git_grep(side: Side, names: Sequence[str], tree: str = "") -> Dict[str, List
     note = f"references at {tree or 'one tree'}: {len(want)} names"
     report(done=0, total=total, unit="files of the tree", note=note)
     try:
-        proc = subprocess.Popen(["git", "-C", side.cwd, *args],
+        proc = subprocess.Popen(git_parse.argv(side.cwd, *args), env=git_parse.env(side.cwd),
                                 stdin=subprocess.PIPE if direct else subprocess.DEVNULL,
                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, **hidden())
     except OSError:

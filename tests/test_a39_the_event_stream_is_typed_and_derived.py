@@ -614,7 +614,7 @@ class NothingIsCreatedOutsideAMokataRepo(unittest.TestCase):
 class TheMcpDispatchCarriesARealDuration(unittest.TestCase):
 
     def _serve(self, fn, name, kind="read"):
-        from mokata.mcp.server import _serve
+        from mokata.mcp.calls import _serve
         return _serve(fn, name=name, kind=kind)
 
     def test_a_served_call_carries_a_measured_duration(self):
@@ -644,7 +644,7 @@ class TheMcpDispatchCarriesARealDuration(unittest.TestCase):
         where the trouble is (§7e)."""
         from unittest import mock
         root = a_repo()
-        with mock.patch("mokata.mcp.server._mcp_timeout_for", return_value=0.01):
+        with mock.patch("mokata.mcp.calls._mcp_timeout_for", return_value=0.01):
             import time as _t
             self._serve(lambda path=".": (_t.sleep(0.4), {"status": "ok"})[1], "wedged")(path=root)
         rows = [r for r in query(root, types=["tool_call"]) if r.data["tool"] == "wedged"]
@@ -976,7 +976,7 @@ _PRINT_REGISTER = {
                      "agent-shell note). A prompt's own text, not a diagnostic",
     "ide/bus.py": "0.0.29 H4 — `preferred_port`'s one stderr line naming a REFUSED bridge record "
                   "and `mokata doctor --fix` as the window opens (absent is not refused)",
-    "ide/server.py": "`python -m mokata.ide.server`'s install line on stderr — a process entry point (0.0.22 E2)",
+    "ide/serving.py": "`python -m mokata.ide.serving`'s install line on stderr — a process entry point (0.0.22 E2)",
     "ide/launch.py": "0.0.30 F1 — `Launched.say`: the window line, and the one-time fallback link only "
                      "when the stream is a person's terminal (never into a hook or the model)",
     "memory/_sqlite.py": "the WAL-declined notice — once per process, loud by design",
@@ -984,8 +984,9 @@ _PRINT_REGISTER = {
     "prompt.py": "the fail-closed refusals: stdin is not a TTY / unreadable, defaulting to No. "
                  "A refusal nobody can see is not a governed refusal",
     "execmode/selector.py": "the same shape, for the execution-mode default",
-    "hook_cli.py": "the hook PROTOCOL — a JSON payload on stdout that Claude Code reads. Not a "
-                   "diagnostic at all; routing it through a logger would break the hook",
+    "hook_io.py": "the hook PROTOCOL — a JSON payload on stdout that Claude Code reads. Not a "
+                  "diagnostic at all; routing it through a logger would break the hook",
+    "hook_session.py": "the same protocol: SessionStart's systemMessage payload on stdout",
     "agent_skills.py": "inside `if __name__ == \"__main__\"` — a developer script's own output",
     "knowledge/crg_build.py": "the background builder's `main()` — a process entry point "
                               "(`python -m mokata.knowledge.crg_build`) whose stdout IS the "

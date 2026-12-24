@@ -64,7 +64,7 @@ def _run_tool(tests_dir, *args):
     # locale codec (cp1252 on a Windows runner) would garble the very glyphs the asserts read.
     return subprocess.run([sys.executable, str(TOOL), *args],
                           capture_output=True, text=True, encoding="utf-8", errors="replace",
-                          env=env, cwd=str(ROOT), check=False)
+                          env=_support.child_env(env), cwd=str(ROOT), check=False)
 
 
 def _plant(d, *, victim_fails_when_after):
@@ -266,7 +266,7 @@ class TheVictimOfTheRowIsOrderIndependentNow(unittest.TestCase):
         return subprocess.run(
             [sys.executable, "-m", "unittest", *names],
             capture_output=True, text=True, cwd=str(ROOT / "tests"),
-            env={**os.environ, "PYTHONPATH": str(ROOT / "src")}, check=False)
+            env=_support.child_env({**os.environ, "PYTHONPATH": str(ROOT / "src")}), check=False)
 
     def test_it_passes_alone_which_is_what_the_row_claimed_and_measured_false(self):
         self.assertEqual(0, self._run(self.VICTIM).returncode,

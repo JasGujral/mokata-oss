@@ -200,22 +200,35 @@ def session_signals(root: str, timeout: float = 2.0) -> Signals:
     """The branch name + the working tree's changed paths, via `git`, bounded. Degrades to empty
     signals (dates still fire) when git is absent, slow, or this is not a repo."""
     def _git(*args: str) -> str:
+        from .. import git_parse
         try:
-            cp = subprocess.run(["git", "-C", root, *args], capture_output=True, text=True,
+            cp = subprocess.run(git_parse.argv(root, *args),
+                                env=git_parse.env(root), capture_output=True, text=True,
                                 encoding="utf-8", errors="replace", timeout=timeout)
             return cp.stdout if cp.returncode == 0 else ""
         except (OSError, subprocess.SubprocessError):
             return ""
     branch = _git("rev-parse", "--abbrev-ref", "HEAD").strip()
-    paths: List[str] = []
-    status = _git("status", "--porcelain", "--untracked-files=all")
-    for line in status.splitlines()[:MAX_SIGNAL_PATHS]:
-        rel = line[3:].strip()
-        if " -> " in rel:
-            rel = rel.split(" -> ", 1)[1]
-        if rel:
-            paths.append(rel.strip('"'))
+    paths = _porcelain_z_paths(_git("status", "--porcelain", "--untracked-files=all", "-z"))
     return Signals(paths=paths, text=branch)
+
+
+def _porcelain_z_paths(status: str) -> List[str]:
+    """The changed paths of `git status --porcelain -z`, byte-exact (0.0.32 H7b, ST-12): with `-z`
+    git never C-quotes a name, so `café.py` arrives as `café.py`, not `caf\\303\\251.py`. A rename
+    entry (`R  new\\0old\\0`) names the new path; its old path is skipped."""
+    paths: List[str] = []
+    fields = status.split("\0")
+    i = 0
+    while i < len(fields) and len(paths) < MAX_SIGNAL_PATHS:
+        entry = fields[i]
+        i += 1
+        if len(entry) < 4:
+            continue
+        if entry[0] in "RC" or entry[1] in "RC":
+            i += 1                                  # the source path of a rename/copy
+        paths.append(entry[3:])
+    return paths
 
 
 def briefing_line(store: Any, root: str = "", now: Optional[str] = None,

@@ -11,6 +11,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 import _support  # noqa: F401
+import _split_family as _F
 
 import contextlib
 import io
@@ -29,6 +30,7 @@ from unittest import mock
 
 import mokata_emit as E
 from mokata import hook_cli as H
+from mokata import hook_gate, hook_io, hook_secret
 from mokata import perf
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -64,7 +66,7 @@ class _Data(unittest.TestCase):
         out, err = io.StringIO(), io.StringIO()
         with mock.patch.object(sys, "stdin", io.StringIO(raw if raw is not None else "")), \
                 contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            rc = H.secret_guard_main([] if argv is None else argv)
+            rc = hook_secret.secret_guard_main([] if argv is None else argv)
         return rc, out.getvalue(), err.getvalue()
 
     def marker(self):
@@ -108,12 +110,12 @@ class EveryPath(_Data):
             self.assert_block(rc, err, "input-unreadable")   # no envelope: no mode: block
 
     def test_unreadable_stdin_is_input_unreadable(self):
-        with mock.patch.object(H, "_read_stdin_bounded", return_value=None):
+        with mock.patch.object(hook_io, "_read_stdin_bounded", return_value=None):
             rc, out, err = self.run_guard(_payload("default"))
         self.assert_block(rc, err, "input-unreadable")
 
     def test_the_envelope_parser_raising_is_mapped(self):
-        with mock.patch.object(H, "_from_envelope", side_effect=KeyError("x")):
+        with mock.patch.object(hook_io, "_from_envelope", side_effect=KeyError("x")):
             rc, out, err = self.run_guard(_payload("plan"))
         self.assert_ask(rc, out, "scan-error, KeyError")
 
@@ -124,13 +126,13 @@ class EveryPath(_Data):
 
     def test_the_ignore_list_failing_still_scans_everything(self):
         # the recorded false positives cannot be read → scan with NONE of them (stricter), said
-        with mock.patch.object(H, "_mokata_root", side_effect=OSError(f"/{CANARY}/x")):
+        with mock.patch.object(hook_io, "_mokata_root", side_effect=OSError(f"/{CANARY}/x")):
             rc, out, err = self.run_guard(_payload("default", content=f"k = '{SECRET}'"))
         self.assertEqual(2, rc)
         self.assertNotIn("could not scan", err)
         self.assertIn("could not be read", err)
         self.assertNotIn(CANARY, err)
-        with mock.patch.object(H, "_mokata_root", side_effect=OSError("x")):
+        with mock.patch.object(hook_io, "_mokata_root", side_effect=OSError("x")):
             self.assertEqual(0, self.run_guard(_payload("default"))[0])
 
     def test_findings_then_a_render_error_still_block(self):
@@ -150,7 +152,7 @@ class EveryPath(_Data):
         for args, raw in ((["--path"], _payload("bypassPermissions")),
                           ([], "\xff not json"), ([], "")):
             p = subprocess.run([sys.executable, "-m", "mokata_emit", "secret-guard"] + args,
-                               input=raw.encode("utf-8", "surrogateescape"), env=env,
+                               input=raw.encode("utf-8", "surrogateescape"), env=_support.child_env(env),
                                capture_output=True, timeout=120)
             self.assertIn(p.returncode, (0, 2), p.stderr)
             self.assertNotIn(b"Traceback", p.stderr)
@@ -189,7 +191,7 @@ class NoLeak(_Data):
         env = dict(os.environ, PYTHONPATH=SRC, **self.env)
         raw = _payload("default").encode() + b"\xff\xfe" + CANARY.encode() + b"\x80"
         p = subprocess.run([sys.executable, "-m", "mokata_emit", "secret-guard"], input=raw,
-                           env=env, capture_output=True, timeout=120)
+                           env=_support.child_env(env), capture_output=True, timeout=120)
         self.assertIn(p.returncode, (0, 2))
         self.assertNotIn(CANARY.encode(), p.stdout + p.stderr)
 
@@ -270,7 +272,7 @@ class Stdin(unittest.TestCase):
             self.assertIsNone(E.read_stdin_idle(1.0, total=0.6, stream=stream))
 
     def test_the_hooks_read_stdin_through_the_one_door(self):
-        src = (ROOT / "src" / "mokata" / "hook_cli.py").read_text(encoding="utf-8")
+        src = _F.family_source("hook_cli.py")     # the whole hook runtime, not the one sibling (SPLIT r1, M1)
         self.assertNotIn("sys.stdin.read()", src)
         self.assertIn("read_stdin_idle", src)
         emit = (ROOT / "src" / "mokata_emit" / "__init__.py").read_text(encoding="utf-8")
@@ -290,7 +292,7 @@ class Stdin(unittest.TestCase):
         env.pop(E.SPENT_ENV, None)
         t0 = time.perf_counter()
         p = subprocess.run([sys.executable, "-m", "mokata_emit", "secret-guard"], input=raw,
-                           env=env, capture_output=True, timeout=600)
+                           env=_support.child_env(env), capture_output=True, timeout=600)
         took = time.perf_counter() - t0
         sys.stderr.write(f"\n[C-ROW22] 64 MiB secret-guard on {sys.platform}: rc {p.returncode}, "
                          f"{took:.2f} s\n")
@@ -302,8 +304,8 @@ def _ask_window():
     """(lo, hi) for a cannot-scan ask, from the guard's own constants, never typed. `lo` is the scan
     budget at `spent = 0` (the earliest the guard may give up having really tried); `hi` adds the exit
     margin the guard keeps back for rendering and exit."""
-    lo = min(H.SECRET_SCAN_BUDGET_S, H.SECRET_TIMEOUT_S - H._SECRET_EXIT_MARGIN_S)
-    hi = lo + H._SECRET_EXIT_MARGIN_S
+    lo = min(hook_secret.SECRET_SCAN_BUDGET_S, hook_secret.SECRET_TIMEOUT_S - hook_secret._SECRET_EXIT_MARGIN_S)
+    hi = lo + hook_secret._SECRET_EXIT_MARGIN_S
     assert hi <= perf.HOOK_TIMEOUT_S["secret-guard"], (lo, hi)
     return lo, hi
 
@@ -351,8 +353,8 @@ class Grade64MiB(unittest.TestCase):
 
     def test_constants_are_the_guards_own(self):
         lo, hi = _ask_window()
-        self.assertEqual(lo, min(H.SECRET_SCAN_BUDGET_S, H.SECRET_TIMEOUT_S - H._SECRET_EXIT_MARGIN_S))
-        self.assertEqual(hi - lo, H._SECRET_EXIT_MARGIN_S)
+        self.assertEqual(lo, min(hook_secret.SECRET_SCAN_BUDGET_S, hook_secret.SECRET_TIMEOUT_S - hook_secret._SECRET_EXIT_MARGIN_S))
+        self.assertEqual(hi - lo, hook_secret._SECRET_EXIT_MARGIN_S)
 
     def test_a_block_passes(self):
         self.assertIsNone(grade_64mib(2, b"", b"BLOCKED: 1 likely secret", 40.0))
@@ -408,18 +410,18 @@ class Budget(_Data):
 
     def test_over_budget_from_entry_is_scan_budget(self):
         clock = lambda: 1000.0  # noqa: E731
-        v = H.secret_verdict(_payload("default"), [], entered_at=1000.0 - 90.5, clock=clock)
+        v = hook_secret.secret_verdict(_payload("default"), [], entered_at=1000.0 - 90.5, clock=clock)
         self.assertEqual(("ask", "scan-budget"), (v.kind, v.code))
-        v = H.secret_verdict(_payload("dontAsk"), [], entered_at=1000.0 - 90.5, clock=clock)
+        v = hook_secret.secret_verdict(_payload("dontAsk"), [], entered_at=1000.0 - 90.5, clock=clock)
         self.assertEqual(("block", "scan-budget"), (v.kind, v.code))
 
     def test_install_time_reported_by_the_launcher_is_counted(self):
         clock = lambda: 1000.0  # noqa: E731
         with mock.patch.dict(os.environ, {"MOKATA_HOOK_SPENT_S": "89"}):
-            v = H.secret_verdict(_payload("plan"), [], entered_at=999.0, clock=clock)
+            v = hook_secret.secret_verdict(_payload("plan"), [], entered_at=999.0, clock=clock)
         self.assertEqual("scan-budget", v.code)
         with mock.patch.dict(os.environ, {"MOKATA_HOOK_SPENT_S": "garbage"}):
-            v = H.secret_verdict(_payload("plan"), [], entered_at=1000.0, clock=clock)
+            v = hook_secret.secret_verdict(_payload("plan"), [], entered_at=1000.0, clock=clock)
         self.assertEqual("scan-budget", v.code, "an unreadable install time is the worst case")
 
     def test_a_late_result_is_never_acted_on(self):
@@ -432,7 +434,7 @@ class Budget(_Data):
             return []                                   # "clean" — but it arrived too late
 
         with mock.patch("mokata.govern.scan", side_effect=slow_scan):
-            v = H.secret_verdict(_payload("bypassPermissions"), [], entered_at=time.monotonic(),
+            v = hook_secret.secret_verdict(_payload("bypassPermissions"), [], entered_at=time.monotonic(),
                                  wait=lambda thread, budget: None)   # the budget ran out
         release.set()
         finished.wait(60)
@@ -443,8 +445,8 @@ class Budget(_Data):
         self.assertLess(perf.SECRET_STDIN_TOTAL_S, t)
         self.assertLess(perf.SECRET_SCAN_BUDGET_S, t)
         self.assertLess(perf.SECRET_STDIN_IDLE_S, perf.SECRET_STDIN_TOTAL_S)
-        self.assertEqual((H.SECRET_TIMEOUT_S, H.SECRET_SCAN_BUDGET_S, H.SECRET_STDIN_IDLE_S,
-                          H.SECRET_STDIN_TOTAL_S),
+        self.assertEqual((hook_secret.SECRET_TIMEOUT_S, hook_secret.SECRET_SCAN_BUDGET_S, hook_secret.SECRET_STDIN_IDLE_S,
+                          hook_secret.SECRET_STDIN_TOTAL_S),
                          (t, perf.SECRET_SCAN_BUDGET_S, perf.SECRET_STDIN_IDLE_S,
                           perf.SECRET_STDIN_TOTAL_S))
         self.assertEqual((E.SECRET_SCAN_BUDGET_S, E.SECRET_STDIN_IDLE_S, E.SECRET_STDIN_TOTAL_S,
@@ -467,7 +469,7 @@ class NoEngine(_Data):
     def test_pretooluse_verdict_and_the_http_door_carry_the_ask(self):
         from mokata.ide import gate_door as G
         with mock.patch.dict(sys.modules, {"mokata.govern": None}):
-            code, msg, decision = H.pretooluse_verdict(json.loads(_payload("default", tool="Bash")))
+            code, msg, decision = hook_gate.pretooluse_verdict(json.loads(_payload("default", tool="Bash")))
         self.assertEqual((0, "ask"), (code, decision))
         self.assertIn("could not scan this Bash", msg)
         status, body = G.http_answer((code, msg, decision))
@@ -490,7 +492,7 @@ class ModeTable(unittest.TestCase):
         for mode in (None, "", "Default", "bypass", 7, "yolo"):
             self.assertEqual("block", E.cannot_scan_kind(mode), repr(mode))
         for mode, kind in E.CANNOT_SCAN_VERDICT.items():
-            v = H._could_not_scan(_payload(mode), "scan-error")
+            v = hook_secret._could_not_scan(_payload(mode), "scan-error")
             self.assertEqual(kind, v.kind, mode)
 
     def test_the_launchers_copy_is_the_same_table_and_template(self):
@@ -517,7 +519,7 @@ class ModeTable(unittest.TestCase):
                              "tool_name": "Write", "tool_input": {
                                  "content": '"permission_mode":"default"',
                                  "permission_mode": "default"}})
-        self.assertEqual("block", H._could_not_scan(forged, "scan-error").kind)
+        self.assertEqual("block", hook_secret._could_not_scan(forged, "scan-error").kind)
 
 
 if __name__ == "__main__":

@@ -33,6 +33,7 @@ from pathlib import Path
 import _support  # noqa: F401  (puts src/ on the path)
 
 from mokata import harness_setup, hook_cli, hook_wiring
+from mokata import hook_io, hook_prompt
 from mokata import harness_bridge
 from mokata import harness_apply
 
@@ -70,28 +71,28 @@ class TestEmitCarriesItsEvent(unittest.TestCase):
         """The default keeps every existing SessionStart call site byte-identical."""
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            hook_cli._emit("hello")
+            hook_io._emit("hello")
         self.assertEqual("SessionStart",
                          json.loads(out.getvalue())["hookSpecificOutput"]["hookEventName"])
 
     def test_emit_stamps_the_event_it_is_given(self):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            hook_cli._emit("hello", event=hook_cli.USER_PROMPT_SUBMIT_EVENT)
+            hook_io._emit("hello", event=hook_prompt.USER_PROMPT_SUBMIT_EVENT)
         payload = json.loads(out.getvalue())["hookSpecificOutput"]
         self.assertEqual(EVENT, payload["hookEventName"])
         self.assertEqual("hello", payload["additionalContext"])
 
     def test_the_event_names_are_declared_not_scattered(self):
-        self.assertEqual("SessionStart", hook_cli.SESSION_START_EVENT)
-        self.assertEqual(EVENT, hook_cli.USER_PROMPT_SUBMIT_EVENT)
+        self.assertEqual("SessionStart", hook_io.SESSION_START_EVENT)
+        self.assertEqual(EVENT, hook_prompt.USER_PROMPT_SUBMIT_EVENT)
 
 
 # ==================================================================== the dispatcher knows it
 class TestDispatcher(unittest.TestCase):
     def test_the_subcommand_is_registered(self):
         self.assertIn(SUB, hook_cli._SUBCOMMANDS)
-        self.assertIs(hook_cli._SUBCOMMANDS[SUB], hook_cli.user_prompt_submit_main)
+        self.assertIs(hook_cli._SUBCOMMANDS[SUB], hook_prompt.user_prompt_submit_main)
 
     def test_both_misconfiguration_messages_name_it(self):
         """A mis-wired hook must be diagnosable from the message alone — and the two messages are
@@ -138,7 +139,7 @@ class TestBothWiringSitesCarryTheEvent(unittest.TestCase):
 
     def test_the_standalone_shim_exists_and_re_exports_the_runtime(self):
         from mokata.hooks import user_prompt_submit as shim
-        self.assertIs(shim.main, hook_cli.user_prompt_submit_main)
+        self.assertIs(shim.main, hook_prompt.user_prompt_submit_main)
 
 
 # ==================================================================== drift detection
@@ -192,7 +193,7 @@ class TestTheHookCanNeverBlockATurn(unittest.TestCase):
     def test_block_exit_is_unreachable_from_this_subcommand(self):
         """Structural, and cheap because the function is self-contained: nothing in the
         subcommand's own source can return the security-block code."""
-        src = inspect.getsource(hook_cli.user_prompt_submit_main)
+        src = inspect.getsource(hook_prompt.user_prompt_submit_main)
         self.assertNotIn("BLOCK_EXIT", src)
         self.assertNotIn("return 2", src)
 
@@ -224,7 +225,7 @@ class TestTheHookCanNeverBlockATurn(unittest.TestCase):
     def test_an_exploding_internals_still_exits_zero(self):
         """The fail-open FLOOR itself, exercised rather than asserted about."""
         from unittest import mock
-        with mock.patch.object(hook_cli, "_prompt_envelope", side_effect=RuntimeError("boom")):
+        with mock.patch.object(hook_prompt, "_prompt_envelope", side_effect=RuntimeError("boom")):
             code, out, err = _run([SUB], stdin_text=json.dumps({"prompt": "hi"}))
         self.assertEqual((0, "", ""), (code, out, err))
 

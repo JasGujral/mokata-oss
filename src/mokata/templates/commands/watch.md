@@ -8,6 +8,8 @@ group: sessions
 
 # mokata · watch (the run, live, in the IDE)
 
+Before the first MCP call below, call `tools_load("sessions")`: those tools are listed on request, not in the first listing.
+
 Watching a run in a browser IS the `mokata ide` window's **Sessions** screen: the run's session
 with its changed files and diffs, the gates it fired or that blocked it, its spend, and the
 needs-you queue. There is one browser window, not two — if a `mokata ide` window is already

@@ -46,7 +46,8 @@ def _silent(*_a, **_k):
 
 def _client(root, demo=False):
     from starlette.testclient import TestClient
-    from mokata.ide.server import AppState, build_app
+    from mokata.ide.server import build_app
+    from mokata.ide.appstate import AppState
     state = AppState(root, "tok", 9999, None, demo)
     c = TestClient(build_app(state), base_url="http://127.0.0.1:9999")
     _pair(c)
@@ -149,7 +150,7 @@ class PlanAndSpec(unittest.TestCase):
             self.assertEqual([1, 2], [v["version"] for v in p["versions"]])
             self.assertTrue(p["versions"][1]["current"])
             # the SAME criteria the MCP `spec_show` reader answers for the same run
-            from mokata.mcp.tools_read import spec_show
+            from mokata.mcp.tools_review import spec_show
             shown = spec_show(path=d, run=RUN)
             self.assertEqual([x["id"] for x in shown["criteria"]], ["AC1", "AC2"])
             self.assertEqual(shown["title"], sp["title"])
@@ -271,7 +272,8 @@ class Guards(unittest.TestCase):
 
     def test_new_routes_need_pairing_and_the_right_host(self):
         from starlette.testclient import TestClient
-        from mokata.ide.server import AppState, build_app
+        from mokata.ide.server import build_app
+        from mokata.ide.appstate import AppState
         with tempfile.TemporaryDirectory() as d:
             _plant(d, events=False)
             app = build_app(AppState(d, "tok", 9999, None, False))

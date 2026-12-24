@@ -313,7 +313,7 @@ class CellStoreGuarded(_Repo):
     def test_a_tool_call_cannot_forge_or_delete_the_proposal_sidecar(self):
         import glob
         from mokata.explain import store as ST
-        from mokata.hook_cli import _own_record_refusal
+        from mokata.hook_gate import _own_record_refusal
         b, pages = self.bundle()
         out = ST.save(self.d, F.proposal_doc(b, pages))
         self.assertTrue(ST.read_sidecar(self.d, out["review_id"])["items"])

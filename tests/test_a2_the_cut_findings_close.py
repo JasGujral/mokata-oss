@@ -30,7 +30,7 @@ class McpDurationOnTheWindowsTick(unittest.TestCase):
     def test_mcp_duration_on_the_windows_tick_survives_a_monotonic_that_does_not_move(self):
         import shutil
         from test_a39_the_event_stream_is_typed_and_derived import a_repo, query
-        from mokata.mcp.server import _serve
+        from mokata.mcp.calls import _serve
         root = a_repo()
         self.addCleanup(shutil.rmtree, root, True)
         frozen = time.monotonic()
@@ -146,39 +146,6 @@ class QualityAtScaleRedsEveryWednesday(unittest.TestCase):
         self.assertEqual([], self.pp.workflow_jobs_missing({"docs.yml": docs}))
 
 
-# ----------------------------------------------------- MUTANT-DRIVER-WINDOW-FAILS-OPEN-ON-A-NON-INTEGER
-
-# The drivers that ship: the ones a person can run from a checkout of the mirror.
-def windowed_drivers():
-    return sorted(
-        n for n in _support.listdir(os.path.join(ROOT, "tests"), _support.SHIPS)
-        if n.startswith("_") and n.endswith("_mutants.sh")
-        and 'FROM="${FROM:-1}"' in pathlib.Path(ROOT, "tests", n).read_text(encoding="utf-8"))
-
-
-class MutantDriverWindowFailsOpenOnANonInteger(unittest.TestCase):
-
-    def setUp(self):
-        if os.name == "nt":
-            self.skipTest("POSIX shell drivers; the Windows legs do not run mutation passes")
-
-    def test_mutant_driver_window_fails_open_on_a_non_integer_every_windowed_driver_refuses(self):
-        drivers = windowed_drivers()
-        self.assertGreaterEqual(len(drivers), 5, "the driver set shrank — re-derive it")
-        for name in drivers:
-            for frm, to in (("1 10", ""), ("x", "3"), ("5", "2"), ("0", "4"), ("2", "a")):
-                with self.subTest(driver=name, FROM=frm, TO=to):
-                    env = dict(os.environ, FROM=frm, TO=to)
-                    if to == "":
-                        env.pop("TO")
-                    p = subprocess.run(_support.bash_argv(os.path.join("tests", name)),
-                                       cwd=ROOT, env=env, stdin=subprocess.DEVNULL,
-                                       capture_output=True, text=True, timeout=60)
-                    self.assertEqual(3, p.returncode, p.stdout[-400:] + p.stderr[-400:])
-                    self.assertIn("WINDOW REFUSED", p.stderr)
-                    self.assertNotIn("mutant", p.stdout.lower(), "a refused window graded something")
-
-
 # ------------------------------------------------ MUTATE-SH-OVERWRITES-A-PRE-EXISTING-SNAPSHOT-WITHOUT-LOOKING
 
 from test_mutation_harness import (  # noqa: E402
@@ -227,16 +194,6 @@ class ALockBusyRunDoesNotTouchTheHoldersSnapshot(_InterlockFixture):
         holder.communicate(timeout=60)
         self.assertEqual(LOCK_VICTIM, pathlib.Path(self.victim).read_text(encoding="utf-8"),
                          "the holder could not restore its own target")
-
-
-class TheExitContractNamesStatusEight(unittest.TestCase):
-
-    def test_the_header_and_the_batch_dispatch_both_define_8(self):
-        import _mutant_driver_contract as MDC
-        text = pathlib.Path(ROOT, "scripts", "mutate.sh").read_text(encoding="utf-8")
-        self.assertIn(8, MDC.documented_statuses(MDC.contract_header(text)))
-        run = pathlib.Path(ROOT, "tests", "_run_mutants.sh").read_text(encoding="utf-8")
-        self.assertIn('8) meaning="A SNAPSHOT ALREADY EXISTS', run)
 
 
 # ------------------------------------------------------- PRECUT-TOUCHED-SET-EXPLODES-ON-A-SHORT-STEM

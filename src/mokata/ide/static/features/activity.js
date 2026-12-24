@@ -177,7 +177,7 @@
     box.hidden = true;
     const spin = MK.el("span", "job-spin");
     const text = MK.el("span", "job-text");
-    const btn = MK.el("button", "btn ghost small job-cancel", "Cancel");
+    const btn = MK.el("button", "btn small job-cancel", "Cancel");
     btn.type = "button";
     box.append(spin, text, btn);
     host.append(box);
@@ -266,7 +266,7 @@
     if (why) li.append(MK.el("div", "small dim act-note", why));
     if (j.state === "partial") li.append(MK.el("div", "small", "showing partial results"));
     const acts = MK.el("div", "act-acts");
-    const btn = (t, fn, cls) => { const b = MK.el("button", "btn small " + (cls || "ghost"), t); b.type = "button"; b.onclick = fn; acts.append(b); };
+    const btn = (t, fn, cls) => { const b = MK.el("button", "btn small" + (cls ? " " + cls : ""), t); b.type = "button"; b.onclick = fn; acts.append(b); };
     if (ACTIVE.has(j.state) && j.cancellable !== false) btn("Cancel", () => cancel(j.id));
     if (ACTIVE.has(j.state) && j.cancellable === false) acts.append(MK.el("span", "small dim", "runs in another process — not stopped from here"));
     if (j.state === "failed" || j.state === "cancelled") btn("Retry", () => retry(j));
@@ -364,7 +364,9 @@
   });
 
   (MK.liveHooks = MK.liveHooks || []).push((es) => { es.addEventListener("job", onEvent); });
-  MK.jobs = { follow, line, progress, cancel, start, strip, whenDone, onUpdate: (fn) => A.listeners.push(fn),
+  MK.jobs = { follow, line, progress, cancel, start, strip, whenDone, // 0.0.32 P0I: a subscription returns its own release (a component's dispose() calls it)
+              onUpdate: (fn) => { A.listeners.push(fn); return () => { const i = A.listeners.indexOf(fn); if (i >= 0) A.listeners.splice(i, 1); }; },
+              subscribers: () => A.listeners.length,
               get: (id) => A.jobs.get(id),
               all: () => [...A.jobs.values()], keptRunning, open: openDrawer, close: closeDrawer };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mount); else mount();

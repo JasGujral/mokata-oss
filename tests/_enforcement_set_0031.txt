@@ -1,0 +1,97 @@
+# The small-change route's enforcement set BEFORE the 0.0.32 SPLIT (base 83cb754), frozen.
+# Derived by: `git worktree add --detach <dir> 83cb754`, then
+#   PYTHONPATH=<dir>/src python -c "from mokata.small_route import enforcement_paths; ..."
+# over that tree; one repo-relative path per line, sorted. 89 paths.
+# test_x1_small_route_tree.EnforcementSetNeverShrinks asserts the live set is a SUPERSET of this file;
+# a path the split moved out of a home (`ide/server.py` -> `ide/serving.py`) may be replaced by its
+# derived sibling. Never hand-edit this file to make a test green: a path that is gone from the set is
+# a gate that stopped refusing "small changes" to it.
+src/mokata/__init__.py
+src/mokata/adoption_modes.py
+src/mokata/approval.py
+src/mokata/awaiting.py
+src/mokata/bash_lane.py
+src/mokata/bootstrap.py
+src/mokata/briefing_cache.py
+src/mokata/config.py
+src/mokata/context_budget.py
+src/mokata/degrade.py
+src/mokata/domains.py
+src/mokata/engine/acmapper.py
+src/mokata/engine/completeness.py
+src/mokata/engine/emit.py
+src/mokata/engine/live_evidence.py
+src/mokata/engine/spec.py
+src/mokata/engine/spec_anchor.py
+src/mokata/engine/spec_gate.py
+src/mokata/explain/store.py
+src/mokata/fixes.py
+src/mokata/fs_identity.py
+src/mokata/gate_hook.py
+src/mokata/git_control.py
+src/mokata/govern/__init__.py
+src/mokata/govern/cache.py
+src/mokata/govern/calibration.py
+src/mokata/govern/deviation.py
+src/mokata/govern/domain_gates.py
+src/mokata/govern/enforce.py
+src/mokata/govern/evidence.py
+src/mokata/govern/gate.py
+src/mokata/govern/ledger.py
+src/mokata/govern/secret_ignore.py
+src/mokata/govern/secrets.py
+src/mokata/govern/secrets_scan.py
+src/mokata/govern/tdd.py
+src/mokata/govern/trust.py
+src/mokata/harness_setup.py
+src/mokata/harvest.py
+src/mokata/hook_cli.py
+src/mokata/hook_wiring.py
+src/mokata/human_acts.py
+src/mokata/human_acts_scan.py
+src/mokata/ide/context.py
+src/mokata/ide/launch.py
+src/mokata/ide/server.py
+src/mokata/ide/snapshots.py
+src/mokata/independent_pass.py
+src/mokata/injection_ledger.py
+src/mokata/knowledge/__init__.py
+src/mokata/knowledge/freshness.py
+src/mokata/log_read_scope.py
+src/mokata/loop_guard.py
+src/mokata/manifest.py
+src/mokata/mcp_admin.py
+src/mokata/memory/__init__.py
+src/mokata/memory/graph_anchors.py
+src/mokata/memory/intentions.py
+src/mokata/model_tiers.py
+src/mokata/plan_tasks.py
+src/mokata/plugin_cache.py
+src/mokata/plugin_runtime.py
+src/mokata/progress.py
+src/mokata/progress_events.py
+src/mokata/project_env.py
+src/mokata/quiet_spawn.py
+src/mokata/reanchor.py
+src/mokata/repo_identity.py
+src/mokata/repo_paths.py
+src/mokata/route_hint.py
+src/mokata/route_ledger.py
+src/mokata/run_intent.py
+src/mokata/run_resolver.py
+src/mokata/selfprotect.py
+src/mokata/session_ancestry.py
+src/mokata/session_index.py
+src/mokata/session_resume.py
+src/mokata/session_worktrees.py
+src/mokata/small_route.py
+src/mokata/spec_scope.py
+src/mokata/state.py
+src/mokata/stop_gate.py
+src/mokata/subagent_contract.py
+src/mokata/swallow.py
+src/mokata/tdd_state.py
+src/mokata/visibility.py
+src/mokata/working_set.py
+src/mokata/worktree_manage.py
+src/mokata_emit/__init__.py

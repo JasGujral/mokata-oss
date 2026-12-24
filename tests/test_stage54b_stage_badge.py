@@ -30,6 +30,7 @@ from pathlib import Path
 import _support  # noqa: F401  (puts src/ on the path)
 
 from mokata import MOKATA_DIR, hook_cli, progress
+from mokata import hook_statusline
 from mokata import harness_setup
 from mokata import harness_merge
 from mokata.config import Surface
@@ -219,7 +220,7 @@ def _run_statusline(stdin_text, argv=None):
     out = io.StringIO()
     with _stdin(stdin_text), contextlib.redirect_stdout(out), \
             contextlib.redirect_stderr(io.StringIO()):
-        rc = hook_cli.statusline_main(argv or [])
+        rc = hook_statusline.statusline_main(argv or [])
     return rc, out.getvalue()
 
 
@@ -293,7 +294,7 @@ class TestStatuslineCommand(unittest.TestCase):
 
 class TestStatuslineNoPayloadDefault(unittest.TestCase):
     """0.0.29 D5 `W5-STATUSLINE-NO-PAYLOAD-DEFAULT-UNGRADED`: with no usable payload the badge is
-    for the PROCESS cwd (`hook_cli._cwd_and_session_name`). Every row above names its cwd in the
+    for the PROCESS cwd (`hook_statusline._cwd_and_session_name`). Every row above names its cwd in the
     payload, so the default — and the empty / `{}` / garbage payloads — were graded for the badge by
     nothing. FIRING CONTROL: the default replaced by a fixed path (no badge in these rows)."""
 

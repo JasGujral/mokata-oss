@@ -105,7 +105,7 @@ class _CopiedPlugin(unittest.TestCase):
         return home, env
 
     def _run(self, argv, env):
-        res = subprocess.run(argv, env=env, cwd=self.t, stdin=subprocess.DEVNULL,
+        res = subprocess.run(argv, env=_support.child_env(env), cwd=self.t, stdin=subprocess.DEVNULL,
                              capture_output=True, text=True, timeout=120, **hidden())
         self.assertEqual(0, res.returncode, res.stderr)
         self.assertEqual("", res.stderr.strip(), "a clean hook run says nothing")
@@ -177,7 +177,7 @@ class TheCliLauncherFollowsTheSameRule(_CopiedPlugin):
     def test_one_cli_run_leaves_bytecode_under_the_prefix_and_none_beside(self):
         cli = os.path.join(self.src, "mokata", "hooks", "mokata-launch")
         _home, env = self._env("cli", rung="pinned", XDG_CACHE_HOME=os.path.join(self.t, "cli-xdg"))
-        res = subprocess.run(_support.bash_argv(cli, "--version"), env=env, cwd=self.t,
+        res = subprocess.run(_support.bash_argv(cli, "--version"), env=_support.child_env(env), cwd=self.t,
                              stdin=subprocess.DEVNULL, capture_output=True, text=True,
                              timeout=120, **hidden())
         self.assertEqual(0, res.returncode, res.stderr)

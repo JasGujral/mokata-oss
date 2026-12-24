@@ -1,0 +1,60 @@
+{
+  "about": "mokata IDE glossary (0.0.32 H5a, RD-3/RD-4/RD-5): one name per concept, plain words on screen. The copy test reads this file; a synonym listed here may not appear in any user-visible string.",
+  "concepts": [
+    {
+      "name": "Impact",
+      "means": "what a change to this code can affect: its callers, ring by ring, and the tests on the way",
+      "forbidden": [
+        "blast radius",
+        "blast-radius",
+        "reach",
+        "reaches",
+        "reaching",
+        "what breaks",
+        "ripple",
+        "ripples"
+      ]
+    },
+    {
+      "name": "Follow",
+      "means": "watch a running session and open each file it edits as it edits it",
+      "forbidden": [
+        "join",
+        "joined",
+        "leave"
+      ]
+    }
+  ],
+  "implementation_words": [
+    "python-floor",
+    "pure-Python floor",
+    "rapidfuzz",
+    "http hooks",
+    "command hooks",
+    "code-review-graph",
+    "crg"
+  ],
+  "allowed_codes": [
+    "UTF-8",
+    "UTF-16",
+    "SHA-1",
+    "SHA-256",
+    "H1",
+    "H2",
+    "H3",
+    "3D",
+    "F1",
+    "F2",
+    "F3",
+    "F4",
+    "F5",
+    "F6",
+    "F7",
+    "F8",
+    "F9",
+    "F10",
+    "F11",
+    "F12"
+  ],
+  "max_name_words": 3
+}

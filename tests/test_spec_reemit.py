@@ -66,6 +66,7 @@ from mokata.govern.resume import PipelineCheckpoint
 from mokata.init import init_repo
 from mokata.knowledge.query import QueryResult, Reference
 from mokata.mcp import tools_read as TR
+from mokata.mcp import tools_review
 from mokata.mcp import tools_spec as TS
 from mokata.mcp.consent import _evidence_store
 from mokata.session_save import register_run
@@ -517,11 +518,11 @@ class TestReadBack(_Base):
         store, _rid = _store(d)
         self.assertEqual([c.id for c in load_emitted_spec(store).criteria], ["AC1", "AC2"],
                          "the spec-persisted gate reads exactly this key")
-        out = TR.decompose(path=d)
+        out = tools_review.decompose(path=d)
         self.assertTrue(out.get("available"))
         self.assertEqual(len(out["subtasks"]), 2,
                          "decompose derives its split from the LIVE acceptance criteria")
-        show = TR.spec_show(path=d)
+        show = tools_review.spec_show(path=d)
         self.assertEqual([c["id"] for c in show["criteria"]], ["AC1", "AC2"],
                          "spec_show reports the version in force, not the superseded one")
 

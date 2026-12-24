@@ -23,16 +23,16 @@ class TheWarningNamesTheVariableNeverTheValue(unittest.TestCase):
 
     def test_set_variables_are_named_in_claude_codes_precedence_order(self):
         env = {"ANTHROPIC_API_KEY": SENTINEL, "ANTHROPIC_AUTH_TOKEN": SENTINEL}
-        self.assertEqual(["ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY"], B.billing_overrides(env))
-        self.assertEqual(["ANTHROPIC_API_KEY"], B.billing_overrides({"ANTHROPIC_API_KEY": SENTINEL}))
+        self.assertEqual(["ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY"], B.login_overrides(env))
+        self.assertEqual(["ANTHROPIC_API_KEY"], B.login_overrides({"ANTHROPIC_API_KEY": SENTINEL}))
 
     def test_unset_or_blank_is_nothing(self):
-        self.assertEqual([], B.billing_overrides({}))
-        self.assertEqual([], B.billing_overrides({"ANTHROPIC_API_KEY": "  "}))
-        self.assertEqual([], B.billing_overrides({"CLAUDE_CODE_OAUTH_TOKEN": SENTINEL}))  # the login
+        self.assertEqual([], B.login_overrides({}))
+        self.assertEqual([], B.login_overrides({"ANTHROPIC_API_KEY": "  "}))
+        self.assertEqual([], B.login_overrides({"CLAUDE_CODE_OAUTH_TOKEN": SENTINEL}))  # the login
 
     def test_the_notice_never_carries_the_value(self):
-        text = B.notice(B.billing_overrides({"ANTHROPIC_API_KEY": SENTINEL}))
+        text = B.notice(B.login_overrides({"ANTHROPIC_API_KEY": SENTINEL}))
         self.assertIn("ANTHROPIC_API_KEY", text)
         self.assertIn("unset", text)
         self.assertNotIn(SENTINEL, text)
@@ -49,10 +49,10 @@ class TheWarningNamesTheVariableNeverTheValue(unittest.TestCase):
 class TheDoctorWarns(unittest.TestCase):
 
     def test_a_key_in_the_env_is_a_named_warning(self):
-        [f] = D.billing_env_findings({"ANTHROPIC_API_KEY": SENTINEL})
+        [f] = D.login_override_findings({"ANTHROPIC_API_KEY": SENTINEL})
         self.assertEqual(("warning", "claude-billing-env"), (f.severity, f.code))
         self.assertNotIn(SENTINEL, f.detail)
-        self.assertEqual([], D.billing_env_findings({}))
+        self.assertEqual([], D.login_override_findings({}))
 
     def test_diagnose_carries_it(self):
         with tempfile.TemporaryDirectory() as d:
@@ -106,7 +106,7 @@ class TheIdeLaunchesClaudeOnTheUsersLogin(unittest.TestCase):
 
     def test_mokata_injects_no_credential_and_no_login_bypassing_flag(self):
         from mokata.ide import terminal as T
-        creds = B.BILLING_ENV + ("CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK",
+        creds = B.LOGIN_OVERRIDE_ENV + ("CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK",
                                  "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY")
         clean = {k: v for k, v in os.environ.items() if k not in creds}
         with mock.patch.dict(os.environ, clean, clear=True):

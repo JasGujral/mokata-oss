@@ -52,7 +52,7 @@ on:
       - "src/mokata/plugin_runtime.py"
       - "src/mokata/plugin_cache.py"
       - "src/mokata/mcp/server.py"
-      - "src/mokata/hook_cli.py"
+      - "src/mokata/hook_*.py"
       - "src/mokata/templates/commands/**"
       - "scripts/plugin_route_smoke.py"
       - "scripts/first_run_check.py"

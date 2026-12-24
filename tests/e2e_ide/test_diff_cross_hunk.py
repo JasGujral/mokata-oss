@@ -39,6 +39,7 @@ class ACopyAcrossHunks(H.IdeFlow):
         p.wait_for_selector("#nav-list li", state="attached")
         p.locator("#nav-list li", has_text="two.txt").first.click()
         p.wait_for_selector("#diff section.hunk table.d td.tx[data-i]")
+        self.view_options()
         p.click(".dv-tools [data-mode='split']")
         p.wait_for_selector("#diff table.d.split td.tx[data-side='old']")
         self.assertEqual(2, p.evaluate("document.querySelectorAll('#diff section.hunk').length"),

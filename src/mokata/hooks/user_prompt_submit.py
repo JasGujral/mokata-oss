@@ -24,7 +24,7 @@ import sys
 # (the parent of the `mokata` package) is two directories up from here.
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 
-from mokata.hook_cli import user_prompt_submit_main as main  # noqa: E402  (re-exported)
+from mokata.hook_prompt import user_prompt_submit_main as main
 
 
 if __name__ == "__main__":

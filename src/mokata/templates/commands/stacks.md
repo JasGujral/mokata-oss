@@ -8,6 +8,8 @@ group: team
 
 # mokata · stacks (adopt a ready-made governed stack for your framework)
 
+Before the first MCP call below, call `tools_load("team")`: those tools are listed on request, not in the first listing.
+
 A **stack** is a publishable, governed starting point for a framework: a schema-valid mokata
 **config** + a curated **rule/guardrail set** + the relevant **skills**. Discover one from a
 curated catalog, then **install** it as your project's config in one step that asks first.

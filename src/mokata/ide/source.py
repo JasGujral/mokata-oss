@@ -13,6 +13,7 @@ import time
 from typing import Any, Callable, Dict, List, Optional
 
 from . import diffs as D
+from ..session_index import title_of
 
 
 class RealSource:
@@ -73,10 +74,14 @@ class RealSource:
         from . import sessions as SS
         return SS.page(self.root, offset, limit, q, filt, needs=needs)
 
-    def timeline(self, sid: Optional[str]) -> Dict[str, Any]:
+    def timeline(self, sid: Optional[str], offset: Optional[int] = None,
+                 limit: int = 0) -> Dict[str, Any]:
         from . import snapshots as S
+        from .paging import PAGE_MAX, window
         snaps = S.timeline(self.root, session=sid) if sid else S.timeline(self.root)
-        return {"sample": False, "entries": [s.facts() for s in snaps[-500:]]}
+        # 0.0.32 H7b (ST-6): oldest first, so the default page is the NEWEST one (`tail`).
+        shown, placed = window(snaps, offset, limit or PAGE_MAX, tail=True)
+        return {"sample": False, "entries": [s.facts() for s in shown], **placed}
 
     def between(self, a: str, b: str) -> Dict[str, Any]:
         return {"sample": False, **D.between(self.root, a, b).facts()}
@@ -88,9 +93,9 @@ class RealSource:
         return {"sample": False, **D.pr(self.root, url).facts()}
 
     # --- 0.0.23 C1 navigation: every answer from the graph layer (see `nav`) ----------------
-    def tree(self, dir: str = "", filter: str = "", offset: int = 0) -> Dict[str, Any]:
+    def tree(self, dir: str = "", filter: str = "", offset: int = 0, ignored: bool = False) -> Dict[str, Any]:
         from . import nav
-        return nav.tree(self._code_root(), dir, filter, offset)
+        return nav.tree(self._code_root(), dir, filter, offset, ignored=ignored)
 
     def file(self, path: str, with_outline: bool = False) -> Dict[str, Any]:
         from . import nav
@@ -180,13 +185,17 @@ class RealSource:
 
     # 0.0.26 O10 — `focus`: the focused session's own run is the default (a resumed session opens
     # the run it continues, not the newest one).
-    def runs(self, source: str, focus: Optional[str] = None) -> Dict[str, Any]:
+    def runs(self, source: str, focus: Optional[str] = None, offset: Optional[int] = None,
+             limit: int = 0) -> Dict[str, Any]:
         from . import plans
         src = plans.check_source(source)
         unset = self._unset("its runs, plans and specs")
         if unset is not None:
             return {**unset, "source": src}
-        return plans.team_runs(self.root) if src == "team" else plans.local_runs(self.root, focus)
+        lim = limit or plans.MAX_RUNS
+        if src == "team":
+            return plans.team_runs(self.root, offset, lim)
+        return plans.local_runs(self.root, focus, offset, lim)
 
     def plan(self, run: str, source: str, version: int) -> Dict[str, Any]:
         from . import plans
@@ -202,9 +211,9 @@ class RealSource:
             return unset
         return plans.lifecycle(self.root, run)
 
-    def saved_plans(self) -> Dict[str, Any]:
+    def saved_plans(self, offset: Optional[int] = None, limit: int = 0) -> Dict[str, Any]:
         from . import plans
-        return plans.saved_plans(self.root)
+        return plans.saved_plans(self.root, offset, limit or plans.PAGE_MAX)
 
     def saved_plan(self, slug: str, where: str) -> Dict[str, Any]:
         from . import plans
@@ -222,9 +231,13 @@ class RealSource:
         return P.targets(self.root, self.focus_of())
 
     # --- 0.0.25 ID3 session browser / needs-you (see `session_views`) -----------
-    def browser(self, bus_events: List[Dict[str, Any]]) -> Dict[str, Any]:
+    def browser(self, bus_events: List[Dict[str, Any]], offset: Optional[int] = None,
+                limit: int = 0) -> Dict[str, Any]:
         from . import session_views as SV
-        return SV.browser(self.root, bus_events=bus_events)
+        from .paging import PAGE_MAX, window
+        body = SV.browser(self.root, bus_events=bus_events)
+        shown, placed = window(body["sessions"], offset, limit or PAGE_MAX)
+        return {**body, "sessions": shown, **placed}
 
     # 0.0.27 P12 — the Activity panel: the live picture, and one session's paged timeline.
     def activity(self, bus_events: List[Dict[str, Any]], focus: Optional[str],
@@ -283,7 +296,7 @@ class DemoSource:
             {"id": "sample-session-a", "short": "sample-A", "run": "run-parser-fix",
              "files": ["src/parser.py", "tests/test_parser.py"], "writes": 3, "claim": "bound",
              "first": now - 3600, "last": now - 300, "last_iso": "SAMPLE",
-             "prompt": "SAMPLE · fix the parser crash on empty input", "started": now - 3600,
+             "prompt": "SAMPLE · fix the parser crash on empty input", "title": title_of("SAMPLE · fix the parser crash on empty input"), "started": now - 3600,
              "ended": 0.0, "duration": 3300.0, "status": "live", "status_basis": "SAMPLE",
              "branch": "worktree-sample-a", "worktree": "", "segments": 1,
              "sources": ["startup"], "known_by": ["SAMPLE"], "kind": "changed",
@@ -292,7 +305,7 @@ class DemoSource:
             {"id": "sample-session-b", "short": "sample-B", "run": "run-retry-fetch",
              "files": ["src/net.py"], "writes": 2, "claim": "bound",
              "first": now - 2400, "last": now - 600, "last_iso": "SAMPLE",
-             "prompt": "SAMPLE · retry fetch on timeout", "started": now - 2400,
+             "prompt": "SAMPLE · retry fetch on timeout", "title": title_of("SAMPLE · retry fetch on timeout"), "started": now - 2400,
              "ended": now - 600, "duration": 1800.0, "status": "ended",
              "status_basis": "SAMPLE", "branch": "worktree-sample-b", "worktree": "",
              "segments": 1, "sources": ["startup"], "known_by": ["SAMPLE"], "kind": "changed",
@@ -332,7 +345,9 @@ class DemoSource:
                      [D.text_diff("tests/test_parser.py", "", _T_NEW),
                       D.text_diff("src/parser.py", _A_OLD, _A_NEW)])
 
-    def timeline(self, sid: Optional[str]) -> Dict[str, Any]:
+    def timeline(self, sid: Optional[str], offset: Optional[int] = None,
+                 limit: int = 0) -> Dict[str, Any]:
+        from .paging import PAGE_MAX, window
         t = self._t0
         rows = [("sample-session-a", "run-parser-fix", "tests/test_parser.py", "before", 0),
                 ("sample-session-a", "run-parser-fix", "tests/test_parser.py", "after", 300),
@@ -344,7 +359,8 @@ class DemoSource:
         entries = [{"id": f"sample-{i}", "t": t + dt, "session": s, "run": r, "path": p,
                     "kind": k, "sha": "", "state": "ok", "size": 0}
                    for i, (s, r, p, k, dt) in enumerate(rows) if not sid or s == sid]
-        return {"sample": True, "entries": entries}
+        shown, placed = window(entries, offset, limit or PAGE_MAX, tail=True)
+        return {"sample": True, "entries": shown, **placed}
 
     def between(self, a: str, b: str) -> Dict[str, Any]:
         return _fake(f"src/parser.py: {a} → {b}", [D.text_diff("src/parser.py", _A_OLD, _A_NEW)])
@@ -357,13 +373,14 @@ class DemoSource:
     _NO_GRAPH = ("the SAMPLE has no code graph — structural answers need a real repository "
                  "(`mokata ide` without --demo)")
 
-    def tree(self, dir: str = "", filter: str = "", offset: int = 0) -> Dict[str, Any]:
+    def tree(self, dir: str = "", filter: str = "", offset: int = 0, ignored: bool = False) -> Dict[str, Any]:
         from . import nav
+        ign = {"state": nav.IGNORED_NOT_A_REPO, "count": 0, "note": "SAMPLE"}
         idx = nav._DirIndex(sorted(self._FILES))
         flt = (filter or "").strip().lower()
         if flt:
             rows = [p for p in idx.files if flt in p.lower()]
-            return {"sample": True, "count": len(idx.files), "pruned": "SAMPLE", "mode": "filter",
+            return {"sample": True, "count": len(idx.files), "pruned": "SAMPLE", "ignored": ign, "mode": "filter",
                     "filter": filter, "total": len(rows), "offset": 0, "next": None,
                     "entries": [{"kind": "file", "path": p, "name": p.rsplit("/", 1)[-1]}
                                 for p in rows]}
@@ -374,7 +391,7 @@ class DemoSource:
                  "files": idx.under.get(sd, 0)} for sd in sorted(idx.subdirs[d])]
         rows += [{"kind": "file", "path": p, "name": p.rsplit("/", 1)[-1]}
                  for p in sorted(idx.direct[d])]
-        return {"sample": True, "count": len(idx.files), "pruned": "SAMPLE", "mode": "dir",
+        return {"sample": True, "count": len(idx.files), "pruned": "SAMPLE", "ignored": ign, "mode": "dir",
                 "dir": d, "total": len(rows), "offset": 0, "next": None, "entries": rows,
                 "files_under": idx.under.get(d, 0)}
 
@@ -449,25 +466,28 @@ class DemoSource:
         from . import plans
         rid = plans.check_run_id(run)
         if rid not in _DEMO_PLANS:
-            from .server import BadRequest
+            from .web import BadRequest
             raise BadRequest(f"no run {rid} in the SAMPLE")
         return rid
 
-    def runs(self, source: str, focus: Optional[str] = None) -> Dict[str, Any]:
+    def runs(self, source: str, focus: Optional[str] = None, offset: Optional[int] = None,
+             limit: int = 0) -> Dict[str, Any]:
         from . import plans
+        from .paging import window
         if plans.check_source(source) == "team":
-            from .server import BadRequest
+            from .web import BadRequest
             raise BadRequest("the SAMPLE is not team-connected — the team source is not available")
         rows = [{"id": rid, "short": rid, "title": p["spec"]["title"], "approach": "ok",
                  "spec": "ok", "sessions": [s["id"] for s in self._sessions if s["run"] == rid],
                  "updated": 0} for rid, p in _DEMO_PLANS.items()]
-        return {"sample": True, "source": "local", "runs": rows, "default": rows[0]["id"],
-                "team": {"configured": False, "note": "SAMPLE"}}
+        shown, placed = window(rows, offset, limit or plans.MAX_RUNS)
+        return {"sample": True, "source": "local", "runs": shown, "default": rows[0]["id"],
+                "team": {"configured": False, "note": "SAMPLE"}, **placed}
 
     def plan(self, run: str, source: str, version: int) -> Dict[str, Any]:
         from . import plans
         if plans.check_source(source) == "team":
-            from .server import BadRequest
+            from .web import BadRequest
             raise BadRequest("the SAMPLE is not team-connected — the team source is not available")
         rid = self._demo_run(run)
         p = _DEMO_PLANS[rid]
@@ -484,14 +504,16 @@ class DemoSource:
                 "approach": p["approach"], "spec": spec, "versions": p["versions"],
                 "amendment": {"open": False}}
 
-    def saved_plans(self) -> Dict[str, Any]:
-        return {"sample": True, "plans": [{"slug": "sample-parser-fix", "where": "internal",
-                                           "updated": self._t0,
-                                           "path": ".mokata/temp_local/plans/sample-parser-fix.md"}],
-                "total": 1, "dirs": {"internal": ".mokata/temp_local/plans", "exported": "plans"}}
+    def saved_plans(self, offset: Optional[int] = None, limit: int = 0) -> Dict[str, Any]:
+        from .paging import PAGE_MAX, window
+        shown, placed = window([{"slug": "sample-parser-fix", "where": "internal",
+                                 "updated": self._t0,
+                                 "path": ".mokata/temp_local/plans/sample-parser-fix.md"}],
+                               offset, limit or PAGE_MAX)
+        return {"sample": True, "plans": shown, **placed, "dirs": {"internal": ".mokata/temp_local/plans", "exported": "plans"}}
 
     def saved_plan(self, slug: str, where: str) -> Dict[str, Any]:
-        from .server import BadRequest
+        from .web import BadRequest
         if slug != "sample-parser-fix" or where != "internal":
             raise BadRequest(f"no saved plan {slug} in this SAMPLE")
         return {"sample": True, "slug": slug, "where": where, "updated": self._t0,
@@ -543,9 +565,13 @@ class DemoSource:
                 "default": {"run": "run-parser-fix"}, "note": "SAMPLE"}
 
     # --- 0.0.25 ID3 over the SAMPLE: invented sessions, one marked as waiting on a human -------
-    def browser(self, bus_events: List[Dict[str, Any]]) -> Dict[str, Any]:
+    def browser(self, bus_events: List[Dict[str, Any]], offset: Optional[int] = None,
+                limit: int = 0) -> Dict[str, Any]:
         from . import session_views as SV
-        return SV.sample_browser(self._sessions)
+        from .paging import PAGE_MAX, window
+        body = SV.sample_browser(self._sessions)
+        shown, placed = window(body["sessions"], offset, limit or PAGE_MAX)
+        return {**body, "sessions": shown, **placed}
 
     def activity(self, bus_events: List[Dict[str, Any]], focus: Optional[str],
                  jobs: Dict[str, Any]) -> Dict[str, Any]:
@@ -555,7 +581,7 @@ class DemoSource:
         rows = []
         for i, s in enumerate(b["sessions"]):
             cur = 3 if i == 0 else 5
-            rows.append({"id": s["id"], "short": s["short"], "prompt": s["prompt"],
+            rows.append({"id": s["id"], "short": s["short"], "prompt": s["prompt"], "title": title_of(s["prompt"]),
                          "status": s["status"], "status_basis": "SAMPLE", "run": s["run"],
                          "branch": s["branch"], "worktree": "", "chain": [s["id"]],
                          "resumed_from": "", "last": s["last"], "started": s["started"],

@@ -19,6 +19,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 
 from __future__ import annotations
 
+import asyncio
 import os
 import threading
 import time
@@ -44,6 +45,10 @@ TAMPERED_PAGE = ("<!doctype html><html lang=\"en\"><head><title>not shown</title
 #: rule): a second write in the same mtime tick — `save`'s sidecar right after its page — must not
 #: hide behind an unchanged stamp. 2 s covers the coarsest common mtime granularity (FAT, HFS+).
 RACY_NS = 2_000_000_000
+#: 0.0.32 H7b — why an explain request with no live session to queue into starts nothing.
+NO_GRANT = ("no live session to queue this in, and starting Claude Code in the embedded terminal "
+            "needs the terminal unlocked (your approval passphrase) — unlock the terminal, or ask "
+            "from a live session")
 _INDEX: Dict[str, Dict[str, Tuple[Tuple[int, int, int], bool, List[Dict[str, Any]]]]] = {}
 _INDEX_LOCK = threading.Lock()
 
@@ -228,6 +233,10 @@ def routes(reg: Any, ctx: Any) -> None:
             return _err(exc)
         state.attach_loop()
         client = request.headers.get("x-mokata-client") or None
+        # 0.0.32 H7b (EXPLAIN-HANDOFF-NO-GRANT): with no live session to queue into, the request
+        # starts `claude` in a terminal — a process spending the user's tokens. That is the human
+        # tier's act: it needs a live terminal unlock (the passphrase), judged now, like the door.
+        unlocked = state.demo or await asyncio.to_thread(ctx.grant, request)
         if state.demo:
             job = state.jobs.start("explain.bundle", {"sample": True, "spec": B.target_text(spec)},
                                    lambda: {"sample": True, "via": "none", "request": None,
@@ -235,7 +244,6 @@ def routes(reg: Any, ctx: Any) -> None:
                                    label="explain · SAMPLE (nothing runs)", scope="SAMPLE",
                                    client=client)
             return JSONResponse({"id": job.id, "job": job.snapshot()})
-        import asyncio
         try:
             spec = await asyncio.to_thread(_pin, state.root, spec)
         except B.BundleRefused as exc:
@@ -243,13 +251,13 @@ def routes(reg: Any, ctx: Any) -> None:
         root = state.root
         job = state.jobs.start("explain.bundle", {"route": "/api/explain/request",
                                                   "spec": B.target_text(spec)},
-                               lambda: _bundle_then_hand_off(root, spec),
+                               lambda: _bundle_then_hand_off(root, spec, unlocked),
                                label=f"explain · {B.target_text(spec)[:80]}",
                                scope=os.path.basename(root), client=client)
         return JSONResponse({"id": job.id, "job": job.snapshot()})
     reg.register("/api/explain/request", request_route, kind="action", feature="explain")
 
-    def _bundle_then_hand_off(root: str, spec: Dict[str, str]) -> Dict[str, Any]:
+    def _bundle_then_hand_off(root: str, spec: Dict[str, str], unlocked: bool) -> Dict[str, Any]:
         from ...explain import bundle as B
         from ...explain import store as XS
         from ...knowledge.cancel import checkpoint
@@ -279,6 +287,8 @@ def routes(reg: Any, ctx: Any) -> None:
                     "superseded": sup.get("superseded"),
                     "note": "queued for that session's next turn — it runs when you next send a "
                             "message there" + extra}
+        if not unlocked:
+            raise B.BundleRefused(NO_GRANT)
         term = state.terminals.open("claude", 120, 32, None, explain=text)
         rec = XS.new_request(root, spec, "terminal", terminal=term.id)
         return {"sample": False, "via": "terminal", "request": rec["request_id"],

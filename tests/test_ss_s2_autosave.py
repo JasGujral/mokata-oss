@@ -37,6 +37,7 @@ from mokata.skill_contracts import CONTRACTS
 
 from mokata import session_flow as FLOW          # the module under test (SS.S2 wires turn())
 from mokata.mcp import tools_read as TR           # the agent-facing MCP surface
+from mokata.mcp import tools_sessions
 
 
 def _repo(d, profile="standard"):
@@ -222,9 +223,9 @@ class TestMcpSurface(_Base):
             _repo(d)
             FLOW.SessionFlow.turn = turn_spy
             try:
-                out = TR.session_save(path=d, brainstorm=_in_progress(n=1).to_dict(), turn=True)
+                out = tools_sessions.session_save(path=d, brainstorm=_in_progress(n=1).to_dict(), turn=True)
                 # default path is unchanged: it does NOT route through turn() (SS.S1 behavior)
-                TR.session_save(path=d, brainstorm=_in_progress(n=1).to_dict())
+                tools_sessions.session_save(path=d, brainstorm=_in_progress(n=1).to_dict())
             finally:
                 FLOW.SessionFlow.turn = orig_turn
             self.assertEqual(len(turn_calls), 1)                 # only turn=True hit turn(); default did not
@@ -240,7 +241,7 @@ class TestMcpSurface(_Base):
             s.set_anchor("add a caching layer")
             s.ask("read/write ratio?")
             s.answer("read-heavy")
-            out = TR.session_save(path=d, brainstorm=s.to_dict(), turn=True)
+            out = tools_sessions.session_save(path=d, brainstorm=s.to_dict(), turn=True)
             blob = json.dumps(out)
             for secret in ("add a caching layer", "read-heavy", "read/write ratio?"):
                 self.assertNotIn(secret, blob)

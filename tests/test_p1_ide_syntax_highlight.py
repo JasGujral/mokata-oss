@@ -67,7 +67,8 @@ def _write(d, rel, text, mode="w"):
 
 def _client(root, demo=False):
     from starlette.testclient import TestClient
-    from mokata.ide.server import AppState, build_app
+    from mokata.ide.server import build_app
+    from mokata.ide.appstate import AppState
     c = TestClient(build_app(AppState(root, TOKEN, PORT, None, demo)), base_url=BASE,
                    follow_redirects=False)
     _pair(c)

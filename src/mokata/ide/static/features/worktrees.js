@@ -52,8 +52,9 @@
   if (typeof document === "undefined") return;   // node tests of the pure helpers
 
   const el = MK.el;
-  let viewEl = null, noteEl = null;
+  let viewEl = null, noteEl = null, pollTimer = 0;
   let data = null;
+  let core = null;               // ctx.core, held between mount and dispose (doc 115 §5)
   let current = null;            // the session whose diff the Review pane shows
   const pending = {};            // path|action -> {proposal_id, command, discard}
 
@@ -65,6 +66,7 @@
     try {
       data = await MK.api("/api/worktrees");
     } catch (e) { data = { error: "fetch", note: String(e) }; }
+    if (!viewEl) return;            // unmounted while the read was in flight
     MK.markSample(data);
     if (!data || data.error) {      // P39 (R33, §5.4 rule 4): what failed, Retry, the CLI twin
       toast("");
@@ -283,7 +285,8 @@
   }
 
   async function pollMerge(w, m, id) {
-    if (!m.job || m.job.id !== id) return;
+    pollTimer = 0;
+    if (!viewEl || !m.job || m.job.id !== id) return;
     const r = await MK.api("/api/jobs/" + encodeURIComponent(id)).catch(() => null);
     if (r && r.job) { m.job.snap = r.job; if (m.strip) m.strip.set(r.job); }
     const st = m.job.snap && m.job.snap.state;
@@ -294,7 +297,7 @@
       await load();
       return;
     }
-    setTimeout(() => pollMerge(w, m, id), 400);
+    if (viewEl) pollTimer = setTimeout(() => pollMerge(w, m, id), 400);
   }
 
   async function runSuite(w) {
@@ -333,11 +336,9 @@
     const d = await MK.api("/api/worktree/diff?session=" + encodeURIComponent(current));
     MK.markSample(d);
     const ui = MK.ui;
+    if (!core) return;                         // disposed while the diff was in flight
     ui.diff = d; ui.files = d.files || []; ui.sel = 0; ui.hunkIdx = -1;
-    const t = MK.$("diff-title"); if (t) t.textContent = d.title || "Worktree changes";
-    const s = MK.$("diff-stats"); if (s) s.textContent = `${ui.files.length} file(s) · +${d.added || 0} −${d.removed || 0}`;
-    const n = MK.$("diff-note"); if (n) { n.hidden = !d.note; n.textContent = d.note || ""; }
-    const e = MK.$("diff-empty"); if (e) e.hidden = ui.files.length > 0 || !!d.note;
+    core.paintDiffHead(d, "Worktree changes");     // the diff header is the core's region: its one writer paints it
     MK.renderNavigator();
     MK.showFile(0, { keepScroll: false });
   }
@@ -347,10 +348,6 @@
     if (!data) await load();
     act("clean", {}, null);
   }
-  MK.wireWorktreesClean = () => {
-    const b = document.getElementById("s1-clean");
-    if (b) b.onclick = cleanMerged;
-  };
   // A live refresh re-reads the core diff for the current view; keep showing the worktree's.
   MK.onRefreshWorktrees = () => { if (MK.ui.view === "worktree") apply(); };
 
@@ -362,12 +359,24 @@
     // A DOM-less page (the registry's node test) registers the command and key, not the view.
     panels: typeof document.createElement !== "function" ? [] : [{
       id: "worktrees", title: "Worktree", tab: "sessions", order: 30,
-      mount(_sec, view) {
+      // The Sessions list toolbar's "Clean merged" button: core markup, and this component is its one writer.
+      slots: ["s1-clean"],
+      mount(view, ctx) {
         noteEl = el("p", "wt-note", "");
         noteEl.setAttribute("role", "status");
         viewEl = view;
+        core = ctx.core;
+        const clean = ctx.slots["s1-clean"];
+        clean.onclick = cleanMerged;
+        return {
+          update() { load(); },
+          dispose() {
+            clearTimeout(pollTimer); pollTimer = 0;
+            clean.onclick = null;
+            viewEl = null; noteEl = null; core = null;
+          },
+        };
       },
-      onShow() { load(); },
     }],
   });
 })();

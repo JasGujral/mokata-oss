@@ -39,6 +39,7 @@ from _support import sqlite_disk_ok
 import mokata_emit
 from mokata import briefing_cache as BC
 from mokata import hook_cli, perf
+from mokata import hook_io, hook_session
 from mokata.config import Surface
 from mokata.init import init_repo
 from mokata.quiet_spawn import hidden
@@ -73,8 +74,8 @@ def _front_door(d: str, sid: str = "S-o12b") -> str:
     return json.loads(out.getvalue())["hookSpecificOutput"]["additionalContext"]
 
 
-_SLOW = ("mokata.live_context.git_line", "mokata.hook_cli._intentions_due",
-         "mokata.hook_cli._mode_dependencies_missing", "mokata.hook_cli._mcp_reachability_warning",
+_SLOW = ("mokata.live_context.git_line", "mokata.hook_session._intentions_due",
+         "mokata.hook_session._mode_dependencies_missing", "mokata.hook_session._mcp_reachability_warning",
          "mokata.bootstrap._wiring_drift_line", "mokata.skills_visibility.briefing_offer",
          "mokata.knowledge.layer.graph_structure_line")
 
@@ -176,7 +177,7 @@ class TheFrontDoorServesTheSlowLinesFromTheCache(unittest.TestCase):
         g.assert_called()
         self.assertIn("- git: SYNC", out.getvalue())
         self.assertEqual([], self.spawned)
-        self.assertFalse(hook_cli.FRONT_DOOR, "the front-door flag leaked out of its call")
+        self.assertFalse(hook_io.FRONT_DOOR, "the front-door flag leaked out of its call")
 
 
 @unittest.skipUnless(sqlite_disk_ok(), "sandbox cannot back an on-disk SQLite DB")
@@ -350,7 +351,7 @@ class TheR_O12b_SessionStartMeetsItsBudget(unittest.TestCase):
                                "hook_event_name": "SessionStart", "source": "startup"})
             t0 = time.perf_counter()
             p = subprocess.run([sys.executable, "-m", "mokata_emit", "session-start"], input=body,
-                               cwd=self.d, env=env, text=True, encoding="utf-8",
+                               cwd=self.d, env=_support.child_env(env), text=True, encoding="utf-8",
                                capture_output=True, timeout=60, **hidden())
             t1 = time.perf_counter()
             self._wait(self.d)

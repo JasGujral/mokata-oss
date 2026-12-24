@@ -369,7 +369,7 @@ def _real_hook(tc, d, sid, source):
         body = json.dumps({"session_id": sid, "cwd": d, "hook_event_name": "SessionStart",
                            "source": source})
         p = subprocess.run([sys.executable, "-m", "mokata_emit", "session-start"], input=body,
-                           cwd=d, env=env, text=True, encoding="utf-8", capture_output=True,
+                           cwd=d, env=_support.child_env(env), text=True, encoding="utf-8", capture_output=True,
                            timeout=600, **hidden())
     finally:
         os.remove(lock)
@@ -523,6 +523,7 @@ class TheHookPassesItsSession(unittest.TestCase):
 
     def test_session_start_hands_its_session_to_the_briefing_and_the_refresher(self):
         from mokata import hook_cli
+        from mokata import hook_io, hook_session
         w = World(self).approve()
         seen = {}
         real = B.build_bootstrap
@@ -535,12 +536,12 @@ class TheHookPassesItsSession(unittest.TestCase):
             seen["refresh"] = k.get("session")
             return True
         payload = json.dumps({"session_id": "S-hook", "cwd": w.d, "source": "startup"})
-        with mock.patch.object(hook_cli, "FRONT_DOOR", True), \
+        with mock.patch.object(hook_io, "FRONT_DOOR", True), \
                 mock.patch.object(B, "build_bootstrap", spy), \
                 mock.patch.object(BC, "start_refresh", refresh), \
                 mock.patch("sys.stdin", io.StringIO(payload)), \
                 redirect_stdout(io.StringIO()):
-            hook_cli.session_start_main([])
+            hook_session.session_start_main([])
         self.assertEqual({"bootstrap": "S-hook", "refresh": "S-hook"}, seen)
 
 

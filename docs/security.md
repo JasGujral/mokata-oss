@@ -138,6 +138,16 @@ year or date. The floor stops the guesses tried first; it does not measure stren
 plain-English phrase of four or more words passes by design, even a well-known one like a song line,
 so strength beyond the floor is yours: pick words nobody would put together.
 
+The check on the agent's commands that reach the passphrase file reads them as the shells do:
+inside `cmd /c`, `powershell -c`, `pwsh -c`, `-EncodedCommand` and `sh -c` wrappers, through `^` and
+backtick escapes, POSIX brace lists (`{a,b}`, `{a..c}`) and ANSI-C quoting (`$'\x74'`), and a
+command it cannot judge is turned away. On macOS, whose file system ignores case, it ignores case
+too. It still reads only the command's words, so what exists only when the command runs is not
+seen: a path built in a variable (`$d=$env:APPDATA; gc $d\…`), text decoded at run time
+(`base64 -d | sh`, `[Convert]::FromBase64String(…)`), or a script file (`powershell -File x.ps1`).
+A path reached relative to a `cd`, or spelled as an 8.3 short name (`MOKATA~1`), is not seen
+either.
+
 ### Threat model
 
 | Threat | What mokata does |

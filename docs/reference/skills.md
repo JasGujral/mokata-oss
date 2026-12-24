@@ -86,7 +86,7 @@ ledgered, with deliberately no MCP tool and no slash command. The `secret-guard`
 *security* block and has no override. Full explainer:
 [the gate-guard](../how-it-works/skills-and-gates.md#the-gate-guard-the-gates-enforced-on-native-edits).
 
-## The loop gates (R1 + R4)
+## The loop gates
 
 Three gates stop a loop rather than a write: `stop-evidence` (the `Stop`/`SubagentStop` hooks send back a "done" stop the run's
 recorded evidence does not back, fail-closed), `fix-breaker` (three failed fix attempts at one
@@ -112,7 +112,7 @@ The 7 pipeline phases (`brainstorm`, `analysis`, `strawman`, `pre_mortem`, `prob
 `emit-approval`) and are entered with `mokata enter <phase>`. Skills are the standalone
 command surface; the two compose (see [the pipeline](../concepts/pipeline.md)).
 
-## Authoring a skill (G6)
+## Authoring a skill
 
 Skills are authored test-first (RED-GREEN-REFACTOR-for-docs): declare doc requirements,
 watch them fail, write the content until they pass, then promote to a registry `Skill`.

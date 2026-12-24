@@ -143,7 +143,7 @@ class TheLaunchersAskForTheFloor(unittest.TestCase):
     def _run(self, script, *args):
         env = {"PATH": self.bin, "HOME": self.tmp, "USERPROFILE": self.tmp, "MOKATA_PYTHON_DIRS": "",
                "MOKATA_UV_DIRS": "", "CLAUDE_CONFIG_DIR": os.path.join(self.tmp, "cc")}
-        return subprocess.run([shutil.which("sh"), os.path.join(HOOKS, script), *args], env=env,
+        return subprocess.run([shutil.which("sh"), os.path.join(HOOKS, script), *args], env=_support.child_env(env),
                               stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30)
 
     def test_an_older_python_is_skipped_and_named(self):

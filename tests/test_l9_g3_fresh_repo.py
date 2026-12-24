@@ -38,6 +38,7 @@ SPEC = {
               {"name": "tests/test_calc.py::test_neg", "ac_ids": ["AC-2"]}],
     "tasks": [{"id": "T1", "title": "add", "ac_ids": ["AC-1", "AC-2"],
                "scope": ["src/**", "tests/**"]}],
+    "non_goals": [],                                     # 0.0.32 G1 — a stated "none"
 }
 BOTH_TESTS = (
     "import unittest\n"
@@ -412,7 +413,8 @@ class TestDeclaredTestsAreFullNormalisedPaths(unittest.TestCase):
         proposed = TW.spec_emit(
             path=repo.path, title="beta", criteria=[{"id": "AC-1", "text": "b"}],
             tests=[{"name": "test_happy_path", "ac_ids": ["AC-1"]}],
-            tasks=[{"id": "T1", "title": "t", "ac_ids": ["AC-1"], "scope": ["src/**"]}])
+            tasks=[{"id": "T1", "title": "t", "ac_ids": ["AC-1"], "scope": ["src/**"]}],
+            non_goals=[])
         self.assertEqual(proposed.get("status"), "proposed", proposed)
         self.assertEqual(proposed.get("test_resolutions"),
                          ["test_happy_path -> tests/test_alpha.py::test_happy_path"])

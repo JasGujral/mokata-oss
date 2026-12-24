@@ -122,6 +122,7 @@ LEDGER = {
     ("govern/secret_ignore.py", "_gated_write._commit"): N,        # refuses unparseable (§1)
     ("governance_view.py", "write_governance_dashboard"): N,
     ("harness_merge.py", "_write_command_file"): N,
+    ("git_parse.py", "_write"): N,                                 # 0.0.32 H7b r2: the parse door's sanitised git config, a private OS-temp file deleted at exit
     ("harness_setup.py", "_write_json"): N,                        # settings: refuses unparseable
     ("harness_apply.py", "apply_setup"): N,                        # 0.0.30 D: `row.write(plan, a)` dispatches each
     #   WIRING row; the bytes land through `_write_json` / `_write_command_file` / worktree_setup above
@@ -146,8 +147,8 @@ LEDGER = {
     ("ide/handoff.py", "_spawn"): N,                               # a worker's log file
     ("ide/handoff.py", "_write"): FILED("IDE-HANDOFF-JOB-RECORD: one writer per job"),
     ("ide/search.py", "_write_index"): DER("ide search index"),
-    ("ide/server.py", "_write_record"): B,
-    ("ide/server.py", "write_pair_page"): N,                       # 0.0.30 F1: a one-shot private pairing page in a fresh mkdtemp
+    ("ide/serving.py", "_write_record"): B,
+    ("ide/pairing.py", "write_pair_page"): N,                       # 0.0.30 F1: a one-shot private pairing page in a fresh mkdtemp
     ("ide/snapshots.py", "_append"): N,                            # append-only snapshot log
     ("ide/snapshots.py", "_maybe_prune"): N,
     ("ide/snapshots.py", "_write_object"): N,                      # content-addressed object
@@ -158,6 +159,8 @@ LEDGER = {
     ("ide/trust.py", "_write"): B,
     ("ide/workspace.py", "load"): D,                               # set_aside of a refused workspace
     ("ide/workspace.py", "save"): B,
+    ("ide/layout.py", "load"): D,                                  # set_aside of a refused layout (0.0.32 H5c)
+    ("ide/layout.py", "save"): B,
     ("init.py", "InitPlan.write_files"): N,
     ("injection_ledger.py", "record_injected"): N,                 # append-only
     ("knowledge/anchor_fingerprints.py", "_write_record"): DER("the anchored files"),

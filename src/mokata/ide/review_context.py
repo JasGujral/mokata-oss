@@ -28,6 +28,7 @@ Copyright 2026 MoStack. Licensed under the Apache License, Version 2.0.
 """
 
 from __future__ import annotations
+from .. import git_parse
 from ..plugin_runtime import localize_commands
 
 import os
@@ -43,7 +44,7 @@ from ..knowledge.cancel import cancelled, checkpoint, kill_on_cancel, report
 from ..exe_path import path_dirs, which_in, win_name, win_refusal, win_runnable
 from ..fs_identity import refuse_if_inside
 from ..quiet_spawn import hidden, spawn_jobbed
-from .server import BadRequest
+from .web import BadRequest
 
 #: ACs per page and tests per AC when the page does not say (paging, not a cap: `page` walks all).
 PER_PAGE = 100
@@ -861,7 +862,7 @@ def spec_diff(root: str, run_id: str, a: Any = "", b: Any = "") -> Dict[str, Any
 def _git(root: str, *args: str) -> Tuple[int, bytes, str]:
     """git, no shell, no timeout (callers that can be long run as a job), never a console."""
     try:
-        p = subprocess.run(["git", "-C", root, *args], capture_output=True,
+        p = subprocess.run(git_parse.argv(root, *args), env=git_parse.env(root), capture_output=True,
                            stdin=subprocess.DEVNULL, **hidden())
     except FileNotFoundError:
         return 127, b"", "git is not installed"
@@ -970,7 +971,8 @@ def _group(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 def _streamed(root: str, args: List[str]) -> Tuple[int, str]:
     """A git read that may be long (a `log -L` on a deep history): its pipe is killed on cancel."""
     try:
-        proc = subprocess.Popen(["git", "-C", root, *args], stdin=subprocess.DEVNULL,
+        proc = subprocess.Popen(git_parse.argv(root, *args),
+                                env=git_parse.env(root), stdin=subprocess.DEVNULL,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, **hidden())
     except (FileNotFoundError, OSError) as exc:
         return 127, f"git could not run: {exc}"

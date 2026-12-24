@@ -363,11 +363,12 @@ class TestWindowsSurfaces(unittest.TestCase):
 
     def test_mcp_session_windows_tool(self):
         from mokata.mcp import tools_read as TR
+        from mokata.mcp import tools_sessions
         from mokata.mcp.registry import read_tool_names
         self.assertIn("session_windows", read_tool_names())   # a registered READ tool
         with tempfile.TemporaryDirectory() as d:
             _repo(d)
-            res = TR.session_windows(path=d)
+            res = tools_sessions.session_windows(path=d)
             self.assertIn("count", res)
             self.assertIn("windows", res)
             self.assertIsInstance(res["windows"], list)
@@ -422,10 +423,11 @@ class TestNoBehaviourChange(unittest.TestCase):
             self.assertIn("no runs", out.lower())        # the pinned friendly empty state
 
     def test_existing_sessions_mcp_tool_unchanged_shape(self):
+        from mokata.mcp import tools_sessions
         from mokata.mcp import tools_read as TR
         with tempfile.TemporaryDirectory() as d:
             _repo(d)
-            res = TR.sessions(path=d)
+            res = tools_sessions.sessions(path=d)
             self.assertEqual(res["sessions"], [])        # runs listing, unchanged
             self.assertEqual(res["count"], 0)
 

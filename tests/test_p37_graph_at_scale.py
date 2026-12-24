@@ -273,7 +273,7 @@ class R24NeverMoreThan150Nodes(unittest.TestCase):
     def test_R24_graph_js_draws_the_plan_and_keeps_labels_readable(self):
         src = _graph_js()
         self.assertIn("data.draw", src)                       # the server's plan is what is drawn
-        self.assertRegex(src, r"\"font-size\": 11\b")
+        self.assertRegex(src, r"\"font-size\": px\(\"--fs-1\"\)")   # H5a: the 12px floor token, never a literal
         self.assertRegex(src, r"zoom\(\) < 1\)[\s\S]{0,120}zoom\(1\)")   # never fit below 1:1
 
 

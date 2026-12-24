@@ -34,7 +34,7 @@ def routes(reg: Any, ctx: Any) -> None:
 
     async def live(request: Any):
         """kind=read: the bus ring is copied ON the loop (its owner), then read in a thread."""
-        from ..server import crashed, refused
+        from ..web import crashed, refused
         from ...errors import MokataError
         ring = state.bus.recent()
         focus = (ctx.q(request, "focus") or state.focus or "")[:200]

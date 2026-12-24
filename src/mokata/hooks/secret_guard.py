@@ -19,7 +19,7 @@ import sys
 # package) is two directories up from here.
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 
-from mokata.hook_cli import secret_guard_main as main  # noqa: E402  (re-exported as `main`)
+from mokata.hook_secret import secret_guard_main as main
 
 
 if __name__ == "__main__":

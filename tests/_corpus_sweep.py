@@ -32,8 +32,9 @@ a zero-argument `.walk()` (`Path.walk`); the readers `iter_files`/`iter_tracked_
 uses, `_support._tree_tool_argv`).
 
 WHAT IT CANNOT SEE (bounded, said, and counted in the stage report): a shape no static name covers
-(`getattr(os, "walk")`) in code skipped on every CI leg, and a child process that enumerates the repo
-itself (doc 84 `CORPUS-CHILD-PROCESS-WALKS`).
+(`getattr(os, "walk")`) in code skipped on every CI leg. A Python CHILD that enumerates the repo is no
+longer outside the net (0.0.32 T1): `tests/_child_site/sitecustomize.py` carries the audit hook into
+every child, and a child it cannot reach is a census row (`tests/_child_census.tsv`) or a red.
 
 WHICH CORPUS (M0 fix round 1). A door call over this repo that reads TRACKED — spelled, or by
 omitting `corpus=` — carries a `# TRACKED: <reason>` comment on its statement (`tracked_sites`).

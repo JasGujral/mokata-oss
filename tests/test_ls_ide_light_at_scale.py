@@ -86,7 +86,8 @@ class _Live:
 
     def __init__(self, root):
         import uvicorn
-        from mokata.ide.server import AppState, build_app
+        from mokata.ide.server import build_app
+        from mokata.ide.appstate import AppState
         self.port = _free_port()
         self.state = AppState(root, TOK, self.port, None, False)
         cfg = uvicorn.Config(build_app(self.state), host="127.0.0.1", port=self.port,
@@ -247,8 +248,9 @@ _SIGTERM_SCRIPT = """
 import sys, time
 sys.path.insert(0, sys.argv[1])
 from mokata.ide import server, source
+from mokata.ide import serving
 source.RealSource.impact = lambda self, path, lines: time.sleep(1000)
-server.serve(sys.argv[2], port=int(sys.argv[3]), idle_secs=None)
+serving.serve(sys.argv[2], port=int(sys.argv[3]), idle_secs=None)
 """
 
 
@@ -258,7 +260,7 @@ class TheServerStopsWhenAsked(unittest.TestCase):
         """Start it; returns (process, a paired client). 0.0.30 F1: the server mints its own
         control token (no argument carries one) — read from its record, as the launcher does."""
         env = dict(os.environ, PYTHONPATH=os.path.abspath(SRC))
-        p = subprocess.Popen(argv, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+        p = subprocess.Popen(argv, env=_support.child_env(env), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                              stderr=subprocess.DEVNULL)
         self.addCleanup(lambda: p.poll() is None and (p.kill(), p.wait()))
         import httpx
@@ -317,7 +319,7 @@ class TheServerStopsWhenAsked(unittest.TestCase):
         self.addCleanup(shutil.rmtree, root, True)
         init_repo(root=root, profile="standard", assume_yes=True, out=_silent)
         port = _free_port()
-        _p, c = self._start([sys.executable, "-m", "mokata.ide.server", "--root", root, "--port",
+        _p, c = self._start([sys.executable, "-m", "mokata.ide.serving", "--root", root, "--port",
                              str(port), "--idle", "0"], port, root)
         r = c.get("/api/plan?run=nonexistent&source=local", timeout=10)
         self.assertEqual(400, r.status_code, r.text)
@@ -518,7 +520,8 @@ class TheGraphViewsSayWhatTheyLeftOut(unittest.TestCase):
         _hub_repo(self.root, 0)
         _write(self.root, "src/app/many.py", body)
         from starlette.testclient import TestClient
-        from mokata.ide.server import AppState, build_app
+        from mokata.ide.server import build_app
+        from mokata.ide.appstate import AppState
         c = TestClient(build_app(AppState(self.root, "tok", 9999, None, False)),
                        base_url="http://127.0.0.1:9999")
         _pair(c)
@@ -609,7 +612,8 @@ class TheStatusBarNamesTheGraphThatAnswers(unittest.TestCase):
 
     def test_a_failing_adopted_graph_is_named_degraded_with_the_floor_that_answered(self):
         from starlette.testclient import TestClient
-        from mokata.ide.server import AppState, build_app
+        from mokata.ide.server import build_app
+        from mokata.ide.appstate import AppState
         from mokata.knowledge import KnowledgeLayer
         from mokata.knowledge.ast_backend import AstBackend
         d = tempfile.mkdtemp(prefix="mk-lane-s-deg-")

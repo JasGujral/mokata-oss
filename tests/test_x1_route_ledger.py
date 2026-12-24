@@ -49,9 +49,8 @@ class _Repo(unittest.TestCase):
         self.d = _repo()
         self.addCleanup(shutil.rmtree, self.d, True)
         self.addCleanup(reset_enabled_cache)
-        # The report reads the errors door's count files in the USER cache: an earlier test in the
-        # same process (or machine) that swallowed an event-store write would turn "never fired (N)"
-        # into "not certain" here. Each test gets its own empty cache (0.0.31 mirror shards, R4).
+        # The report reads this repo's failure marks in the USER cache (0.0.32 G1): each test gets
+        # its own empty cache, so no mark from another test can reach it.
         cache = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, cache, True)
         env = mock.patch.dict(os.environ, {"XDG_CACHE_HOME": cache})
@@ -112,7 +111,7 @@ class R3_NamesOnly(_Repo):
         self._assert_no_prompt()
 
     def test_r3_the_prompt_hook_records_a_typed_slash_by_name(self):
-        from mokata.hook_cli import user_prompt_submit_main
+        from mokata.hook_prompt import user_prompt_submit_main
         with redirect_stdout(io.StringIO()):
             user_prompt_submit_main(["--prompt", "/mokata:debug " + PROMPT, "--cwd", self.d])
         rows = [e.data for e in _events(self.d)]
@@ -172,17 +171,12 @@ class R5R6_NeverInferredFromSilence(_Repo):
                          "routes: not observed (events disabled — `settings.events.enabled` is off)")
 
     def test_r6_failed_event_writes_make_never_fired_not_certain(self):
-        import time
-        folder = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, folder, True)
-        os.makedirs(os.path.join(folder, "mokata", "swallowed"))
-        name = "%020d-1-1.log" % time.time_ns()
-        with open(os.path.join(folder, "mokata", "swallowed", name), "w", encoding="utf-8") as fh:
-            fh.write("mokata.events.store\t600\temit\tOperationalError\t3\n"
-                     "mokata.other\t1\tf\tOSError\t9\n")
-        with mock.patch("mokata.swallow._base", return_value=folder):
-            text = RL.report(self.d)
-        self.assertIn("never fired: not certain: 3 event write(s) failed", text)
+        # 0.0.32 G1 — the count is THIS repo's failed route writes (marks), not the errors door's
+        # user-wide rows (`test_g1_route_failures_per_repo` holds the second-repo cells).
+        with mock.patch("mokata.events.store.store_for_root", side_effect=OSError("disk full")):
+            for _ in range(3):
+                self.assertFalse(RL.record_suggested(self.d, "spec", "cli"))
+        self.assertIn("never fired: not certain: 3 event write(s) failed", RL.report(self.d))
 
 
 if __name__ == "__main__":

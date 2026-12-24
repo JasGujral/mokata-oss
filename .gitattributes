@@ -10,7 +10,7 @@
 # MEASURED at the 0.0.20 cut, by converting a mirror checkout to CRLF on Linux and re-running:
 #   * `test_floor_provisioner` — `floor-python.sh` reported "pyproject.toml declares no
 #     `requires-python`" against a pyproject.toml that declares exactly that.
-#   * `test_a9_mutant_batches_are_swept` — the sweep reported "0 mutants swept", i.e. a corpus
+#   * the sweep's test (deleted at 0.0.32 M0) — the sweep reported "0 mutants swept", i.e. a corpus
 #     that reaches nothing reports "no stale patterns" for the same reason a working one does.
 # Both reproduce from CRLF alone, with no Windows involved, and both were red on the mirror's
 # windows-latest leg.

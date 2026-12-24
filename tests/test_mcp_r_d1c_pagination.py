@@ -53,12 +53,13 @@ import unittest
 import _support  # noqa: F401  (puts src/ on the path)
 import _mcp_sdk  # noqa: E402 - the MCP SDK disposition gate
 
-from mokata import mcp_server as M
+from mokata.mcp import tools_read, tools_runs, tools_sessions
 from mokata.config import Surface
 from mokata.govern import AuditLedger
 from mokata.mcp import pagination as PG
 from mokata.mcp import response_format as RF
 from mokata.mcp import server as MS
+from mokata.mcp import sdk
 from mokata.mcp import tools_read as TR
 from mokata.mcp.registry import TOOLS
 
@@ -189,17 +190,17 @@ class TestAuditPaginates(unittest.TestCase):
             _seed_ledger(surface, 12)
             total = len(AuditLedger.from_mokata_dir(surface.mokata_dir).entries())
 
-            first = M.audit(path=d, limit=4, offset=0)
+            first = tools_read.audit(path=d, limit=4, offset=0)
             self.assertEqual(first["count"], 4)
             self.assertEqual(first["total"], total)
             self.assertTrue(first["has_more"])
             self.assertEqual(first["next_offset"], 4)
 
-            middle = M.audit(path=d, limit=4, offset=4)
+            middle = tools_read.audit(path=d, limit=4, offset=4)
             self.assertEqual((middle["count"], middle["has_more"]), (4, True))
             self.assertEqual(middle["next_offset"], 8)
 
-            last = M.audit(path=d, limit=4, offset=total - 4)
+            last = tools_read.audit(path=d, limit=4, offset=total - 4)
             self.assertEqual(last["count"], 4)
             self.assertFalse(last["has_more"])
             self.assertIsNone(last["next_offset"])
@@ -212,7 +213,7 @@ class TestAuditPaginates(unittest.TestCase):
             total = len(AuditLedger.from_mokata_dir(surface.mokata_dir).entries())
             self.assertGreater(total, PG.DEFAULT_PAGE_LIMIT)
 
-            default = M.audit(path=d)
+            default = tools_read.audit(path=d)
             self.assertEqual(default["count"], PG.DEFAULT_PAGE_LIMIT)
             self.assertLessEqual(len(default["entries"]), PG.DEFAULT_PAGE_LIMIT)
             self.assertEqual(default["total"], total)
@@ -220,7 +221,7 @@ class TestAuditPaginates(unittest.TestCase):
             self.assertEqual(default["next_offset"], PG.DEFAULT_PAGE_LIMIT)
 
             # …and the explicit all-opt-out is still available — OPT-IN only, never the default.
-            everything = M.audit(path=d, limit=PG.ALL)
+            everything = tools_read.audit(path=d, limit=PG.ALL)
             self.assertEqual(everything["count"], total)
             self.assertEqual(len(everything["entries"]), total)
             self.assertFalse(everything["has_more"])
@@ -234,8 +235,8 @@ class TestAuditPaginates(unittest.TestCase):
             _seed_ledger(surface, 12)
             entries = AuditLedger.from_mokata_dir(surface.mokata_dir).entries()
 
-            p1 = M.audit(path=d, limit=4, offset=0)["entries"]
-            p2 = M.audit(path=d, limit=4, offset=4)["entries"]
+            p1 = tools_read.audit(path=d, limit=4, offset=0)["entries"]
+            p2 = tools_read.audit(path=d, limit=4, offset=4)["entries"]
             # page 1 is the newest 4 (byte-identical to the pre-D1c `entries[-4:]` tail) …
             self.assertEqual(p1, entries[-4:])
             # … page 2 is the 4 before those, so chronologically page2 PRECEDES page1 …
@@ -258,8 +259,8 @@ class TestAuditPaginates(unittest.TestCase):
             real = TA.team_audit_view
             TA.team_audit_view = lambda *a, **k: view
             try:
-                first = M.audit(path=d, team=True, limit=4, offset=0)
-                last = M.audit(path=d, team=True, limit=4, offset=8)
+                first = tools_read.audit(path=d, team=True, limit=4, offset=0)
+                last = tools_read.audit(path=d, team=True, limit=4, offset=8)
             finally:
                 TA.team_audit_view = real
         self.assertEqual(first["count"], 4)                      # count is the PAGE
@@ -283,14 +284,14 @@ class TestSessionsPaginate(unittest.TestCase):
             surface = _repo(d)
             for i in range(5):
                 surface.state.write(f"{CHECKPOINT_PREFIX}run{i}", {"passed": []})
-            first = M.sessions(path=d, limit=2, offset=0)
+            first = tools_sessions.sessions(path=d, limit=2, offset=0)
             self.assertEqual(first["count"], 2)
             self.assertEqual(first["total"], 5)
             self.assertEqual([s["run_id"] for s in first["sessions"]], ["run0", "run1"])
             self.assertEqual((first["has_more"], first["next_offset"]), (True, 2))
-            middle = M.sessions(path=d, limit=2, offset=2)
+            middle = tools_sessions.sessions(path=d, limit=2, offset=2)
             self.assertEqual([s["run_id"] for s in middle["sessions"]], ["run2", "run3"])
-            last = M.sessions(path=d, limit=2, offset=4)
+            last = tools_sessions.sessions(path=d, limit=2, offset=4)
             self.assertEqual([s["run_id"] for s in last["sessions"]], ["run4"])
             self.assertEqual((last["count"], last["has_more"], last["next_offset"]),
                              (1, False, None))
@@ -345,20 +346,20 @@ class TestSessionWindowsPaginate(unittest.TestCase):
                               "repo_root": os.path.abspath(d), "phase": "spec",
                               "scope": f"s{i}"} for i in range(5)}
             surface.state.write(SR.SESSION_REGISTRY_KEY, {"sessions": rows})
-            first = M.session_windows(path=d, limit=2, offset=0)
+            first = tools_sessions.session_windows(path=d, limit=2, offset=0)
             total = first["total"]
             self.assertGreaterEqual(total, 5)
             self.assertEqual(first["count"], 2)
             self.assertEqual(len(first["windows"]), 2)
             self.assertEqual((first["has_more"], first["next_offset"]), (True, 2))
-            last = M.session_windows(path=d, limit=2, offset=total - 2)
+            last = tools_sessions.session_windows(path=d, limit=2, offset=total - 2)
             self.assertEqual((last["count"], last["has_more"], last["next_offset"]),
                              (2, False, None))
             # the page is a real slice of the full listing — no gaps, no dupes. Compared on
             # `_sliceable` (see PAGE-SELFTOUCH above): this listing contains the READING process's
             # own window, whose `last_seen` this very call restamps, so byte-equality across two
             # reads is a clock race and not a pagination claim.
-            everything = M.session_windows(path=d, limit=PG.ALL)["windows"]
+            everything = tools_sessions.session_windows(path=d, limit=PG.ALL)["windows"]
             self.assertEqual([_sliceable(w) for w in everything[:2]],
                              [_sliceable(w) for w in first["windows"]])
             self.assertEqual([_sliceable(w) for w in everything[total - 2:]],
@@ -395,9 +396,9 @@ class TestSessionListPaginates(unittest.TestCase):
         try:
             with tempfile.TemporaryDirectory() as d:
                 _repo(d)
-                first = M.session_list(path=d, limit=2, offset=0)
-                middle = M.session_list(path=d, limit=2, offset=2)
-                last = M.session_list(path=d, limit=2, offset=4)
+                first = tools_sessions.session_list(path=d, limit=2, offset=0)
+                middle = tools_sessions.session_list(path=d, limit=2, offset=2)
+                last = tools_sessions.session_list(path=d, limit=2, offset=4)
         finally:
             SB.list_session_bundles_across = real
         self.assertEqual((first["count"], first["total"]), (2, 5))
@@ -423,8 +424,8 @@ class TestVaultPaginate(unittest.TestCase):
         try:
             with tempfile.TemporaryDirectory() as d:
                 _repo(d)
-                first = M.vault_list(path=d, limit=2, offset=0)
-                last = M.vault_list(path=d, limit=2, offset=4)
+                first = tools_runs.vault_list(path=d, limit=2, offset=0)
+                last = tools_runs.vault_list(path=d, limit=2, offset=4)
         finally:
             V.vault_list = real
         self.assertEqual((first["count"], first["total"]), (2, 5))
@@ -441,8 +442,8 @@ class TestVaultPaginate(unittest.TestCase):
         try:
             with tempfile.TemporaryDirectory() as d:
                 _repo(d)
-                first = M.vault_search(path=d, query="x", limit=2, offset=0)
-                last = M.vault_search(path=d, query="x", limit=2, offset=4)
+                first = tools_runs.vault_search(path=d, query="x", limit=2, offset=0)
+                last = tools_runs.vault_search(path=d, query="x", limit=2, offset=4)
         finally:
             V.vault_search = real
         self.assertEqual((first["count"], first["total"]), (2, 5))
@@ -470,9 +471,9 @@ class TestStacksPaginate(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             _repo(d)
             src = self._catalog(d, 5)
-            first = M.stacks_list(path=d, source=src, limit=2, offset=0)
-            middle = M.stacks_list(path=d, source=src, limit=2, offset=2)
-            last = M.stacks_list(path=d, source=src, limit=2, offset=4)
+            first = tools_runs.stacks_list(path=d, source=src, limit=2, offset=0)
+            middle = tools_runs.stacks_list(path=d, source=src, limit=2, offset=2)
+            last = tools_runs.stacks_list(path=d, source=src, limit=2, offset=4)
         self.assertEqual((first["count"], first["total"]), (2, 5))
         self.assertEqual([s["name"] for s in first["stacks"]], ["s0", "s1"])
         self.assertEqual((first["has_more"], first["next_offset"]), (True, 2))
@@ -485,8 +486,8 @@ class TestStacksPaginate(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             _repo(d)
             src = self._catalog(d, 5)
-            first = M.stacks_search(path=d, query="python", source=src, limit=2, offset=0)
-            last = M.stacks_search(path=d, query="python", source=src, limit=2, offset=4)
+            first = tools_runs.stacks_search(path=d, query="python", source=src, limit=2, offset=0)
+            last = tools_runs.stacks_search(path=d, query="python", source=src, limit=2, offset=4)
         self.assertEqual((first["count"], first["total"]), (2, 5))
         self.assertEqual((first["has_more"], first["next_offset"]), (True, 2))
         self.assertEqual((last["count"], last["has_more"], last["next_offset"]), (1, False, None))
@@ -555,7 +556,7 @@ class TestSchema(unittest.TestCase):
     def test_mcp_r_d1c_schema_adds_only_limit_and_offset(self):
         import asyncio
 
-        built = {t.name: t.inputSchema for t in asyncio.run(MS.build_server().list_tools())}
+        built = {t.name: t.inputSchema for t in asyncio.run(sdk.build_server().list_tools())}
 
         # `offset` is D1c's fingerprint (audit already had `limit`): exactly the eight carry it.
         have_offset = {name for name, schema in built.items()
@@ -585,10 +586,10 @@ class TestSchema(unittest.TestCase):
             # (tools/list budget); the raw FastMCP reference gets the same title-drop so the
             # comparison still proves "no server-injected input beyond that".
             for tool in srv._tool_manager.list_tools():
-                MS._drop_titles(tool.parameters)
+                sdk._drop_titles(tool.parameters)
             return {t.name: t.inputSchema for t in asyncio.run(srv.list_tools())}[name]
 
-        built = {t.name: t.inputSchema for t in asyncio.run(MS.build_server().list_tools())}
+        built = {t.name: t.inputSchema for t in asyncio.run(sdk.build_server().list_tools())}
         untouched = [s for s in TOOLS if s.name not in PAGINATED]
         self.assertTrue(untouched)
         for spec in untouched:
@@ -619,7 +620,7 @@ class TestBoundedByDefault(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             surface = _repo(d)
             _seed_ledger(surface, 3)
-            json.dumps(M.audit(path=d))
+            json.dumps(tools_read.audit(path=d))
 
 
 if __name__ == "__main__":       # pragma: no cover

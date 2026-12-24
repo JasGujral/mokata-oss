@@ -32,7 +32,7 @@ def command_for(root: str, words) -> str:
 
 
 def cmd_explain(args: argparse.Namespace) -> int:
-    from ..billing_env import billing_overrides, notice
+    from ..billing_env import login_overrides, notice
     from ..config import find_project_root
     from ..explain.bundle import BundleRefused
     root = os.path.realpath(find_project_root(getattr(args, "path", None) or "."))
@@ -41,7 +41,7 @@ def cmd_explain(args: argparse.Namespace) -> int:
     except BundleRefused as exc:
         print(f"mokata explain: {exc}", file=sys.stderr)
         return 2
-    names = billing_overrides()
+    names = login_overrides()
     if names:
         print("mokata: " + notice(names), file=sys.stderr)
     print("Run this in Claude Code's terminal (it uses your own Claude login; mokata calls no "

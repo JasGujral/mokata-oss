@@ -49,9 +49,21 @@ from .registry import (SERVER_NAME, TOOLS, ToolSpec, read_tool_names,
                        tool_names, write_tool_names)
 # tools_read / tools_write register every tool into TOOLS as an import side effect.
 from . import tools_read, tools_write  # noqa: F401
-from .server import (SDK_ABSENT, SDK_BROKEN, SDK_INCOMPATIBLE, SDK_MAJOR_CEILING,
-                     SDK_MIN_VERSION, SDK_REQUIREMENT, SDK_SUPPORTED, SdkDisposition,
-                     build_server, classify_sdk, main, mcp_available, sdk_state)
+from .server import main
+from .sdk import (
+    SDK_ABSENT,
+    SDK_BROKEN,
+    SDK_INCOMPATIBLE,
+    SDK_MAJOR_CEILING,
+    SDK_MIN_VERSION,
+    SDK_REQUIREMENT,
+    SDK_SUPPORTED,
+    SdkDisposition,
+    build_server,
+    classify_sdk,
+    mcp_available,
+    sdk_state,
+)
 
 __all__ = [
     "SERVER_NAME", "TOOLS", "ToolSpec", "tool_names", "read_tool_names",

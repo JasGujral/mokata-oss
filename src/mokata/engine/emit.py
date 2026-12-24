@@ -573,6 +573,28 @@ def note_supersede(ledger: Any, run_id: str, verdict: ReemitVerdict, title: str)
         note_persist_failure("ledger:spec_reemit", error=exc)
 
 
+def _derive_at_commit(store: Any, spec: Spec) -> None:
+    """What the one committer derives into the spec from the approved brainstorm, in place: the
+    deferred scope, the per-AC anchors and the domains-in-play (split out of `spec_commit`)."""
+    # AP-SD ONE-truth — the deferred scope derives from the approved approach's decisions[] at emit,
+    # so it is never hand-written twice. Every emit surface (CLI/pipeline/MCP) lands here, so one
+    # wiring binds them all. A no-op (byte-identical) when the approach records no deferrals.
+    from ..brainstorm import load_decisions
+    spec.scope = derive_scope(spec.scope, load_decisions(store))
+    # SPEC-ANCHOR S1 (0.0.23 D4) — per-AC anchors captured AT EMIT, in the one committer, from the
+    # brainstorm artifacts already on record (zero new exploration). After the scope, whose
+    # `authorized` globs are the coarse fallback. Idempotent; byte-identical when nothing derives.
+    from .spec_anchor import derive_anchors
+    approved = _approved(store)
+    derive_anchors(spec, approved)
+    # 0.0.25 Lane D (DK-CLUSTER-INERT, wired) — the domains-in-play, classified from the approved
+    # approach's frozen blast radius + each touched file's declared framework, UNIONED into the
+    # spec's own. In the one committer, so every emit surface (CLI / MCP / pipeline) binds it, and
+    # the routing develop + review load from is a recorded fact of the approved spec.
+    from ..domains import derive_spec_domains
+    derive_spec_domains(spec, approved, root=_repo_root(store))
+
+
 def spec_commit(store: Any, spec: Spec, *, tree: str, version: int = 0,
                 archive_key: str = "", run_id: str = "", tests: Any = None,
                 map_tests: Any = None) -> int:
@@ -604,7 +626,7 @@ def spec_commit(store: Any, spec: Spec, *, tree: str, version: int = 0,
     `version=0` is that "say nothing" sentinel. It replaced a `1` default that did not merely fail
     to bump — it REWOUND, writing "v1" over a v3 spec and poisoning the next amendment's archive
     key."""
-    require_plan(spec)                  # R2 — the floor: no plan, no commit (every surface)
+    require_stated(spec)                # R2 + G1 — the floors: no plan or no non-goals, no commit
     if not version and not archive_key:
         plan = reemit_verdict(store, run_id, spec)
         if plan.deferred_items:         # 0.0.31 S2 — the floor: a new page-item deferral is amend's
@@ -615,23 +637,7 @@ def spec_commit(store: Any, spec: Spec, *, tree: str, version: int = 0,
     if carried:
         spec.page_items = carried
 
-    # AP-SD ONE-truth — the deferred scope derives from the approved approach's decisions[] at emit,
-    # so it is never hand-written twice. Every emit surface (CLI/pipeline/MCP) lands here, so one
-    # wiring binds them all. A no-op (byte-identical) when the approach records no deferrals.
-    from ..brainstorm import load_decisions
-    spec.scope = derive_scope(spec.scope, load_decisions(store))
-    # SPEC-ANCHOR S1 (0.0.23 D4) — per-AC anchors captured AT EMIT, in the one committer, from the
-    # brainstorm artifacts already on record (zero new exploration). After the scope, whose
-    # `authorized` globs are the coarse fallback. Idempotent; byte-identical when nothing derives.
-    from .spec_anchor import derive_anchors
-    approved = _approved(store)
-    derive_anchors(spec, approved)
-    # 0.0.25 Lane D (DK-CLUSTER-INERT, wired) — the domains-in-play, classified from the approved
-    # approach's frozen blast radius + each touched file's declared framework, UNIONED into the
-    # spec's own. In the one committer, so every emit surface (CLI / MCP / pipeline) binds it, and
-    # the routing develop + review load from is a recorded fact of the approved spec.
-    from ..domains import derive_spec_domains
-    derive_spec_domains(spec, approved, root=_repo_root(store))
+    _derive_at_commit(store, spec)
 
     # R2 (0.0.26) — SEAL the plan: the SHA-256 of exactly the bytes being written, inside the
     # human-gated commit, so the hash IS the approval every later stage attests.
@@ -724,6 +730,36 @@ def require_plan(spec: Spec) -> None:
     the committer itself (`spec_commit`) as the floor. Raises ValueError."""
     if not spec.tasks:
         raise ValueError(PLAN_REQUIRED)
+
+
+# 0.0.32 G1 (`SPEC-NON-GOALS-KEY`, D37) — a spec states what it will NOT do, or it is not emitted.
+NON_GOALS_REQUIRED = ("a spec states its non-goals: non_goals: [\"what this change will not do\", "
+                      "...] — send [] to state there are none; an unstated non-goal is a deferral "
+                      "nothing can enforce (put the enforceable ones in scope.deferred too)")
+
+
+def require_non_goals(spec: Spec) -> None:
+    """G1 — a spec with no `non_goals` (absent; `[]` is a stated "none") is never committed. Checked
+    by every emit surface up front (`emit_door`) and in the committer (`spec_commit`, through
+    `require_stated`) as the floor, so a `Spec` built in code cannot skip it. Raises ValueError."""
+    if spec.non_goals is None:
+        raise ValueError(NON_GOALS_REQUIRED)
+
+
+def require_stated(spec: Spec) -> None:
+    """The committer's floors, in order: the plan (R2), then the non-goals (G1)."""
+    require_plan(spec)
+    require_non_goals(spec)             # G1 — the floor
+
+
+def emit_door(payload: Dict[str, Any], root: str = "") -> "tuple[Spec, List[TestRef]]":
+    """THE emit surfaces' door (0.0.32 G1): the parse and its checks (`spec_for_emit`), then the
+    emit's policy that a spec states its non-goals, before any gate runs or any human is asked.
+    Every surface that turns a payload into a spec to propose calls THIS, never the parse alone.
+    Raises ValueError."""
+    spec, tests = spec_for_emit(payload, root)
+    require_non_goals(spec)             # G1 — the policy, before any gate runs or human is asked
+    return spec, tests
 
 
 def note_plan_approved(ledger: Any, run_id: str, store: Any) -> None:
@@ -936,13 +972,13 @@ def spec_from_payload(payload: Dict[str, Any]) -> "tuple[Spec, List[TestRef]]":
          "tasks":    [{"id", "title", "ac_ids": [str], "scope": [glob], "files"?: [str],
                        "depends_on"?: [id], "consumes"?, "produces"?, "parallel"?: bool}],
          "clarifications"?: [{"id", "question", "recommended", "answer"?, "category"?}]  (<= 5),
-         "assumptions"?:    [{"id", "text", "for"?: clarification id}]}
+         "assumptions"?:    [{"id", "text", "for"?: clarification id}], "non_goals"?: [str]}
 
     Raises `ValueError` with an actionable message on a shape the gates could not judge — an
     unparseable spec must fail LOUDLY at the surface, never reach a gate as an empty one (an
     empty spec would be refused by completeness for the wrong reason, and the human would be told
     "no acceptance criteria" when the truth is "your JSON was wrong")."""
-    from .spec import AcceptanceCriterion, CodeAnchor, covers_of
+    from .spec import AcceptanceCriterion, CodeAnchor, covers_of, non_goals_in
 
     if not isinstance(payload, dict):
         raise ValueError("a spec must be a JSON object")
@@ -1022,7 +1058,7 @@ def spec_from_payload(payload: Dict[str, Any]) -> "tuple[Spec, List[TestRef]]":
         scope=scope,
         tasks=list(tasks),
         clarifications=list(clarifications),
-        assumptions=list(assumptions),
+        assumptions=list(assumptions), non_goals=non_goals_in(payload),  # G1: emit_door needs it
     )
     return spec, tests
 
@@ -1030,6 +1066,7 @@ def spec_from_payload(payload: Dict[str, Any]) -> "tuple[Spec, List[TestRef]]":
 __all__ = [
     "EMIT_KIND", "EMIT_TARGET", "EMIT_TOOL", "MAX_CORPUS", "REEMIT_GATE",
     "EmitOutcome", "ReemitVerdict", "commit_spec", "note_plan_approved", "require_plan",
+    "NON_GOALS_REQUIRED", "emit_door", "require_non_goals", "require_stated",
     "derive_scope", "spec_for_emit", "PLAN_GATE", "PLAN_REQUIRED", "emit_spec", "note_supersede",
     "preview_content", "reemit_verdict", "replacement_preview", "spec_commit",
     "spec_from_payload", "spec_version", "structural_backend_available", "run_quality_gate",

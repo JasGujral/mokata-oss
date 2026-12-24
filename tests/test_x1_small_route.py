@@ -27,7 +27,7 @@ def payload(auth=None, n_criteria=1, n_tasks=1, title="small fix"):
               "scope": auth or ["*"]} for i in range(1, n_tasks + 1)]
     return {"title": title, "criteria": crit,
             "tests": [{"name": "tests/test_a.py::test_a", "ac_ids": ids}],
-            "tasks": tasks, "scope": {"authorized": auth}}
+            "tasks": tasks, "scope": {"authorized": auth}, "non_goals": []}
 
 
 class _Route(unittest.TestCase):

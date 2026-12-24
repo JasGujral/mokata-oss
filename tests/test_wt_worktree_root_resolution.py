@@ -299,7 +299,7 @@ class UnresolvedWorktreeSpeaksTests(_WorktreeCase):
         """The reachable surface, and the one that did the most damage. SessionStart resolves the
         root, finds no manifest, and used to emit the "let me initialize mokata" offer — advice
         which, followed inside a worktree, is what forks the memory store and the ledger."""
-        from mokata.hook_cli import session_start_main
+        from mokata.hook_session import session_start_main
         payload = json.dumps({"hook_event_name": "SessionStart", "cwd": self.wt,
                               "source": "startup"})
         buf = io.StringIO()

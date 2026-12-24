@@ -31,6 +31,7 @@ from .swallow import swallowed
 
 import json
 import os
+import re
 import time
 from typing import Any, Dict, Iterator, List, Optional, Tuple
 
@@ -38,7 +39,7 @@ SCHEMA = 1
 DIRNAME = "sessions"
 SUFFIX = ".json"
 LABEL_CHARS = 160
-#: The hook-time end of a spooled call (`hook_cli.HOOK_TIME_ENV`, pinned by a test).
+#: The hook-time end of a spooled call (`hook_io.HOOK_TIME_ENV`, pinned by a test).
 HOOK_TIME_ENV = "MOKATA_HOOK_T_NS"
 #: An ancestor started at least this long before the hook is the Claude process (the launch
 #: shells — `bash -c`, the plugin shim — are born with the hook, within milliseconds).
@@ -91,6 +92,44 @@ def label_of(prompt: str) -> str:
         swallowed()
         return WITHHELD
     return text if len(text) <= LABEL_CHARS else text[:LABEL_CHARS - 1] + "…"
+
+
+#: 0.0.32 H5c RD-8 — a session's TITLE: what every window surface shows for a session (doc 114 RD-8). A short summary
+#: of the first prompt, never raw prompt text or harness markup.
+TITLE_CHARS = 80
+HIDDEN_TITLE = "Prompt hidden (a secret was found)"
+#: A harness tag: a lower-case name with a `-` or `_` in it (`<system-reminder>`, `<command-name>`,
+#: `<local-command-stdout>` …). A paired block is dropped whole; an UNCLOSED one (the label is a cut of the prompt) drops
+#: everything after it — the rest of the cut is the harness's text, not the person's.
+_HARNESS_BLOCK = re.compile(r"<([a-z][a-z0-9]*[-_][a-z0-9_-]+)\b[^>]*>.*?</\1\s*>", re.S)
+_HARNESS_OPEN = re.compile(r"<([a-z][a-z0-9]*[-_][a-z0-9_-]+)\b[^>]*>.*", re.S)
+_HARNESS_CLOSE = re.compile(r"</[a-z][a-z0-9]*[-_][a-z0-9_-]+\s*>")
+_LEAD_MARKS = re.compile(r"^(?:[#>*\-`~=_|]+\s*)+")
+
+
+def title_of(text: str) -> str:
+    """The session's readable title, from its stored label (or any prompt text). Harness markup is dropped, leading
+    Markdown marks go, whitespace collapses, and the result is cut on a word boundary at `TITLE_CHARS`. A withheld
+    prompt says so in plain words; nothing readable left is `""` — the page then names the session by its id
+    (`session <short>`), which says more than a placeholder would. Never markup."""
+    raw = text or ""
+    if not raw.startswith(WITHHELD[:18]):
+        raw = label_of(raw)      # the secret scan runs on every title, raw prompt or stored label
+    if raw.startswith(WITHHELD[:18]):
+        return HIDDEN_TITLE
+    t = _HARNESS_BLOCK.sub(" ", raw)
+    t = _HARNESS_OPEN.sub(" ", t)
+    t = _HARNESS_CLOSE.sub(" ", t)
+    t = " ".join(t.split())
+    t = _LEAD_MARKS.sub("", t).strip()
+    t = t.rstrip("…").strip()
+    if not any(c.isalnum() for c in t):
+        return ""
+    if len(t) <= TITLE_CHARS:
+        return t
+    cut = t[:TITLE_CHARS - 1]
+    sp = cut.rfind(" ")
+    return (cut[:sp] if sp >= TITLE_CHARS // 2 else cut).rstrip(" ,;:.-") + "…"
 
 
 def branch_of(cwd: str) -> str:
@@ -404,7 +443,7 @@ def read_all(root: str) -> Iterator[Dict[str, Any]]:
         _CACHE.pop(key, None)
 
 
-__all__ = ["SCHEMA", "DIRNAME", "LABEL_CHARS", "WITHHELD", "HOOK_TIME_ENV", "index_dir",
+__all__ = ["SCHEMA", "DIRNAME", "LABEL_CHARS", "WITHHELD", "TITLE_CHARS", "HIDDEN_TITLE", "title_of", "HOOK_TIME_ENV", "index_dir",
            "path_of", "safe_sid", "hook_time", "label_of", "branch_of", "claude_process",
            "process_alive", "on_start", "on_prompt", "on_end", "heartbeat", "read", "read_all",
            "LIVE_SECS", "PROJECTION_KEYS", "liveness_read", "liveness_projection"]

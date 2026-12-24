@@ -108,7 +108,7 @@ def _raw_session_transcript(d: str, body: str) -> str:
 
 def _spawn(d: str, prompt: str, model: str = "opus", stype: str = "Explore",
            desc: str = "[mokata:independent-reviewer] whole-code pass") -> str:
-    from mokata.hook_cli import _model_tier_lane
+    from mokata.hook_gate import _model_tier_lane
     return _model_tier_lane(d, SID, {"description": desc, "prompt": prompt, "model": model,
                                      "subagent_type": stype})
 
@@ -497,7 +497,7 @@ class TheVerdictFloor(unittest.TestCase):
 
     def test_the_mcp_tool_refuses_and_cannot_write_the_record(self):
         import inspect
-        from mokata.mcp.tools_read import review_record
+        from mokata.mcp.tools_review import review_record
         from mokata.mcp.validation import ValidationError
         fn = getattr(review_record, "__wrapped__", review_record)
         self.assertFalse({"verdict", "reviewer", "record", "independent_pass"}
@@ -524,7 +524,7 @@ class TheVerdictFloor(unittest.TestCase):
         """Fix round 1 M4 — the floor's evidence is mokata's to write: a Write into the review
         store, an `rm` of a sidecar and an `rm -rf` of the run's page directory are BLOCKED."""
         import glob
-        from mokata.hook_cli import _own_record_refusal
+        from mokata.hook_gate import _own_record_refusal
         sc = glob.glob(os.path.join(self.d, ".mokata", "temp_local", "reviews", "run-" + RUN,
                                     "*.json"))[0]
         self.assertIn("BLOCKED", _own_record_refusal(self.d, [sc]))
@@ -599,7 +599,7 @@ class TheShipLine(unittest.TestCase):
             self.assertFalse(ship_review_gate(surface, run_id=RUN).blocks)
 
     def test_review_status_carries_the_brief_tier_and_line(self):
-        from mokata.mcp.tools_read import review_status
+        from mokata.mcp.tools_review import review_status
         d, _bundle, _pages, brief = _fresh(self)
         _session_transcript(d, [SONNET])
         fn = getattr(review_status, "__wrapped__", review_status)

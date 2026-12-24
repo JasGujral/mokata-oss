@@ -42,6 +42,7 @@ import hashlib
 import json
 import os
 import socket
+import stat
 import subprocess
 import sys
 import threading
@@ -334,7 +335,7 @@ class IndexLock:
     def acquire(self) -> "IndexLock":
         flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
         try:
-            fd = os.open(self.path, flags, 0o644)
+            fd = os.open(self.path, flags, 0o600)       # born 0o600 (0.0.32 CQL); see commit_index
         except FileExistsError as exc:
             raise LockError("busy", "the main checkout's index is locked (`.git/index.lock` exists — "
                                     "a git command is running there, or one crashed). Nothing was "
@@ -383,6 +384,7 @@ class IndexLock:
         _assert_index_bytes(data, "the new index")
         want = hashlib.sha256(data).hexdigest()
         try:
+            _keep_index_mode(self.fd, os.path.join(self.gitdir, "index"))
             os.lseek(self.fd, 0, os.SEEK_SET)
             os.ftruncate(self.fd, 0)
             view = memoryview(data)
@@ -414,6 +416,21 @@ class IndexLock:
                 os.fsync(fh.fileno())
         except OSError:
             pass                 # the lock (whatever it holds) stays; Recover will say it is not ours
+
+
+def _keep_index_mode(fd: int, index: str) -> None:
+    """The lock about to become the index takes the mode of the index it replaces (git's contract: committing the
+    index does not change who can read it — a `core.sharedRepository` index stays group-readable). Set on the HELD
+    fd, before the rename. No index before it: the lock's own 0o600 stands. Windows: no group/world bits;
+    the index's access is `.git/`'s inherited ACL."""
+    if os.name == "nt" or not hasattr(os, "fchmod"):
+        return
+    try:
+        st = os.stat(index, follow_symlinks=False)
+    except FileNotFoundError:
+        return
+    if stat.S_ISREG(st.st_mode):
+        os.fchmod(fd, stat.S_IMODE(st.st_mode))
 
 
 def _assert_index_bytes(data: bytes, what: str) -> None:

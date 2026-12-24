@@ -75,9 +75,9 @@ class TheThreeScreensAgreeAndReviewEnds(H.IdeFlow):
             self.assertEqual(tab, st["bodyTab"])
             self.assertEqual("tab-" + tab, st["labelled"], "the shell is labelled by its tab")
             self.assertEqual(["view-" + first], st["views"], tab)
-        # sub-tabs: Review › Diff · Proof · Explain
+        # sub-tabs: Review › Diff · Proof · Full file (0.0.32 H5c, IDE-FULL-FILE-VIEW) · Explain
         p.click("#tab-review")
-        self.assertEqual(["review", "proof", "explain"],
+        self.assertEqual(["review", "proof", "fullfile", "explain"],
                          p.evaluate("[...document.querySelectorAll('#subtabs [role=tab]')].map((b) => b.dataset.view)"))
         p.click("#subtab-proof")
         self.assertEqual((["review"], ["proof"], ["view-proof"]),

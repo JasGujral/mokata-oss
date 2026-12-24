@@ -945,7 +945,7 @@ class TheIdeIsToldWhenRunStateMoves(unittest.TestCase):
         fingerprint of the run-state records sees it and names THAT run. A progress-log append (a
         verdict, a finish) names its run only inside, so it means "any run"."""
         try:
-            from mokata.ide.server import _runstate_fp, runstate_moved
+            from mokata.ide.appstate import _runstate_fp, runstate_moved
         except ImportError:
             self.skipTest("the [ide] extra is not installed")
         w = World(self)
@@ -1063,7 +1063,7 @@ class HintsNeedNoIde(unittest.TestCase):
         env = dict(os.environ, PYTHONPATH=os.path.join(os.path.dirname(
             os.path.dirname(os.path.abspath(__file__))), "src"))
         r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
-                           env=env, stdin=subprocess.DEVNULL)
+                           env=_support.child_env(env), stdin=subprocess.DEVNULL)
         self.assertEqual(0, r.returncode, r.stdout + r.stderr)
 
     def test_the_needs_you_queue_and_the_hints_share_one_block_rule(self):

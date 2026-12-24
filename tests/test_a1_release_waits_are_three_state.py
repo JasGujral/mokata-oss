@@ -40,7 +40,9 @@ import _release_retry as RR
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RELEASE_SH = os.path.join(ROOT, "scripts", "release.sh")
 
-_FUNCS = ("say", "ci_run_state", "read_ci_run", "wait_for_ci_green",
+# 0.0.32 M0 (R6): a RED read asks the job list whether only runner-less cancellations made it red.
+_FUNCS = ("say", "ci_run_state", "read_ci_run", "ci_jobs_verdict", "read_ci_jobs_verdict",
+          "rerun_once_and_await", "wait_for_ci_green",
           "release_run_state", "read_release_run", "wait_for_release")
 
 #: `gh` and `sleep` as shell functions. Queues live in "$GHQ/<key>"; calls are logged.

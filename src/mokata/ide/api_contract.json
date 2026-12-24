@@ -469,6 +469,38 @@
    ]
   },
   {
+   "path": "/static/modules/{name}",
+   "method": "GET",
+   "kind": "static",
+   "params": {
+    "path": {
+     "name": "a static/modules/*.js ES module"
+    }
+   },
+   "responses": {
+    "200": {
+     "media": "js"
+    },
+    "404": {
+     "media": "text"
+    }
+   },
+   "probes": [
+    {
+     "path": {
+      "name": "dom.js"
+     },
+     "status": 200
+    },
+    {
+     "path": {
+      "name": "nope.js"
+     },
+     "status": 404
+    }
+   ]
+  },
+  {
    "path": "/api/ping",
    "method": "GET",
    "kind": "read",
@@ -1151,7 +1183,8 @@
      "dir": "optional: the directory whose children to list, repo-relative ('' = the root)",
      "filter": "optional: a case-insensitive substring matched against EVERY path (basename hits first); when set, `dir` is ignored",
      "offset": "optional: the page to start at — the previous answer's `next`",
-     "sync_ms": "optional: how long (0..2000 ms) to wait for the answer before the 202 job handle (default 300)"
+     "sync_ms": "optional: how long (0..2000 ms) to wait for the answer before the 202 job handle (default 300)",
+     "ignored": "optional: `1` also lists the paths git ignores (hidden by default; the answer's `ignored` says how many and why)"
     }
    },
    "responses": {
@@ -1162,6 +1195,7 @@
       "required": [
        "count",
        "entries",
+       "ignored",
        "mode",
        "next",
        "offset",
@@ -1224,6 +1258,31 @@
        },
        "total": {
         "type": "number"
+       },
+       "ignored": {
+        "type": "object",
+        "required": [
+         "state",
+         "count",
+         "note"
+        ],
+        "properties": {
+         "state": {
+          "type": "string",
+          "enum": [
+           "hidden",
+           "shown",
+           "not_a_repo",
+           "unreadable"
+          ]
+         },
+         "count": {
+          "type": "number"
+         },
+         "note": {
+          "type": "string"
+         }
+        }
        }
       }
      }
@@ -1248,6 +1307,12 @@
     {
      "query": {
       "filter": "core"
+     },
+     "status": 200
+    },
+    {
+     "query": {
+      "ignored": "1"
      },
      "status": 200
     },

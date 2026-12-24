@@ -23,6 +23,7 @@ import tempfile
 import unittest
 
 import _support  # noqa: F401  (puts src/ on the path)
+import _split_family as _F
 
 import _graded_invocation as GI
 
@@ -477,7 +478,7 @@ class NoTestReachesAPromptOnTheAmbientStdin(unittest.TestCase):
 
     # ⚠ THE WHOLE-SUBSET READING LIVES IN `test_a35_...`, AND THE SPLIT IS A COST DECISION.
     # It takes ~48 s (a second run of 32 modules), and every mutant in
-    # `_stage06_no_hang_no_widen_mutants.sh` pays the cost of whatever module it points at — at
+    # its mutant driver (deleted at 0.0.32 M0) pays the cost of whatever module it points at — at
     # 11 mutants that is nine minutes, which also blows `test_a9`'s per-driver budget. So the
     # MECHANISM is graded here, on planted modules, in about a second: the instrument fires, a
     # correct interactive test is not flagged, the derivation is non-empty, and this module
@@ -500,8 +501,7 @@ class NoTestReachesAPromptOnTheAmbientStdin(unittest.TestCase):
                          "the weekly leg must keep NOT grading the exit code — the forced TTY "
                          "changes correct product behaviour in subprocesses, so a red subset is "
                          "the instrument's footprint and the journal is the finding")
-        with io.open(os.path.join(_REPO, "src", "mokata", "hook_cli.py"), encoding="utf-8") as fh:
-            hook = fh.read()
+        hook = _F.family_source("hook_cli.py")
         self.assertIn("sys.stdin.isatty()", hook,
                       "THE PREMISE of the footprint: the hook decides whether a payload was piped "
                       "by asking isatty(), which the instrument forces. If that ever stops being "

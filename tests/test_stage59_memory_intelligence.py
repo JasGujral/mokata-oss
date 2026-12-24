@@ -312,27 +312,27 @@ class TestOnboardSurfacesLearnedGuardrails(unittest.TestCase):
 
 class TestRecallToolExplains(unittest.TestCase):
     def test_recall_mcp_query_returns_why(self):
-        import mokata.mcp_server as M
+        from mokata.mcp import tools_read
         with tempfile.TemporaryDirectory() as d:
             init_repo(root=d, profile="full", assume_yes=True, out=_silent)
             store = _store(d)
             store.remember(_ctx("auth.policy", "rotate auth tokens daily"), assume_yes=True)
             store.close()
-            res = M.recall(path=d, query="auth tokens")
+            res = tools_read.recall(path=d, query="auth tokens")
             self.assertTrue(res["enabled"])
             self.assertTrue(res["items"])
             self.assertEqual(res["items"][0]["subject"], "auth.policy")
             self.assertIn("auth", res["items"][0]["why"])
 
     def test_govern_mcp_tool_carries_health(self):
-        import mokata.mcp_server as M
+        from mokata.mcp import tools_read
         with tempfile.TemporaryDirectory() as d:
             init_repo(root=d, profile="full", assume_yes=True, out=_silent)
             store = _store(d)
             for i in range(3):
                 store.remember(_ctx(f"note{i}", f"value {i}"), assume_yes=True)
             store.close()
-            res = M.govern(path=d)
+            res = tools_read.govern(path=d)
             self.assertIn("health", res)
             self.assertIn("nudge", res["health"])
             self.assertFalse(res["health"]["healthy"])

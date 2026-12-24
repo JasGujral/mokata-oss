@@ -946,7 +946,8 @@ def _under_mkdtemp(p):
 
 
 def _kind_of(code):
-    kind = _CODE_KIND.get(code)
+    key = (code.co_filename, code.co_name, code.co_firstlineno)       # codes from two files can compare equal
+    kind = _CODE_KIND.get(key)
     if kind is None:
         f = os.path.normcase(os.path.abspath(code.co_filename)) if code.co_filename[:1] != "<" else code.co_filename
         kind = "other"
@@ -965,7 +966,7 @@ def _kind_of(code):
             kind = "door"
         elif code is _guarded_popen_init.__code__:
             kind = "other"                    # the hermetic spawn guard: look past it to its caller
-        _CODE_KIND[code] = kind
+        _CODE_KIND[key] = kind
     return kind
 
 
@@ -1028,11 +1029,13 @@ def _segments(argv):
     """Each simple command a spawn runs: a `sh -c` string is split by shlex on `|`, `;`, `&&`."""
     if not argv:
         return []
-    tool = os.path.basename(str(argv[0])).lower().replace(".exe", "")
-    if tool in _SHELLS and len(argv) >= 3 and argv[1] in ("-c", "/c"):
+    tool = str(argv[0]).replace("\\", "/").rsplit("/", 1)[-1].lower().replace(".exe", "")
+    on_cmd = tool == "cmd" and len(argv) >= 3 and str(argv[-2]).lower() == "/c"
+    if on_cmd or (tool in _SHELLS and len(argv) >= 3 and argv[1] in ("-c", "/c")):
         import shlex
-        try:
-            words = shlex.split(str(argv[2]), posix=True)
+        try:                                              # under cmd a backslash is a separator, not an escape
+            words = (sys.modules["_child_census"].windows_argv(str(argv[-1])) if on_cmd
+                     else shlex.split(str(argv[2]), posix=True))
         except ValueError:
             words = str(argv[2]).split()
         segs, cur = [], []
@@ -1100,11 +1103,7 @@ def _audit(event, args):
                 return
             what = p
         elif event == "subprocess.Popen":
-            argv = args[1]
-            if isinstance(argv, (str, bytes)):                # Windows: one command line
-                import shlex
-                argv = [w.strip('"') for w in shlex.split(os.fsdecode(argv), posix=os.name != "nt")]
-            argv = [os.fsdecode(a) if isinstance(a, bytes) else a for a in (argv or [])]
+            argv = sys.modules["_child_census"].spawn_argv(args[1])     # Windows: one command line
             if not _spawn_hits_repo(argv, args[2]):
                 return
             what = "the tree tool %r" % (" ".join(str(a) for a in argv)[:120],)
@@ -1151,7 +1150,9 @@ for _fn in (iter_files, files, listdir, corpus_snapshot, _corpus_rels, _door_git
 if not getattr(sys, "_mokata_corpus_audit", False):
     sys._mokata_corpus_audit = True
     sys.addaudithook(_audit)
-    __import__("_store_door").install(globals())   # 0.0.31 X1: no test writes a real store
+    for _door in ("_child_census", "_store_door"): __import__(_door).install(globals())  # T1 children; X1 no real store
+
+child_env = __import__("_child_census").with_site   # 0.0.32 T1: a copy of an env that still loads the child-site
 
 
 # --- H-1a: the BEHAVIOURAL read-only pin ------------------------------------------------

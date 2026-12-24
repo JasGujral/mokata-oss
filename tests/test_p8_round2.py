@@ -163,10 +163,15 @@ class F7Close(Fresh):
         _w(repo, "d.csv", "id,v\n" + "".join(f"{i},b\n" for i in range(n)))
         opened = []
         orig_open = T._open_plain
+        flag = threading.Event()
 
         def tracking(path):
             fh = orig_open(path)
             opened.append(fh)
+            # Cancel once BOTH row readers are open (the header reads before them close themselves). A clock here
+            # fired before anything was open on a busy machine.
+            if sum(not f.closed for f in opened) == 2:
+                flag.set()
             return fh
         T._open_plain = tracking
         self.addCleanup(setattr, T, "_open_plain", orig_open)
@@ -180,8 +185,6 @@ class F7Close(Fresh):
         old_td = T.tempfile.TemporaryDirectory
         T.tempfile.TemporaryDirectory = TD
         self.addCleanup(setattr, T.tempfile, "TemporaryDirectory", old_td)
-        flag = threading.Event()
-        threading.Timer(0.05, flag.set).start()
         with K.scope(flag), self.assertRaises(K.Cancelled):
             T.diff_files(repo, "d.csv", "d.csv", "HEAD", "HEAD", "id", "f7")
         self.assertTrue(opened, "the diff read nothing?")
@@ -191,7 +194,8 @@ class F7Close(Fresh):
 class F4Contained(Fresh):
     def _client(self):
         from starlette.testclient import TestClient
-        from mokata.ide.server import AppState, build_app
+        from mokata.ide.server import build_app
+        from mokata.ide.appstate import AppState
         c = TestClient(build_app(AppState(self.d, "tok", 9999, None, False)),
                        base_url="http://127.0.0.1:9999", follow_redirects=False)
         _ide_pair(c)

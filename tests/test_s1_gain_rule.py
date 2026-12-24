@@ -176,7 +176,7 @@ class S1EachArmRunsItsOwnTree(unittest.TestCase):
     def test_the_hook_interpreter_imports_the_arm_tree(self):
         env = dict(os.environ, **H._condition("mokata").run_env())
         out = subprocess.run([sys.executable, "-c", "import mokata, os; print(os.path.realpath(mokata.__file__))"],
-                             env=env, capture_output=True, text=True, cwd=tempfile.gettempdir()).stdout.strip()
+                             env=_support.child_env(env), capture_output=True, text=True, cwd=tempfile.gettempdir()).stdout.strip()
         self.assertEqual(os.path.realpath(os.path.join(ROOT, "src", "mokata", "__init__.py")), out)
 
     def test_a_live_run_refuses_another_cwd_or_a_dirty_tree(self):
@@ -225,6 +225,66 @@ class S1ExceptionsAreARecordedRuling(unittest.TestCase):
         for uid in ("A", "Z"):
             refusals, _ = G.check_shipped(self.R, [], {uid: self.WHY})
             self.assertEqual([f"{uid}: an exception for an upgrade not graded no gain (stale record)"], refusals)
+
+
+class S1AReleaseWithNoNewUpgradeKeepsTheLastVerdict(unittest.TestCase):
+    """0.0.32 cut: a release that adds no `Upgrade:` commit is governed by the newest earlier verdict;
+    an upgrade that verdict never graded refuses, and so does a missing verdict with nothing before it."""
+
+    def setUp(self):
+        from bench.ab.__main__ import _verdict
+        self.verdict = _verdict
+        self.repo = tempfile.mkdtemp(prefix="s1-carry-")
+        self.addCleanup(shutil.rmtree, self.repo, ignore_errors=True)
+        self.git = ["git", "-c", "user.name=t", "-c", "user.email=t@t.invalid", "-C", self.repo]
+        subprocess.run(["git", "init", "-q", self.repo], check=True, capture_output=True)
+        self.commit("a.txt", "base\n", "the upgrade\n\nUpgrade: SK-1")
+        self.results = os.path.join(self.repo, "results")
+        self.out = os.path.join(self.results, "0.0.32-gain")
+
+    def commit(self, path, text, msg):
+        with open(os.path.join(self.repo, path), "w", encoding="utf-8") as fh:
+            fh.write(text)
+        subprocess.run(self.git + ["add", "-A"], check=True, capture_output=True)
+        subprocess.run(self.git + ["commit", "-qm", msg], check=True, capture_output=True)
+
+    def record(self, version, result):
+        d = os.path.join(self.results, f"{version}-gain")
+        os.makedirs(d, exist_ok=True)
+        with open(os.path.join(d, "verdict.json"), "w", encoding="utf-8") as fh:
+            json.dump(result, fh)
+
+    def run_check(self):
+        import contextlib
+        import io
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = self.verdict(self.out, self.repo, True)
+        return rc, buf.getvalue()
+
+    def test_no_new_upgrade_is_governed_by_the_newest_earlier_verdict(self):
+        self.record("0.0.30", {"SK-1": {"verdict": G.NO_GAIN}})
+        self.record("0.0.31", {"SK-1": {"verdict": G.GAIN}})
+        rc, said = self.run_check()
+        self.assertEqual(0, rc, said)
+        self.assertIn("0.0.31-gain", said, "it names the verdict that governs")
+
+    def test_the_carried_verdict_still_refuses_a_shipped_no_gain_upgrade(self):
+        self.record("0.0.31", {"SK-1": {"verdict": G.NO_GAIN}})
+        rc, said = self.run_check()
+        self.assertEqual(1, rc, said)
+
+    def test_an_upgrade_the_earlier_verdict_never_graded_refuses(self):
+        self.record("0.0.31", {"SK-1": {"verdict": G.GAIN}})
+        self.commit("b.txt", "x\n", "new upgrade\n\nUpgrade: SK-2")
+        rc, said = self.run_check()
+        self.assertEqual(1, rc, said)
+        self.assertIn("SK-2", said)
+
+    def test_no_verdict_anywhere_refuses(self):
+        rc, said = self.run_check()
+        self.assertEqual(1, rc, said)
+        self.assertIn("missing", said)
 
 
 class S1TheVerdictIsPure(unittest.TestCase):                 # cell 13

@@ -265,10 +265,11 @@ class TestTour(unittest.TestCase):
             self.assertIn("2) Recall", out.getvalue())
 
     def test_tour_is_a_read_mcp_tool(self):
-        from mokata import mcp_server as M
-        self.assertIn("tour", M.read_tool_names())
+        from mokata.mcp import tools_read
+        from mokata.mcp import registry as mcp_registry
+        self.assertIn("tour", mcp_registry.read_tool_names())
         with tempfile.TemporaryDirectory() as d:
-            res = M.tour(path=d)
+            res = tools_read.tour(path=d)
         self.assertIn("tour", res)
         self.assertIn("1) Callers", res["tour"])
         self.assertIn("basis", res)

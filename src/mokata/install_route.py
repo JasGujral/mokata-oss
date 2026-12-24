@@ -180,7 +180,7 @@ def held_requirements(requires: Optional[Sequence[str]] = None) -> List[str]:
         if _canon(name) in {_canon(h) for h in HELD}:
             out.append(req.strip().replace(" ", ""))
     if not out:
-        from .mcp.server import SDK_REQUIREMENT
+        from .mcp.sdk import SDK_REQUIREMENT
         out.append(SDK_REQUIREMENT)
     return out
 

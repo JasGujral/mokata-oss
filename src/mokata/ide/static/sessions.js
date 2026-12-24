@@ -58,7 +58,8 @@
     MK.markSample(d);
     sv.data = d;
     if (MK.waiting) MK.waiting.setNeeds(d.needs_you || []);
-    const live = (d.sessions || []).filter((x) => x.status === "live").length;
+    // `live` counts EVERY live session; `sessions` is one page of them (0.0.32 H7b r1 F2).
+    const live = Number(d.live) || 0;
     const n = $("tab-sessions-n");
     n.textContent = live ? String(live) : "";
     n.title = live ? `${live} live session(s)` : "";
@@ -105,7 +106,7 @@
       const head = el("span", "s1-head");
       const dot = el("span", "st-dot st-" + r.status);
       dot.title = `${r.status} — ${r.status_basis}`;
-      head.append(dot, el("span", "s1-prompt", r.prompt || `session ${r.short}`));
+      head.append(dot, el("span", "s1-prompt", r.title || `session ${r.short}`));
       b.append(head);
       const bits = [when(r.started), dur(r.duration), r.status === "live" ? "live" : r.status,
         r.branch ? "⎇ " + r.branch : "", r.run ? `run ${String(r.run).slice(0, 12)}${r.stage ? " · " + r.stage : ""}` : ""].filter(Boolean);
@@ -153,7 +154,20 @@
   }
 
   // ----------------------------------------------------------------------------- S1 detail
-  // ----------------------------------------------------------------------------- S1 detail
+  // 0.0.32 H5a RD-6: the header leads with ONE plain sentence ("Running for 12 min on main. It
+  // changed 3 files; run R-1 is at test."); the row of facts is behind Details. `n` is null until
+  // the session's changes are read, and the sentence then says nothing about files.
+  function headline(row, n) {
+    const d = dur(row.duration);
+    const lead = row.status === "live" ? (d ? `Running for ${d}` : "Running")
+      : row.status === "ended" ? (d ? `Ended after ${d}` : "Ended")
+      : row.status === "inactive" ? (d ? `Inactive after ${d}` : "Inactive") : (d ? `Ran for ${d}` : "A session");
+    const first = lead + (row.branch ? ` on ${row.branch}` : "") + ".";
+    const parts = [];
+    if (n !== null && n !== undefined) parts.push(n ? `It changed ${n} file${n === 1 ? "" : "s"}` : "It changed no files");
+    if (row.run) parts.push(`${parts.length ? "run" : "Run"} ${row.run}${row.stage ? ` is at ${row.stage}` : ""}`);
+    return parts.length ? `${first} ${parts.join("; ")}.` : first;
+  }
   // The header: what the picked session is. Its changes open in Review ("Review changes (n)").
   async function loadDetail() {
     const sid = ui.focus;
@@ -161,11 +175,12 @@
     $("s1-box").hidden = !sid;
     if (!sid) return;
     const row = s1.rows.find((r) => (r.chain || [r.id]).includes(sid)) || (ui.state && ui.state.focus_row) || { id: sid, short: sid.slice(0, 8) };
-    $("s1-title").textContent = row.prompt || `session ${String(sid).slice(0, 8)}`;
+    $("s1-title").textContent = row.title || `session ${String(sid).slice(0, 8)}`;
     $("s1-meta").textContent = [`session ${String(sid).slice(0, 8)}`, row.status ? `${row.status} (${row.status_basis})` : "",
       when(row.started), dur(row.duration), row.branch ? "⎇ " + row.branch : "",
       row.run ? `run ${row.run}${row.stage ? " · " + row.stage : ""}` : "",
       (row.chain || []).length > 1 ? `resumed chain: ${row.chain.map((x) => String(x).slice(0, 8)).join(" ← ")}` : ""].filter(Boolean).join(" · ");
+    $("s1-line").textContent = headline(row, null);
     $("s1-review").textContent = "Review changes";
     const d = await api("/api/session?id=" + encodeURIComponent(sid)).catch((e) => ({ error: "unreachable", note: String(e && e.message || e) }));
     if (ui.focus !== sid) return;
@@ -176,6 +191,7 @@
     }
     MK.markSample(d);
     const n = (d.files || []).length;
+    $("s1-line").textContent = headline(row, n);
     $("s1-review").textContent = `Review changes (${n})`;
     $("s1-review").disabled = !n;
     ui.sessionPaths = { sid, paths: (d.files || []).map((f) => f.path) };   // the search scope (R28)

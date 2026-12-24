@@ -304,6 +304,7 @@ def _check_path(c: Citation, root: str) -> CitationVerdict:
 def resolve_shas(shas: Sequence[str], root: str) -> Dict[str, str]:
     """{sha: ""} for each commit that resolves, {sha: reason} for each that does not — ONE
     `git cat-file --batch-check` process for all of them (O(1) spawns, never a history walk)."""
+    from .. import git_parse
     shas = list(dict.fromkeys(s for s in shas if s))
     if not shas:
         return {}
@@ -314,7 +315,7 @@ def resolve_shas(shas: Sequence[str], root: str) -> Dict[str, str]:
     from ..quiet_spawn import hidden
     try:
         proc = subprocess.run(
-            ["git", "-C", root, "cat-file", "--batch-check"],
+            git_parse.argv(root, "cat-file", "--batch-check"), env=git_parse.env(root),
             input="".join(f"{s}^{{commit}}\n" for s in good), capture_output=True, text=True,
             encoding="utf-8", errors="replace", timeout=30, **hidden())
     except (OSError, subprocess.SubprocessError) as exc:
@@ -432,9 +433,11 @@ class RetireDue:
 
 
 def _is_ancestor(root: str, sha: str) -> Optional[bool]:
+    from .. import git_parse
     from ..quiet_spawn import hidden
     try:
-        proc = subprocess.run(["git", "-C", root, "merge-base", "--is-ancestor", sha, "HEAD"],
+        proc = subprocess.run(git_parse.argv(root, "merge-base", "--is-ancestor", sha, "HEAD"),
+                              env=git_parse.env(root), 
                               stdin=subprocess.DEVNULL, capture_output=True, text=True,
                               encoding="utf-8", errors="replace", timeout=30, **hidden())
     except (OSError, subprocess.SubprocessError):

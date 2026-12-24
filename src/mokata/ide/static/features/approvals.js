@@ -21,7 +21,7 @@
   const A = { tty: { available: false, reason: "" }, pending: [], decided: new Map(), seq: 0 };
 
   function copyBtn(label, text) {
-    const b = el("button", "btn ghost small", label);
+    const b = el("button", "btn small", label);
     b.type = "button";
     b.title = text;
     b.onclick = () => {
@@ -74,7 +74,7 @@
     const confirmBtn = el("button", "btn small", o.confirm || "Confirm");
     confirmBtn.type = "button";
     confirmBtn.onclick = go;
-    const cancelBtn = el("button", "btn ghost small pf-cancel", "Cancel");
+    const cancelBtn = el("button", "btn small pf-cancel", "Cancel");
     cancelBtn.type = "button";
     cancelBtn.onclick = () => { inp.value = ""; if (o.cancel) o.cancel(); };
     inp.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); go(); } });
@@ -133,13 +133,13 @@
       if (A.tty.available) {
         if (st.phase === "idle") {
           if (cc.status !== "approved") acts.append(btn("Approve", "btn", () => ask("approve")));
-          acts.append(btn("Reject", "btn ghost", () => ask("reject")));
+          acts.append(btn("Reject", "btn", () => ask("reject")));
         }
       }
       acts.append(copyBtn("Copy approve command", cc.command), copyBtn("Copy reject command", cc.reject_command));
       // 0.0.27 P46 — before a gated MERGE: a one-click OFFER of a cited explanation. Never a gate:
       // it asks Claude Code for a page and changes nothing about this approval.
-      if (/merge/.test(cc.tool || "") && MK.explain) acts.append(btn("Explain changes", "btn ghost",
+      if (/merge/.test(cc.tool || "") && MK.explain) acts.append(btn("Explain changes", "btn",
         () => { window.mokataIDE.show("explain"); MK.explain.ask(MK.ui.focus ? "session " + MK.ui.focus : "live"); }));
       box.append(acts);
       if (!A.tty.available) box.append(el("p", "small dim ap-why", A.tty.reason || "Approve in your terminal:"),

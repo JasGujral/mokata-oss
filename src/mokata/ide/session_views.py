@@ -204,8 +204,12 @@ def browser(root: str, *, now: Optional[float] = None,
     queue += [dict(item, session="", short="", run=item["detail"].get("run", ""))
               for item in unattributed]
     queue.sort(key=lambda q: (not q.get("ranked", True), -q["risk"], q["since"]))
+    # EVERY session: the HTTP route pages it (`Source.browser`, 0.0.32 H7b ST-6); the activity
+    # panel and the MCP tool need the whole list (r1 F2). `live` counts every live session, so a
+    # paged answer's caller never counts them from one page.
     return {"sample": False, "sessions": out, "needs_you": queue, "count": len(out),
-            "waiting": len(queue), "risk_formula": RISK_FORMULA, "reads": READS_NOTE,
+            "live": sum(1 for r in out if r["status"] == LIVE), "waiting": len(queue),
+            "risk_formula": RISK_FORMULA, "reads": READS_NOTE,
             "bus": bool(signals), "live_window_secs": LIVE_SECS}
 
 
@@ -277,8 +281,8 @@ def sample_browser(sessions: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
     queue = [dict(r, session=s["id"], short=s["short"], run=s["run"])
              for s in out for r in s["needs_you"]]
     return {"sample": True, "sessions": out, "needs_you": queue, "count": len(out),
-            "waiting": len(queue), "risk_formula": RISK_FORMULA, "reads": READS_NOTE,
-            "bus": False, "live_window_secs": LIVE_SECS}
+            "live": sum(1 for r in out if r["status"] == LIVE), "waiting": len(queue),
+            "risk_formula": RISK_FORMULA, "reads": READS_NOTE, "bus": False, "live_window_secs": LIVE_SECS}
 
 
 __all__ = ["browser", "needs_you",

@@ -232,6 +232,10 @@ class Spec:
     # recommended answer) and the stated assumptions the spec proceeds on.
     clarifications: List["Clarification"] = field(default_factory=list)
     assumptions: List["Assumption"] = field(default_factory=list)
+    # 0.0.32 G1 (`SPEC-NON-GOALS-KEY`) — what this change will NOT do. Required at emit
+    # (`emit.require_non_goals`); `[]` is a stated "none", None is "never stated" (a spec persisted
+    # before G1). Serialized whenever stated — `[]` included — so the plan hash seals the answer.
+    non_goals: Optional[List[str]] = None
     # 0.0.31 X1 (SX-6, D36 a) — the small-change route: `{name, base, branch, at}`, set ONLY on a
     # small spec, so every other spec's bytes (and its plan hash) are unchanged. Sealed by the plan
     # hash like every key outside `UNHASHED`.
@@ -270,6 +274,8 @@ class Spec:
             out["route"] = dict(self.route)
         if self.page_items:
             out["page_items"] = [dict(i) for i in self.page_items]
+        if self.non_goals is not None:
+            out["non_goals"] = list(self.non_goals)
         return out
 
     @classmethod
@@ -286,6 +292,7 @@ class Spec:
                                                    d.get(ASSUMPTIONS_KEY))[0]),
             assumptions=list(clarify_from_state(d.get(CLARIFICATIONS_KEY),
                                                 d.get(ASSUMPTIONS_KEY))[1]),
+            non_goals=non_goals_in(d),
             route=_route_from(d.get("route")),
             page_items=[dict(i) for i in d.get("page_items") or [] if isinstance(i, dict)],
             run_id=str(d.get("run_id") or ""),
@@ -302,3 +309,16 @@ def _route_from(raw: Any) -> Optional[Dict[str, Any]]:
             or not isinstance(raw.get("at"), (int, float))):
         raise ValueError("a spec's `route` must be {name: \"small\", base, branch, at}")
     return dict(raw)
+
+
+def non_goals_in(d: Dict[str, Any]) -> Optional[List[str]]:
+    """0.0.32 G1 — a spec dict's `non_goals`: None when the key is absent (never stated), else STRICT:
+    a list of non-empty strings (each stripped), `[]` for a stated "none". Anything else is refused
+    in words, so a malformed answer never reads as one."""
+    if "non_goals" not in d:
+        return None
+    raw = d["non_goals"]
+    if not isinstance(raw, list) or not all(isinstance(x, str) and x.strip() for x in raw):
+        raise ValueError("the spec: `non_goals` must be a list of non-empty strings (what this "
+                         "change will not do; [] states there are none)")
+    return [x.strip() for x in raw]

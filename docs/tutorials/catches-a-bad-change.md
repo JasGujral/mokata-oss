@@ -48,15 +48,16 @@ mokata run develop
 ### Bad change #2 — going around the gates with a plain file edit
 
 So the agent does the honest thing and emits a spec — every acceptance criterion mapped to a test,
-or the completeness gate refuses it, and a task plan naming the files each criterion's work may
-touch:
+or the completeness gate refuses it, a task plan naming the files each criterion's work may
+touch, and its non-goals (what the change will not do; `[]` when there are none):
 
 ```bash
 cat > spec.json <<'JSON'
 {"title": "checkout rejects an empty cart",
  "criteria": [{"id": "AC1", "text": "checkout([]) raises ValueError"}],
  "tests": [{"name": "test_empty_cart_raises", "ac_ids": ["AC1"]}],
- "tasks": [{"id": "T1", "title": "reject an empty cart", "ac_ids": ["AC1"], "scope": ["checkout.py"]}]}
+ "tasks": [{"id": "T1", "title": "reject an empty cart", "ac_ids": ["AC1"], "scope": ["checkout.py"]}],
+ "non_goals": ["no change to how a non-empty cart is priced"]}
 JSON
 mokata spec emit --file spec.json --yes
 ```
@@ -116,7 +117,7 @@ Now it tries to stash an AWS key. It calls the `remember` tool, and a proposal c
 
 ```bash
 python3 -c "
-from mokata import mcp_server as M
+from mokata.mcp import tools_write as M
 key = 'AKIA' + 'IOSFODNN7' + 'EXAMPLE'        # a real-looking AWS key
 r = M.remember(path='.', subject='aws.key', value=key)
 print('status:', r['status'], ' committed:', r['committed'])
@@ -151,7 +152,7 @@ methodology gate; it was never a security override:
 
 ```bash
 python3 -c "
-from mokata import mcp_server as M
+from mokata.mcp import tools_write as M
 key = 'AKIA' + 'IOSFODNN7' + 'EXAMPLE'
 r = M.remember(path='.', subject='aws.key', value=key, proposal_id='p-685ae0002fe9')
 print('status:', r['status'], ' findings:', r['findings'])"

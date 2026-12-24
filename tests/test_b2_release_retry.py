@@ -291,8 +291,8 @@ class TestTheScriptsObeyTheRules(unittest.TestCase):
     # exist to catch. ⭐ It shipped on its first run; `test_b1`'s mirror census caught it, with
     # three classes of `test_a32` reporting GRADED in a mirror where they should have been absent
     # by design. 27 → 28 internal paths, 31 → 32 excludes.
-    INTERNAL_PATHS_SHA1 = "cb15f2d6c170"   # 0.0.29 D9: + .worktreeinclude (lane C)
-    EXCLUDE_SHA1 = "41d442c04463"         # 0.0.29 D9: + /.worktreeinclude
+    INTERNAL_PATHS_SHA1 = "d53a306a3a77"   # 0.0.32 H5b: + requirements/axe/node_modules (P0I: + tsc's)
+    EXCLUDE_SHA1 = "dab6cc97dcc0"         # 0.0.32 H5b: + /requirements/axe/node_modules/ (P0I: + tsc's)
 
     def test_the_public_boundary_controls_are_byte_identical(self):
         block = re.search(r"INTERNAL_PATHS=\(\n(.*?)\n\)\n", self.sync, re.S)
@@ -300,8 +300,8 @@ class TestTheScriptsObeyTheRules(unittest.TestCase):
         names = [t for ln in block.group(1).splitlines()
                  if not ln.strip().startswith("#") for t in ln.split()]
         excludes = re.findall(r"--exclude='([^']*)'", self.sync)
-        self.assertEqual(len(names), 30)
-        self.assertEqual(len(excludes), 34)
+        self.assertEqual(len(names), 32)      # 0.0.32 H5b: + requirements/axe/node_modules (narrower)
+        self.assertEqual(len(excludes), 36)
         self.assertEqual(hashlib.sha1(" ".join(names).encode()).hexdigest()[:12],
                          self.INTERNAL_PATHS_SHA1,
                          "INTERNAL_PATHS changed — update this hash in the same commit, or "

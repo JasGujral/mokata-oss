@@ -283,23 +283,23 @@ class TestCliSurface(unittest.TestCase):
 
 class TestMcpSurface(unittest.TestCase):
     def test_reconfigure_is_a_gated_write_tool(self):
-        from mokata import mcp_server as M
-        self.assertIn("reconfigure", M.write_tool_names())
+        from mokata.mcp import registry as mcp_registry
+        self.assertIn("reconfigure", mcp_registry.write_tool_names())
 
     def test_propose_only_without_approval(self):
-        from mokata import mcp_server as M
+        from mokata.mcp import tools_write
         with tempfile.TemporaryDirectory() as d:
             _init(d)
             before = _manifest_bytes(d)
-            res = M.reconfigure(path=d, profile="full")
+            res = tools_write.reconfigure(path=d, profile="full")
             self.assertEqual(res["status"], "proposed")
             self.assertEqual(_manifest_bytes(d), before, "a proposed reconfigure wrote the manifest")
 
     def test_approve_applies(self):
-        from mokata import mcp_server as M
+        from mokata.mcp import tools_write
         with tempfile.TemporaryDirectory() as d:
             _init(d, profile="standard")
-            res = mcp_commit(M.reconfigure, path=d, profile="full")
+            res = mcp_commit(tools_write.reconfigure, path=d, profile="full")
             self.assertTrue(res["committed"])
             self.assertEqual(Surface.load(d).manifest.profile, "full")
 

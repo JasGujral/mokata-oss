@@ -26,6 +26,7 @@ import _support  # noqa: F401  (puts src/ on the path)
 from _support import sqlite_disk_ok, tree_snapshot
 
 from mokata import hook_cli
+from mokata import hook_prompt
 from mokata.bootstrap import build_bootstrap, estimate_tokens
 from mokata.config import Surface
 from mokata.govern import cache
@@ -196,7 +197,7 @@ class TestThroughTheHooks(unittest.TestCase):
             _start(d)
             # the S4 already-injected ledger would dedup turn 2; hold it empty to compare bytes
             with mock.patch("mokata.injection_ledger.already_injected", return_value=set()):
-                with mock.patch.object(hook_cli, "_prefix_notice", return_value=""):
+                with mock.patch.object(hook_prompt, "_prefix_notice", return_value=""):
                     _c, without, _e = _turn(d)
                 _c, with_watch, _e = _turn(d)
             self.assertIsNotNone(_context(without), "the fixture must inject")

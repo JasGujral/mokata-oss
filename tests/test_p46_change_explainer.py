@@ -872,21 +872,21 @@ class TheLiveSessionHandOff(unittest.TestCase):
     def test_the_next_turn_carries_the_request_once_with_its_exact_header(self):
         """A queued request rides the session's next prompt as an honestly-labelled instruction,
         is drained after delivery, and marks the request delivered."""
-        from mokata import hook_cli as H
+        from mokata import hook_cli as H, hook_prompt
         from mokata.config import Surface
         from mokata.ide import context as X
         from mokata.plugin_runtime import slash_command
         rec = ST.new_request(self.d, B.parse_target("session S1"), "session", session="S1")
         X.queue_explain(self.d, "S1", "session S1", rec["request_id"])
-        block, ids = H._ide_context_for(Surface.load(self.d), self.d, "S1", "")
+        block, ids = hook_prompt._ide_context_for(Surface.load(self.d), self.d, "S1", "")
         want = X.EXPLAIN_HEADER.format(command=slash_command("explain"), target="session S1", request_id=rec["request_id"])
         self.assertIn(want, block)
         self.assertIn(f"explain:{rec['request_id']}", ids)
-        H._ide_context_delivered(self.d, ids, session_id="S1")
+        hook_prompt._ide_context_delivered(self.d, ids, session_id="S1")
         self.assertEqual(("", None), X.explain_block(self.d, "S1"))
         got = [r for r in ST.requests(self.d) if r["request_id"] == rec["request_id"]][0]
         self.assertTrue(got["delivered_at"])
-        other, _ = H._ide_context_for(Surface.load(self.d), self.d, "S2", "")
+        other, _ = hook_prompt._ide_context_for(Surface.load(self.d), self.d, "S2", "")
         self.assertNotIn("Explain changes", other)
 
     def test_a_newer_request_replaces_the_older_and_says_so(self):
@@ -963,8 +963,8 @@ class TheExplainerNeverGatesAndNeverCallsAModel(unittest.TestCase):
             if not path.endswith(".py"):
                 continue
             rel = name_of(path, PKG)
-            if not any(k in rel for k in ("ship", "merge", "gate", "verify")):
-                continue
+            if not any(k in rel for k in ("ship", "merge", "gate", "verify")) or rel == "hook_gate.py":
+                continue   # hook_gate only names the review store's PATH constant (own-record guard), never a verdict
             if any("explain" in m for m in _imports(path)):
                 offenders.append(rel)
         self.assertEqual([], offenders)
@@ -1101,7 +1101,7 @@ class TheIdeRoutes(unittest.TestCase):
         def fake_open(program, cols=100, rows=30, resume=None, explain=None):
             opened.update(program=program, explain=explain, resume=resume)
             return mock.Mock(id="T1", alive=True)
-        with mock.patch.object(self.state.terminals, "open", fake_open), \
+        with self.P0.unlocked(self.c, self.state), mock.patch.object(self.state.terminals, "open", fake_open), \
                 mock.patch("mokata.ide.sessions.get", return_value=mock.Mock(status="ended")):
             r = self.c.post("/api/explain/request", json={"target": "session S1"},
                             headers=self.P0.ORIGIN)
